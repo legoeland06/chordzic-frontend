@@ -50,6 +50,12 @@ export interface PadSlot {
    * pad est déclenché (null = 120 par défaut).
    */
   tempo: number | null;
+  /**
+   * Groupe (groupage par sélection successive) : les pads partageant le
+   * même groupId réagissent SIMULTANÉMENT (comme un seul pad) — les modes
+   * Mixture et Single les traitent comme un pad unique. Absent = pad libre.
+   */
+  groupId?: string | null;
 }
 
 /** Configuration de couleurs des pads. */
@@ -133,6 +139,33 @@ export function setPadTempo(slots: PadSlot[], index: number, tempo: number): Pad
   const next = [...slots];
   next[index] = { ...next[index], tempo: Math.max(40, Math.min(240, Math.round(tempo))) };
   return next;
+}
+
+/** Assigne un groupe (groupId) aux pads sélectionnés (fonction pure). */
+export function setPadGroup(slots: PadSlot[], indices: number[], groupId: string): PadSlot[] {
+  const set = new Set(indices);
+  return slots.map((s, i) => (set.has(i) ? { ...s, groupId } : s));
+}
+
+/** Retire les pads sélectionnés de leur groupe (fonction pure). */
+export function clearPadGroups(slots: PadSlot[], indices: number[]): PadSlot[] {
+  const set = new Set(indices);
+  return slots.map((s, i) => (set.has(i) ? { ...s, groupId: null } : s));
+}
+
+/** Indices des pads du groupe de `index` (lui compris) — vide si libre. */
+export function groupIndicesOf(slots: PadSlot[], index: number): number[] {
+  const gid = slots[index]?.groupId;
+  if (!gid) return [];
+  return slots
+    .map((s, i) => (s.groupId === gid ? i : -1))
+    .filter(i => i >= 0);
+}
+
+/** Numéro d'un groupId (« g3 » → 3) pour l'affichage, sinon null. */
+export function groupNumber(gid: string | null | undefined): number | null {
+  const m = /^g(\d+)$/.exec(gid ?? '');
+  return m ? parseInt(m[1], 10) : null;
 }
 
 /**

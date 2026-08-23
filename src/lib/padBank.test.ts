@@ -18,6 +18,10 @@ import {
   setPadTempo,
   slotColor,
   swapPadSlots,
+  setPadGroup,
+  clearPadGroups,
+  groupIndicesOf,
+  groupNumber,
 } from './padBank';
 
 describe('dégradés de couleurs des pads', () => {
@@ -415,5 +419,40 @@ describe('PadPlayer — boucle recadrée sur la grille métronomique', () => {
     // à 60 BPM la mesure = 4 s → 1,3 s → période 4 s (1 mesure, silence ajouté))
     const slow = (player as unknown as { loopBufferFor: (i: number, b: AudioBuffer, t: number) => AudioBuffer }).loopBufferFor(0, raw, 60);
     expect(slow.duration).toBeCloseTo(4.0, 2);
+  });
+});
+
+describe('groupes de pads (groupage par sélection successive)', () => {
+  const slot = (file: string | null, gid?: string | null) => ({ file, label: file ?? '', hue: null, tempo: null, groupId: gid ?? null });
+  const slots = () => [slot('pad_a.wav'), slot('pad_b.wav'), slot('pad_c.wav'), slot('pad_d.wav')];
+
+  it('setPadGroup assigne le même groupId aux pads sélectionnés', () => {
+    const out = setPadGroup(slots(), [0, 2], 'g1');
+    expect(out[0].groupId).toBe('g1');
+    expect(out[2].groupId).toBe('g1');
+    expect(out[1].groupId).toBeNull();
+    expect(out[3].groupId).toBeNull();
+  });
+
+  it('groupIndicesOf retourne tous les pads du groupe (lui compris)', () => {
+    const s = setPadGroup(slots(), [0, 2], 'g1');
+    expect(groupIndicesOf(s, 0)).toEqual([0, 2]);
+    expect(groupIndicesOf(s, 2)).toEqual([0, 2]);
+    expect(groupIndicesOf(s, 1)).toEqual([]); // pad libre
+  });
+
+  it('clearPadGroups retire les pads sélectionnés de leur groupe', () => {
+    const s = setPadGroup(slots(), [0, 2], 'g1');
+    const out = clearPadGroups(s, [2]);
+    expect(out[2].groupId).toBeNull();
+    expect(out[0].groupId).toBe('g1');
+  });
+
+  it('groupNumber extrait le numéro du groupId', () => {
+    expect(groupNumber('g3')).toBe(3);
+    expect(groupNumber('g12')).toBe(12);
+    expect(groupNumber(null)).toBeNull();
+    expect(groupNumber(undefined)).toBeNull();
+    expect(groupNumber('autre')).toBeNull();
   });
 });

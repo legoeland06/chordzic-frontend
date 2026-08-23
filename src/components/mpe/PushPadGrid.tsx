@@ -34,11 +34,15 @@ import {
   PadSlot,
   GradientMode,
   clearPadColors,
+  clearPadGroups,
   detectTempo,
   emptyPads,
+  groupIndicesOf,
+  groupNumber,
   labelFromFilename,
   padSampleUrl,
   paintPad,
+  setPadGroup,
   setPadTempo,
   slotColor,
   stopPadServer,
@@ -57,6 +61,12 @@ const SERVER_PLAY_LEAD_S = 0.06;
 /** Chemin de lecture des samples. */
 type PlayMode = 'browser' | 'server';
 
+/** Mode de jeu des pads :
+ * - 'mixture' : chaque clic MIXE le pad avec ceux déjà lancés (polyphonique) ;
+ * - 'single'  : chaque pad (ou groupe) coupe TOUS les autres pour se lancer
+ *   seul (monophonique). Les groupes sont traités comme un pad unique. */
+type GameMode = 'mixture' | 'single';
+
 interface StoredPads {
   slots: PadSlot[];
   color: PadColorConfig;
@@ -65,6 +75,8 @@ interface StoredPads {
   playMode: PlayMode;
   /** Mode loop (défaut : vrai — les samples bouclent jusqu'au Stop). */
   loop: boolean;
+  /** Mode de jeu : mixage (défaut) ou solo (un seul pad à la fois). */
+  gameMode: GameMode;
 }
 
 const DEFAULT_STORED: StoredPads = {
@@ -73,6 +85,7 @@ const DEFAULT_STORED: StoredPads = {
   volume: 0.9,
   playMode: 'browser',
   loop: true,
+  gameMode: 'mixture',
 };
 
 function loadStored(): StoredPads {
@@ -87,6 +100,7 @@ function loadStored(): StoredPads {
           // Migration : les anciens slots sans couleur suivent le dégradé global
           hue: typeof s.hue === 'number' ? s.hue : null,
           tempo: typeof s.tempo === 'number' ? s.tempo : null,
+          groupId: typeof s.groupId === 'string' && s.groupId ? s.groupId : null,
         }))
       : emptyPads();
     return {
@@ -98,6 +112,7 @@ function loadStored(): StoredPads {
       volume: typeof j.volume === 'number' ? Math.max(0, Math.min(1, j.volume)) : 0.9,
       playMode: j.playMode === 'server' ? 'server' : 'browser',
       loop: j.loop === false ? false : true, // défaut : loop ON
+      gameMode: j.gameMode === 'single' ? 'single' : 'mixture',
     };
   } catch {
     return DEFAULT_STORED;
@@ -129,6 +144,12 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
   const [playMode, setPlayModeState] = useState<PlayMode>(stored.playMode);
   /** Mode loop : les samples bouclent jusqu'au Stop (défaut : vrai). */
   const [loop, setLoop] = useState(stored.loop);
+  /** Mode de jeu : 'mixture' (mixer les pads) ou 'single' (un seul à la fois). */
+  const [gameMode, setGameModeState] = useState<GameMode>(stored.gameMode);
+  /** Mode GROUPAGE : les clics successifs sélectionnent les pads du groupe. */
+  const [groupMode, setGroupMode] = useState(false);
+  /** Pads sélectionnés pour le groupage (indices). */
+  const [groupSelection, setGroupSelection] = useState<ReadonlySet<number>>(new Set());
   /** Timers serveur en attente (quantification) — annulés au Stop. */
   const serverTimersRef = useRef(new Map<number, number>());
   /** Import en attente de confirmation du tempo (modale obligatoire). */
@@ -174,11 +195,11 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
   // Persistance à chaque changement
   useEffect(() => {
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify({ slots, color, volume, playMode, loop }));
+      localStorage.setItem(LS_KEY, JSON.stringify({ slots, color, volume, playMode, loop, gameMode }));
     } catch {
       /* stockage plein — ignoré */
     }
-  }, [slots, color, volume, playMode, loop]);
+  }, [slots, color, volume, playMode, loop, gameMode]);
 
   const setStatusFlash = useCallback((msg: string) => {
     setStatus(msg);
@@ -237,15 +258,76 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
     }
   }, [playMode, slots, volume, loop]);
 
-  // ── Clic sur un pad : peinture, tempo ou déclenchement ──
+  /** Déclenche un GROUPE de pads simultanément (Mixture : en plus des pads
+   * déjà lancés · Single : le groupe coupe tout le reste et se lance seul). */
+  const playPadGroup = useCallback((indices: number[]) => {
+    if (indices.length === 0) return;
+    if (gameMode === 'single') {
+      // Single : le groupe est un pad UNIQUE — il coupe tous les autres
+      playerRef.current?.stopAll();
+      void stopPadServer();
+    }
+    for (const idx of indices) playPad(idx);
+  }, [gameMode, playPad]);
+
+  // ── Clic sur un pad : peinture, groupage, groupe ou déclenchement ──
   const onPadClick = useCallback((index: number) => {
     if (painting) {
       // Pose la couleur choisie sur CE pad (mode peinture)
       setSlots(prev => paintPad(prev, index, color.hue));
       return;
     }
+    if (groupMode) {
+      // Mode GROUPAGE : sélection successive (toggle) — pas de lecture
+      setGroupSelection(prev => {
+        const n = new Set(prev);
+        if (n.has(index)) n.delete(index); else n.add(index);
+        return n;
+      });
+      return;
+    }
+    // Pad GROUPÉ → le groupe entier réagit simultanément (comme un pad unique)
+    const group = groupIndicesOf(slots, index);
+    if (group.length > 1) {
+      playPadGroup(group);
+      return;
+    }
+    // Pad libre : en mode SINGLE, il coupe TOUS les autres pour se lancer seul
+    if (gameMode === 'single') {
+      playerRef.current?.stopAll();
+      void stopPadServer();
+    }
     playPad(index);
-  }, [painting, color.hue, playPad]);
+  }, [painting, color.hue, groupMode, slots, playPad, playPadGroup, gameMode]);
+
+  /** Applique le groupage : les pads sélectionnés reçoivent un groupId commun. */
+  const applyGroup = useCallback(() => {
+    const sel = [...groupSelection].sort((a, b) => a - b);
+    if (sel.length < 2) {
+      setStatusFlash('👥 Sélectionne au moins 2 pads');
+      return;
+    }
+    const existing = new Set(slots.map(s => s.groupId).filter((g): g is string => !!g));
+    let n = 1;
+    while (existing.has(`g${n}`)) n++;
+    const gid = `g${n}`;
+    setSlots(prev => setPadGroup(prev, sel, gid));
+    setGroupSelection(new Set());
+    setGroupMode(false);
+    setStatusFlash(`👥 Groupe ${n} créé (${sel.length} pads)`);
+  }, [groupSelection, slots, setStatusFlash]);
+
+  /** Dégroupe les pads sélectionnés. */
+  const ungroup = useCallback(() => {
+    const sel = [...groupSelection];
+    if (sel.length === 0) {
+      setStatusFlash('✕ Sélectionne des pads à dégrouper');
+      return;
+    }
+    setSlots(prev => clearPadGroups(prev, sel));
+    setGroupSelection(new Set());
+    setStatusFlash(`✕ ${sel.length} pad${sel.length > 1 ? 's' : ''} dégroupé${sel.length > 1 ? 's' : ''}`);
+  }, [groupSelection, setStatusFlash]);
 
   // ── Import ──
   const pickFile = useCallback((index: number) => {
@@ -308,7 +390,8 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
   const clearPad = useCallback((index: number) => {
     setSlots(prev => {
       const next = [...prev];
-      next[index] = { file: null, label: '', hue: null, tempo: null };
+      // Le pad vidé quitte aussi son groupe (un pad vide ne réagit plus)
+      next[index] = { file: null, label: '', hue: null, tempo: null, groupId: null };
       return next;
     });
     playerRef.current?.stopAll();
@@ -406,6 +489,8 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
             const bg = slotColor(slot, i, color);
             const has = !!slot.file;
             const isArmed = armed.has(i);
+            const isSelected = groupSelection.has(i);
+            const gNum = groupNumber(slot.groupId);
             return (
               <div
                 key={i}
@@ -413,7 +498,7 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
                 onContextMenu={(e) => onContextMenu(e, i)}
                 onMouseEnter={() => setHoverPad(i)}
                 onMouseLeave={() => setHoverPad(h => (h === i ? null : h))}
-                draggable={!painting && has}
+                draggable={!painting && !groupMode && has}
                 onDragStart={(e) => {
                   dragIndexRef.current = i;
                   e.dataTransfer.effectAllowed = 'move';
@@ -421,11 +506,11 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
                 }}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => { e.preventDefault(); onPadDrop(i); }}
-                className={`push-pad relative rounded-lg border transition-transform active:scale-95 hover:brightness-110 select-none cursor-pointer ${isArmed ? 'push-pad-armed' : ''} ${
+                className={`push-pad relative rounded-lg border transition-transform active:scale-95 hover:brightness-110 select-none cursor-pointer ${isArmed ? 'push-pad-armed' : ''} ${isSelected ? 'push-pad-selected' : ''} ${
                   has ? 'border-black/40' : 'border-gray-700/40'
                 }`}
                 style={{ background: bg, opacity: has ? 1 : 0.3 }}
-                title={`Pad ${i + 1}${has ? ` — ${slot.label}${slot.tempo ? ` · ${slot.tempo} BPM` : ''}` : ''} (clic = jouer calé, clic droit = remplacer, glisser = déplacer)${painting ? ' — 🎨 clic = peindre' : ''}${isArmed ? ' — ⏳ en attente du prochain temps' : ''}`}
+                title={`Pad ${i + 1}${has ? ` — ${slot.label}${slot.tempo ? ` · ${slot.tempo} BPM` : ''}` : ''}${gNum !== null ? ` · Groupe ${gNum}` : ''} (clic = jouer calé${groupMode ? ' — sélection de groupe' : ''}, clic droit = remplacer, glisser = déplacer)${painting ? ' — 🎨 clic = peindre' : ''}${isArmed ? ' — ⏳ en attente du prochain temps' : ''}`}
               >
                 {has ? (
                   <>
@@ -444,6 +529,11 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
                     {slot.tempo !== null && (
                       <span className="push-pad-label absolute top-0.5 right-1 text-[7px] font-mono font-bold text-black/60">
                         ⚡{slot.tempo}
+                      </span>
+                    )}
+                    {gNum !== null && (
+                      <span className="push-pad-label absolute top-0.5 left-4 text-[7px] font-mono font-bold text-black/60">
+                        G{gNum}
                       </span>
                     )}
                   </>
@@ -585,6 +675,66 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
           >
             🔁 Loop {loop ? 'ON' : 'OFF'}
           </button>
+
+          <div className="w-px h-4 bg-gray-700/60 shrink-0" />
+          <span className="text-[9px] font-bold uppercase tracking-wider text-gray-500 shrink-0">Mode</span>
+          <button
+            onClick={() => setGameModeState('mixture')}
+            className={`px-2 py-0.5 text-[10px] font-bold rounded border transition-colors shrink-0 ${
+              gameMode === 'mixture'
+                ? 'bg-sky-900/40 border-sky-500/50 text-sky-300'
+                : 'bg-gray-800/60 border-gray-700/60 text-gray-500 hover:text-gray-300'
+            }`}
+            title="Mode MIXTURE : chaque clic joue le pad en le MIXANT avec ceux déjà lancés (polyphonique)"
+          >
+            🔀 Mix
+          </button>
+          <button
+            onClick={() => setGameModeState('single')}
+            className={`px-2 py-0.5 text-[10px] font-bold rounded border transition-colors shrink-0 ${
+              gameMode === 'single'
+                ? 'bg-amber-900/40 border-amber-500/50 text-amber-300'
+                : 'bg-gray-800/60 border-gray-700/60 text-gray-500 hover:text-gray-300'
+            }`}
+            title="Mode SINGLE : chaque pad (ou groupe) coupe TOUS les autres pour se lancer seul (monophonique)"
+          >
+            ① Single
+          </button>
+          <button
+            onClick={() => {
+              setGroupMode(g => {
+                if (g) setGroupSelection(new Set());
+                return !g;
+              });
+            }}
+            className={`px-2 py-0.5 text-[10px] font-bold rounded border transition-colors shrink-0 ${
+              groupMode
+                ? 'bg-violet-900/40 border-violet-500/50 text-violet-300'
+                : 'bg-gray-800/60 border-gray-700/60 text-gray-500 hover:text-gray-300'
+            }`}
+            title="Mode GROUPAGE : clique successivement sur les pads à grouper (sélection), puis « ✓ Grouper » — les pads groupés réagissent simultanément, comme un seul pad (dans les deux modes Mix/Single)"
+          >
+            👥 Grouper {groupMode ? '●' : ''}
+          </button>
+          {groupMode && (
+            <>
+              <button
+                onClick={applyGroup}
+                disabled={groupSelection.size < 2}
+                className="px-2 py-0.5 text-[10px] font-bold rounded border transition-colors shrink-0 bg-violet-900/40 border-violet-500/50 text-violet-200 hover:bg-violet-800/40 disabled:opacity-40 disabled:hover:bg-violet-900/40"
+                title="Crée le groupe avec les pads sélectionnés (2 minimum)"
+              >
+                ✓ Grouper ({groupSelection.size})
+              </button>
+              <button
+                onClick={ungroup}
+                className="px-2 py-0.5 text-[10px] font-bold rounded border transition-colors shrink-0 bg-gray-800/60 border-gray-700/60 text-gray-400 hover:text-white hover:bg-gray-700/60"
+                title="Retire les pads sélectionnés de leur groupe"
+              >
+                ✕ Dégrouper
+              </button>
+            </>
+          )}
           <div className="w-px h-4 bg-gray-700/60 shrink-0" />
           <div className="flex items-center gap-1.5 shrink-0">
             <Volume2 className="w-3 h-3 text-gray-500" />
@@ -597,7 +747,7 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
           </div>
           <div className="flex-1" />
           <span className="text-[9px] text-gray-500 shrink-0">
-            Clic = jouer (calé métronome) · ✕ au survol = vider le pad · glisser = déplacer (échange) · 🖥/🖧 = lecture navigateur ou serveur · 🎨 Peindre = couleur par pad · Clic droit / 🎵 = assigner (tempo demandé) · {PAD_COUNT} pads
+            Clic = jouer (calé métronome) · ✕ au survol = vider le pad · glisser = déplacer (échange) · 🔀 Mix = mixer les pads · ① Single = un seul à la fois · 👥 Grouper = sélection successive (les groupes réagissent ensemble) · 🖥/🖧 = lecture navigateur ou serveur · 🎨 Peindre = couleur par pad · Clic droit / 🎵 = assigner (tempo demandé) · {PAD_COUNT} pads
           </span>
         </div>
 
