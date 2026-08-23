@@ -1,0 +1,185 @@
+/**
+ * Tests de la sérialisation des projets (format v3) — grilleDoc.ts.
+ * Couvre : sanitisation des noms (équivalence serveur), document complet
+ * (volume + locators inclus), round-trip JSON, autosave, planification de
+ * la migration (collisions jamais perdues), conversion legacy → v3.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  buildGrilleDoc,
+  parseAutosave,
+  planMigration,
+  legacyToV3,
+  sanitizeGrilleName,
+  fileNameOf,
+  GrilleState,
+} from './grilleDoc';
+
+const baseState: GrilleState = {
+  input: '1:Fm9 1:Cm9',
+  tempo: 120,
+  sig: '4/4',
+  tracks: [
+    { channel: 0, program: 51, volume: 60, mute: false, label: 'Lead', drums: false, bankMsb: 0, bankLsb: 0, fx: { reverb: 0, chorus: 0, delay: 0, drive: 0 } },
+    { channel: 2, program: 33, volume: 70, mute: false, label: 'Bass', drums: false },
+  ],
+  pattern: 'rock',
+  use432: false,
+  loopOn: true,
+  walkingBass: false,
+  sampleLoop: { enabled: false, sample: '', volume: 70, offsetMs: 0 },
+  projectName: 'Demo',
+  volume: 100,
+  locL: 8,
+  locR: 16,
+  pianoNotes: {},
+};
+
+describe('sanitizeGrilleName', () => {
+  it('espaces et ponctuation → underscores (comme le serveur)', () => {
+    expect(sanitizeGrilleName('Autumn Leaves')).toBe('Autumn_Leaves');
+    expect(sanitizeGrilleName('Grille: Test!')).toBe('Grille_Test');
+  });
+
+  it('conserve les caractères unicode alphanumériques', () => {
+    expect(sanitizeGrilleName('Beauté de grille')).toBe('Beauté_de_grille');
+  });
+
+  it('réduit les suites de _ et retire les bords', () => {
+    expect(sanitizeGrilleName('  grille  ')).toBe('grille');
+    expect(sanitizeGrilleName('a___b')).toBe('a_b');
+  });
+
+  it('repli « grille » si le nom ne contient rien d’utilisable', () => {
+    expect(sanitizeGrilleName('???')).toBe('grille');
+    expect(sanitizeGrilleName('')).toBe('grille');
+  });
+
+  it('deux noms qui donnent le même fichier sont détectés', () => {
+    // « Démo 1 » et « Démo_1 » → même fichier sanitisé
+    expect(sanitizeGrilleName('Démo 1')).toBe(sanitizeGrilleName('Démo_1'));
+  });
+});
+
+describe('buildGrilleDoc', () => {
+  it('inclut volume, locators et projectName (persistance complète)', () => {
+    const doc = buildGrilleDoc(baseState);
+    expect(doc.volume).toBe(100);
+    expect(doc.locL).toBe(8);
+    expect(doc.locR).toBe(16);
+    expect(doc.projectName).toBe('Demo');
+  });
+
+  it('mappe les pistes au format serveur (bank_msb/bank_lsb/fx)', () => {
+    const doc = buildGrilleDoc(baseState);
+    expect(doc.tracks?.[0]).toMatchObject({
+      channel: 0, program: 51, volume: 60, mute: false, label: 'Lead', drums: false,
+      bank_msb: 0, bank_lsb: 0,
+    });
+    expect(doc.tracks?.[1]).toMatchObject({ channel: 2, drums: false, bank_msb: 0 });
+  });
+
+  it('n’inclut pianoNotes que s’il y a des notes', () => {
+    expect(buildGrilleDoc(baseState).pianoNotes).toBeUndefined();
+    const withNotes = buildGrilleDoc({ ...baseState, pianoNotes: { 0: [{ id: 'a', startTime: 0, pitch: 60, duration: 1, velocity: 100 }] } });
+    expect(withNotes.pianoNotes?.[0]).toHaveLength(1);
+  });
+
+  it('round-trip JSON → parseAutosave : toutes les valeurs survivent', () => {
+    const state: GrilleState = {
+      ...baseState,
+      input: '', // projet Navig (grille vide autorisée)
+      pianoNotes: { 0: [{ id: 'a', startTime: 0, pitch: 60, duration: 1, velocity: 100 }] },
+      use432: true,
+      walkingBass: true,
+      sampleLoop: { enabled: true, sample: 'loop.wav', volume: 55, offsetMs: 120 },
+    };
+    const json = JSON.stringify(buildGrilleDoc(state, { savedAt: '2026-08-23T00:00:00Z' }));
+    const doc = parseAutosave(json);
+    expect(doc).not.toBeNull();
+    expect(doc!.input).toBe('');
+    expect(doc!.tempo).toBe(120);
+    expect(doc!.use432Hz).toBe(true);
+    expect(doc!.walkingBass).toBe(true);
+    expect(doc!.volume).toBe(100);
+    expect(doc!.locL).toBe(8);
+    expect(doc!.locR).toBe(16);
+    expect(doc!.projectName).toBe('Demo');
+    expect(doc!.sampleLoop).toEqual({ enabled: true, sample: 'loop.wav', volume: 55, offsetMs: 120 });
+    expect(doc!.pianoNotes?.[0]).toHaveLength(1);
+  });
+});
+
+describe('parseAutosave', () => {
+  it('null si rien, JSON corrompu ou mauvais type', () => {
+    expect(parseAutosave(null)).toBeNull();
+    expect(parseAutosave('')).toBeNull();
+    expect(parseAutosave('{pas du json')).toBeNull();
+    expect(parseAutosave(JSON.stringify({ type: 'autre-chose' }))).toBeNull();
+  });
+
+  it('accepte un document v3 avec grille vide (projet Navig)', () => {
+    const doc = parseAutosave(JSON.stringify({ type: 'chordJAVA-grille', version: 3, input: '', tempo: 90, sig: '4/4' }));
+    expect(doc?.input).toBe('');
+  });
+});
+
+describe('planMigration', () => {
+  const remote = new Set(['Autumn_Leaves.json', 'Demo.json']);
+
+  it('collision sur nom SANITISÉ → grille conservée en local (pas migrée)', () => {
+    const local = [
+      { name: 'Autumn Leaves', input: '1:Cm7' }, // → Autumn_Leaves.json : collision
+      { name: 'Nouvelle', input: '1:F' },        // → Nouvelle.json : à migrer
+    ];
+    const { toMigrate, collisions } = planMigration(local, remote);
+    expect(collisions).toHaveLength(1);
+    expect(collisions[0].name).toBe('Autumn Leaves');
+    expect(toMigrate).toHaveLength(1);
+    expect(toMigrate[0].name).toBe('Nouvelle');
+  });
+
+  it('entrées sans nom ignorées', () => {
+    const { toMigrate, collisions } = planMigration([{ input: 'x' } as never], remote);
+    expect(toMigrate).toHaveLength(0);
+    expect(collisions).toHaveLength(0);
+  });
+
+  it('purge possible uniquement si TOUT a été migré (aucune collision)', () => {
+    const { collisions } = planMigration([{ name: 'Fresh' }], remote);
+    expect(collisions).toHaveLength(0);
+  });
+});
+
+describe('legacyToV3', () => {
+  it('convertit drums/bass/arpeggios/nappes/instrument en pistes v3', () => {
+    const doc = legacyToV3({
+      type: 'chordJAVA-grille', version: 3,
+      input: '1:C', tempo: 120, sig: '4/4',
+      drums: false, bass: true, arpeggios: true, nappes: false, instrument: 25,
+    } as never);
+    const byChannel = new Map(doc.tracks?.map(t => [t.channel, t]));
+    expect(byChannel.get(9)).toMatchObject({ program: 1, mute: true });  // drums off → muted
+    expect(byChannel.get(2)).toMatchObject({ program: 33, mute: false }); // bass on
+    expect(byChannel.get(0)).toMatchObject({ program: 25, mute: false }); // instrument écrase le lead
+    expect(byChannel.get(3)).toMatchObject({ program: 48, mute: true });  // nappes off
+  });
+
+  it('garde les tracks existants (déjà v3)', () => {
+    const doc = legacyToV3({
+      type: 'chordJAVA-grille', version: 3,
+      input: '1:C', tempo: 120, sig: '4/4',
+      tracks: [{ channel: 7, program: 80 }],
+      drums: false,
+    } as never);
+    expect(doc.tracks).toHaveLength(1);
+    expect(doc.tracks![0].channel).toBe(7);
+  });
+});
+
+describe('fileNameOf', () => {
+  it('retire l’extension .json', () => {
+    expect(fileNameOf({ file: 'Demo.json', name: 'Demo' })).toBe('Demo');
+    expect(fileNameOf({ name: 'x' })).toBe('');
+  });
+});

@@ -38,6 +38,16 @@ import { PostProdSession, PostProdTrack, createFullClip, trackColorForChannel } 
 import { backendUrl, chordToNoteNames } from '../lib/chordUtils';
 import { wavBlobToMp3, sanitizeFileName } from '../lib/wavToMp3';
 import {
+  buildGrilleDoc,
+  parseAutosave,
+  planMigration,
+  legacyToV3,
+  sanitizeGrilleName,
+  fileNameOf,
+  GrilleEntry,
+  GrilleDoc,
+} from '../lib/grilleDoc';
+import {
   fetchLiveInstrument,
   loadSavedLiveInstrument,
   saveLiveInstrument,
@@ -59,23 +69,8 @@ const AUTOSAVE_DEBOUNCE_MS = 800;
 
 /** URL du backend (serveur Rust) — même origine en standalone, localhost:4000 en dev. */
 
-/** Une grille sauvegardée (serveur) ou locale (fallback). */
-interface GrilleEntry {
-  file?: string;              // nom du fichier côté serveur
-  name: string;
-  input: string;
-  tempo: number;
-  sig: string;
-  date?: number | string;     // timestamp UNIX (serveur) ou date locale (ancien format)
-  pianoNotes?: Record<number, PianoNote[]>;
-  tracks?: Array<{ channel: number; program: number; volume: number; mute: boolean; drums?: boolean }>;
-  pattern?: string;
-  use432Hz?: boolean;
-  loopOn?: boolean;
-  walkingBass?: boolean;
-  /** Boucle sample du mode Navig (v2.6). */
-  sampleLoop?: SampleLoopCfg;
-}
+/** Nom proposé par défaut pour un projet jamais sauvegardé. */
+const DEFAULT_PROJECT_NAME = 'sansTitre';
 
 export default function ChordApp() {
   // ── État : grille d'accords ──────────────────────────────────────
@@ -511,67 +506,75 @@ export default function ChordApp() {
   // navigateur), elle est restaurée : grille, tempo, mesure, pistes, notes
   // des piano rolls, pattern, 432 Hz. Plus rien n'est perdu en appuyant F5.
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(AUTOSAVE_KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw);
-      if (!data || data.type !== 'chordJAVA-grille') return;
-      // ⚠️ NE PAS exiger data.input non vide : un projet mode Navig a une
-      // grille vide (contenu dans les notes) — l'autosave doit se restaurer
-      // quand même (bug « plus aucune persistance après F5 »).
-      suppressAutoConfigRef.current = true;
-      if (data.tempo) setTempo(data.tempo);
-      if (data.sig) setSig(data.sig);
-      setInput(data.input);
-      setPianoNotes(data.pianoNotes ?? {});
-      if (data.tracks && data.tracks.length > 0) applyLoadedTracks(data.tracks);
-      if (data.pattern) setDrumPattern(data.pattern);
-      if (data.use432Hz !== undefined) setUse432(data.use432Hz);
-      if (data.loopOn !== undefined) setLoopOn(data.loopOn);
-      if (data.walkingBass !== undefined) setWalkingBass(data.walkingBass);
-      if (data.sampleLoop) {
-        const raw = data.sampleLoop;
-        const sl: SampleLoopCfg = {
-          enabled: raw.enabled ?? false,
-          sample: raw.sample ?? '',
-          volume: raw.volume ?? DEFAULT_SAMPLE_VOLUME,
-          offsetMs: raw.offsetMs ?? 0,
-        };
-        setSampleLoopState(sl);
-        // Contexte grille chargé (tempo/sig locaux, pas encore dans le state)
-        const bpb = parseInt(((data.sig || '4/4').split('/')[0] || '4'), 10) || 4;
-        engineRef.current?.setSampleLoop(
-          sl.enabled && sl.sample ? { ...sl, tempo: data.tempo || 120, beatsPerBar: bpb } : null,
-        );
-      }
-      setLastAutosaveAt(data.savedAt ? new Date(data.savedAt).getTime() : Date.now());
-      setProjectName(typeof data.projectName === 'string' && data.projectName ? data.projectName : null);
-      setStatus('♻️ Session restaurée (sauvegarde automatique locale)');
-      setStatusColor('text-green-400');
-      setTimeout(() => {
-        try { const grille = parseGrille(data.input, data.tempo || 120); setChords(grille.chords); } catch {}
-      }, 50);
-    } catch {
-      // Auto-sauvegarde absente ou corrompue → démarrage normal
+    const data = parseAutosave(localStorage.getItem(AUTOSAVE_KEY));
+    if (!data) return;
+    // ⚠️ NE PAS exiger data.input non vide : un projet mode Navig a une
+    // grille vide (contenu dans les notes) — l'autosave doit se restaurer
+    // quand même (bug « plus aucune persistance après F5 »).
+    suppressAutoConfigRef.current = true;
+    if (data.tempo) setTempo(data.tempo);
+    if (data.sig) setSig(data.sig);
+    setInput(data.input ?? '');
+    setPianoNotes(data.pianoNotes ?? {});
+    if (data.tracks && data.tracks.length > 0) applyLoadedTracks(data.tracks);
+    if (data.pattern) setDrumPattern(data.pattern);
+    if (data.use432Hz !== undefined) setUse432(data.use432Hz);
+    if (data.loopOn !== undefined) setLoopOn(data.loopOn);
+    if (data.walkingBass !== undefined) setWalkingBass(data.walkingBass);
+    if (data.volume !== undefined) setVolume(data.volume);
+    if (data.locL !== undefined && data.locR !== undefined) {
+      setLocL(data.locL); setLocR(data.locR);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (data.sampleLoop) {
+      const raw = data.sampleLoop;
+      const sl: SampleLoopCfg = {
+        enabled: raw.enabled ?? false,
+        sample: raw.sample ?? '',
+        volume: raw.volume ?? DEFAULT_SAMPLE_VOLUME,
+        offsetMs: raw.offsetMs ?? 0,
+      };
+      setSampleLoopState(sl);
+      // Contexte grille chargé (tempo/sig locaux, pas encore dans le state)
+      const bpb = parseInt(((data.sig || '4/4').split('/')[0] || '4'), 10) || 4;
+      engineRef.current?.setSampleLoop(
+        sl.enabled && sl.sample ? { ...sl, tempo: data.tempo || 120, beatsPerBar: bpb } : null,
+      );
+    }
+    setLastAutosaveAt(data.savedAt ? new Date(data.savedAt).getTime() : Date.now());
+    setProjectName(typeof data.projectName === 'string' && data.projectName ? data.projectName : null);
+    setStatus('♻️ Session restaurée (sauvegarde automatique locale)');
+    setStatusColor('text-green-400');
+    setTimeout(() => {
+      try { const grille = parseGrille(data.input ?? '', data.tempo || 120); setChords(grille.chords); } catch {}
+    }, 50);
   }, []);
 
   // ── AUTO-SAUVEGARDE locale : debounce après chaque changement d'état ──
-  // Toute modification (grille, tempo, pistes, notes, réglages) est écrite
-  // dans localStorage quelques centaines de ms après le dernier changement.
+  // Toute modification (grille, tempo, pistes, notes, réglages, volume,
+  // locators, nom du projet) est écrite dans localStorage quelques
+  // centaines de ms après le dernier changement.
+  // ⚠️ Le payload est sérialisé et placé dans le ref IMMÉDIATEMENT (pas dans
+  // le timeout) : le flush beforeunload écrit ainsi le DERNIER état connu,
+  // même si l'écriture debounce n'a pas encore eu lieu (bug « F5 dans les
+  // 800 ms après une modification → modification perdue »).
   useEffect(() => {
+    const payload = JSON.stringify(buildGrilleDoc(
+      {
+        input, tempo, sig, tracks, pattern: drumPattern, use432, loopOn,
+        walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
+      },
+      { savedAt: new Date().toISOString(), autosave: true },
+    ));
+    autosavePayloadRef.current = payload;
     const t = setTimeout(() => {
       try {
-        const payload = JSON.stringify(buildGrilleObject({ savedAt: new Date().toISOString(), autosave: true }));
         localStorage.setItem(AUTOSAVE_KEY, payload);
-        autosavePayloadRef.current = payload;
         setLastAutosaveAt(Date.now());
       } catch { /* localStorage plein/indisponible : on continue sans autosave */ }
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [input, tempo, sig, tracks, pianoNotes, drumPattern, use432, loopOn, walkingBass, sampleLoop]);
+  }, [input, tempo, sig, tracks, pianoNotes, drumPattern, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR]);
 
   // ── FLUSH SYNCHRONE à la fermeture/actualisation : même si le debounce
   // n'a pas encore écrit, le dernier état connu est sauvegardé d'un coup. ──
@@ -596,10 +599,14 @@ export default function ChordApp() {
 
   useEffect(() => {
     // Migration unique : les anciennes grilles localStorage sont poussées
-    // vers le serveur (format v3) puis retirées du localStorage.
+    // vers le serveur (format v3, contenu COMPLET : pistes, réglages, notes)
+    // puis retirées du localStorage — mais UNIQUEMENT si toutes ont pu être
+    // migrées. Une grille locale dont le nom sanitisé existe déjà côté
+    // serveur ne doit JAMAIS être perdue : elle reste en local.
     const migrateLocalStorage = async () => {
       let local: GrilleEntry[] = [];
       try { local = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { local = []; }
+      if (local.length === 0) return;
 
       try {
         const res = await fetch(`${API_BASE}/grilles`);
@@ -607,23 +614,32 @@ export default function ChordApp() {
         const remote: GrilleEntry[] = await res.json();
         setSavedGrilles(remote);
 
-        const remoteNames = new Set(remote.map(g => g.name));
-        const toMigrate = local.filter(g => g.name && !remoteNames.has(g.name));
+        const remoteFiles = new Set(remote.map(g => fileNameOf(g)));
+        const { toMigrate, collisions } = planMigration(local, remoteFiles);
         for (const g of toMigrate) {
-          const hasPN = g.pianoNotes && Object.values(g.pianoNotes).some(n => n.length > 0);
+          // Contenu complet migré (tracks, pattern, 432 Hz, sample loop…) ;
+          // les champs legacy v2 (drums/bass/arpeggios/…) sont convertis.
+          const doc = legacyToV3({ ...g, type: 'chordJAVA-grille', version: 3 } as GrilleDoc);
+          doc.input = g.input ?? '';
+          doc.tempo = g.tempo ?? 120;
+          doc.sig = g.sig ?? '4/4';
+          doc.name = g.name;
           await fetch(`${API_BASE}/save`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              type: 'chordJAVA-grille', version: 3,
-              name: g.name, input: g.input, tempo: g.tempo, sig: g.sig,
-              savedAt: new Date().toISOString(),
-              ...(hasPN ? { pianoNotes: g.pianoNotes } : {}),
-            }),
+            body: JSON.stringify({ ...doc, savedAt: new Date().toISOString() }),
           });
         }
-        if (toMigrate.length > 0) {
+        if (toMigrate.length > 0 && collisions.length === 0) {
+          // Tout a été migré : purge propre du localStorage.
           localStorage.removeItem(STORAGE_KEY);
           await refreshGrilles();
+        } else if (collisions.length > 0) {
+          // Migration partielle ou nulle : le localStorage est CONSERVÉ
+          // (les collisions n'ont pas été migrées — jamais de perte).
+          await refreshGrilles();
+          const names = collisions.map(c => c.name).join(', ');
+          setStatus(`⚠️ ${collisions.length} grille${collisions.length > 1 ? 's' : ''} locale${collisions.length > 1 ? 's' : ''} non migrée${collisions.length > 1 ? 's' : ''} — nom déjà présent sur le serveur : ${names} (contenu local conservé)`);
+          setStatusColor('text-amber-400');
         }
       } catch {
         // Serveur injoignable : repli sur les grilles locales (lecture seule)
@@ -859,21 +875,15 @@ export default function ChordApp() {
 
   // ─── Sauvegarder / Charger ─────────────────────────────────────
 
-  /** Construit l'objet grille complet (format v3) — partagé save/export. */
-  const buildGrilleObject = (extra: Record<string, unknown>) => {
-    const hasPianoNotes = Object.keys(pianoNotes).length > 0 &&
-      Object.values(pianoNotes).some(notes => notes.length > 0);
-    return {
-      type: 'chordJAVA-grille', version: 3, input, tempo, sig,
-      tracks: tracks.map(t => ({ channel: t.channel, program: t.program, volume: t.volume, mute: t.mute, label: t.label, drums: t.drums ?? false, bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, fx: t.fx ?? FX_ZERO })),
-      pattern: drumPattern, use432Hz: use432,
-      loopOn, walkingBass,
-      sampleLoop,
-      projectName,
-      ...(hasPianoNotes ? { pianoNotes } : {}),
-      ...extra,
-    };
-  };
+  /** Construit l'objet grille complet (format v3) — partagé save/export/autosave.
+   * Inclut désormais volume + locators [L, R[ (restaurés au chargement/F5). */
+  const buildGrilleObject = (extra: Record<string, unknown>) => buildGrilleDoc(
+    {
+      input, tempo, sig, tracks, pattern: drumPattern, use432, loopOn,
+      walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
+    },
+    extra,
+  );
 
   const handleSave = async (saveName: string) => {
     const hasNotes = Object.values(pianoNotes).some(n => n.length > 0);
@@ -896,22 +906,36 @@ export default function ChordApp() {
     }
   };
 
-  const handleLoad = (entry: GrilleEntry) => {
+  const handleLoad = async (entry: GrilleEntry) => {
+    // La liste des grilles est LÉGÈRE (métadonnées, sans le contenu) : le
+    // document complet est chargé au clic via GET /grilles/<nom>. En repli
+    // local (serveur injoignable), l'entrée porte déjà le contenu complet.
+    let doc: GrilleEntry = entry;
+    if (doc.input === undefined && entry.file) {
+      try {
+        const res = await fetch(`${API_BASE}/grilles/${encodeURIComponent(fileNameOf(entry))}`);
+        if (res.ok) doc = await res.json();
+      } catch { /* repli : on garde l'entrée légère */ }
+    }
     // Les instruments/paramètres sauvegardés ont priorité sur l'auto-config
     suppressAutoConfigRef.current = true;
-    setInput(entry.input); setTempo(entry.tempo); setSig(entry.sig);
+    setInput(doc.input ?? ''); setTempo(doc.tempo ?? 120); setSig(doc.sig ?? '4/4');
     // Restaurer les notes du PianoRoll (ancien format sans le champ → aucune)
-    setPianoNotes(entry.pianoNotes ?? {});
+    setPianoNotes(doc.pianoNotes ?? {});
     // v3 : restaurer aussi les réglages (tracks, pattern, 432Hz)
     // Les pistes de la grille REMPLACENT celles du projet courant (les
     // pistes orphelines de la session précédente sont retirées).
-    if (entry.tracks && entry.tracks.length > 0) applyLoadedTracks(entry.tracks);
-    if (entry.pattern) setDrumPattern(entry.pattern);
-    if (entry.use432Hz !== undefined) setUse432(entry.use432Hz);
-    if (entry.loopOn !== undefined) setLoopOn(entry.loopOn);
-    if (entry.walkingBass !== undefined) setWalkingBass(entry.walkingBass);
-    if (entry.sampleLoop) {
-      const raw = entry.sampleLoop;
+    if (doc.tracks && doc.tracks.length > 0) applyLoadedTracks(doc.tracks);
+    if (doc.pattern) setDrumPattern(doc.pattern);
+    if (doc.use432Hz !== undefined) setUse432(doc.use432Hz);
+    if (doc.loopOn !== undefined) setLoopOn(doc.loopOn);
+    if (doc.walkingBass !== undefined) setWalkingBass(doc.walkingBass);
+    if (doc.volume !== undefined) setVolume(doc.volume);
+    if (doc.locL !== undefined && doc.locR !== undefined) {
+      setLocL(doc.locL); setLocR(doc.locR);
+    }
+    if (doc.sampleLoop) {
+      const raw = doc.sampleLoop;
       const sl: SampleLoopCfg = {
         enabled: raw.enabled ?? false,
         sample: raw.sample ?? '',
@@ -920,16 +944,16 @@ export default function ChordApp() {
       };
       setSampleLoopState(sl);
       // Contexte grille chargée (tempo/sig de l'entrée, pas encore dans le state)
-      const bpb = parseInt(((entry.sig || '4/4').split('/')[0] || '4'), 10) || 4;
+      const bpb = parseInt(((doc.sig || '4/4').split('/')[0] || '4'), 10) || 4;
       engineRef.current?.setSampleLoop(
-        sl.enabled && sl.sample ? { ...sl, tempo: entry.tempo || 120, beatsPerBar: bpb } : null,
+        sl.enabled && sl.sample ? { ...sl, tempo: doc.tempo || 120, beatsPerBar: bpb } : null,
       );
     }
-    setProjectName(entry.name || null);
+    setProjectName(doc.name || null);
     setShowLoadModal(false);
-    setStatus(`📂 Grille « ${entry.name} » chargée`); setStatusColor('text-blue-400');
+    setStatus(`📂 Grille « ${doc.name} » chargée`); setStatusColor('text-blue-400');
     setTimeout(() => {
-      try { const grille = parseGrille(entry.input, entry.tempo); setChords(grille.chords); } catch {}
+      try { const grille = parseGrille(doc.input ?? '', doc.tempo || 120); setChords(grille.chords); } catch {}
     }, 50);
   };
 
@@ -1280,10 +1304,16 @@ export default function ChordApp() {
     reader.onload = (ev) => {
       try {
         const data = JSON.parse(ev.target?.result as string);
-        if (data.type === 'chordJAVA-grille' && data.input) {
+        const hasNotes = Array.isArray(data.pianoNotes)
+          ? Object.values(data.pianoNotes).some((n: unknown) => Array.isArray(n) && n.length > 0)
+          : Object.values(data.pianoNotes ?? {}).some((n: unknown) => Array.isArray(n) && n.length > 0);
+        // ⚠️ Accepter aussi les projets Navig : grille texte vide mais notes
+        // de piano roll présentes (l'ancienne condition `&& data.input`
+        // rejetait les exports de projets 100 % notes).
+        if (data.type === 'chordJAVA-grille' && (data.input || hasNotes)) {
           // Les instruments/paramètres importés ont priorité sur l'auto-config
           suppressAutoConfigRef.current = true;
-          setInput(data.input); setTempo(data.tempo || 120);
+          setInput(data.input ?? ''); setTempo(data.tempo || 120);
           if (data.sig) setSig(data.sig);
           if (data.tracks && data.tracks.length > 0) applyLoadedTracks(data.tracks);
           else {
@@ -1297,6 +1327,27 @@ export default function ChordApp() {
           if (data.use432Hz !== undefined) setUse432(data.use432Hz);
           if (data.loopOn !== undefined) setLoopOn(data.loopOn);
           if (data.walkingBass !== undefined) setWalkingBass(data.walkingBass);
+          if (data.volume !== undefined) setVolume(data.volume);
+          if (data.locL !== undefined && data.locR !== undefined) {
+            setLocL(data.locL); setLocR(data.locR);
+          }
+          // La boucle sample est exportée avec le projet : restaurée à
+          // l'import (comme Load/autosave — bug « sampleLoop perdu au
+          // round-trip export → import »).
+          if (data.sampleLoop) {
+            const raw = data.sampleLoop;
+            const sl: SampleLoopCfg = {
+              enabled: raw.enabled ?? false,
+              sample: raw.sample ?? '',
+              volume: raw.volume ?? DEFAULT_SAMPLE_VOLUME,
+              offsetMs: raw.offsetMs ?? 0,
+            };
+            setSampleLoopState(sl);
+            const bpb = parseInt(((data.sig || '4/4').split('/')[0] || '4'), 10) || 4;
+            engineRef.current?.setSampleLoop(
+              sl.enabled && sl.sample ? { ...sl, tempo: data.tempo || 120, beatsPerBar: bpb } : null,
+            );
+          }
           if (data.version >= 3 && data.pianoNotes) {
             setPianoNotes(data.pianoNotes);
           } else {
@@ -1304,7 +1355,7 @@ export default function ChordApp() {
           }
           setStatus(`📥 Grille importée depuis ${file.name}`); setStatusColor('text-green-400');
           setProjectName(file.name.replace(/\.json$/i, '').trim() || null);
-          setTimeout(() => { try { const grille = parseGrille(data.input, data.tempo || 120); setChords(grille.chords); } catch {} }, 50);
+          setTimeout(() => { try { const grille = parseGrille(data.input ?? '', data.tempo || 120); setChords(grille.chords); } catch {} }, 50);
         } else { setStatus('❌ Format de fichier invalide'); setStatusColor('text-red-400'); }
       } catch { setStatus('❌ Fichier JSON invalide'); setStatusColor('text-red-400'); }
     };
@@ -1620,6 +1671,9 @@ export default function ChordApp() {
           show={showSaveModal}
           onClose={() => setShowSaveModal(false)}
           onSave={handleSave}
+          initialName={projectName ?? DEFAULT_PROJECT_NAME}
+          existingFiles={savedGrilles.map(g => fileNameOf(g))}
+          currentFile={projectName ?? undefined}
         />
         <SaveModal
           show={showExportModal}

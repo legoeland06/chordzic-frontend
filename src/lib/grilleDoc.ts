@@ -1,0 +1,231 @@
+/**
+ * grilleDoc — sérialisation des projets chordZIC (format v3).
+ *
+ * Fonctions PURES, testables unitairement, partagées par :
+ * - l'auto-sauvegarde locale (localStorage) ;
+ * - la sauvegarde/chargement serveur (~/ChordZIC/grilles/*.json) ;
+ * - l'export/import JSON ;
+ * - la migration des anciennes grilles localStorage.
+ *
+ * Le document v3 contient TOUT le projet : grille texte, tempo, signature,
+ * pistes, notes des piano rolls, réglages musicaux (pattern, 432 Hz, loop,
+ * walking bass), boucle sample, volume, locators [L, R[ et nom du projet.
+ */
+import type { PianoNote } from './pianoRollTypes';
+import type { SampleLoopCfg } from './browserSynth';
+import type { TrackFx } from './audioEngine';
+import { FX_ZERO } from './audioEngine';
+
+/** Piste sérialisée (format v3, snake_case comme le backend). */
+export interface GrilleTrackDoc {
+  channel: number;
+  program?: number;
+  volume?: number;
+  mute?: boolean;
+  label?: string;
+  drums?: boolean;
+  bank_msb?: number;
+  bank_lsb?: number;
+  fx?: TrackFx;
+}
+
+/** Document de projet complet et sérialisable (format v3). */
+export interface GrilleDoc {
+  type: 'chordJAVA-grille';
+  version: 3;
+  input: string;
+  tempo: number;
+  sig: string;
+  tracks?: GrilleTrackDoc[];
+  pattern?: string;
+  use432Hz?: boolean;
+  loopOn?: boolean;
+  walkingBass?: boolean;
+  sampleLoop?: SampleLoopCfg;
+  projectName?: string | null;
+  volume?: number;
+  locL?: number;
+  locR?: number;
+  pianoNotes?: Record<number, PianoNote[]>;
+  name?: string;
+  savedAt?: string;
+  // Champs legacy v2 (drums/bass/arpeggios/nappes/instrument) — migrés.
+  drums?: boolean;
+  bass?: boolean;
+  arpeggios?: boolean;
+  nappes?: boolean;
+  instrument?: number;
+  [key: string]: unknown;
+}
+
+/**
+ * Entrée de la liste « Grilles sauvegardées » : nom + métadonnées légères
+ * (sans le contenu complet). Peut aussi porter le contenu complet dans le
+ * cas du repli local (serveur injoignable).
+ */
+export interface GrilleEntry {
+  file?: string;              // nom du fichier côté serveur
+  name: string;
+  date?: number | string;     // timestamp UNIX (serveur) ou date locale (ancien format)
+  input?: string;
+  tempo?: number;
+  sig?: string;
+  pianoNotes?: Record<number, PianoNote[]>;
+  tracks?: GrilleTrackDoc[];
+  pattern?: string;
+  use432Hz?: boolean;
+  loopOn?: boolean;
+  walkingBass?: boolean;
+  sampleLoop?: SampleLoopCfg;
+  projectName?: string | null;
+  volume?: number;
+  locL?: number;
+  locR?: number;
+}
+
+/** État du projet (extrait des states de ChordApp) — source de sérialisation. */
+export interface GrilleState {
+  input: string;
+  tempo: number;
+  sig: string;
+  tracks: Array<{ channel: number; program: number; volume: number; mute: boolean; label: string; drums?: boolean; bankMsb?: number; bankLsb?: number; fx?: TrackFx }>;
+  pattern: string;
+  use432: boolean;
+  loopOn: boolean;
+  walkingBass: boolean;
+  sampleLoop: SampleLoopCfg;
+  projectName: string | null;
+  volume: number;
+  locL: number;
+  locR: number;
+  pianoNotes: Record<number, PianoNote[]>;
+}
+
+/**
+ * Sanitise un nom de grille en nom de fichier sûr — MÊME logique que le
+ * serveur (grilles.rs) : caractères alphanumériques unicode + `_` + `-`,
+ * suites de `_` réduites, bords retirés, repli « grille » si vide.
+ */
+export function sanitizeGrilleName(name: string): string {
+  const cleaned = Array.from(name).map(c => {
+    return /[\p{L}\p{N}]/u.test(c) || c === '_' || c === '-' ? c : '_';
+  }).join('');
+  let out = '';
+  let prevUnderscore = false;
+  for (const c of cleaned) {
+    if (c === '_') {
+      if (prevUnderscore) continue;
+      prevUnderscore = true;
+    } else {
+      prevUnderscore = false;
+    }
+    out += c;
+  }
+  out = out.replace(/^_+|_+$/g, '');
+  return out || 'grille';
+}
+
+/** Nom de fichier (sans .json) depuis une entrée de liste. */
+export function fileNameOf(g: GrilleEntry): string {
+  const f = g.file ?? '';
+  return f.replace(/\.json$/i, '');
+}
+
+/** Construit le document v3 complet (partagé save/export/autosave). */
+export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown> = {}): GrilleDoc {
+  const hasPianoNotes = Object.keys(state.pianoNotes).length > 0 &&
+    Object.values(state.pianoNotes).some(notes => notes.length > 0);
+  return {
+    type: 'chordJAVA-grille',
+    version: 3,
+    input: state.input,
+    tempo: state.tempo,
+    sig: state.sig,
+    tracks: state.tracks.map(t => ({
+      channel: t.channel,
+      program: t.program,
+      volume: t.volume,
+      mute: t.mute,
+      label: t.label,
+      drums: t.drums ?? false,
+      bank_msb: t.bankMsb ?? 0,
+      bank_lsb: t.bankLsb ?? 0,
+      fx: t.fx ?? FX_ZERO,
+    })),
+    pattern: state.pattern,
+    use432Hz: state.use432,
+    loopOn: state.loopOn,
+    walkingBass: state.walkingBass,
+    sampleLoop: state.sampleLoop,
+    projectName: state.projectName,
+    volume: state.volume,
+    locL: state.locL,
+    locR: state.locR,
+    ...(hasPianoNotes ? { pianoNotes: state.pianoNotes } : {}),
+    ...extra,
+  };
+}
+
+/** Parse et valide un autosave localStorage. Retourne null si invalide. */
+export function parseAutosave(raw: string | null): GrilleDoc | null {
+  if (!raw) return null;
+  try {
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object' || data.type !== 'chordJAVA-grille') return null;
+    return data as GrilleDoc;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Planifie la migration des anciennes grilles localStorage vers le serveur.
+ * Une grille locale dont le nom SANITISÉ existe déjà côté serveur est en
+ * COLLISION : elle n'est pas migrée (l'écraserait) et doit rester en local
+ * (jamais de perte silencieuse).
+ */
+export function planMigration(
+  local: GrilleEntry[],
+  remoteFiles: Set<string>,
+): { toMigrate: GrilleEntry[]; collisions: GrilleEntry[] } {
+  const toMigrate: GrilleEntry[] = [];
+  const collisions: GrilleEntry[] = [];
+  for (const g of local) {
+    if (!g.name) continue;
+    const safe = sanitizeGrilleName(g.name);
+    if (remoteFiles.has(`${safe}.json`) || remoteFiles.has(safe)) {
+      collisions.push(g);
+    } else {
+      toMigrate.push(g);
+    }
+  }
+  return { toMigrate, collisions };
+}
+
+/**
+ * Convertit un ancien document (v2, champs drums/bass/arpeggios/nappes/
+ * instrument) vers le format v3 : construit `tracks` si absent.
+ * Mêmes règles que l'import v2 : mute = !flag, program = instrument.
+ */
+export function legacyToV3(doc: GrilleDoc): GrilleDoc {
+  const out: GrilleDoc = { ...doc };
+  if (Array.isArray(doc.tracks) && doc.tracks.length > 0) return out;
+
+  const tracks: GrilleTrackDoc[] = [];
+  const mk = (channel: number, program: number, muted: boolean, label: string): GrilleTrackDoc => ({
+    channel, program, volume: 60, mute: muted, label, drums: false,
+    bank_msb: 0, bank_lsb: 0, fx: FX_ZERO,
+  });
+  if (doc.drums !== undefined) tracks.push(mk(9, 1, !doc.drums, 'Drums'));
+  if (doc.bass !== undefined) tracks.push(mk(2, 33, !doc.bass, 'Bass'));
+  if (doc.arpeggios !== undefined) tracks.push(mk(0, 51, !doc.arpeggios, 'Lead'));
+  if (doc.nappes !== undefined) tracks.push(mk(3, 48, !doc.nappes, 'Nappes'));
+  if (doc.instrument !== undefined) {
+    const existing = tracks.find(t => t.channel === 0);
+    const program = Number(doc.instrument) || 51;
+    if (existing) existing.program = program;
+    else tracks.push(mk(0, program, false, 'Lead'));
+  }
+  if (tracks.length > 0) out.tracks = tracks;
+  return out;
+}

@@ -797,15 +797,28 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <p>
               <b className="text-white">Save / Load</b> utilisent le serveur : les grilles sont stockées en
               fichiers JSON dans <code className="text-gray-400">~/ChordZIC/grilles/</code> (nom, tempo, mesure,
-              pistes, pattern, 432 Hz et notes du piano roll).
+              pistes, pattern, 432 Hz, volume, locators [L, R[, boucle sample et notes du piano roll).
+            </p>
+            <p>
+              À l'ouverture du <b className="text-white">💾 Save</b>, le champ est <b className="text-white">pré-rempli
+              avec le nom du projet courant</b> (modifiable) : <b className="text-white">« sansTitre »</b> tant que
+              le projet n'a jamais été enregistré. Sauvegarder sous un nom qui <b className="text-white">existe déjà</b>
+              (autre grille) demande une <b className="text-white">confirmation « Écraser ? »</b> — ré-enregistrer la
+              même grille reste une simple mise à jour, sans confirmation.
             </p>
             <p>
               Le <b className="text-white">nom du projet courant</b> (grille chargée, sauvegardée ou importée,
               sans extension) s'affiche à côté du titre : <b className="text-white">chordZic — MonProjet</b>.
             </p>
             <p>
+              Dans <b className="text-white">📂 Load</b>, la liste affiche nom, début de grille et date
+              (la liste est légère ; le contenu complet est chargé au clic). Supprimer une grille (✕) demande
+              une <b className="text-white">confirmation</b> — jamais de suppression directe.
+            </p>
+            <p>
               <b className="text-white">📤 Export</b> télécharge un fichier <code className="text-gray-400">.json</code>
-              autonome ; <b className="text-white">📥 Import</b> le relit (les anciens formats sont convertis automatiquement).
+              autonome ; <b className="text-white">📥 Import</b> le relit (les anciens formats sont convertis
+              automatiquement, y compris les projets mode Navig à grille vide — contenu dans les notes).
             </p>
             <p>
               <b className="text-white">✨ Nouveau projet</b> (bouton <b className="text-fuchsia-400">Nouveau</b>,
@@ -823,11 +836,13 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <p>
               Depuis la v2.5, le projet est <b className="text-white">auto-sauvegardé automatiquement</b> dans
               le navigateur (localStorage) quelques centaines de ms après chaque modification : grille, tempo,
-              mesure, pistes, notes des piano rolls, pattern, 432 Hz… L'indicateur{' '}
+              mesure, pistes, notes des piano rolls, pattern, 432 Hz, <b className="text-white">volume, locators
+              [L, R[ et nom du projet</b>… L'indicateur{' '}
               <b className="text-emerald-400">💾 HH:MM</b> (à côté du statut) montre l'heure du dernier
               enregistrement. En cas d'<b className="text-white">actualisation (F5)</b> ou de fermeture
               accidentelle, la session est <b className="text-white">restaurée automatiquement</b> au
-              prochain chargement (« ♻️ Session restaurée ») : plus rien n'est perdu.
+              prochain chargement (« ♻️ Session restaurée ») : plus rien n'est perdu (le flush de fermeture
+              écrit le dernier état, même pendant la fenêtre d'attente de 800 ms).
             </p>
             <p className="text-xs text-gray-500">
               💡 L'auto-sauvegarde est locale au navigateur : elle ne remplace pas Save/Load (qui stockent
