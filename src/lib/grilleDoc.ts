@@ -195,6 +195,25 @@ export function parseAutosave(raw: string | null): GrilleDoc | null {
   }
 }
 
+/** Parse et valide un JSON importé (fichier .json exporté).
+ * Accepte les projets Navig : grille texte vide mais notes de piano roll
+ * présentes (l'ancienne condition `&& data.input` les rejetait).
+ * Retourne null si JSON invalide, mauvais type, ou ni grille ni notes. */
+export function parseImportedGrille(raw: string): GrilleDoc | null {
+  try {
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object' || data.type !== 'chordJAVA-grille') return null;
+    const doc = data as GrilleDoc;
+    const hasNotes = doc.pianoNotes
+      ? Object.values(doc.pianoNotes).some((n: unknown) => Array.isArray(n) && n.length > 0)
+      : false;
+    if (!doc.input && !hasNotes) return null;
+    return doc;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Planifie la migration des anciennes grilles localStorage vers le serveur.
  * Une grille locale dont le nom SANITISÉ existe déjà côté serveur est en

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildGrilleDoc,
   parseAutosave,
+  parseImportedGrille,
   planMigration,
   legacyToV3,
   sanitizeGrilleName,
@@ -124,8 +125,31 @@ describe('parseAutosave', () => {
   });
 });
 
-describe('planMigration', () => {
+describe('parseImportedGrille (export/import JSON)', () => {
+  it('accepte un document v3 complet', () => {
+    const doc = parseImportedGrille(JSON.stringify({ type: 'chordJAVA-grille', version: 3, input: '1:Cmaj7', tempo: 120, sig: '4/4' }));
+    expect(doc?.input).toBe('1:Cmaj7');
+  });
+
+  it('accepte un projet Navig (grille vide + notes)', () => {
+    const doc = parseImportedGrille(JSON.stringify({
+      type: 'chordJAVA-grille', version: 3, input: '', tempo: 90, sig: '4/4',
+      pianoNotes: { 0: [{ id: 'a', startTime: 0, pitch: 60, duration: 1, velocity: 100 }] },
+    }));
+    expect(doc?.pianoNotes?.[0]).toHaveLength(1);
+  });
+
+  it('rejette : JSON invalide, mauvais type, ni grille ni notes', () => {
+    expect(parseImportedGrille('{pas du json')).toBeNull();
+    expect(parseImportedGrille(JSON.stringify({ type: 'autre', input: '1:C' }))).toBeNull();
+    expect(parseImportedGrille(JSON.stringify({ type: 'chordJAVA-grille', input: '', pianoNotes: {} }))).toBeNull();
+  });
+});
+
+
   const remote = new Set(['Autumn_Leaves.json', 'Demo.json']);
+
+describe('planMigration', () => {
 
   it('collision sur nom SANITISÉ → grille conservée en local (pas migrée)', () => {
     const local = [

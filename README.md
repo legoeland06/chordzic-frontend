@@ -348,7 +348,7 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*417 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*443 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
 

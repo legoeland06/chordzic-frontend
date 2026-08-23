@@ -38,6 +38,13 @@ interface HelpModalProps {
   onClose: () => void;
 }
 
+/** Filtre les rubriques d'aide par mots-clés (titre + keys) — pur, testé. */
+export function filterSections<T extends { title: string; keys: string }>(sections: T[], query: string): T[] {
+  return sections.filter(s =>
+    !query.trim() || (s.title + ' ' + s.keys).toLowerCase().includes(query.trim().toLowerCase())
+  );
+}
+
 /** Petite section avec titre + contenu. */
 function Section({ id, icon, title, children, onSpeak, speaking }: {
   id: string; icon: string; title: string; children: React.ReactNode;
@@ -167,9 +174,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
     { id: 'depannage', icon: '🛠️', title: 'Dépannage', keys: 'pas de son fluidsynth midi muet erreur' },
   ];
 
-  const filtered = sections.filter(s =>
-    !query.trim() || (s.title + ' ' + s.keys).toLowerCase().includes(query.trim().toLowerCase())
-  );
+  const filtered = filterSections(sections, query);
 
   return (
     <div

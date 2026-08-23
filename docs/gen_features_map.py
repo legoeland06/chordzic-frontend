@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+"""Génère docs/features-map.html — carte INTERACTIVE des features de chordZIC V2.
+Chaque feature est cliquable → panneau de détail avec les fichiers
+d'implémentation (liens locaux), les fonctions clés, les routes backend et
+les tests associés. Les chemins sont vérifiés avant génération.
+"""
+
+import html as H
+import json
+import os
+
+FE = "/home/legoeland/Dev/chord-frontend"      # repo frontend
+BE = "/home/legoeland/Dev/zic_dev/dev/play_chords/server-rs"  # repo backend
+
+W, Hh = 1640, 1180
+
+# ── Données : domaines + features détaillées ────────────────────────────
+# files: (chemin relatif frontend, note) · server: (chemin relatif backend, note)
+# tests: chemins relatifs frontend (vérifiés)
+DOMAINS = [
+    {
+        "key": "modes", "x": 40, "y": 40, "w": 500, "h": 330,
+        "color": "#2563eb", "bg": "#eff6ff", "border": "#bfdbfe", "icon": "🎹",
+        "title": "Modes & Interface",
+        "features": [
+            {"label": "Mode Live — saisie d'accords + piano", "note": "Le mode par défaut : grille d'accords texte + LivePiano pour la reco. Bascule via browserAudio=false.",
+             "files": [("src/components/ChordApp.tsx", "état browserAudio + orchestration"), ("src/components/ChordInput.tsx", "saisie texte"), ("src/components/LiveSettingsBar.tsx", "réglages musicaux")],
+             "server": [("src/main.rs", "routes /play /config /stop")], "tests": []},
+            {"label": "Mode Navig — vue DAW", "note": "Rendu WAV silencieux (Web Audio) + pistes, piano rolls, mixage. setNavigMode bascule le moteur.",
+             "files": [("src/components/DawView.tsx", "vue DAW complète"), ("src/lib/browserSynth.ts", "lecture WAV"), ("src/components/ChordApp.tsx", "setNavigMode / pré-remplissage seed")],
+             "server": [("src/render.rs", "rendu WAV hors-ligne"), ("src/main.rs", "routes /navig-*")], "tests": []},
+            {"label": "Mode PostProd — bounce + édition audio", "note": "Bounce multitrack → session d'édition audio (clips, faders, coupes).",
+             "files": [("src/components/PostProdView.tsx", "éditeur multipiste"), ("src/lib/postProdEngine.ts", "moteur d'édition"), ("src/lib/postProdTypes.ts", "types session/pistes")],
+             "server": [("src/render.rs", "POST /render-tracks")], "tests": [("src/lib/postProdTypes.test.ts", "types + helpers")]},
+            {"label": "LivePiano 88 touches cliquable", "note": "A0→C8, multi-touches, envoi note-on/off via file FIFO (ordre garanti).",
+             "files": [("src/components/LivePiano.tsx", "rendu + interactions"), ("src/lib/livePiano.ts", "mapping touches/notes"), ("src/lib/pianoNote.ts", "file FIFO d'envoi")],
+             "server": [("src/live_input.rs", "réception des notes")], "tests": [("src/lib/livePiano.test.ts", "mapping"), ("src/lib/pianoNote.test.ts", "FIFO")]},
+            {"label": "Badge 🎛️ son Roland (3 sources)", "note": "Badge cliquable sur le panneau : thru / Surge XT / FluidSynth, avec ⏳ et ⚠️.",
+             "files": [("src/components/LiveSettingsBar.tsx", "badge + état"), ("src/components/InstrumentPicker.tsx", "sélecteur complet"), ("src/lib/liveInstrument.ts", "état persisté + API")],
+             "server": [("src/live_instrument.rs", "moteur live (thru/vst3/fluid)")], "tests": [("src/lib/liveInstrument.test.ts", "état + API")]},
+            {"label": "Panneaux, statut, mode tactile", "note": "Panneaux rétractables (contenu monté), barre de statut, inhibition contextmenu/zoom tactile.",
+             "files": [("src/components/CollapsiblePanel.tsx", "panneau rétractable"), ("src/components/ChordApp.tsx", "status + onContextMenu")],
+             "server": [], "tests": [("src/components/CollapsiblePanel.test.tsx", "monté/replié")]},
+            {"label": "HelpModal : doc + lecture vocale", "note": "Documentation utilisateur recherchable, lue à voix haute par Piper (proxy serveur).",
+             "files": [("src/components/HelpModal.tsx", "doc + filterSections")],
+             "server": [("src/main.rs", "POST /tts → Piper")], "tests": [("src/components/HelpModal.test.tsx", "rendu + recherche")]},
+        ],
+    },
+    {
+        "key": "saisie", "x": 570, "y": 40, "w": 500, "h": 330,
+        "color": "#0891b2", "bg": "#ecfeff", "border": "#a5f3fc", "icon": "🎼",
+        "title": "Saisie & Reconnaissance",
+        "features": [
+            {"label": "Grille texte : durées + silences", "note": "Format « temps:chiffrage » (4/2/1/8/16), silences 4:_ — parseur pur et testé.",
+             "files": [("src/components/ChordInput.tsx", "champ de saisie"), ("src/types/chord.ts", "parseGrille + types")],
+             "server": [], "tests": [("src/lib/chordParse.test.ts", "parseur")]},
+            {"label": "Analyse automatique (600 ms)", "note": "Re-parse debouncé à chaque frappe, plus de bouton Analyser.",
+             "files": [("src/components/ChordApp.tsx", "useEffect analyse auto")], "server": [], "tests": []},
+            {"label": "Reco d'accords MIDI temps réel", "note": "Notes tenues du Roland → accord reconnu (ordre d'appui conservé), affiché en très gros.",
+             "files": [("src/lib/chordRecognition.ts", "reconnaissance"), ("src/components/PianoLivePanel.tsx", "affichage + insertion")],
+             "server": [("src/live_input.rs", "notes tenues /live-input")], "tests": [("src/lib/chordRecognition.test.ts", "reco")]},
+            {"label": "Auto-insertion par timer", "note": "Timer 1-5 s : le dernier accord entendu s'insère tout seul (suspendu pendant la lecture).",
+             "files": [("src/components/PianoLivePanel.tsx", "timer d'auto-insertion")], "server": [], "tests": [("src/components/PianoLivePanel.test.tsx", "timer fake")]},
+            {"label": "Modals accord (lecture / détail)", "note": "Modal circulaire en lecture + modal d'édition détaillée de l'accord.",
+             "files": [("src/components/ChordNowModal.tsx", "accord en lecture"), ("src/components/ChordDetailModal.tsx", "édition")],
+             "server": [], "tests": [("src/components/ChordNowModal.test.tsx", "rendu")]},
+            {"label": "Drag & drop de la grille", "note": "Réordonnancement des accords par glisser-déposer, input reconstruit.",
+             "files": [("src/components/ChordApp.tsx", "handleDrop + rebuildInputFromChords")], "server": [], "tests": [("src/lib/grilleInput.test.ts", "moveChord + inputFromChords")]},
+            {"label": "Autocomplétion du chiffrage", "note": "Suggestions basées sur le dernier accord tapé (harmonie voisine).",
+             "files": [("src/lib/autocomplete.ts", "suggestions"), ("src/components/ChordInput.tsx", "affichage")],
+             "server": [], "tests": [("src/lib/autocomplete.test.ts", "suggestions")]},
+        ],
+    },
+    {
+        "key": "pianoroll", "x": 1100, "y": 40, "w": 500, "h": 330,
+        "color": "#16a34a", "bg": "#f0fdf4", "border": "#bbf7d0", "icon": "🎹",
+        "title": "Piano Roll & Pistes",
+        "features": [
+            {"label": "Piano roll intégré + modal ⛶", "note": "Éditeur de notes par piste, modal plein écran avec fit-to-height.",
+             "files": [("src/components/PianoRoll.tsx", "éditeur"), ("src/lib/pianoRollCoords.ts", "conversion temps/pixels")],
+             "server": [], "tests": [("src/lib/pianoRollCoords.test.ts", "coordonnées")]},
+            {"label": "Édition complète (snap, quantiser…)", "note": "Dessin, sélection, snap 1/32→1/1 + triolets, quantiser, undo/redo, drag multi-notes sans quantization.",
+             "files": [("src/lib/pianoRollEngine.ts", "moteur d'édition pur"), ("src/components/PianoRoll.tsx", "UI")],
+             "server": [], "tests": [("src/lib/pianoRollEngine.test.ts", "édition + drag")]},
+            {"label": "Copier / coller inter-pistes", "note": "Presse-papiers global, collage miroir aux mêmes emplacements, fusion annulable.",
+             "files": [("src/lib/projectClipboard.ts", "presse-papiers")], "server": [],
+             "tests": [("src/lib/projectClipboard.test.ts", "copier/coller")]},
+            {"label": "REC MIDI + play-along", "note": "Enregistrement horodaté du clavier (décompte 4 temps, autres pistes en accompagnement).",
+             "files": [("src/lib/recMidi.ts", "session REC"), ("src/components/ChordApp.tsx", "playMidiAll")],
+             "server": [("src/live_input.rs", "RecSession horodatée"), ("src/main.rs", "/rec-midi /navig-play-midi")],
+             "tests": [("src/lib/recMidi.test.ts", "logique REC")]},
+            {"label": "Pistes dynamiques", "note": "Ajout instrument/drums, suppression confirmée, réordonnancement drag & drop, canaux 1-15.",
+             "files": [("src/components/ChordApp.tsx", "addTrack/removeTrack/reorder"), ("src/lib/trackChannels.ts", "nextChannel")],
+             "server": [], "tests": [("src/lib/trackChannels.test.ts", "choix du canal")]},
+            {"label": "Mixeur (MUTE, faders, effets)", "note": "Table de mixage : fader-vumètre, effets reverb/chorus/delay/drive par piste.",
+             "files": [("src/components/DawView.tsx", "table de mixage"), ("src/lib/audioEngine.ts", "application effets")],
+             "server": [("src/render.rs", "effets au rendu WAV")], "tests": []},
+            {"label": "Instruments par piste (SFZ/VST3/SF2)", "note": "Drag & drop d'un instrument sur une piste → utilisé au rendu WAV (SFZ, Surge, SoundFonts).",
+             "files": [("src/lib/browserSynth.ts", "deriveRenderEngine + RenderInstrument"), ("src/components/InstrumentPicker.tsx", "sélecteur")],
+             "server": [("src/engine.rs", "moteurs de rendu sfz/vst3/sf2")], "tests": [("src/lib/renderInstruments.test.ts", "dérivation moteur")]},
+        ],
+    },
+    {
+        "key": "lecture", "x": 40, "y": 430, "w": 500, "h": 330,
+        "color": "#16a34a", "bg": "#f0fdf4", "border": "#bbf7d0", "icon": "🔊",
+        "title": "Lecture & Audio",
+        "features": [
+            {"label": "Lecture MIDI temps réel", "note": "Séquence d'accords → MIDI FluidSynth/Roland, highlight synchronisé.",
+             "files": [("src/lib/audioEngine.ts", "playGrille + highlight")],
+             "server": [("src/main.rs", "POST /play"), ("src/midi.rs", "sortie MIDI")], "tests": []},
+            {"label": "Lecture Navig : WAV Web Audio", "note": "Rendu complet puis lecture par le navigateur, boucle sample synchronisée.",
+             "files": [("src/lib/browserSynth.ts", "playBufferFrom/loopBufferFor")],
+             "server": [("src/render.rs", "rendu WAV")], "tests": [("src/lib/sampleLoop.test.ts", "recadrage")]},
+            {"label": "Play-along MIDI (toutes pistes)", "note": "Envoi de toutes les pistes sur le port choisi (Roland), exclut la piste en REC.",
+             "files": [("src/components/ChordApp.tsx", "playMidiAll + excludeChannel"), ("src/lib/backendRequests.ts", "tracksToApi")],
+             "server": [("src/main.rs", "/navig-play-midi /navig-stop-midi")], "tests": [("src/lib/backendRequests.test.ts", "mapping API")]},
+            {"label": "Walking bass enrichi", "note": "Ligne diatonique : tonalité détectée (24 gammes), tierce/septième sous la fondamentale, runs xN.",
+             "files": [],
+             "server": [("src/walking.rs", "generate_walking_line + detect_key"), ("src/render.rs", "génération des notes"), ("src/midi.rs", "play_seq")],
+             "tests": []},
+            {"label": "6 patterns batterie + pompe", "note": "Rock/pop/funk… + pompe skank (contretemps 8e) + accent 2&4.",
+             "files": [("src/lib/audioEngine.ts", "setPattern")],
+             "server": [("src/patterns.rs", "patterns batterie")], "tests": []},
+            {"label": "432 Hz, volume, repeat [L, R[", "note": "Pitch bend 432 Hz, master volume, boucle [L, R[ (locators) avec buffer tronqué à R.",
+             "files": [("src/lib/audioEngine.ts", "set432Hz/setVolume"), ("src/components/LoopControl.tsx", "locators"), ("src/lib/browserSynth.ts", "_rebuildLoopBuffer")],
+             "server": [("src/midi.rs", "boucle serveur start/end")], "tests": []},
+            {"label": "Métronome + extraction + MP3", "note": "Clic paramétrable (sortie dédiée), extraction WAV, export de section [L,R[ en MP3 320 kbit/s.",
+             "files": [("src/components/ClickControl.tsx", "clic"), ("src/lib/clickPrefs.ts", "préférences"), ("src/lib/wavToMp3.ts", "conversion lamejs")],
+             "server": [("src/click.rs", "métronome serveur")], "tests": [("src/lib/wavToMp3.test.ts", "sanitisation + conversion"), ("src/lib/clickPrefs.test.ts", "préférences")]},
+        ],
+    },
+    {
+        "key": "pads", "x": 1100, "y": 430, "w": 500, "h": 330,
+        "color": "#ea580c", "bg": "#fff7ed", "border": "#fed7aa", "icon": "🥁",
+        "title": "Samples, Pads & MPE",
+        "features": [
+            {"label": "Boucle sample recadrée sur la mesure", "note": "Période forcée à un multiple exact de la mesure, offset mémorisé par sample, mixé à l'extraction.",
+             "files": [("src/lib/sampleLoop.ts", "recadrage"), ("src/lib/sampleOffsets.ts", "offsets persistés"), ("src/lib/browserSynth.ts", "setSampleLoop")],
+             "server": [], "tests": [("src/lib/sampleLoop.test.ts", "recadrage"), ("src/lib/sampleOffsets.test.ts", "persistance")]},
+            {"label": "64 pads Push (import, loop, tempo)", "note": "8×8 pads échantillonnés : import avec tempo détecté, retrigger, loop, métronome quantifié.",
+             "files": [("src/components/mpe/PushPadGrid.tsx", "grille + lecteur PadPlayer"), ("src/lib/padBank.ts", "banque pure")],
+             "server": [("src/main.rs", "routes /pad-*"), ("src/samples.rs", "stockage des samples")],
+             "tests": [("src/lib/padBank.test.ts", "banque")]},
+            {"label": "Modes 🔀 Mix / ① Single + 👥 groupes", "note": "Mix = empilement ; Single = coupe les autres ; groupes synchronisés au battement.",
+             "files": [("src/components/mpe/PushPadGrid.tsx", "gameMode + setPadGroup"), ("src/lib/padBank.ts", "swapPadSlots")],
+             "server": [], "tests": [("src/lib/padBank.test.ts", "swap + groupes")]},
+            {"label": "ROLI RISE 2 — 25 keywaves", "note": "Touches pleine/½ hauteur, pose multi-doigts juste, bend par translation, vibrato horizontal.",
+             "files": [("src/components/mpe/Rise2Keywaves.tsx", "rendu + gestes"), ("src/lib/mpe/gestures.ts", "mapping pur")],
+             "server": [], "tests": [("src/lib/mpe/gestures.test.ts", "mapping"), ("src/components/mpe/Rise2Keywaves.test.tsx", "gestes")]},
+            {"label": "Seaboard strip tactile", "note": "X = bend, Y = timbre CC74, molette = pression ; retour auto au centre ou maintien.",
+             "files": [("src/components/mpe/MpeStrip.tsx", "strip"), ("src/components/mpe/ExpressionFrame.tsx", "cadre commun")],
+             "server": [], "tests": [("src/components/mpe/MpeStrip.test.tsx", "gestes pointer")]},
+            {"label": "Expression MPE (range, LFO, cible)", "note": "Range ±2..48 (RPN 0), LFO vibrato sin/tri/carré, cible Auto/Roland/PC, REC horodaté.",
+             "files": [("src/components/mpe/ExpressionFrame.tsx", "contrôles"), ("src/lib/mpe/api.ts", "appels /mpe"), ("src/lib/mpe/types.ts", "état MPE")],
+             "server": [("src/mpe.rs", "injection MIDI en direct")], "tests": [("src/components/mpe/ExpressionFrame.test.tsx", "contrôles + reset")]},
+        ],
+    },
+    {
+        "key": "sauvegarde", "x": 40, "y": 820, "w": 500, "h": 320,
+        "color": "#d97706", "bg": "#fffbeb", "border": "#fde68a", "icon": "💾",
+        "title": "Sauvegarde & Sessions",
+        "features": [
+            {"label": "Autosave localStorage fiable", "note": "Debounce 800 ms + flush beforeunload du DERNIER état (ref mis à jour immédiatement).",
+             "files": [("src/components/ChordApp.tsx", "effet autosave + beforeunload"), ("src/lib/grilleDoc.ts", "buildGrilleDoc/parseAutosave")],
+             "server": [], "tests": [("src/lib/grilleDoc.test.ts", "round-trip autosave")]},
+            {"label": "Save / Load serveur (JSON v3)", "note": "Documents complets (~/ChordZIC/grilles) : pistes, notes, réglages, volume, locators, sample loop.",
+             "files": [("src/components/SaveLoadModal.tsx", "modals"), ("src/components/ChordApp.tsx", "handleSave/handleLoad")],
+             "server": [("src/grilles.rs", "save_grille + fichiers JSON")], "tests": [("src/components/SaveLoadModal.test.tsx", "modals")]},
+            {"label": "Liste légère + GET complet", "note": "GET /grilles = métadonnées ; le contenu complet est chargé au clic (GET /grilles/:name).",
+             "files": [("src/components/ChordApp.tsx", "refreshGrilles + handleLoad")],
+             "server": [("src/grilles.rs", "list_grilles (léger) + get_grille (complet)")], "tests": []},
+            {"label": "Save pré-rempli + écrasement confirmé", "note": "Nom du projet pré-rempli (« sansTitre »), confirmation si le nom sanitisé existe (autre grille).",
+             "files": [("src/components/SaveLoadModal.tsx", "initialName + pendingOverwrite"), ("src/lib/grilleDoc.ts", "sanitizeGrilleName")],
+             "server": [], "tests": [("src/components/SaveLoadModal.test.tsx", "pré-remplissage + écrasement")]},
+            {"label": "Suppression de grille confirmée", "note": "Jamais de suppression directe : confirmation dans le LoadModal avant DELETE.",
+             "files": [("src/components/SaveLoadModal.tsx", "pendingDelete")],
+             "server": [("src/grilles.rs", "delete_grille")], "tests": [("src/components/SaveLoadModal.test.tsx", "suppression")]},
+            {"label": "Migration locale → serveur sans perte", "note": "Collisions de noms conservées en local, contenu complet migré, legacy v2 → v3.",
+             "files": [("src/lib/grilleDoc.ts", "planMigration + legacyToV3"), ("src/components/ChordApp.tsx", "migrateLocalStorage")],
+             "server": [], "tests": [("src/lib/grilleDoc.test.ts", "migration")]},
+            {"label": "Export/Import JSON complet", "note": "Projets Navig inclus (grille vide + notes), boucle sample restaurée, anciens formats convertis.",
+             "files": [("src/components/ChordApp.tsx", "doExport + handleImport"), ("src/lib/grilleDoc.ts", "parseImportedGrille")],
+             "server": [], "tests": [("src/lib/grilleDoc.test.ts", "parseImportedGrille")]},
+        ],
+    },
+    {
+        "key": "backend", "x": 1100, "y": 820, "w": 500, "h": 320,
+        "color": "#dc2626", "bg": "#fef2f2", "border": "#fecaca", "icon": "⚙️",
+        "title": "Backend Rust — serveur :4000",
+        "features": [
+            {"label": "Serveur Axum + frontend embarqué", "note": "Routes HTTP + rust-embed (feature standalone) : le frontend React est dans le binaire.",
+             "files": [], "server": [("src/main.rs", "routes + FrontendAssets")], "tests": []},
+            {"label": "MIDI out + FluidSynth", "note": "Sortie MIDI (midir), auto-détection du port Roland, FluidSynth pour le son PC.",
+             "files": [], "server": [("src/midi.rs", "connexion + envoi")], "tests": []},
+            {"label": "Live input (reco, écho, sustain)", "note": "Notes tenues du pianiste, écho MIDI + program change de la piste, pédale de sustain relayée.",
+             "files": [], "server": [("src/live_input.rs", "monitor + echo + sustain")], "tests": []},
+            {"label": "Moteur live 3 sources", "note": "thru / Surge XT (thread dédié, callback try_lock) / FluidSynth ; preset à chaud au démarrage.",
+             "files": [], "server": [("src/live_instrument.rs", "engine_loop + engine_start")], "tests": []},
+            {"label": "Rendu WAV multi-moteurs", "note": "FluidSynth, SFZ (Sfizz), VST3 (Surge), SF2 par piste ; normalisation anti-saturation.",
+             "files": [], "server": [("src/render.rs", "rendu hors-ligne"), ("src/engine.rs", "moteurs"), ("src/external_render.rs", "rendu périphérique")], "tests": []},
+            {"label": "Samples, métronome, REC MIDI", "note": "Samples uploadés/recadrés, métronome /navig-*, session d'enregistrement horodatée.",
+             "files": [], "server": [("src/samples.rs", "échantillons"), ("src/click.rs", "métronome"), ("src/live_input.rs", "RecSession")], "tests": []},
+            {"label": "TTS Piper, MPE, grilles", "note": "Proxy /tts vers Piper, routes /mpe (injection MIDI), persistance des grilles.",
+             "files": [], "server": [("src/main.rs", "proxy TTS"), ("src/mpe.rs", "état MPE"), ("src/grilles.rs", "save/list/get/delete")], "tests": []},
+        ],
+    },
+]
+
+CENTER = {
+    "x": 570, "y": 430, "w": 500, "h": 330,
+    "color": "#7c3aed", "bg": "#f5f3ff", "border": "#ddd6fe", "icon": "🎵",
+    "title": "chordZIC V2 — cœur de l'application",
+    "sub": "React 19 + TypeScript · Backend Rust (Axum) · FluidSynth / Surge XT / Sfizz",
+    "features": [
+        "Le pianiste joue (Roland) → reco d'accords → grille → arrangement",
+        "Deux vues complémentaires : Live (accords) et Navig (DAW)",
+        "Clique sur une feature pour voir son implémentation (code, routes, tests)",
+    ],
+}
+
+# ── Vérification des chemins ────────────────────────────────────────────
+missing = []
+def check(path, repo):
+    full = os.path.join(repo, path)
+    if not os.path.exists(full):
+        missing.append(f"{path} (dans {repo})")
+
+for dom in DOMAINS:
+    for feat in dom["features"]:
+        for p, _ in feat.get("files", []): check(p, FE)
+        for p, _ in feat.get("server", []): check(p, BE)
+        for p, _ in feat.get("tests", []): check(p, FE)
+
+if missing:
+    print("⚠️ FICHIERS MANQUANTS (liens désactivés) :")
+    for m in missing: print("  -", m)
+else:
+    print("✅ Tous les chemins de code existent")
+
+# ── Rendu SVG ───────────────────────────────────────────────────────────
+def render_panel(d):
+    x, y, w, h = d["x"], d["y"], d["w"], d["h"]
+    out = [f'<g>']
+    out.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="14" fill="{d["bg"]}" stroke="{d["color"]}" stroke-width="2"/>')
+    title = H.escape(f"{d['icon']} {d['title']}")
+    out.append(f'<text x="{x+18}" y="{y+32}" font-size="16" font-weight="700" fill="{d["color"]}">{title}</text>')
+    out.append(f'<line x1="{x+14}" y1="{y+46}" x2="{x+w-14}" y2="{y+46}" stroke="{d["border"]}" stroke-width="2"/>')
+    ty = y + 74
+    for i, f in enumerate(d["features"]):
+        fid = f"{d['key']}-{i}"
+        out.append(
+            f'<text x="{x+18}" y="{ty}" font-size="12" fill="#1f2937" class="feat" '
+            f'onclick="showDetail(\'{fid}\')" onmouseover="this.style.fill=\'{d["color"]}\'" '
+            f'onmouseout="this.style.fill=\'#1f2937\'" cursor="pointer">'
+            f'<tspan font-weight="700" fill="{d["color"]}">▸ </tspan>{H.escape(f["label"])}</text>'
+        )
+        ty += 30
+    out.append('</g>')
+    return "\n".join(out)
+
+def render_center(d):
+    x, y, w, h = d["x"], d["y"], d["w"], d["h"]
+    out = [f'<g>']
+    out.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="14" fill="{d["bg"]}" stroke="{d["color"]}" stroke-width="2.5"/>')
+    title = H.escape(f"{d['icon']} {d['title']}")
+    out.append(f'<text x="{x+18}" y="{y+32}" font-size="17" font-weight="800" fill="{d["color"]}">{title}</text>')
+    out.append(f'<line x1="{x+14}" y1="{y+46}" x2="{x+w-14}" y2="{y+46}" stroke="{d["border"]}" stroke-width="2"/>')
+    ty = y + 80
+    for f in d["features"]:
+        out.append(f'<text x="{x+18}" y="{ty}" font-size="12.5" fill="#374151">• {H.escape(f)}</text>')
+        ty += 30
+    out.append(f'<text x="{x+18}" y="{ty+8}" font-size="12.5" font-weight="600" fill="{d["color"]}">{H.escape(d["sub"])}</text>')
+    out.append('</g>')
+    return "\n".join(out)
+
+panels = [render_panel(d) for d in DOMAINS] + [render_center(CENTER)]
+
+ccx, ccy = CENTER["x"] + 250, CENTER["y"] + 165
+conns = []
+for d in DOMAINS:
+    conns.append(f'<line x1="{ccx}" y1="{ccy}" x2="{d["x"]+250}" y2="{d["y"]+20}" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="5,4"/>')
+
+# ── JSON des features pour le panneau de détail ─────────────────────────
+def linkify(path, repo):
+    full = os.path.join(repo, path)
+    if os.path.exists(full):
+        if repo == FE:
+            href = "../" + path
+        else:
+            href = "file://" + full
+        return {"path": path, "href": href}
+    return {"path": path, "href": None}
+
+feats_json = []
+for dom in DOMAINS:
+    for i, f in enumerate(dom["features"]):
+        feats_json.append({
+            "id": f"{dom['key']}-{i}",
+            "domain": dom["title"],
+            "color": dom["color"],
+            "label": f["label"],
+            "note": f["note"],
+            "files": [linkify(p, FE) | {"note": n} for p, n in f.get("files", [])],
+            "server": [linkify(p, BE) | {"note": n} for p, n in f.get("server", [])],
+            "tests": [linkify(p, FE) for p, _ in f.get("tests", [])],
+        })
+
+html = f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<title>chordZIC V2 — Carte des fonctionnalités → code</title>
+<style>
+  body {{ margin: 0; background: #111827; font-family: 'Segoe UI', system-ui, sans-serif; }}
+  .wrap {{ max-width: 1680px; margin: 0 auto; padding: 20px; }}
+  h1 {{ color: #e5e7eb; font-size: 22px; margin: 8px 0 4px; }}
+  .sub {{ color: #9ca3af; font-size: 13px; margin-bottom: 12px; }}
+  .legend {{ display: flex; gap: 18px; flex-wrap: wrap; color: #d1d5db; font-size: 12px; margin-bottom: 6px; }}
+  .legend span {{ display: inline-flex; align-items: center; gap: 6px; }}
+  .sw {{ width: 12px; height: 12px; border-radius: 3px; display: inline-block; }}
+  svg {{ background: #0f172a; border-radius: 12px; }}
+  .feat {{ user-select: none; }}
+  /* Panneau de détail */
+  #detail {{ position: fixed; top: 0; right: 0; width: 560px; height: 100vh; background: #1f2937;
+             border-left: 3px solid #4b5563; box-shadow: -8px 0 24px rgba(0,0,0,.5);
+             transform: translateX(105%); transition: transform .25s ease; z-index: 50; overflow-y: auto; }}
+  #detail.open {{ transform: translateX(0); }}
+  #detail .inner {{ padding: 22px 24px 40px; }}
+  #detail h2 {{ color: #fff; font-size: 17px; margin: 0 0 4px; }}
+  #detail .dom {{ font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 10px; }}
+  #detail .note {{ color: #d1d5db; font-size: 13px; line-height: 1.55; margin: 0 0 18px; }}
+  #detail h3 {{ color: #9ca3af; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin: 16px 0 8px; }}
+  #detail .file {{ background: #111827; border: 1px solid #374151; border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; }}
+  #detail .file a {{ color: #60a5fa; font-family: 'Cascadia Code', Consolas, monospace; font-size: 12px; text-decoration: none; }}
+  #detail .file a:hover {{ text-decoration: underline; }}
+  #detail .file .n {{ color: #9ca3af; font-size: 11px; margin-top: 2px; }}
+  #detail .file .miss {{ color: #f87171; font-family: monospace; font-size: 12px; }}
+  #close {{ position: sticky; top: 14px; float: right; background: #374151; border: none; color: #e5e7eb;
+            width: 30px; height: 30px; border-radius: 8px; font-size: 15px; cursor: pointer; }}
+  #close:hover {{ background: #4b5563; }}
+  .hint {{ color: #6b7280; font-size: 11.5px; margin-bottom: 10px; }}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🗺️ chordZIC V2 — Carte des fonctionnalités → implémentation</h1>
+  <div class="sub">Clique sur une feature ▸ pour voir le code qui l'implémente (fichiers, routes backend, tests) · généré le 24/08/2026</div>
+  <div class="legend">
+    <span><span class="sw" style="background:#7c3aed"></span> Cœur</span>
+    <span><span class="sw" style="background:#2563eb"></span> Interface & modes</span>
+    <span><span class="sw" style="background:#0891b2"></span> Saisie / reco</span>
+    <span><span class="sw" style="background:#16a34a"></span> Édition & lecture</span>
+    <span><span class="sw" style="background:#ea580c"></span> Samples / MPE</span>
+    <span><span class="sw" style="background:#d97706"></span> Persistance</span>
+    <span><span class="sw" style="background:#dc2626"></span> Backend</span>
+  </div>
+  <svg viewBox="0 0 {W} {Hh}" width="{W}" height="{Hh}" xmlns="http://www.w3.org/2000/svg">
+    {chr(10).join(conns)}
+    {chr(10).join(panels)}
+  </svg>
+</div>
+
+<aside id="detail">
+  <div class="inner">
+    <button id="close" onclick="closeDetail()">✕</button>
+    <div class="dom" id="d-dom"></div>
+    <h2 id="d-label"></h2>
+    <p class="note" id="d-note"></p>
+    <h3>📁 Frontend — implémentation</h3>
+    <div id="d-files"></div>
+    <h3>⚙️ Backend — routes & moteurs</h3>
+    <div id="d-server"></div>
+    <h3>🧪 Tests</h3>
+    <div id="d-tests"></div>
+  </div>
+</aside>
+
+<script>
+const FEATURES = {json.dumps(feats_json, ensure_ascii=False)};
+
+function fileHtml(item) {{
+  if (!item.href) return '<div class="file"><span class="miss">⚠ ' + item.path + ' (introuvable)</span></div>';
+  const n = item.note ? '<div class="n">' + item.note + '</div>' : '';
+  return '<div class="file"><a href="' + item.href + '" target="_blank">' + item.path + '</a>' + n + '</div>';
+}}
+
+function showDetail(id) {{
+  const f = FEATURES.find(x => x.id === id);
+  if (!f) return;
+  document.getElementById('d-dom').textContent = f.domain;
+  document.getElementById('d-dom').style.color = f.color;
+  document.getElementById('d-label').textContent = f.label;
+  document.getElementById('d-note').textContent = f.note;
+  document.getElementById('d-files').innerHTML = f.files.length
+    ? f.files.map(fileHtml).join('') : '<div class="hint">Feature purement serveur — voir colonne Backend.</div>';
+  document.getElementById('d-server').innerHTML = f.server.length
+    ? f.server.map(fileHtml).join('') : '<div class="hint">Aucune route backend dédiée (logique 100 % frontend).</div>';
+  document.getElementById('d-tests').innerHTML = f.tests.length
+    ? f.tests.map(fileHtml).join('') : '<div class="hint">Pas de test unitaire dédié (couvert par les tests de module voisins).</div>';
+  document.getElementById('detail').classList.add('open');
+}}
+function closeDetail() {{ document.getElementById('detail').classList.remove('open'); }}
+document.addEventListener('keydown', e => {{ if (e.key === 'Escape') closeDetail(); }});
+</script>
+</body>
+</html>"""
+
+with open("docs/features-map.html", "w") as f:
+    f.write(html)
+print("OK — docs/features-map.html généré")

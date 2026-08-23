@@ -13,7 +13,7 @@ import { Sparkles, Music } from 'lucide-react';
 import { parseChord, parseGrille, ChordData } from '../types/chord';
 import { hasPlayableContent, hasSaveableContent } from '../lib/playGuard';
 import type { PianoNote } from '../lib/pianoRollTypes';
-import { AudioEngine, TrackConfig, createTrack, FX_ZERO } from '../lib/audioEngine';
+import { AudioEngine, TrackConfig, createTrack } from '../lib/audioEngine';
 import type { Renderer } from '../lib/renderMode';
 import type { SampleLoopCfg } from '../lib/browserSynth';
 import { deriveRenderEngine } from '../lib/browserSynth';
@@ -40,6 +40,7 @@ import { wavBlobToMp3, sanitizeFileName } from '../lib/wavToMp3';
 import {
   buildGrilleDoc,
   parseAutosave,
+  parseImportedGrille,
   planMigration,
   legacyToV3,
   normalizeSampleLoop,
@@ -48,6 +49,9 @@ import {
   GrilleEntry,
   GrilleDoc,
 } from '../lib/grilleDoc';
+import { moveChord, inputFromChords } from '../lib/grilleInput';
+import { nextChannel } from '../lib/trackChannels';
+import { tracksToApi } from '../lib/backendRequests';
 import {
   fetchLiveInstrument,
   loadSavedLiveInstrument,
@@ -271,8 +275,8 @@ export default function ChordApp() {
   const suppressAutoConfigRef = useRef(false);
 
   // ── Pistes dynamiques : ajout / suppression ────────────────────────
-  /** Canaux MIDI proposés pour une nouvelle piste instrument (le 9 est réservé aux drums). */
-  const AVAILABLE_CHANNELS = [1, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
+  /** Canaux MIDI proposés pour une nouvelle piste instrument (le 9 est réservé aux drums).
+   * (défini dans lib/trackChannels.ts — testé unitairement) */
   /** Choix affiché à l'ajout de piste (null = modale fermée). */
   const [showAddTrack, setShowAddTrack] = useState(false);
 
@@ -281,14 +285,8 @@ export default function ChordApp() {
    * 'drums' = percussion / kit drums (canal 9 s'il est libre, sinon canaux
    *           libres — le backend programme la banque percussion GM2). */
   const addTrack = (kind: 'inst' | 'drums') => {
-    const used = new Set(tracks.map(t => t.channel));
-    let ch: number | undefined;
-    if (kind === 'drums') {
-      // Canal drums GM (9) prioritaire s'il est libre, sinon canal libre
-      ch = !used.has(9) ? 9 : AVAILABLE_CHANNELS.find(c => !used.has(c));
-    } else {
-      ch = AVAILABLE_CHANNELS.find(c => !used.has(c));
-    }
+    // Canal drums GM (9) prioritaire s'il est libre, sinon canal libre
+    const ch = nextChannel(tracks.map(t => t.channel), kind);
     if (ch === undefined) {
       setStatus('❌ Tous les canaux MIDI sont utilisés'); setStatusColor('text-red-400');
       setShowAddTrack(false);
@@ -878,7 +876,7 @@ export default function ChordApp() {
   // ─── Drag & Drop ────────────────────────────────────────────────
 
   const rebuildInputFromChords = (newChords: ChordData[]) => {
-    const newInput = newChords.map(c => `${c.time}:${c.chiffrage}`).join(' ');
+    const newInput = inputFromChords(newChords);
     setInput(newInput); setChords(newChords);
     if (newChords.length > 0) setLastChiffrage(newChords[newChords.length - 1].chiffrage);
     setStatus('🔀 Grille réordonnée'); setStatusColor('text-blue-400');
@@ -888,9 +886,7 @@ export default function ChordApp() {
   const handleDragOver = (e: React.DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; };
   const handleDrop = (targetIdx: number) => {
     if (dragIdx === null || dragIdx === targetIdx) { setDragIdx(null); return; }
-    const newChords = [...chords];
-    const [moved] = newChords.splice(dragIdx, 1);
-    newChords.splice(targetIdx, 0, moved);
+    const newChords = moveChord(chords, dragIdx, targetIdx);
     setDragIdx(null);
     rebuildInputFromChords(newChords);
   };
@@ -1089,10 +1085,7 @@ export default function ChordApp() {
       tempo, sig,
       pattern: drumPattern, walking: walkingBass,
       master_vol: volume,
-      tracks: tracks.map(t => ({
-        channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
-        drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
-      })),
+      tracks: tracksToApi(tracks, { banks: false }),
       ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
       ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
       section_start: locL,
@@ -1152,10 +1145,7 @@ export default function ChordApp() {
     const body: Record<string, unknown> = {
       sequence, tempo, pattern: drumPattern, walking: walkingBass, sig,
       loop_enabled: loopOn,
-      tracks: tracks.map(t => ({
-        channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
-        drums: t.drums ?? false, bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, effects: t.fx ?? FX_ZERO,
-      })),
+      tracks: tracksToApi(tracks),
       master_vol: volume,
       custom_notes: customNotes.length > 0 ? customNotes : undefined,
       custom_channels: customChannels.length > 0 ? customChannels : undefined,
@@ -1208,10 +1198,7 @@ export default function ChordApp() {
       const customChannels = customChannelsOf(pianoNotes);
       const body: Record<string, unknown> = {
         sequence, tempo, pattern: drumPattern, walking: walkingBass, sig,
-        tracks: tracks.map(t => ({
-          channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
-          drums: t.drums ?? false, bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, effects: t.fx ?? FX_ZERO,
-        })),
+        tracks: tracksToApi(tracks),
         master_vol: volume,
         custom_notes: customNotes.length > 0 ? customNotes : undefined,
         custom_channels: customChannels.length > 0 ? customChannels : undefined,
@@ -1277,14 +1264,10 @@ export default function ChordApp() {
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
-        const data = JSON.parse(ev.target?.result as string);
-        const hasNotes = Array.isArray(data.pianoNotes)
-          ? Object.values(data.pianoNotes).some((n: unknown) => Array.isArray(n) && n.length > 0)
-          : Object.values(data.pianoNotes ?? {}).some((n: unknown) => Array.isArray(n) && n.length > 0);
-        // ⚠️ Accepter aussi les projets Navig : grille texte vide mais notes
-        // de piano roll présentes (l'ancienne condition `&& data.input`
-        // rejetait les exports de projets 100 % notes).
-        if (data.type === 'chordJAVA-grille' && (data.input || hasNotes)) {
+        // Parse + validation (type, grille OU notes présentes — les projets
+        // Navig à grille vide sont acceptés) : logique testée dans grilleDoc.
+        const data = parseImportedGrille(ev.target?.result as string);
+        if (data) {
           // Les instruments/paramètres importés ont priorité sur l'auto-config
           suppressAutoConfigRef.current = true;
           setInput(data.input ?? ''); setTempo(data.tempo || 120);

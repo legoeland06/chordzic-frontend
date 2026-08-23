@@ -1,0 +1,51 @@
+/**
+ * Tests de la construction des corps de requêtes backend.
+ * Couvre les features Lecture MIDI / Play-along / Bounce / Export de section
+ * (le mapping des pistes vers le format API était dupliqué 4× dans ChordApp).
+ */
+import { describe, expect, it } from 'vitest';
+import { tracksToApi } from './backendRequests';
+import type { TrackConfig } from './audioEngine';
+
+function track(partial: Partial<TrackConfig> & { channel: number }): TrackConfig {
+  return {
+    label: `P${partial.channel}`, program: 1, volume: 100, mute: false,
+    ...partial,
+  } as TrackConfig;
+}
+
+describe('tracksToApi', () => {
+  it('mappe les champs au format snake_case attendu par le backend', () => {
+    const api = tracksToApi([
+      track({ channel: 0, program: 51, volume: 60, mute: true, drums: true, bankMsb: 1, bankLsb: 2 }),
+    ]);
+    expect(api[0]).toEqual({
+      channel: 0, program: 51, volume: 60, mute: true, drums: true,
+      bank_msb: 1, bank_lsb: 2,
+      effects: { reverb: 0, chorus: 0, delay: 0, drive: 0 },
+    });
+  });
+
+  it('drums et banks par défaut quand absents', () => {
+    const api = tracksToApi([track({ channel: 2 })]);
+    expect(api[0].drums).toBe(false);
+    expect(api[0].bank_msb).toBe(0);
+    expect(api[0].bank_lsb).toBe(0);
+  });
+
+  it('les effets de piste sont conservés', () => {
+    const fx = { reverb: 40, chorus: 0, delay: 25, drive: 10 };
+    const api = tracksToApi([track({ channel: 5, fx })]);
+    expect(api[0].effects).toEqual(fx);
+  });
+
+  it('opts.banks=false : pas de bank_msb/lsb (rendu de section /render-wav)', () => {
+    const api = tracksToApi([track({ channel: 0 })], { banks: false });
+    expect(api[0]).not.toHaveProperty('bank_msb');
+    expect(api[0]).not.toHaveProperty('bank_lsb');
+  });
+
+  it('liste vide → liste vide', () => {
+    expect(tracksToApi([])).toEqual([]);
+  });
+});
