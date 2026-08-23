@@ -126,8 +126,6 @@ function ExpressionFrame({ title, icon, onClose, pad: Pad }: ExpressionFrameProp
     if (g.lfoDepth !== undefined) setLfoDepth(g.lfoDepth);
   }, []);
 
-  const effBend = server.effective_bend ?? bend;
-
   const sendRange = (r: number) => { setPitchRange(r); void sendMpe({ pitch_range_st: r }); };
   const sendLfo = (patch: { lfo_freq?: number; lfo_depth_st?: number; lfo_shape?: LfoShapeName }) => {
     if (patch.lfo_freq !== undefined) setLfoFreq(patch.lfo_freq);

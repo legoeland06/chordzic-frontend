@@ -161,7 +161,6 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
 
   // Lecteur Web Audio (créé au montage — déclenché par un clic → autoplay OK)
   const playerRef = useRef<PadPlayer | null>(null);
-  const [playerReady, setPlayerReady] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const pendingIndexRef = useRef<number | null>(null);
 
@@ -176,7 +175,6 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
       setArmed(new Set()); // le beat est passé : les pads armés ont joué
     };
     playerRef.current = player;
-    setPlayerReady(true);
     // Recharge les buffers des pads déjà assignés
     stored.slots.forEach((s, i) => {
       if (s.file) void player.load(i, padSampleUrl(s.file));

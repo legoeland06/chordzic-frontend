@@ -3,7 +3,6 @@
  */
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
-  PAD_COLS,
   PAD_COUNT,
   EMPTY_PAD_COLOR,
   PadPlayer,
@@ -387,7 +386,7 @@ describe('PadPlayer — boucle recadrée sur la grille métronomique', () => {
       length: len,
       sampleRate: sr,
       duration: len / sr,
-      getChannelData: (ch: number) => new Float32Array(len),
+      getChannelData: (_ch: number) => new Float32Array(len),
     });
     const fakeCtx = {
       destination: {},

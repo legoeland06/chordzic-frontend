@@ -29,7 +29,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   BEND_CENTER,
-  StripGesture,
   locateKeywave,
   translationToBend,
   wheelToPressure,

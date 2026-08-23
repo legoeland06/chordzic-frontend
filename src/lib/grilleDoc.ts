@@ -15,6 +15,7 @@ import type { PianoNote } from './pianoRollTypes';
 import type { SampleLoopCfg } from './browserSynth';
 import type { TrackFx } from './audioEngine';
 import { FX_ZERO } from './audioEngine';
+import { DEFAULT_SAMPLE_VOLUME } from './sampleLoop';
 
 /** Piste sérialisée (format v3, snake_case comme le backend). */
 export interface GrilleTrackDoc {
@@ -129,6 +130,22 @@ export function sanitizeGrilleName(name: string): string {
 export function fileNameOf(g: GrilleEntry): string {
   const f = g.file ?? '';
   return f.replace(/\.json$/i, '');
+}
+
+/** Normalise une config de boucle sample chargée (autosave/Load/Import) :
+ * les champs manquants d'un vieux document retombent sur les défauts. */
+export function normalizeSampleLoop(raw: Partial<SampleLoopCfg> | undefined | null): SampleLoopCfg {
+  return {
+    enabled: raw?.enabled ?? false,
+    sample: raw?.sample ?? '',
+    volume: raw?.volume ?? DEFAULT_SAMPLE_VOLUME,
+    offsetMs: raw?.offsetMs ?? 0,
+  };
+}
+
+/** Battements par mesure depuis une signature « 4/4 » (numérateur), défaut 4. */
+export function beatsPerBarOf(sig: string): number {
+  return parseInt((sig || '4/4').split('/')[0] || '4', 10) || 4;
 }
 
 /** Construit le document v3 complet (partagé save/export/autosave). */

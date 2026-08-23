@@ -42,7 +42,8 @@ import {
   parseAutosave,
   planMigration,
   legacyToV3,
-  sanitizeGrilleName,
+  normalizeSampleLoop,
+  beatsPerBarOf,
   fileNameOf,
   GrilleEntry,
   GrilleDoc,
@@ -504,49 +505,78 @@ export default function ChordApp() {
   // ── RESTAURATION automatique de la session (anti-perte à l'actualisation) ──
   // Au démarrage, si une auto-sauvegarde locale existe (même projet, même
   // navigateur), elle est restaurée : grille, tempo, mesure, pistes, notes
-  // des piano rolls, pattern, 432 Hz. Plus rien n'est perdu en appuyant F5.
+  // des piano rolls, pattern, 432 Hz, volume, locators, boucle sample.
+  // Plus rien n'est perdu en appuyant F5.
+
+  /** Applique une boucle sample chargée (autosave/Load/Import) : état React
+   * + moteur Navig — le contexte grille (tempo/sig) est ajouté à l'appel
+   * moteur pour que le sample soit RECADRÉ sur la mesure. */
+  const applySampleLoop = (raw: SampleLoopCfg | undefined, sigStr: string, tempoN: number) => {
+    const sl = normalizeSampleLoop(raw);
+    setSampleLoopState(sl);
+    engineRef.current?.setSampleLoop(
+      sl.enabled && sl.sample
+        ? { ...sl, tempo: tempoN || 120, beatsPerBar: beatsPerBarOf(sigStr) }
+        : null,
+    );
+  };
+
+  /** Applique un document grille complet à l'état du projet — partagé par la
+   * restauration autosave et le Load serveur (les deux doivent restaurer
+   * EXACTEMENT les mêmes champs). Le nom du projet est fourni par l'appelant
+   * (autosave : projectName du doc ; Load : nom de la grille). */
+  const applyGrilleDoc = (doc: GrilleEntry | GrilleDoc, projectNameValue: string | null) => {
+    // Les instruments/paramètres sauvegardés ont priorité sur l'auto-config
+    suppressAutoConfigRef.current = true;
+    setInput(doc.input ?? ''); setTempo(doc.tempo ?? 120); setSig(doc.sig ?? '4/4');
+    setPianoNotes(doc.pianoNotes ?? {});
+    // Les pistes de la grille REMPLACENT celles du projet courant (les
+    // pistes orphelines de la session précédente sont retirées).
+    if (doc.tracks && doc.tracks.length > 0) applyLoadedTracks(doc.tracks);
+    if (doc.pattern) setDrumPattern(doc.pattern);
+    if (doc.use432Hz !== undefined) setUse432(doc.use432Hz);
+    if (doc.loopOn !== undefined) setLoopOn(doc.loopOn);
+    if (doc.walkingBass !== undefined) setWalkingBass(doc.walkingBass);
+    if (doc.volume !== undefined) setVolume(doc.volume);
+    if (doc.locL !== undefined && doc.locR !== undefined) {
+      setLocL(doc.locL); setLocR(doc.locR);
+    }
+    if (doc.sampleLoop) applySampleLoop(doc.sampleLoop, doc.sig ?? '', doc.tempo ?? 120);
+    setProjectName(projectNameValue);
+    // Parse différé (les accords sont recalculés après que le state est posé)
+    setTimeout(() => {
+      try { const grille = parseGrille(doc.input ?? '', doc.tempo || 120); setChords(grille.chords); } catch {}
+    }, 50);
+  };
+
+  /** Convertit les notes des piano rolls au format backend (custom_notes) —
+   * partagé par la lecture Navig, l'export de section, le MIDI et le bounce. */
+  const pianoNotesToCustom = (notes: Record<number, PianoNote[]>) =>
+    Object.entries(notes).flatMap(([ch, chNotes]) =>
+      (chNotes as PianoNote[]).map(n => ({
+        channel: parseInt(ch),
+        start_time: n.startTime,
+        pitch: n.pitch,
+        duration: n.duration,
+        velocity: n.velocity,
+      }))
+    );
+
+  /** Canaux en mode PianoRoll (ouverts/édités) — les autres canaux
+   * continuent de jouer en mode classique. */
+  const customChannelsOf = (notes: Record<number, PianoNote[]>) => Object.keys(notes).map(Number);
+
   useEffect(() => {
     const data = parseAutosave(localStorage.getItem(AUTOSAVE_KEY));
     if (!data) return;
     // ⚠️ NE PAS exiger data.input non vide : un projet mode Navig a une
     // grille vide (contenu dans les notes) — l'autosave doit se restaurer
     // quand même (bug « plus aucune persistance après F5 »).
-    suppressAutoConfigRef.current = true;
-    if (data.tempo) setTempo(data.tempo);
-    if (data.sig) setSig(data.sig);
-    setInput(data.input ?? '');
-    setPianoNotes(data.pianoNotes ?? {});
-    if (data.tracks && data.tracks.length > 0) applyLoadedTracks(data.tracks);
-    if (data.pattern) setDrumPattern(data.pattern);
-    if (data.use432Hz !== undefined) setUse432(data.use432Hz);
-    if (data.loopOn !== undefined) setLoopOn(data.loopOn);
-    if (data.walkingBass !== undefined) setWalkingBass(data.walkingBass);
-    if (data.volume !== undefined) setVolume(data.volume);
-    if (data.locL !== undefined && data.locR !== undefined) {
-      setLocL(data.locL); setLocR(data.locR);
-    }
-    if (data.sampleLoop) {
-      const raw = data.sampleLoop;
-      const sl: SampleLoopCfg = {
-        enabled: raw.enabled ?? false,
-        sample: raw.sample ?? '',
-        volume: raw.volume ?? DEFAULT_SAMPLE_VOLUME,
-        offsetMs: raw.offsetMs ?? 0,
-      };
-      setSampleLoopState(sl);
-      // Contexte grille chargé (tempo/sig locaux, pas encore dans le state)
-      const bpb = parseInt(((data.sig || '4/4').split('/')[0] || '4'), 10) || 4;
-      engineRef.current?.setSampleLoop(
-        sl.enabled && sl.sample ? { ...sl, tempo: data.tempo || 120, beatsPerBar: bpb } : null,
-      );
-    }
+    const projectName = typeof data.projectName === 'string' && data.projectName ? data.projectName : null;
+    applyGrilleDoc(data, projectName);
     setLastAutosaveAt(data.savedAt ? new Date(data.savedAt).getTime() : Date.now());
-    setProjectName(typeof data.projectName === 'string' && data.projectName ? data.projectName : null);
     setStatus('♻️ Session restaurée (sauvegarde automatique locale)');
     setStatusColor('text-green-400');
-    setTimeout(() => {
-      try { const grille = parseGrille(data.input ?? '', data.tempo || 120); setChords(grille.chords); } catch {}
-    }, 50);
   }, []);
 
   // ── AUTO-SAUVEGARDE locale : debounce après chaque changement d'état ──
@@ -796,15 +826,7 @@ export default function ChordApp() {
     // Convertir les pianoNotes en customNotes pour le backend (calculé
     // AVANT le garde-fou : la lecture Navig doit marcher avec des notes
     // même si la grille Live est vide).
-    const customNotes = Object.entries(pianoNotes).flatMap(([ch, notes]) =>
-      (notes as PianoNote[]).map(n => ({
-        channel: parseInt(ch),
-        start_time: n.startTime,
-        pitch: n.pitch,
-        duration: n.duration,
-        velocity: n.velocity,
-      }))
-    );
+    const customNotes = pianoNotesToCustom(pianoNotes);
     // Rien à jouer : alerte UNIQUEMENT si la grille ET les notes sont vides.
     if (!hasPlayableContent(chordsToPlay.length, customNotes.length)) {
       setStatus('❌ Rien à jouer — entre des accords (Live) ou des notes (Navig)');
@@ -830,7 +852,7 @@ export default function ChordApp() {
 
     // Canaux en mode PianoRoll (ouverts/édités) — les autres canaux
     // continuent de jouer en mode classique
-    const customChannels = Object.keys(pianoNotes).map(Number);
+    const customChannels = customChannelsOf(pianoNotes);
 
     const grille = { titre: 'Session', tempo, chords: chordsToPlay };
     // En mode Navig (rendu WAV), le WAV sera disponible à l'extraction
@@ -917,44 +939,11 @@ export default function ChordApp() {
         if (res.ok) doc = await res.json();
       } catch { /* repli : on garde l'entrée légère */ }
     }
-    // Les instruments/paramètres sauvegardés ont priorité sur l'auto-config
-    suppressAutoConfigRef.current = true;
-    setInput(doc.input ?? ''); setTempo(doc.tempo ?? 120); setSig(doc.sig ?? '4/4');
-    // Restaurer les notes du PianoRoll (ancien format sans le champ → aucune)
-    setPianoNotes(doc.pianoNotes ?? {});
-    // v3 : restaurer aussi les réglages (tracks, pattern, 432Hz)
-    // Les pistes de la grille REMPLACENT celles du projet courant (les
-    // pistes orphelines de la session précédente sont retirées).
-    if (doc.tracks && doc.tracks.length > 0) applyLoadedTracks(doc.tracks);
-    if (doc.pattern) setDrumPattern(doc.pattern);
-    if (doc.use432Hz !== undefined) setUse432(doc.use432Hz);
-    if (doc.loopOn !== undefined) setLoopOn(doc.loopOn);
-    if (doc.walkingBass !== undefined) setWalkingBass(doc.walkingBass);
-    if (doc.volume !== undefined) setVolume(doc.volume);
-    if (doc.locL !== undefined && doc.locR !== undefined) {
-      setLocL(doc.locL); setLocR(doc.locR);
-    }
-    if (doc.sampleLoop) {
-      const raw = doc.sampleLoop;
-      const sl: SampleLoopCfg = {
-        enabled: raw.enabled ?? false,
-        sample: raw.sample ?? '',
-        volume: raw.volume ?? DEFAULT_SAMPLE_VOLUME,
-        offsetMs: raw.offsetMs ?? 0,
-      };
-      setSampleLoopState(sl);
-      // Contexte grille chargée (tempo/sig de l'entrée, pas encore dans le state)
-      const bpb = parseInt(((doc.sig || '4/4').split('/')[0] || '4'), 10) || 4;
-      engineRef.current?.setSampleLoop(
-        sl.enabled && sl.sample ? { ...sl, tempo: doc.tempo || 120, beatsPerBar: bpb } : null,
-      );
-    }
-    setProjectName(doc.name || null);
+    // Même application que la restauration autosave (tous les champs :
+    // grille, tempo, mesure, pistes, notes, réglages, volume, locators…).
+    applyGrilleDoc(doc, doc.name || null);
     setShowLoadModal(false);
     setStatus(`📂 Grille « ${doc.name} » chargée`); setStatusColor('text-blue-400');
-    setTimeout(() => {
-      try { const grille = parseGrille(doc.input ?? '', doc.tempo || 120); setChords(grille.chords); } catch {}
-    }, 50);
   };
 
   const handleDeleteSave = async (id: string) => {
@@ -1085,18 +1074,13 @@ export default function ChordApp() {
       lastParsedInput.current = input;
       try { chordsToExport = parseGrille(input, tempo).chords; } catch { /* grille conservée */ }
     }
-    const customNotes = Object.entries(pianoNotes).flatMap(([ch, notes]) =>
-      (notes as PianoNote[]).map(n => ({
-        channel: parseInt(ch), start_time: n.startTime, pitch: n.pitch,
-        duration: n.duration, velocity: n.velocity,
-      }))
-    );
+        const customNotes = pianoNotesToCustom(pianoNotes);
     if (!hasPlayableContent(chordsToExport.length, customNotes.length)) {
       setStatus('❌ Rien à exporter — entre des accords (Live) ou des notes (Navig)');
       setStatusColor('text-red-400');
       return;
     }
-    const customChannels = Object.keys(pianoNotes).map(Number);
+    const customChannels = customChannelsOf(pianoNotes);
     // Moteur instruments libres : dérivé de la sélection (SFZ prioritaire
     // si les deux types sont mélangés — chaque canal porte son propre moteur).
     const renderEngine = deriveRenderEngine(renderInstruments);
@@ -1163,13 +1147,8 @@ export default function ChordApp() {
       return false;
     }
     const sequence = chords.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time }));
-    const customNotes = Object.entries(pianoNotes).flatMap(([ch, notes]) =>
-      (notes as PianoNote[]).map(n => ({
-        channel: parseInt(ch), start_time: n.startTime, pitch: n.pitch,
-        duration: n.duration, velocity: n.velocity,
-      }))
-    );
-    const customChannels = Object.keys(pianoNotes).map(Number);
+        const customNotes = pianoNotesToCustom(pianoNotes);
+    const customChannels = customChannelsOf(pianoNotes);
     const body: Record<string, unknown> = {
       sequence, tempo, pattern: drumPattern, walking: walkingBass, sig,
       loop_enabled: loopOn,
@@ -1225,13 +1204,8 @@ export default function ChordApp() {
     setStatus('⏳ Bounce multitrack…'); setStatusColor('text-blue-400');
     try {
       const sequence = chords.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time }));
-      const customNotes = Object.entries(pianoNotes).flatMap(([ch, notes]) =>
-        (notes as PianoNote[]).map(n => ({
-          channel: parseInt(ch), start_time: n.startTime, pitch: n.pitch,
-          duration: n.duration, velocity: n.velocity,
-        }))
-      );
-      const customChannels = Object.keys(pianoNotes).map(Number);
+      const customNotes = pianoNotesToCustom(pianoNotes);
+      const customChannels = customChannelsOf(pianoNotes);
       const body: Record<string, unknown> = {
         sequence, tempo, pattern: drumPattern, walking: walkingBass, sig,
         tracks: tracks.map(t => ({
@@ -1335,18 +1309,7 @@ export default function ChordApp() {
           // l'import (comme Load/autosave — bug « sampleLoop perdu au
           // round-trip export → import »).
           if (data.sampleLoop) {
-            const raw = data.sampleLoop;
-            const sl: SampleLoopCfg = {
-              enabled: raw.enabled ?? false,
-              sample: raw.sample ?? '',
-              volume: raw.volume ?? DEFAULT_SAMPLE_VOLUME,
-              offsetMs: raw.offsetMs ?? 0,
-            };
-            setSampleLoopState(sl);
-            const bpb = parseInt(((data.sig || '4/4').split('/')[0] || '4'), 10) || 4;
-            engineRef.current?.setSampleLoop(
-              sl.enabled && sl.sample ? { ...sl, tempo: data.tempo || 120, beatsPerBar: bpb } : null,
-            );
+            applySampleLoop(data.sampleLoop, data.sig ?? '', data.tempo || 120);
           }
           if (data.version >= 3 && data.pianoNotes) {
             setPianoNotes(data.pianoNotes);

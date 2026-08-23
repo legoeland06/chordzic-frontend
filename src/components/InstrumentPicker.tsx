@@ -15,10 +15,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { backendUrl } from '../lib/chordUtils';
 import {
-  fetchLiveInstrument, fetchSoundfonts, fetchSurgePresets,
-  filterPresets, formatSize, GM_PROGRAMS, groupPresets,
+  fetchSoundfonts, fetchSurgePresets,
+  filterPresets, formatSize, GM_PROGRAMS,
   LiveInstrumentState, LiveSource, nextSource, RenderInstrument,
-  setLiveInstrument, SoundfontInfo, stepInList, SurgePreset,
+  SoundfontInfo, stepInList, SurgePreset,
 } from '../lib/liveInstrument';
 
 interface Props {

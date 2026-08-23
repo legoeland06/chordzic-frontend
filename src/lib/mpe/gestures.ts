@@ -6,7 +6,7 @@
  * vibrato LFO).
  */
 
-import { BEND_CENTER, TIMBRE_CENTER } from './types';
+import { BEND_CENTER } from './types';
 
 /** Position X (0-1) → pitch bend 14-bit (0-16383). */
 export function xToBend(x: number): number {

@@ -199,6 +199,11 @@ Grille de **64 pads (8×8)** échantillonnés : import de samples (wav/mp3/ogg/f
   bords) ;
 - **🔁 Mode LOOP par défaut** : les samples **bouclent en continu** jusqu'au ■ Stop (toggle
   🔁 Loop ON/OFF, persistant — OFF = one-shot) ; un nouvel appui redéclenche la boucle ;
+- **🔀 Mix / ① Single** : Mix = chaque clic mixe le pad avec ceux déjà lancés ;
+  Single = chaque pad coupe TOUS les autres (sources + serveur) avant de se lancer ;
+  persistant ;
+- **👥 Groupes de pads** : sélection successive (surlignage jaune) → « ✓ Grouper (N) » ;
+  un clic sur un pad groupé déclenche TOUT le groupe au même battement (armés ensemble) ;
 - **⏱ Tempo importé par pad** : détecté automatiquement à l'import (badge ⚡N, ajustable au
   survol) ;
 - **🎵 Métronome synchronisé** : le premier appui démarre un métronome au tempo du pad ; tous
@@ -228,8 +233,23 @@ de lecture (🖥 navigateur et 🖧 serveur).
 
 ## Sauvegarde
 
-- **Autosave local** (localStorage, debounce 800 ms + flush beforeunload) — F5 ne perd rien
+- **Autosave local** (localStorage, debounce 800 ms + flush beforeunload) — F5 ne perd
+  rien, même pendant la fenêtre d'attente : le flush écrit le **dernier état connu**
 - Save / Load / Import côté serveur (JSON) ; **« Nouveau » garde le mode courant**
+- **💾 Save pré-rempli** : nom du projet courant (modifiable, « sansTitre » si jamais
+  enregistré) ; écraser un AUTRE fichier → confirmation « Écraser ? » ; ré-enregistrer
+  la même grille = simple mise à jour
+- **📂 Load** : liste légère (nom, début de grille, date — le contenu complet est chargé
+  au clic via `GET /grilles/:name`) ; suppression avec **confirmation** (jamais directe)
+- **Persistance complète** : grille, tempo, mesure, pistes, notes des piano rolls, pattern,
+  432 Hz, boucle sample, **volume, locators [L, R[ et nom du projet** — restaurés par
+  Load, Import et l'autosave (F5)
+- **Import** : accepte les projets Navig (grille vide + notes), restaure tous les réglages
+  (dont la boucle sample) ; la **migration** des anciennes grilles locales est sans perte
+  (collisions de noms conservées en local, jamais purgées)
+- **Export ✂ [L, R[ → MP3** : conversion navigateur (320 kbit/s), nom
+  `<titre>_<tempo>_<pos1>_<pos2>.mp3`
+- Sérialisation centralisée dans `src/lib/grilleDoc.ts` (pur, testé)
 
 ## Post-production
 
@@ -269,7 +289,9 @@ src/
 │                 #              # PushPadGrid (module Push 3 — pads)
 ├── lib/          # audioEngine, browserSynth, livePiano, pitchesToNotes,
 │                 # chordRecognition, pianoRollEngine, playGuard, navPosition,
-│                 # sampleLoop, projectClipboard, postProdEngine, playhead…
+│                 # sampleLoop, projectClipboard, postProdEngine, playhead,
+│                 # grilleDoc (sérialisation v3 : buildGrilleDoc, planMigration,
+│                 #              legacyToV3, sanitizeGrilleName)…
 │                 # mpe/         # types, api (/mpe*), gestures (mapping pur)
 └── types/
 ```
@@ -326,12 +348,23 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*374 tests unitaires (Vitest) — tsc strict à 0 erreur*
-
----
+*417 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
 
+- **v2.7.6 (23/08/2026)** — 🐛 Sauvegarde des sessions : flush beforeunload fiable
+  (dernier état connu, même pendant le debounce de 800 ms), migration localStorage
+  sans perte (collisions de noms conservées, contenu complet migré, legacy → v3),
+  persistance complète (volume, locators [L, R[, nom du projet), Save pré-rempli
+  (« sansTitre ») + confirmation d'écrasement, suppression de grille confirmée,
+  import des projets Navig + boucle sample, liste /grilles légère (contenu chargé
+  au clic). Module `grilleDoc.ts` + 28 tests.
+- **v2.7.5 (23/08/2026)** — 🐛 Repeat [L, R[ fiable en lecture Audio (buffer tronqué
+  à R) ; déplacement multi-notes sans quantization (snap sur la note de référence).
+- **v2.7.4 (23/08/2026)** — 🐛 Fix 4 bugs : Roland absent → FluidSynth à l'ouverture,
+  insertion Live suspendue pendant la lecture, walking bass sans bouton Analyser
+  (régénération auto), walking bass sur accords multipliés (xN) + enrichissement
+  (harmonie complète, approches diatoniques, tierce/septième sous la fondamentale).
 - **v2.7.3 (21/08/2026)** — 🎛️ Sélecteur d'instruments : moteur live 3 sources
   (thru Roland / Surge XT → haut-parleurs du Roland / FluidSynth GM), navigation
   clavier ←/→ et ↑/↓, best-of ⭐ par catégorie, drag & drop par piste pour le

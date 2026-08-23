@@ -120,7 +120,7 @@ describe('throttleTrailing', () => {
   it('aucun appel sans événement', () => {
     vi.useFakeTimers();
     const fn = vi.fn();
-    const t = throttleTrailing(fn, 30);
+    throttleTrailing(fn, 30); // retour ignoré : on ne teste que l'absence d'appel
     vi.advanceTimersByTime(200);
     expect(fn).not.toHaveBeenCalled();
   });

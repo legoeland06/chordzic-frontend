@@ -388,8 +388,9 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               « Push 3 — pads »</b>.
             </p>
             <p className="font-bold text-white mt-3">📥 Importer des samples</p>
-            <Row k="Bouton Importer" v="Importe un fichier audio (wav / mp3 / ogg / flac / m4a / aiff, max 25 Mo) vers le premier pad libre — sinon le pad 1 (remplacé)." />
+            <Row k="Bouton Importer" v="Importe un fichier audio (wav / mp3 / ogg / flac / m4a / aiff, max 25 Mo) vers le premier pad libre — sinon le pad 1 (remplacé). Une MODALE demande le tempo (détection auto pré-remplie, 40-240) : il dirige le déclenchement calé." />
             <Row k="Par pad" v="Clic droit (ou touche 🎵 du pad) pour assigner/remplacer le sample d'un pad précis. Le sample est uploadé sur le serveur (~/samples/pads/) et joué via Web Audio." />
+            <Row k="✕ Remove" v="Au survol d'un pad, le bouton ✕ (coin) vide le pad (stopPropagation : ne joue pas le sample)." />
             <Row k="Formats" v="Tout ce que le navigateur sait décoder (wav, mp3, ogg, flac, m4a, aiff…). Un sample illisible est signalé." />
             <p className="font-bold text-white mt-3">🎹 Déclenchement & métronome</p>
             <Row k="Clic = jouer" v="Chaque appui arrête la lecture précédente du pad et redéclenche depuis le début — zéro délai, idéal pour les breaks et les coups." />
@@ -399,6 +400,8 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="🔉 Audible / muet" v="Le métronome tourne toujours ; le bouton 🔉 Son/Muet décide si tu l'entends. Le badge ● BPM · temps affiche l'état en direct." />
             <Row k="🖥 / 🖧 Chemin de lecture" v="Au choix : 🖥 Navigateur = les samples sont joués par le navigateur (Web Audio, synchronisation exacte avec le métronome) ; 🖧 Serveur = ils sont joués par le serveur (ffplay, sortie audio du PC) — le métronome reste local, les déclenchements sont anticipés pour arriver sur le battement. Choix persistant." />
             <Row k="■ Stop" v="Arrête tous les pads ET le métronome (badge ● —)." />
+            <Row k="🔀 Mix / ① Single" v="Deux façons d'empiler : Mix = chaque clic MIXE le pad avec ceux déjà lancés (batterie complète) ; ① Single = chaque pad COUPE tous les autres (sources + serveur) avant de se lancer — un seul son à la fois. Persistant." />
+            <Row k="👥 Groupes" v="Mode groupage : clique successivement les pads à réunir (surlignage jaune) puis « ✓ Grouper (N) » — un clic sur un pad groupé déclenche TOUT le groupe au même battement (armés ensemble). « ✕ Dégrouper » retire. Les groupes = pad unique dans les deux modes." />
             <Row k="Volume" v="Slider global (0-100 %) pour l'ensemble des pads." />
             <p className="font-bold text-white mt-3">🎨 Couleurs par pad (mode peinture)</p>
             <Row k="🎨 Peindre" v="Active le mode peinture : sélectionne une teinte dans la palette puis CLIQUE sur les pads pour leur poser LA couleur de ton choix, case par case (le clic ne joue plus le sample tant que le mode est actif)." />

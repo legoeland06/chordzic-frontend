@@ -5,7 +5,7 @@
  * réinitialisé — le sélecteur ne fait qu'appeler onSelectTrack(canal)).
  */
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import PianoRoll from './PianoRoll';
