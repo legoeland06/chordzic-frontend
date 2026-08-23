@@ -189,19 +189,31 @@ DOMAINS = [
         "title": "Backend Rust — serveur :4000",
         "features": [
             {"label": "Serveur Axum + frontend embarqué", "note": "Routes HTTP + rust-embed (feature standalone) : le frontend React est dans le binaire.",
-             "files": [], "server": [("src/main.rs", "routes + FrontendAssets")], "tests": []},
+             "files": [], "server": [("src/main.rs", "routes + FrontendAssets")],
+             "tests": [("src/main.rs", "16 tests API : cycle de vie des grilles, render-wav, section locators", "BE")]},
             {"label": "MIDI out + FluidSynth", "note": "Sortie MIDI (midir), auto-détection du port Roland, FluidSynth pour le son PC.",
-             "files": [], "server": [("src/midi.rs", "connexion + envoi")], "tests": []},
+             "files": [], "server": [("src/midi.rs", "connexion + envoi")],
+             "tests": [("src/midi.rs", "3 tests : apply_tracks (ajout, mute, réactivation)", "BE")]},
             {"label": "Live input (reco, écho, sustain)", "note": "Notes tenues du pianiste, écho MIDI + program change de la piste, pédale de sustain relayée.",
-             "files": [], "server": [("src/live_input.rs", "monitor + echo + sustain")], "tests": []},
+             "files": [], "server": [("src/live_input.rs", "monitor + echo + sustain")],
+             "tests": [("src/live_input.rs", "30 tests : ordre d'arrivée, doublures, écho, sustain, program change, RecSession", "BE")]},
             {"label": "Moteur live 3 sources", "note": "thru / Surge XT (thread dédié, callback try_lock) / FluidSynth ; preset à chaud au démarrage.",
-             "files": [], "server": [("src/live_instrument.rs", "engine_loop + engine_start")], "tests": []},
+             "files": [], "server": [("src/live_instrument.rs", "engine_loop + engine_start")],
+             "tests": [("src/live_instrument.rs", "7 tests : scan presets ≥ 600, best-of ⭐, résolution de chemins, SoundFonts", "BE")]},
             {"label": "Rendu WAV multi-moteurs", "note": "FluidSynth, SFZ (Sfizz), VST3 (Surge), SF2 par piste ; normalisation anti-saturation.",
-             "files": [], "server": [("src/render.rs", "rendu hors-ligne"), ("src/engine.rs", "moteurs"), ("src/external_render.rs", "rendu périphérique")], "tests": []},
+             "files": [], "server": [("src/render.rs", "rendu hors-ligne"), ("src/engine.rs", "moteurs"), ("src/external_render.rs", "rendu périphérique")],
+             "tests": [("src/render.rs", "14 tests : ticks SMF, durées, triolets, walking (tests_courtes/triolets)", "BE"),
+                       ("src/engine.rs", "8 tests : normalisation anti-saturation, resampling", "BE"),
+                       ("src/external_render.rs", "8 tests : plan_events, durées, vélocité minimale", "BE")]},
             {"label": "Samples, métronome, REC MIDI", "note": "Samples uploadés/recadrés, métronome /navig-*, session d'enregistrement horodatée.",
-             "files": [], "server": [("src/samples.rs", "échantillons"), ("src/click.rs", "métronome"), ("src/live_input.rs", "RecSession")], "tests": []},
+             "files": [], "server": [("src/samples.rs", "échantillons"), ("src/click.rs", "métronome"), ("src/live_input.rs", "RecSession")],
+             "tests": [("src/samples.rs", "2 tests : drum_dir, groupement par tempo", "BE"),
+                       ("src/click.rs", "4 tests : signatures, accent, timing", "BE")]},
             {"label": "TTS Piper, MPE, grilles", "note": "Proxy /tts vers Piper, routes /mpe (injection MIDI), persistance des grilles.",
-             "files": [], "server": [("src/main.rs", "proxy TTS"), ("src/mpe.rs", "état MPE"), ("src/grilles.rs", "save/list/get/delete")], "tests": []},
+             "files": [], "server": [("src/main.rs", "proxy TTS"), ("src/mpe.rs", "état MPE"), ("src/grilles.rs", "save/list/get/delete")],
+             "tests": [("src/main.rs", "TTS : serveur Piper factice", "BE"),
+                       ("src/mpe.rs", "10 tests : état MPE, reset, is_neutral", "BE"),
+                       ("src/grilles.rs", "4 tests : sanitize_name, path traversal, dates, iso_now", "BE")]},
         ],
     },
 ]
@@ -229,7 +241,8 @@ for dom in DOMAINS:
     for feat in dom["features"]:
         for p, _ in feat.get("files", []): check(p, FE)
         for p, _ in feat.get("server", []): check(p, BE)
-        for p, _ in feat.get("tests", []): check(p, FE)
+        for t in feat.get("tests", []):
+            check(t[0], BE if len(t) > 2 and t[2] == "BE" else FE)
 
 if missing:
     print("⚠️ FICHIERS MANQUANTS (liens désactivés) :")
@@ -291,6 +304,12 @@ def linkify(path, repo):
         return {"path": path, "href": href}
     return {"path": path, "href": None}
 
+def linkify_test(t):
+    repo = BE if len(t) > 2 and t[2] == "BE" else FE
+    item = linkify(t[0], repo)
+    item["note"] = t[1] if len(t) > 1 else ""
+    return item
+
 feats_json = []
 for dom in DOMAINS:
     for i, f in enumerate(dom["features"]):
@@ -302,7 +321,7 @@ for dom in DOMAINS:
             "note": f["note"],
             "files": [linkify(p, FE) | {"note": n} for p, n in f.get("files", [])],
             "server": [linkify(p, BE) | {"note": n} for p, n in f.get("server", [])],
-            "tests": [linkify(p, FE) for p, _ in f.get("tests", [])],
+            "tests": [linkify_test(t) for t in f.get("tests", [])],
         })
 
 html = f"""<!DOCTYPE html>
