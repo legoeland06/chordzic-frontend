@@ -108,6 +108,12 @@ export class BrowserSynth {
   /** Résout la promesse de fin de lecture du mode séparé (au Stop). */
   private _navPlayResolver: (() => void) | null = null;
   private _buffer: AudioBuffer | null = null;
+  /** Buffer de LECTURE tronqué à loopEnd quand le repeat [L, R[ est actif :
+   * le premier passage du loop Web Audio doit s'arrêter à R (pas à la fin du
+   * morceau) — sinon la partie [R, fin] se joue une fois et le son ne
+   * correspond pas à la tête de lecture (bug « repeat » mode Navig).
+   * null = pas d'intervalle ou R = fin du buffer. */
+  private _loopBuffer: AudioBuffer | null = null;
   /** Dernier WAV brut reçu du backend (extraction par l'utilisateur). */
   private _lastWavBlob: Blob | null = null;
   private ctxTimeAtStart = 0;
@@ -312,13 +318,47 @@ export class BrowserSynth {
   setLoopInterval(startSec: number, endSec: number): void {
     this._loopStartSec = Math.max(0, startSec);
     this._loopEndSec = endSec > this._loopStartSec ? endSec : 0;
+    // Buffer de lecture tronqué à R (si besoin) — voir _rebuildLoopBuffer.
+    this._rebuildLoopBuffer();
     // Applique immédiatement si une source en boucle tourne déjà
     if (this.source && this.source.loop && this._buffer) {
       this.source.loopStart = this._loopStartSec;
       this.source.loopEnd = this._loopEndSec > 0
-        ? Math.min(this._loopEndSec, this._buffer.duration)
+        ? Math.min(this._loopEndSec, this.source.buffer?.duration ?? this._buffer.duration)
         : this._buffer.duration;
     }
+  }
+
+  /** Reconstruit le buffer de LECTURE tronqué à loopEnd : le premier passage
+   * d'une source en boucle [L, R[ doit s'arrêter à R — sinon Web Audio joue
+   * jusqu'à la fin du buffer complet et le repeat semble « ne pas boucler »
+   * (la partie après R se joue une fois, incohérente avec la tête de lecture
+   * qui wrappe déjà à R). Appelé quand l'intervalle change et après chaque
+   * rendu (le buffer n'existe qu'après le décodage). */
+  private _rebuildLoopBuffer(): void {
+    this._loopBuffer = null;
+    if (!this._buffer || !(this._loopEndSec > this._loopStartSec)) return;
+    const end = Math.min(this._loopEndSec, this._buffer.duration);
+    if (end >= this._buffer.duration - 0.02) return; // R = fin du buffer : rien à couper
+    try {
+      const src = this._buffer;
+      const ctx = this.audioCtx;
+      if (!ctx) return;
+      const cut = ctx.createBuffer(
+        src.numberOfChannels,
+        Math.max(1, Math.floor(end * ctx.sampleRate)),
+        ctx.sampleRate,
+      );
+      for (let ch = 0; ch < src.numberOfChannels; ch++) {
+        cut.copyToChannel(src.getChannelData(ch).subarray(0, cut.length), ch);
+      }
+      this._loopBuffer = cut;
+    } catch { /* silencieux : on jouera le buffer complet */ }
+  }
+
+  /** Buffer effectif pour la lecture : tronqué à R si le repeat est actif. */
+  private _playBuffer(): AudioBuffer | null {
+    return this._loopBuffer ?? this._buffer;
   }
 
   /** Retourne ou crée le AudioContext (et le resume si suspendu). */
@@ -490,13 +530,16 @@ export class BrowserSynth {
     const ctx = await this.getContext();
     const buffer = await ctx.decodeAudioData(wavData);
     this._buffer = buffer;
+    // Intervalle de boucle actif → buffer de lecture tronqué à R (le WAV est
+    // rendu complet ; la boucle [L, R[ doit s'arrêter à R dès le 1er passage).
+    this._rebuildLoopBuffer();
     // Départ décalé (locator gauche) : jouer depuis cet offset (le buffer
     // reste complet — la boucle [L, R[ est appliquée par loopStart/End).
     const startSec = (Number(body.start_at) || 0) * 60 / Math.max(1, Number(body.tempo) || 120);
     if (startSec > 0) {
       this.playBufferFrom(startSec, doLoop);
     } else {
-      this._playBuffer(buffer, doLoop);
+      this._playBufferSource(this._playBuffer() ?? buffer, doLoop);
     }
   }
 
@@ -562,9 +605,11 @@ export class BrowserSynth {
   }
 
   /** Durée du buffer audio courant (secondes), ou durée TOTALE en mode séparé
-   * (référentiel absolu — cf. getPositionRaw). */
+   * (référentiel absolu — cf. getPositionRaw). En repeat [L, R[, la durée du
+   * buffer de LECTURE (tronqué à R) fait foi pour le ticker et le highlight. */
   getDuration(): number {
-    if (this._buffer) return this._buffer.duration;
+    const buf = this._playBuffer();
+    if (buf) return buf.duration;
     if (this._sepActive) return this._sepTotalSec;
     return 0;
   }
@@ -657,12 +702,14 @@ export class BrowserSynth {
     gainNode.gain.value = 1.0;
     gainNode.connect(ctx.destination);
     const source = ctx.createBufferSource();
-    source.buffer = this._buffer;
+    // Buffer de lecture : tronqué à R si le repeat [L, R[ est actif (le
+    // premier passage doit s'arrêter à R, pas à la fin du morceau).
+    source.buffer = this._playBuffer() ?? this._buffer;
     source.loop = loop;
     if (loop && this._loopEndSec > this._loopStartSec) {
       // Locators : la boucle Web Audio couvre [L, R[ au lieu du buffer entier
       source.loopStart = this._loopStartSec;
-      source.loopEnd = Math.min(this._loopEndSec, this._buffer.duration);
+      source.loopEnd = Math.min(this._loopEndSec, source.buffer.duration);
     }
     source.connect(gainNode);
     this.ctxTimeAtStart = ctx.currentTime + whenSec - Math.max(0, seconds);
@@ -703,12 +750,13 @@ export class BrowserSynth {
     gainNode.gain.value = 1.0;
     gainNode.connect(ctx.destination);
     const source = ctx.createBufferSource();
-    source.buffer = this._buffer;
+    // Buffer de lecture (tronqué à R si repeat actif) — même référentiel.
+    source.buffer = this._playBuffer() ?? this._buffer;
     source.loop = loop;
     if (loop && this._loopEndSec > this._loopStartSec) {
       // Locators : la boucle Web Audio couvre [L, R[ au lieu du buffer entier
       source.loopStart = this._loopStartSec;
-      source.loopEnd = Math.min(this._loopEndSec, this._buffer.duration);
+      source.loopEnd = Math.min(this._loopEndSec, source.buffer.duration);
     }
     source.connect(gainNode);
     this.ctxTimeAtStart = ctx.currentTime - Math.max(0, seconds);
@@ -805,8 +853,10 @@ export class BrowserSynth {
   /** Lance la lecture d'un AudioBuffer. En boucle : `source.loop` simple
    * (durée exacte du buffer → timing métronomique strict). Le fade-out
    * backend (30 ms réels) évite le clic à la frontière. Les erreurs sont
-   * propagées (pas de lecture fantôme silencieuse). */
-  private _playBuffer(buffer: AudioBuffer, loop: boolean) {
+   * propagées (pas de lecture fantôme silencieuse).
+   * NB : le buffer passé est déjà le buffer de LECTURE (éventuellement
+   * tronqué à R par le repeat). */
+  private _playBufferSource(buffer: AudioBuffer, loop: boolean) {
     this.stop();
     const ctx = this.audioCtx!;
     // Débloquer le contexte audio (autoplay policy) : au premier Play depuis

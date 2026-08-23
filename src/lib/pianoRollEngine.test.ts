@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoFitRange, fitRangeToContent, fitRangeToHeight, selectionZoomParams } from './pianoRollEngine';
+import { autoFitRange, fitRangeToContent, fitRangeToHeight, selectionZoomParams, moveSelectionByDrag } from './pianoRollEngine';
 
 describe('autoFitRange — registre auto-couvrant du PianoRoll', () => {
   const notes = (pitches: number[]) => pitches.map((pitch, i) => ({
@@ -195,5 +195,57 @@ describe('selectionZoomParams — écran pleine largeur', () => {
   it('zoom max atteint sur très grand viewport avec une petite sélection', () => {
     const p = selectionZoomParams(sel([[0, 1]]), 1920, 96, 200, 0.5, 4, 200);
     expect(p.zoom).toBe(4);
+  });
+});
+
+describe('moveSelectionByDrag — déplacement multi-notes SANS quantization', () => {
+  const notes = (starts: number[]) => starts.map((startTime, i) => ({
+    id: `n${i}`, startTime, pitch: 60 + i, duration: 0.25, velocity: 100,
+  }));
+
+  it('préserve les offsets RYTHMIQUES relatifs (pas de snap individuel)', () => {
+    // Notes volontairement décalées (0.35 et 1.2 ne sont pas sur la grille)
+    const orig = notes([0, 0.35, 1.2]);
+    // dBeat = 4 → la référence (n0) passe de 0 à 4 (snap 1 temps)
+    const out = moveSelectionByDrag(orig, 'n0', 4, 0, true, 1, 0, 127);
+    expect(out[0].startTime).toBe(4);
+    // Les offsets relatifs sont INTACTS (0.35 et 1.2 conservés)
+    expect(out[1].startTime).toBeCloseTo(4.35, 10);
+    expect(out[2].startTime).toBeCloseTo(5.2, 10);
+  });
+
+  it("le snap s'applique sur la note de référence, pas sur chaque note", () => {
+    // Référence n1 (0.35) : 0.35 + 0.2 = 0.55 → snap 1 temps = 1 → delta 0.65
+    const orig = notes([0, 0.35, 1.2]);
+    const out = moveSelectionByDrag(orig, 'n1', 0.2, 0, true, 1, 0, 127);
+    expect(out[1].startTime).toBe(1);
+    // Les autres suivent avec le MÊME delta (0.65) — pas de snap individuel
+    expect(out[0].startTime).toBeCloseTo(0.65, 10);
+    expect(out[2].startTime).toBeCloseTo(1.85, 10);
+  });
+
+  it('sans snap : translation pure du delta brut', () => {
+    const orig = notes([0, 0.35, 1.2]);
+    const out = moveSelectionByDrag(orig, 'n0', 0.25, 0, false, 1, 0, 127);
+    expect(out[0].startTime).toBeCloseTo(0.25, 10);
+    expect(out[1].startTime).toBeCloseTo(0.6, 10);
+    expect(out[2].startTime).toBeCloseTo(1.45, 10);
+  });
+
+  it('le pitch suit le delta (borné par le registre)', () => {
+    const orig = notes([0, 1]);
+    const out = moveSelectionByDrag(orig, 'n0', 1, 3, true, 1, 50, 70);
+    expect(out[0].pitch).toBe(63);
+    expect(out[1].pitch).toBe(64);
+    const out2 = moveSelectionByDrag(orig, 'n0', 1, -99, true, 1, 50, 70);
+    expect(out2[0].pitch).toBe(50);
+    expect(out2[1].pitch).toBe(50); // 61−99 < 50 → clampé au registre bas
+  });
+
+  it('jamais négatif (borne basse du beat)', () => {
+    const orig = notes([0.1, 1]);
+    const out = moveSelectionByDrag(orig, 'n0', -2, 0, true, 1, 0, 127);
+    expect(out[0].startTime).toBe(0);
+    expect(out[1].startTime).toBe(0.9); // offset relatif −0.9 conservé
   });
 });

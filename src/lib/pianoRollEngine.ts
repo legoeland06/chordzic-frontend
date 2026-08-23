@@ -237,6 +237,43 @@ export function deleteNote(notes: PianoNote[], id: string): PianoNote[] {
 }
 
 /**
+ * Déplace une sélection de notes par drag (multi-sélection ou groupe).
+ *
+ * ⚠️ Le SNAP s'applique à la position de la note de RÉFÉRENCE (`refId`,
+ * celle attrapée par le curseur) : toutes les notes de la sélection suivent
+ * avec leurs offsets RYTHMIQUES RELATIFS intacts. Avant, le snap était
+ * appliqué à CHAQUE note individuellement → quantization non demandée et
+ * perte des décalages entre notes (bug « on perd des données de déplacement
+ * de notes »).
+ *
+ * Toujours calculé depuis les notes ORIGINALES + delta total (jamais depuis
+ * des notes déjà déplacées → pas d'accumulation géométrique).
+ */
+export function moveSelectionByDrag(
+  orig: PianoNote[],
+  refId: string,
+  dBeat: number,
+  dPitch: number,
+  snapEnabled: boolean,
+  snapUnit: number,
+  userMinPitch: number,
+  userMaxPitch: number,
+): PianoNote[] {
+  const ref = orig.find(n => n.id === refId) ?? orig[0];
+  if (!ref) return [];
+  const refNew = snapEnabled
+    ? Math.max(0, snapToGrid(ref.startTime + dBeat, snapUnit))
+    : Math.max(0, ref.startTime + dBeat);
+  const delta = refNew - ref.startTime;
+  return orig.map(n => ({
+    ...n,
+    edited: true,
+    startTime: Math.max(0, n.startTime + delta),
+    pitch: Math.min(userMaxPitch, Math.max(userMinPitch, n.pitch + dPitch)),
+  }));
+}
+
+/**
  * Registre auto-couvrant : étend [minPitch, maxPitch] pour couvrir TOUTES
  * les notes (+2 de marge), sans jamais resserrer. Retourne le nouveau
  * registre, ou null si aucun ajustement n'est nécessaire.

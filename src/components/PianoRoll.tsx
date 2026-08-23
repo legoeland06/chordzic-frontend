@@ -56,6 +56,7 @@ import {
   fitRangeToContent,
   fitRangeToHeight,
   selectionZoomParams,
+  moveSelectionByDrag,
   MouseCoord,
 } from '../lib/pianoRollEngine';
 import type { AudioEngine } from '../lib/audioEngine';
@@ -259,7 +260,7 @@ function PianoRoll({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [marquee, setMarquee] = useState<{x0:number;y0:number;x1:number;y1:number}|null>(null);
   const marqueeRef = useRef<{x0:number;y0:number;x1:number;y1:number}|null>(null);
-  const dragSelRef = useRef<{startPx:number; startPy:number; orig:PianoNote[]} | null>(null);
+  const dragSelRef = useRef<{startPx:number; startPy:number; orig:PianoNote[]; refId:string} | null>(null);
   /** Version du presse-papiers global (force le re-render des boutons). */
   const [clipVersion, setClipVersion] = useState(0);
   /** Confirmation demandée pour un collage « miroir » sur une piste non vide. */
@@ -783,11 +784,14 @@ function PianoRoll({
             : new Set([id]);
         }
         setSelectedIds(next);
-        // Préparer le déplacement de la sélection entière
+        // Préparer le déplacement de la sélection entière. `refId` : la note
+        // attrapée — le snap s'applique à SA position (le groupe suit avec
+        // des offsets RELATIFS intacts, jamais de quantization individuelle).
         dragSelRef.current = {
           startPx: adjustedCoord.px,
           startPy: adjustedCoord.py,
           orig: localNotesRef.current.filter(n => next.has(n.id)),
+          refId: hit.note.id,
         };
       } else {
         if (!e.shiftKey) setSelectedIds(new Set());
@@ -813,6 +817,7 @@ function PianoRoll({
             startPx: adjustedCoord.px,
             startPy: adjustedCoord.py,
             orig: groupNotes,
+            refId: hit.note.id,
           };
           return;
         }
@@ -922,19 +927,21 @@ function PianoRoll({
           if (Math.hypot(e.clientX - down.x, e.clientY - down.y) >= CLICK_DEADZONE_PX) dragEngagedRef.current = true;
           else return;
         }
-        const { startPx, startPy, orig } = dragSelRef.current;
+        const { startPx, startPy, orig, refId } = dragSelRef.current;
         const dBeat = (coord.px + scrollLeft - startPx) / effectivePixelsPerBeat;
         // Canvas : y décroît quand le pitch monte → delta inversé
         const dPitch = -Math.round((coord.py - startPy) / WHITE_KEY_HEIGHT);
         if (dBeat !== 0 || dPitch !== 0) {
-          // Toujours repartir des notes ORIGINALES + delta total (jamais
-          // des notes déjà déplacées → évite l'accumulation géométrique)
-          const moved = new Map(orig.map(n => [n.id, {
-            ...n,
-            edited: true,
-            startTime: Math.max(0, snapTime(n.startTime + dBeat)),
-            pitch: Math.min(userMaxPitch, Math.max(userMinPitch, n.pitch + dPitch)),
-          }]));
+          // ⚠️ Déplacement de GROUPE : le snap s'applique à la position de la
+          // note de RÉFÉRENCE (celle attrapée) — toutes les autres notes
+          // suivent avec leurs offsets RYTHMIQUES RELATIFS intacts (voir
+          // moveSelectionByDrag). Avant, le snap était appliqué à CHAQUE note
+          // → quantization non demandée et perte des décalages.
+          const movedList = moveSelectionByDrag(
+            orig, refId, dBeat, dPitch,
+            snapEnabled, snapUnit, userMinPitch, userMaxPitch,
+          );
+          const moved = new Map(movedList.map(n => [n.id, n]));
           localNotesRef.current = localNotesRef.current.map(n => moved.get(n.id) ?? n);
           draw();
         }
