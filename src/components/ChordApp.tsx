@@ -1074,7 +1074,7 @@ export default function ChordApp() {
       lastParsedInput.current = input;
       try { chordsToExport = parseGrille(input, tempo).chords; } catch { /* grille conservée */ }
     }
-        const customNotes = pianoNotesToCustom(pianoNotes);
+    const customNotes = pianoNotesToCustom(pianoNotes);
     if (!hasPlayableContent(chordsToExport.length, customNotes.length)) {
       setStatus('❌ Rien à exporter — entre des accords (Live) ou des notes (Navig)');
       setStatusColor('text-red-400');
@@ -1147,7 +1147,7 @@ export default function ChordApp() {
       return false;
     }
     const sequence = chords.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time }));
-        const customNotes = pianoNotesToCustom(pianoNotes);
+    const customNotes = pianoNotesToCustom(pianoNotes);
     const customChannels = customChannelsOf(pianoNotes);
     const body: Record<string, unknown> = {
       sequence, tempo, pattern: drumPattern, walking: walkingBass, sig,
