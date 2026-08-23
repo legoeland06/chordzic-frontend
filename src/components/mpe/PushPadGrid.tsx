@@ -42,6 +42,7 @@ import {
   setPadTempo,
   slotColor,
   stopPadServer,
+  swapPadSlots,
   triggerPadServer,
   uploadPadSample,
 } from '../../lib/padBank';
@@ -130,6 +131,12 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
   const [loop, setLoop] = useState(stored.loop);
   /** Timers serveur en attente (quantification) — annulés au Stop. */
   const serverTimersRef = useRef(new Map<number, number>());
+  /** Import en attente de confirmation du tempo (modale obligatoire). */
+  const [pendingImport, setPendingImport] = useState<{
+    index: number; file: string; label: string; tempo: number;
+  } | null>(null);
+  /** Index du pad source d'un glisser-déposer (swap). */
+  const dragIndexRef = useRef<number | null>(null);
 
   // Lecteur Web Audio (créé au montage — déclenché par un clic → autoplay OK)
   const playerRef = useRef<PadPlayer | null>(null);
@@ -262,23 +269,41 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
     setBusy(false);
     if (!name) {
       setStatusFlash('❌ Import échoué (format non supporté ou trop gros)');
+      pendingIndexRef.current = null;
       return;
     }
     const ok = await playerRef.current?.load(index, padSampleUrl(name));
     // tempo_imported : détection automatique sur l'échantillon décodé
+    // (pré-remplit la modale de confirmation — l'utilisateur VALIDE ou
+    // corrige le tempo, il dirige le déclenchement calé du pad).
     let tempo: number | null = null;
     if (ok) {
       const buf = playerRef.current?.buffers[index];
       if (buf) tempo = detectTempo(buf.getChannelData(0), buf.sampleRate);
     }
-    setSlots(prev => {
-      const next = [...prev];
-      next[index] = { file: name, label: labelFromFilename(file.name), hue: null, tempo }; // nouveau pad → auto
-      return next;
+    // ⚠️ Modale de saisie du tempo : l'import n'est confirmé qu'après
+    // validation (le tempo du sample est essentiel au déclenchement calé).
+    setPendingImport({
+      index,
+      file: name,
+      label: labelFromFilename(file.name),
+      tempo: tempo ?? 120,
     });
-    setStatusFlash(ok ? `✅ ${file.name} → pad ${index + 1}${tempo ? ` · ${tempo} BPM` : ''}` : '⚠️ Sample illisible');
     pendingIndexRef.current = null;
   }, [slots, setStatusFlash]);
+
+  /** Confirme l'import (modale tempo) : pose le sample + le tempo saisi. */
+  const confirmImport = useCallback(() => {
+    if (!pendingImport) return;
+    const { index, file, label, tempo } = pendingImport;
+    setSlots(prev => {
+      const next = [...prev];
+      next[index] = { file, label, hue: null, tempo };
+      return next;
+    });
+    setStatusFlash(`✅ ${label} → pad ${index + 1} · ${tempo} BPM`);
+    setPendingImport(null);
+  }, [pendingImport, setStatusFlash]);
 
   const clearPad = useCallback((index: number) => {
     setSlots(prev => {
@@ -287,6 +312,16 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
       return next;
     });
     playerRef.current?.stopAll();
+  }, []);
+
+  /** Glisser-déposer : la position du pad d'ARRIVÉE remplace celle du pad
+   * de DÉPART (échange des deux slots). */
+  const onPadDrop = useCallback((target: number) => {
+    const from = dragIndexRef.current;
+    dragIndexRef.current = null;
+    if (from !== null && from !== target) {
+      setSlots(prev => swapPadSlots(prev, from, target));
+    }
   }, []);
 
   const onContextMenu = useCallback((e: React.MouseEvent, index: number) => {
@@ -372,20 +407,37 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
             const has = !!slot.file;
             const isArmed = armed.has(i);
             return (
-              <button
+              <div
                 key={i}
                 onClick={() => onPadClick(i)}
                 onContextMenu={(e) => onContextMenu(e, i)}
                 onMouseEnter={() => setHoverPad(i)}
                 onMouseLeave={() => setHoverPad(h => (h === i ? null : h))}
-                className={`push-pad relative rounded-lg border transition-transform active:scale-95 hover:brightness-110 select-none ${isArmed ? 'push-pad-armed' : ''} ${
+                draggable={!painting && has}
+                onDragStart={(e) => {
+                  dragIndexRef.current = i;
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', String(i));
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => { e.preventDefault(); onPadDrop(i); }}
+                className={`push-pad relative rounded-lg border transition-transform active:scale-95 hover:brightness-110 select-none cursor-pointer ${isArmed ? 'push-pad-armed' : ''} ${
                   has ? 'border-black/40' : 'border-gray-700/40'
                 }`}
                 style={{ background: bg, opacity: has ? 1 : 0.3 }}
-                title={`Pad ${i + 1}${has ? ` — ${slot.label}${slot.tempo ? ` · ${slot.tempo} BPM` : ''}` : ''} (clic = jouer calé, clic droit = remplacer)${painting ? ' — 🎨 clic = peindre' : ''}${isArmed ? ' — ⏳ en attente du prochain temps' : ''}`}
+                title={`Pad ${i + 1}${has ? ` — ${slot.label}${slot.tempo ? ` · ${slot.tempo} BPM` : ''}` : ''} (clic = jouer calé, clic droit = remplacer, glisser = déplacer)${painting ? ' — 🎨 clic = peindre' : ''}${isArmed ? ' — ⏳ en attente du prochain temps' : ''}`}
               >
                 {has ? (
                   <>
+                    {/* ✕ Remove : vide le pad (stopPropagation — ne joue pas) */}
+                    <button
+                      onClick={(e) => { e.stopPropagation(); clearPad(i); }}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      className="push-pad-remove absolute top-0.5 left-0.5 z-10 w-4 h-4 flex items-center justify-center rounded bg-black/50 text-white/80 hover:bg-red-600 hover:text-white text-[9px] font-bold leading-none"
+                      title={`Vider le pad ${i + 1}`}
+                    >
+                      ✕
+                    </button>
                     <span className="push-pad-label absolute inset-x-0 bottom-0.5 text-center text-[8px] sm:text-[9px] font-bold text-black/70 truncate px-0.5">
                       {slot.label}
                     </span>
@@ -400,7 +452,7 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
                     {i + 1}
                   </span>
                 )}
-              </button>
+              </div>
             );
           })}
         </div>
@@ -545,7 +597,7 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
           </div>
           <div className="flex-1" />
           <span className="text-[9px] text-gray-500 shrink-0">
-            Clic = jouer (calé métronome) · 🖥/🖧 = lecture navigateur ou serveur · 🎨 Peindre = couleur par pad · Clic droit / 🎵 = assigner · {PAD_COUNT} pads
+            Clic = jouer (calé métronome) · ✕ au survol = vider le pad · glisser = déplacer (échange) · 🖥/🖧 = lecture navigateur ou serveur · 🎨 Peindre = couleur par pad · Clic droit / 🎵 = assigner (tempo demandé) · {PAD_COUNT} pads
           </span>
         </div>
 
@@ -558,6 +610,52 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
           onChange={onFileSelected}
         />
       </div>
+
+      {/* ── Modale : tempo du sample à l'import (obligatoire) ── */}
+      {pendingImport && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60"
+          onClick={() => setPendingImport(null)}
+        >
+          <div
+            className="bg-[#1a2230] border border-gray-600 rounded-xl p-4 w-80 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-sm font-bold text-gray-100 mb-1">🎵 Tempo du sample</h3>
+            <p className="text-[10px] text-gray-400 mb-3 truncate">{pendingImport.label}</p>
+            <p className="text-[10px] text-gray-500 mb-1">
+              Tempo en BPM — il dirige le déclenchement calé sur le métronome :
+            </p>
+            <div className="flex items-center gap-2 mb-4">
+              <input
+                type="range" min={40} max={240} value={pendingImport.tempo}
+                onChange={(e) => setPendingImport(p => p ? { ...p, tempo: parseInt(e.target.value) } : p)}
+                className="flex-1 accent-cyan-500"
+                autoFocus
+              />
+              <input
+                type="number" min={40} max={240} value={pendingImport.tempo}
+                onChange={(e) => setPendingImport(p => p ? { ...p, tempo: Math.max(40, Math.min(240, parseInt(e.target.value) || 120)) } : p)}
+                className="w-14 bg-gray-800 text-[11px] font-mono text-cyan-300 rounded-md border border-gray-600 px-1 py-0.5 text-center outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setPendingImport(null)}
+                className="px-3 py-1 text-[10px] font-bold rounded-md bg-gray-800 border border-gray-600 text-gray-300 hover:bg-gray-700 transition-colors"
+              >
+                Annuler
+              </button>
+              <button
+                onClick={confirmImport}
+                className="px-3 py-1 text-[10px] font-bold rounded-md bg-[#2f6ba8] border border-[#3a7ab8] text-white hover:bg-[#3a7ab8] transition-colors"
+              >
+                Importer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

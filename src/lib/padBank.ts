@@ -11,6 +11,7 @@
  */
 
 import { backendUrl } from './chordUtils';
+import { fitSampleToGrid } from './sampleLoop';
 
 export const PAD_COUNT = 64;
 export const PAD_COLS = 8;
@@ -131,6 +132,19 @@ export function clearPadColors(slots: PadSlot[]): PadSlot[] {
 export function setPadTempo(slots: PadSlot[], index: number, tempo: number): PadSlot[] {
   const next = [...slots];
   next[index] = { ...next[index], tempo: Math.max(40, Math.min(240, Math.round(tempo))) };
+  return next;
+}
+
+/**
+ * Glisser-déposer des pads : la position du pad d'ARRIVÉE remplace celle du
+ * pad de DÉPART (échange des deux slots — swap). Fonction pure.
+ */
+export function swapPadSlots(slots: PadSlot[], a: number, b: number): PadSlot[] {
+  if (a === b || a < 0 || b < 0 || a >= slots.length || b >= slots.length) {
+    return slots;
+  }
+  const next = [...slots];
+  [next[a], next[b]] = [next[b], next[a]];
   return next;
 }
 
@@ -280,6 +294,13 @@ export class PadPlayer {
   private gain: GainNode;
   /** Volume global 0-1 (défaut 0.9). */
   volume = 0.9;
+  /** Buffers de BOUCLE alignés sur la grille métronomique (par pad) — le
+   * sample brut est recadré sur un multiple de la mesure (coupe/silence +
+   * micro-fade) pour que chaque itération retombe EXACTEMENT sur un temps
+   * du métronome (jamais de gap ni de dérive). Cache invalidé au changement
+   * de tempo (clé = tempo). */
+  private loopBuffers: (AudioBuffer | null)[] = new Array(PAD_COUNT).fill(null);
+  private loopBufferKeys: (string | null)[] = new Array(PAD_COUNT).fill(null);
 
   // ── Métronome (scheduler lookahead, tourne en parallèle des pads) ──
   private metroGain: GainNode;
@@ -326,7 +347,10 @@ export class PadPlayer {
   }
 
   /** Joue un pad à un temps audio donné (0 = maintenant). `loop` : boucle
-   *  le sample en continu jusqu'au ■ Stop (défaut : OFF, one-shot). */
+   *  le sample en continu jusqu'au ■ Stop (défaut : OFF, one-shot). En
+   *  boucle, le sample est RECADRÉ sur la grille métronomique (multiple de
+   *  la mesure au tempo courant) — sinon la boucle retomberait à la durée
+   *  naturelle du sample et se désynchroniserait du métronome (gap). */
   playAt(index: number, when: number, loop = false): void {
     const buf = this.buffers[index];
     if (!buf) return;
@@ -340,7 +364,7 @@ export class PadPlayer {
       old.disconnect();
     }
     const src = this.ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = loop ? this.loopBufferFor(index, buf, this.bpm) : buf;
     src.loop = loop;
     src.connect(this.gain);
     src.start(when);
@@ -348,6 +372,42 @@ export class PadPlayer {
     src.onended = () => {
       if (this.sources[index] === src) this.sources[index] = null;
     };
+  }
+
+  /** Buffer de boucle ALIGNÉ sur la grille : durée = multiple entier de la
+   * mesure (4/4) au tempo courant, le plus proche de la durée du sample —
+   * coupé s'il est trop long, complété de silence s'il est trop court, avec
+   * un micro-fade-out (~2 ms) pour éviter le clic à la jointure de boucle.
+   * Cache par (pad, tempo) : reconstruit seulement si le tempo a changé. */
+  private loopBufferFor(index: number, buf: AudioBuffer, bpm: number): AudioBuffer {
+    const key = String(Math.round(bpm));
+    const cached = this.loopBuffers[index];
+    if (cached && this.loopBufferKeys[index] === key) {
+      return cached;
+    }
+    const bpmClamped = Math.max(40, Math.min(240, bpm));
+    const measureSec = 4 * (60 / bpmClamped); // mesure 4/4 au tempo courant
+    const fit = fitSampleToGrid(buf.duration, measureSec);
+    const periodSec = fit.periodSec;
+    const ctx = this.ctx;
+    const n = Math.max(1, Math.round(periodSec * ctx.sampleRate));
+    const out = ctx.createBuffer(buf.numberOfChannels, n, ctx.sampleRate);
+    const fadeN = Math.max(1, Math.round(ctx.sampleRate * 0.002)); // ~2 ms
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+      const srcData = buf.getChannelData(ch);
+      const dstData = out.getChannelData(ch);
+      for (let i = 0; i < n; i++) {
+        let v = i < srcData.length ? srcData[i] : 0;
+        // Micro-fade-out sur la fin : la jointure fin→début de boucle ne
+        // clique jamais (le début du sample garde son attaque intacte).
+        const tail = n - i;
+        if (tail <= fadeN) v *= tail / fadeN;
+        dstData[i] = v;
+      }
+    }
+    this.loopBuffers[index] = out;
+    this.loopBufferKeys[index] = key;
+    return out;
   }
 
   /** Déclenche un pad : stop + redéclenchement immédiat (retrigger). */
@@ -432,6 +492,12 @@ export class PadPlayer {
     }
     this.armed.add(index);
     this.armedLoop = loop;
+    // Pré-chauffe du buffer de boucle aligné (le beat ne fera que créer la
+    // source — aucune copie au moment critique du déclenchement).
+    if (loop) {
+      const buf = this.buffers[index];
+      if (buf) this.loopBufferFor(index, buf, this.bpm);
+    }
     return 'armed';
   }
 

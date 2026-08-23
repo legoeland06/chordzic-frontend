@@ -35,6 +35,16 @@
   z-index: 1;
 }
 
+/* ✕ Remove : visible au survol du pad (ne gêne jamais le clic / drag). */
+.push-pad-remove {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.push-pad:hover .push-pad-remove,
+.push-pad-remove:focus-visible {
+  opacity: 1;
+}
+
 /* Pad ARMÉ : déclenché mais en attente du prochain battement du
    métronome (quantification) — pulsation cyan visible. */
 .push-pad.push-pad-armed {

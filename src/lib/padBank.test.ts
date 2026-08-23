@@ -17,6 +17,7 @@ import {
   paintPad,
   setPadTempo,
   slotColor,
+  swapPadSlots,
 } from './padBank';
 
 describe('dégradés de couleurs des pads', () => {
@@ -350,5 +351,69 @@ describe('PadPlayer (retrigger)', () => {
     expect(ok).toBe(true);
     expect(decode).toHaveBeenCalled();
     expect(player.buffers[2]).toBe(buf);
+  });
+});
+
+describe('swapPadSlots — glisser-déposer des pads (swap)', () => {
+  const slot = (file: string | null, label = '') => ({ file, label, hue: null, tempo: null });
+  const slots = () => [slot('pad_a.wav', 'A'), slot('pad_b.wav', 'B'), slot(null), slot('pad_c.wav', 'C')];
+
+  it('échange les contenus des deux pads (arrivée ↔ départ)', () => {
+    const out = swapPadSlots(slots(), 0, 3);
+    expect(out[0].file).toBe('pad_c.wav');
+    expect(out[3].file).toBe('pad_a.wav');
+    // Les autres pads sont intacts
+    expect(out[1].file).toBe('pad_b.wav');
+    expect(out[2].file).toBeNull();
+  });
+
+  it('ne modifie rien si même pad ou index invalide', () => {
+    const s = slots();
+    expect(swapPadSlots(s, 2, 2)).toBe(s); // même référence (pas de copie)
+    expect(swapPadSlots(s, -1, 0)).toBe(s);
+    expect(swapPadSlots(s, 0, 99)).toBe(s);
+  });
+});
+
+describe('PadPlayer — boucle recadrée sur la grille métronomique', () => {
+  it('en loop, le buffer joué dure un multiple exact de la mesure', () => {
+    // Contexte factice avec createBuffer (le recadrage copie les canaux)
+    const mkBuf = (channels: number, len: number, sr: number) => ({
+      numberOfChannels: channels,
+      length: len,
+      sampleRate: sr,
+      duration: len / sr,
+      getChannelData: (ch: number) => new Float32Array(len),
+    });
+    const fakeCtx = {
+      destination: {},
+      sampleRate: 44100,
+      currentTime: 0,
+      createGain: () => ({ gain: { value: 0 }, connect: vi.fn() }),
+      createBuffer: (ch: number, len: number, sr: number) => mkBuf(ch, len, sr),
+      createBufferSource: () => ({
+        buffer: null,
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+        disconnect: vi.fn(),
+        onended: null,
+      }),
+      decodeAudioData: vi.fn(),
+    } as unknown as AudioContext;
+    const player = new PadPlayer(fakeCtx);
+    // Sample de 1,3 s : à 120 BPM la mesure (4/4) = 2 s → période = 2 s
+    const raw = mkBuf(2, Math.round(1.3 * 44100), 44100) as unknown as AudioBuffer;
+    player.buffers[0] = raw;
+    player.bpm = 120;
+    const aligned = (player as unknown as { loopBufferFor: (i: number, b: AudioBuffer, t: number) => AudioBuffer }).loopBufferFor(0, raw, 120);
+    expect(aligned.duration).toBeCloseTo(2.0, 2); // 1 mesure à 120 BPM
+    // Le cache est réutilisé au même tempo (même référence)
+    const again = (player as unknown as { loopBufferFor: (i: number, b: AudioBuffer, t: number) => AudioBuffer }).loopBufferFor(0, raw, 120);
+    expect(again).toBe(aligned);
+    // Tempo changé → buffer reconstruit (durée différente : 1,3 s → 4 s ? non :
+    // à 60 BPM la mesure = 4 s → 1,3 s → période 4 s (1 mesure, silence ajouté))
+    const slow = (player as unknown as { loopBufferFor: (i: number, b: AudioBuffer, t: number) => AudioBuffer }).loopBufferFor(0, raw, 60);
+    expect(slow.duration).toBeCloseTo(4.0, 2);
   });
 });
