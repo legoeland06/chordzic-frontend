@@ -1,6 +1,10 @@
 /**
- * ControlBar — barre de contrôle principale : analyser, jouer, stop, effacer,
+ * ControlBar — barre de contrôle principale : jouer, stop, effacer,
  * sauvegarder, charger, exporter, importer, nouveau projet et extraction WAV.
+ *
+ * L'analyse de la grille est AUTOMATIQUE (debounce ~0,6 s après la frappe,
+ * re-parse au clic sur Jouer) : le bouton « Analyser » a été supprimé —
+ * plus rien à déclencher manuellement.
  *
  * Design affiné (finesse des lignes, fonds sombres discrets, accents colorés
  * limités aux actions principales) — cohérent avec le mode Navig. Le tempo et
@@ -12,7 +16,6 @@ import { Play, Square, Trash2, Save, FolderOpen, Download, FilePlus2 } from 'luc
 interface ControlBarProps {
   chords: { time: number }[];
   playing: boolean;
-  onAnalyse: () => void;
   onPlay: () => void;
   onStop: () => void;
   onClear: () => void;
@@ -33,7 +36,7 @@ const btn = 'h-7 px-2.5 flex items-center gap-1.5 rounded-md text-[10px] font-se
 
 function ControlBar({
   chords, playing,
-  onAnalyse, onPlay, onStop, onClear,
+  onPlay, onStop, onClear,
   onSave, onLoad, onExport, onImport, onNewProject,
   onExtractWav, hasWav,
 }: ControlBarProps) {
@@ -41,14 +44,6 @@ function ControlBar({
     <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3 mb-2 overflow-x-auto">
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
         {/* ── Boutons de lecture ── */}
-        <button
-          onClick={onAnalyse}
-          className={`${btn} bg-[#1a2230] border-[#2f4a6e] text-[#a8c8e8] hover:bg-[#22304a]`}
-          title="Analyser la grille saisie"
-        >
-          Analyser
-        </button>
-
         <button
           onClick={onPlay}
           disabled={playing || chords.length === 0}

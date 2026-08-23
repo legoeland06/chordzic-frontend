@@ -139,3 +139,42 @@ describe('PianoLivePanel — son du Roland en mode Live', () => {
     expect(c2.querySelector('button[title*="Son actuel du Roland"]')).toBeNull();
   });
 });
+
+describe('PianoLivePanel — insertion auto suspendue pendant la lecture (bug 2)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('pendant playing : aucune insertion auto ; après le Stop le timer repart de zéro', async () => {
+    vi.useFakeTimers();
+    const onInsert = vi.fn();
+    // Accord Fm tenu (F Ab C) : reconnu et insérable.
+    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url).includes('/live-input')) {
+        return new Response(JSON.stringify({ device: 'Roland RD-88', active: [41, 44, 48] }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as unknown as typeof fetch;
+
+    const { root } = renderPanel({ mode: 'live', onInsert, playing: true });
+    await settle();
+
+    // Pendant la LECTURE : l'accord est tenu 4 s → AUCUNE insertion
+    // (le pianiste accompagne, il ne compose pas).
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    expect(onInsert).not.toHaveBeenCalled();
+
+    // ARRÊT de la lecture : le timer repart de ZÉRO — le reliquat armé
+    // pendant la lecture ne s'insère jamais rétroactivement. L'accord doit
+    // être re-tenu 3 s (délai par défaut) pour se ré-armer.
+    act(() => { root.render(<PianoLivePanel mode="live" onInsert={onInsert} playing={false} />); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(onInsert).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(onInsert).toHaveBeenCalledTimes(1);
+
+    act(() => { root.unmount(); });
+  });
+});

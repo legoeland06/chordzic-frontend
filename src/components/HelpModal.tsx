@@ -298,6 +298,11 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               <b className="text-amber-300"> ⏳ chargement…</b> ; en cas de problème (FluidSynth non branché,
               preset introuvable…) il passe en <b className="text-red-300">⚠️</b> avec le message — un clic
               rouvre le sélecteur pour corriger ou réessayer.
+              <br/><br/>
+              ⚠️ <b className="text-white">Roland absent</b> (éteint ou débranché au démarrage) : le son
+              bascule automatiquement sur <b className="text-sky-300">🎹 FluidSynth</b> — le seul moteur qui
+              sonne sans le Roland (les notes envoyées à un Roland éteint bouclaient et
+              devenaient inarrêtables). Rechange le son via le badge dès que le Roland est là.
             </>} />
             <Row k="Tactile" v="Écran tactile : l'appui prolongé = tenue (le menu contextuel du clic droit est désactivé), le double-tap ne zoome plus, pas de sélection de texte au glissé — gestes fluides sur tablette." />
             <Row k="Illustration" v={<>
@@ -314,7 +319,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="Accord détecté" v="Le badge affiche l'accord plaqué en TRÈS GROS + ses notes en clair (ex. C · E · G). Règles : 2 notes = stricte ; 3+ = tolérance ; 1 note = la note seule. La basse réelle départage (C6 vs Am7) ; une basse imposée (≥ 1 octave sous le reste) est notée après un / (ex. C/G, Am7/D)." />
             <p className="font-bold text-white mt-3">📥 Insertion (mode Live — grille)</p>
             <Row k="+ Grille" v="Insère l'accord détecté dans la grille (1 ronde) : clic sur l'accord ou bouton « + Grille »." />
-            <Row k="⏱ Timer" v="Un accord tenu ≥ 3 s (réglable 1/2/3/5 s sur le badge) est inséré automatiquement, sans lâcher le clavier." />
+            <Row k="⏱ Timer" v="Un accord tenu ≥ 3 s (réglable 1/2/3/5 s sur le badge) est inséré automatiquement, sans lâcher le clavier. ⚠️ Pendant la LECTURE (mode Live) l'insertion automatique est SUSPENDUE (tu accompagnes, tu ne composes pas) : le timer repart de zéro à l'arrêt — le dernier accord entendu ne s'injecte jamais tout seul dans la grille après un Stop. Sans clavier MIDI détecté, l'insertion est désactivée." />
             <p className="font-bold text-white mt-3">📥 Insertion (mode Navig — piste)</p>
             <Row k="➕ Piste" v="Insère l'accord en NOTES dans la piste cible — celle dont le Piano Roll intégré est ouvert (mention « → nom de la piste » dans le bandeau). Fin de la piste, durée = 1 mesure. Les notes insérées sont celles réellement jouées (hauteurs exactes, inversions comprises), dans l'ORDRE d'appui." />
             <p className="font-bold text-white mt-3">✨ Illumination (mode Navig)</p>
@@ -406,8 +411,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
 
           {/* ── Barre de contrôle ── */}
           <Section id="controles" icon="🎛️" title="Barre de contrôle" onSpeak={speakSection} speaking={speakingId === 'controles'}>
-            <Row k="Analyser" v="Parse immédiatement la grille (l'analyse est sinon automatique ~0,6 s après la frappe)." />
-            <Row k="▶ Jouer" v="Lance la lecture de la grille entière (désactivé si la grille est vide)." />
+            <Row k="▶ Jouer" v="Lance la lecture de la grille entière (désactivé si la grille est vide). L'analyse de la grille est automatique (0,6 s après la frappe) : plus de bouton « Analyser »." />
             <Row k="■ Stop" v="Arrête la lecture." />
             <Row k="Extract Wav" v="Télécharge le dernier rendu WAV (mode 📱 Navig.) en fichier .wav — la boucle sample active y est MIXÉE (mention « sample inclus » dans le statut)." />
             <Row k="🗑 Effacer" v="Arrête et vide la grille." />
@@ -576,7 +580,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               remplacent la GM pour cette piste. Le bouton 🎛️ est surligné dès
               qu'un instrument ou le moteur live est actif.
             </>} />
-            <Row k="🎵 WB" v="Walking bass : la basse joue 4 notes par mesure au lieu d'une tenue. Réglable dans les deux modes (rangée de réglages du mode Live, transport en Navig)." />
+            <Row k="🎵 WB" v="Walking bass : la basse joue 4 notes par mesure au lieu d'une tenue. Réglable dans les deux modes (rangée de réglages du mode Live, transport en Navig) — pris en compte IMMÉDIATEMENT (les notes du mode 📱 Navig sont régénérées automatiquement, plus besoin de cliquer « Analyser »). Sur un accord MULTIPLIÉ (ex. 1:Fm7x8), la ligne est créée sur la longueur totale des répétitions : la fondamentale n'est pas ré-ancrée à chaque début de mesure — elle ne revient que quand un accord différent arrive." />
             <Row k="Pattern:" v="Style de batterie : 🎸 Rock (défaut), 🎤 Pop, 🌴 Reggae, ⏬ OneDrop, 🌊 Bossa, 🎷 Jazz. Réglable dans les deux modes." />
             <Row k="Mesure:" v="Signature rythmique : 4/4 (défaut), 3/4, 6/8." />
             <Row k="🎛️ MIDI:" v="Choisit la sortie MIDI : FluidSynth (logiciel) ou Roland (piano numérique) — réglage dans le panneau ⚙ des ports MIDI & Audio." />

@@ -175,10 +175,45 @@ export default function ChordApp() {
   // préférence persistée dit autre chose que thru mais que le serveur a
   // redémarré (moteur coupé), on réactive la source avec le preset/program
   // sauvegardés.
+  //
+  // ⚠️ ROLAND ABSENT (éteint ou débranché) : AUCUNE source ne peut sonner à
+  // travers lui (thru = renvoi au Roland, vst3 = audio USB du Roland) — les
+  // notes partent dans le vide et le son peut boucler sans qu'on puisse
+  // l'arrêter (bug « inarrêtable sans chordj stop »). À l'ouverture, la
+  // sélection des sons du LivePiano bascule donc sur FluidSynth, le seul
+  // moteur qui sonne sans le Roland.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
+        // Clavier MIDI détecté par le serveur ? (device null = aucun)
+        let rolandDetected = true;
+        try {
+          const li = await fetch(`${API_BASE}/live-input`);
+          const j = await li.json();
+          rolandDetected = j.device != null;
+        } catch { /* serveur injoignable — on ne force rien */ }
+        if (cancelled) return;
+
+        const saved = loadSavedLiveInstrument();
+        if (!rolandDetected) {
+          // Roland absent → FluidSynth (program GM sauvegardé si dispo).
+          try {
+            const state = await setLiveInstrumentApi('fluid', {
+              program: saved.program ?? null,
+            });
+            if (!cancelled) setLive(state);
+            saveLiveInstrument({
+              source: 'fluid',
+              preset: null,
+              program: state.fluid.program,
+            });
+          } catch {
+            /* FluidSynth indisponible — l'état reste thru */
+          }
+          return;
+        }
+
         const server = await fetchLiveInstrument();
         if (cancelled) return;
         if (server.source !== 'thru') {
@@ -190,7 +225,6 @@ export default function ChordApp() {
           });
           return;
         }
-        const saved = loadSavedLiveInstrument();
         if (saved.source !== 'thru') {
           try {
             const state = await setLiveInstrumentApi(saved.source, {
@@ -329,6 +363,11 @@ export default function ChordApp() {
     setLocR(r);
   }, []);
   const [walkingBass, setWalkingBass] = useState(false);
+  // Synchronise l'engine (moteur audio + config serveur) avec le toggle WB.
+  // Déclaré AVANT le pré-remplissage Navig : les deux effets dépendent de
+  // walkingBass et React les exécute dans l'ordre de déclaration — l'engine
+  // connaît toujours le walking courant quand les notes sont régénérées.
+  useEffect(() => { engineRef.current?.setWalking(walkingBass); }, [walkingBass]);
   const [drumPattern, setDrumPattern] = useState('rock');
   const [sig, setSig] = useState('4/4');
 
@@ -402,8 +441,13 @@ export default function ChordApp() {
 
   // ── État : piano roll (notes personnalisées par piste) ───────────
   const [pianoNotes, setPianoNotes] = useState<Record<number, PianoNote[]>>({});
+  /** Canaux dont le piano roll a été ÉDITÉ par l'utilisateur — jamais
+   * réinitialisés par le pré-remplissage Navig (même si le walking bass ou
+   * la grille changent : les notes de l'utilisateur sont sacrées). */
+  const editedChannelsRef = useRef<Set<number>>(new Set());
 
   const handlePianoRollChange = useCallback((channel: number, notes: PianoNote[]) => {
+    editedChannelsRef.current.add(channel);
     setPianoNotes(prev => ({ ...prev, [channel]: notes }));
   }, []);
 
@@ -631,8 +675,10 @@ export default function ChordApp() {
   // ── Pré-remplissage Navig : à l'activation du mode 📱, toutes les pistes
   // non encore initialisées reçoivent les notes du mode classique (seed).
   // Les pistes déjà remplies (éditées OU vidées par l'utilisateur) ne sont
-  // jamais touchées. Re-déclenché quand la grille change ou quand les canaux
-  // des pistes changent.
+  // jamais touchées. Re-déclenché quand la grille change, quand les canaux
+  // des pistes changent, et quand le WALKING BASS change (les pistes seed
+  // sont alors régénérées pour que le nouveau réglage s'entende — sans
+  // avoir à cliquer sur un bouton « Analyser »).
   const channelsKey = tracks.map(t => t.channel).join(',');
   useEffect(() => {
     if (!browserAudio || chords.length === 0) return;
@@ -640,6 +686,10 @@ export default function ChordApp() {
     (async () => {
       try {
         const engine = await getEngine();
+        // L'engine doit connaître le walking courant AVANT de demander les
+        // notes (ordre des effets : ce useEffect peut tourner avant celui
+        // qui synchronise setWalking).
+        engine.setWalking(walkingBass);
         const fetched = await engine.getPianoNotes({ titre: 'Session', tempo, chords });
         if (cancelled || !fetched) return;
         setPianoNotes(prev => {
@@ -647,8 +697,9 @@ export default function ChordApp() {
           let changed = false;
           for (const t of tracks) {
             const ch = t.channel;
-            // Déjà initialisée (éditée ou vidée volontairement) → ne pas toucher
-            if (next[ch] !== undefined) continue;
+            // Piste éditée par l'utilisateur → jamais touchée
+            if (editedChannelsRef.current.has(ch)) continue;
+            const existing = next[ch];
             const chNotes = fetched
               .filter(n => n.channel === ch)
               .map((n, i) => ({
@@ -658,7 +709,17 @@ export default function ChordApp() {
                 duration: n.duration,
                 velocity: n.velocity,
               }));
-            if (chNotes.length > 0) { next[ch] = chNotes; changed = true; }
+            if (existing === undefined) {
+              // Jamais rempli → pré-remplissage
+              if (chNotes.length > 0) { next[ch] = chNotes; changed = true; }
+            } else if (existing.length > 0) {
+              // Déjà rempli par un PRÉ-REMPLISSAGE (ids `seed-`) : régénéré
+              // quand la config musicale change (walking bass, pattern…)
+              // pour que le nouveau réglage s'entende immédiatement.
+              const isSeed = existing.every(n => n.id.startsWith('seed-'));
+              if (isSeed && chNotes.length > 0) { next[ch] = chNotes; changed = true; }
+            }
+            // existing vide (vidé volontairement) → jamais re-rempli
           }
           return changed ? next : prev;
         });
@@ -666,7 +727,7 @@ export default function ChordApp() {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [browserAudio, chords, tempo, channelsKey]);
+  }, [browserAudio, chords, tempo, channelsKey, walkingBass]);
 
   const playChordPreview = useCallback(async (chord: ChordData) => {
     const engine = await getEngine();
@@ -1272,7 +1333,6 @@ export default function ChordApp() {
     }
     engineRef.current?.setPattern(drumPattern);
   }, [drumPattern]);
-  useEffect(() => { engineRef.current?.setWalking(walkingBass); }, [walkingBass]);
   // Instruments du rendu (SFZ/VST3) → moteur audio (injectés dans le body /render-wav)
   useEffect(() => {
     engineRef.current?.setRenderInstruments(renderInstruments);
@@ -1484,6 +1544,7 @@ export default function ChordApp() {
                 onOpenInstruments={() => setLivePickerOpen(true)}
                 liveBusy={liveBusy}
                 liveError={liveError}
+                playing={playing}
               />
             </CollapsiblePanel>
 
@@ -1491,7 +1552,7 @@ export default function ChordApp() {
         <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3 mb-2 overflow-x-auto">
           <ControlBar
             chords={chords} playing={playing}
-            onAnalyse={parseInput} onPlay={play} onStop={stop} onClear={clear}
+            onPlay={play} onStop={stop} onClear={clear}
             onSave={() => setShowSaveModal(true)}
             onLoad={() => setShowLoadModal(true)}
             onExport={handleExport} onImport={() => fileInputRef.current?.click()}

@@ -67,6 +67,11 @@ interface PianoLivePanelProps {
   /** Touche cliquée : `(pitch, true)` appui / `(pitch, false)` relâchement
    * — le parent envoie la note au Roland (POST /piano-note). */
   onPlayNote?: (pitch: number, on: boolean) => void;
+  /** Lecture en cours (mode Live) : l'insertion AUTOMATIQUE des accords
+   * plaqués est suspendue pendant la lecture (le pianiste accompagne, il ne
+   * compose pas) et le timer repart de zéro à l'arrêt — le dernier accord
+   * entendu ne s'injecte jamais tout seul dans la grille après un Stop. */
+  playing?: boolean;
 }
 
 /** Vrai si deux listes de pitchs sont identiques (évite les re-renders). */
@@ -118,6 +123,7 @@ function PianoLivePanel({
   onOpenInstruments,
   liveBusy = false,
   liveError = null,
+  playing = false,
 }: PianoLivePanelProps) {
   const [device, setDevice] = useState<string | null>(null);
   const [detected, setDetected] = useState<RecognizedChord | null>(null);
@@ -149,8 +155,12 @@ function PianoLivePanel({
 
         // ── Timer d'insertion automatique (mode live : grille ; navig :
         //    piste sélectionnée — pas d'insertion sans piste cible) ──
+        // Pendant la LECTURE en mode Live, l'insertion automatique est
+        // SUSPENDUE : le pianiste accompagne la séquence, il ne compose pas
+        // la grille (conflit lecture/insertion).
         const noTrack = mode === 'navig' && !targetTrackLabel;
-        const insertable = (r?.insertable ?? false) && !noTrack;
+        const duringPlayback = mode === 'live' && playing;
+        const insertable = (r?.insertable ?? false) && !noTrack && !duringPlayback;
         const key = r ? `${r.label}|${r.classes.join(',')}` : null;
         const verdict = computeAutoInsert(
           timerRef.current, Date.now(), delayS * 1000, key, insertable,
@@ -177,7 +187,14 @@ function PianoLivePanel({
       clearInterval(id);
       if (flashRef.current) clearTimeout(flashRef.current);
     };
-  }, [delayS, onInsert, mode, targetTrackLabel]);
+  }, [delayS, onInsert, mode, targetTrackLabel, playing]);
+
+  // Arrêt de la lecture : le timer d'insertion repart de ZÉRO — le reliquat
+  // armé pendant la lecture (ou les notes encore tenues après le Stop) ne
+  // déclenche jamais d'insertion rétroactive.
+  useEffect(() => {
+    timerRef.current = initialAutoInsertState();
+  }, [playing]);
 
   const canInsert = detected !== null && detected.insertable;
   const noKeyboard = device === null;
