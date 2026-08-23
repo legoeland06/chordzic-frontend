@@ -36,6 +36,7 @@ import PostProdView from './PostProdView';
 import { PostProdEngine } from '../lib/postProdEngine';
 import { PostProdSession, PostProdTrack, createFullClip, trackColorForChannel } from '../lib/postProdTypes';
 import { backendUrl, chordToNoteNames } from '../lib/chordUtils';
+import { wavBlobToMp3, sanitizeFileName } from '../lib/wavToMp3';
 import {
   fetchLiveInstrument,
   loadSavedLiveInstrument,
@@ -1092,6 +1093,7 @@ export default function ChordApp() {
       ...(Object.keys(renderInstruments).length > 0 ? { instruments: renderInstruments } : {}),
     };
     setStatus(`⏳ Rendu de la section [${locL} – ${locR}[ (beats)...`); setStatusColor('text-yellow-400');
+    let blob: Blob;
     try {
       const resp = await fetch(`${API_BASE}/render-wav`, {
         method: 'POST',
@@ -1102,20 +1104,30 @@ export default function ChordApp() {
         setStatus('❌ Rendu de section échoué'); setStatusColor('text-red-400');
         return;
       }
-      const blob = await resp.blob();
-      const base = (input.slice(0, 24).replace(/[^\w\-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '')) || 'grille';
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${base}_L${locL}-R${locR}_${Date.now()}.wav`;
-      a.click();
-      URL.revokeObjectURL(url);
-      setStatus(`📥 Section [${locL} – ${locR}[ exportée (${(blob.size / 1048576).toFixed(1)} Mo)`);
-      setStatusColor('text-green-400');
+      blob = await resp.blob();
     } catch {
       setStatus('❌ Rendu de section échoué (serveur injoignable)'); setStatusColor('text-red-400');
+      return;
     }
-  }, [locL, locR, chords, input, tempo, sig, drumPattern, walkingBass, volume, tracks, pianoNotes, renderInstruments]);
+    try {
+      // Conversion WAV → MP3 dans le navigateur (@breezystack/lamejs) : la
+      // section est sauvée en MP3 avec un nom « <titre>_<tempo>_<pos1_pos2>.mp3 ».
+      const mp3 = await wavBlobToMp3(blob);
+      const titre = projectName ?? (sanitizeFileName(input.slice(0, 24)) || 'grille');
+      const base = sanitizeFileName(titre) || 'grille';
+      const url = URL.createObjectURL(mp3);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${base}_${tempo}_${locL}_${locR}.mp3`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus(`📥 Section [${locL} – ${locR}[ exportée en MP3 (${(mp3.size / 1048576).toFixed(1)} Mo)`);
+      setStatusColor('text-green-400');
+    } catch (e) {
+      setStatus(`❌ Conversion MP3 échouée : ${e instanceof Error ? e.message : String(e)}`);
+      setStatusColor('text-red-400');
+    }
+  }, [locL, locR, chords, input, tempo, sig, drumPattern, walkingBass, volume, tracks, pianoNotes, renderInstruments, projectName]);
 
   /** Lecture MIDI (mode Navig) : joue TOUTES les pistes (grille + notes
    * personnalisées) sur le port MIDI choisi (ex. Roland) — comme le mode Live.
