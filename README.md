@@ -352,6 +352,13 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.8.0 (24/08/2026)** — 🎸 Groove & comping côté serveur (aucun changement
+  de code frontend, comportement sonore du mode classique) : ghost notes de
+  walking bass (toutes les 2 mesures, 1 triolet de croche avant une noire,
+  note précédente lâchée plus tôt), comping piano sur la piste Nappes en
+  piano GM (accords plaqués façon jazz, espacement min, pas de plaqué en
+  2e partie avant changement d'accord) et seed musical aléatoire par rendu
+  (plus de motifs récurrents d'une écoute à l'autre).
 - **v2.7.6 (23/08/2026)** — 🐛 Sauvegarde des sessions : flush beforeunload fiable
   (dernier état connu, même pendant le debounce de 800 ms), migration localStorage
   sans perte (collisions de noms conservées, contenu complet migré, legacy → v3),
