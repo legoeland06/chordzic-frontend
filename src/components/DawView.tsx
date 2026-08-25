@@ -945,9 +945,15 @@ export default function DawView({
 
   // Intervalle de boucle (locators) → moteur Web Audio : loopStart/loopEnd
   // des sources locales (mode « Dans le rendu ») + wrap de position.
+  // Grille EFFECTIVE (tempo MIDI µs arrondi, comme partout ailleurs) : le
+  // WAV et le clic sont échantillonnés sur floor(60e6/tempo) µs/noire — une
+  // conversion théorique 60/tempo décalerait le repeat [L, R[ de la grille
+  // réelle (~26 µs/noire à 133 BPM) et la contrainte de boucle du sample
+  // ((R−L)/mesure entier) ne serait jamais exacte.
   useEffect(() => {
-    const secL = (locL * 60) / Math.max(40, tempo);
-    const secR = (locR * 60) / Math.max(40, tempo);
+    const beatSec = tempoMicrosPerBeat(Math.max(40, tempo)) / 1e6;
+    const secL = locL * beatSec;
+    const secR = locR * beatSec;
     engine.setLoopInterval(locR > locL ? secL : 0, locR > locL ? secR : 0);
   }, [engine, locL, locR, tempo]);
 

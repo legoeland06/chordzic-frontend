@@ -236,6 +236,11 @@ export class BrowserSynth {
       return;
     }
     const gen = this._sampleLoopGen; // config capturée pour ce cycle
+    // Contrainte de boucle : nombre de mesures de la boucle de LECTURE (N).
+    // La période recadrée du sample doit DIVISER N × mesure → au wrap global
+    // (fin → début, mode loop / repeat [L, R[), le sample revient pile à sa
+    // phase initiale, calé au 1 de la 1re mesure, SANS déphasage cumulatif.
+    const loopMeasures = this._sampleLoopMeasures(cfg);
     // Garde : pas de source active (mode arrêté) → rien à synchroniser.
     const raw = this.getPositionRaw();
     if (raw < 0) return;
@@ -256,8 +261,10 @@ export class BrowserSynth {
       if (!buf) return;
       // Recadrage sur la grille : la période de boucle est un multiple ENTIER
       // de la mesure (coupe si le sample est trop long, silence si trop court)
-      // → le sample ne dérive JAMAIS du métronome, même sur 100 mesures.
-      const aligned = this._getAlignedSample(cfg, buf, ctx);
+      // et DIVISE la durée de la boucle de lecture (loopMeasures) → le sample
+      // ne dérive JAMAIS du métronome, même sur 100 mesures, et reste calé
+      // au 1 de la 1re mesure à CHAQUE répétition du morceau.
+      const aligned = this._getAlignedSample(cfg, buf, ctx, loopMeasures);
       // ⚠️ Position RE-CAPTURÉE après le chargement du sample : le fetch +
       // décodage peuvent prendre 100-300 ms — utiliser la position d'avant
       // démarrait le sample en RETARD (décalage faux au premier Play, qui
@@ -284,17 +291,48 @@ export class BrowserSynth {
     })();
   }
 
+  /** Nombre de mesures (N) de la boucle de LECTURE courante — la contrainte
+   * que la période du sample doit DIVISER pour rester calé au 1 de la 1re
+   * mesure à chaque wrap. `undefined` = lecture linéaire sans boucle (le
+   * sample s'arrête avec le morceau — aucune contrainte).
+   *  - repeat [L, R[ actif → (R − L) / mesure ;
+   *  - boucle complète (mode mixé, source.loop) → durée du buffer PRINCIPAL
+   *    (complet, pas le buffer de lecture tronqué) / mesure ;
+   *  - mode SÉPARÉ (lecture serveur, la tête wrappe modulo la durée totale)
+   *    → durée totale renvoyée par /navig-play / mesure. */
+  private _sampleLoopMeasures(cfg: SampleLoopCfg): number | undefined {
+    if (!cfg.tempo || !cfg.beatsPerBar) return undefined;
+    const measureSec = measureDurationSec(cfg.tempo, cfg.beatsPerBar);
+    if (!(measureSec > 0)) return undefined;
+    if (this._loopEndSec > this._loopStartSec) {
+      const n = (this._loopEndSec - this._loopStartSec) / measureSec;
+      return n >= 1 ? n : undefined;
+    }
+    if (this.source && this.source.loop) {
+      const dur = this._buffer?.duration;
+      return dur && dur > 0 ? dur / measureSec : undefined;
+    }
+    if (this._sepActive) {
+      return this._sepTotalSec > 0 ? this._sepTotalSec / measureSec : undefined;
+    }
+    return undefined;
+  }
+
   /** Buffer sample RECADRÉ sur la grille (cache par nom + période).
    * La période cible dépend du tempo et de la signature courants : si le
-   * contexte (tempo/sig) manque, le sample brut est utilisé tel quel. */
+   * contexte (tempo/sig) manque, le sample brut est utilisé tel quel.
+   * `loopMeasures` : contrainte de la boucle de lecture (voir
+   * `_sampleLoopMeasures`) — quand fournie, la période DIVISE la durée de la
+   * boucle (le wrap global retrouve le sample à sa phase initiale). */
   private _getAlignedSample(
     cfg: SampleLoopCfg,
     buf: AudioBuffer,
     ctx: BaseAudioContext,
+    loopMeasures?: number,
   ): AudioBuffer {
     if (!cfg.tempo || !cfg.beatsPerBar) return buf; // contexte inconnu → brut
     const measureSec = measureDurationSec(cfg.tempo, cfg.beatsPerBar);
-    const fit = fitSampleToGrid(buf.duration, measureSec);
+    const fit = fitSampleToGrid(buf.duration, measureSec, loopMeasures);
     if (fit.mode === 'exact') return buf; // déjà parfait → pas de recopie
     if (
       this._alignedSample &&
@@ -331,6 +369,12 @@ export class BrowserSynth {
       this.source.loopEnd = this._loopEndSec > 0
         ? Math.min(this._loopEndSec, this.source.buffer?.duration ?? this._buffer.duration)
         : this._buffer.duration;
+    }
+    // La boucle de lecture a changé (N mesures) → la contrainte de période
+    // du sample change aussi : resynchroniser la boucle sample pour que sa
+    // période DIVISE toujours la durée de la boucle (wrap sans déphasage).
+    if (this._sampleLoop && this._sampleLoop.enabled && this._sampleLoop.sample && this._playing) {
+      this._syncSampleLoop();
     }
   }
 
@@ -659,8 +703,16 @@ export class BrowserSynth {
     // Sample RECADRÉ sur la grille (même buffer que la lecture → l'extraction
     // est rigoureusement identique à ce qui s'entend pendant la lecture) :
     // période = multiple entier de la mesure, coupée ou complétée par du
-    // silence pour que la boucle ne dérive jamais du métronome.
-    const aligned = this._getAlignedSample(cfg, sample, ctx);
+    // silence pour que la boucle ne dérive jamais du métronome. Contrainte de
+    // boucle : le WAV extrait est destiné à être BOUCLÉ (lecture/import) → la
+    // période du sample doit diviser la durée totale du morceau, pour que le
+    // mix reste calé au 1 de la 1re mesure à chaque répétition.
+    let loopMeasures: number | undefined;
+    if (cfg.tempo && cfg.beatsPerBar) {
+      const measureSec = measureDurationSec(cfg.tempo, cfg.beatsPerBar);
+      if (measureSec > 0) loopMeasures = main.duration / measureSec;
+    }
+    const aligned = this._getAlignedSample(cfg, sample, ctx, loopMeasures);
 
     // Sample bouclé sur toute la durée, avec son volume et sa phase (offset)
     const gain = ctx.createGain();

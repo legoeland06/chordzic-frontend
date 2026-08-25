@@ -242,6 +242,67 @@ test('période toujours ≥ 1 mesure et multiple strict de la mesure', () => {
   }
 });
 
+// ─── fitSampleToGrid : contrainte de boucle (loopMeasures) ──────────────
+// Au wrap global (fin → début, mode loop / repeat [L, R[), la tête saute de
+// N mesures. Si la période du sample ne DIVISE pas N × mesure, sa phase
+// continue alors que la tête a sauté → déphasage cumulatif à chaque
+// répétition. Avec `bars | N`, le wrap retrouve le sample à sa phase
+// initiale (calé au 1 de la 1re mesure) — la contrainte structurelle que
+// le moteur applique désormais en lecture comme à l'extraction.
+
+test('boucle 12 mesures, sample 8 : période 6 mesures (12 % 6 == 0), coupé', () => {
+  const f = fitSampleToGrid(8 * 4.0, 4.0, 12);
+  assert.equal(f.bars, 6);
+  assert.ok(approx(f.periodSec, 24.0));
+  assert.equal(f.mode, 'cut');
+  assert.ok(approx(f.deltaSec, 8.0));
+});
+
+test('boucle 9 mesures (première), sample 8 : période 9 mesures (pad 1 mesure)', () => {
+  const f = fitSampleToGrid(8 * 4.0, 4.0, 9);
+  assert.equal(f.bars, 9);
+  assert.ok(approx(f.periodSec, 36.0));
+  assert.equal(f.mode, 'pad');
+  assert.ok(approx(f.deltaSec, -4.0));
+});
+
+test('boucle 16 mesures, sample 6 : égalité de distance (4 vs 8) → PLUS GRAND diviseur', () => {
+  const f = fitSampleToGrid(6 * 4.0, 4.0, 16);
+  assert.equal(f.bars, 8);
+  assert.ok(approx(f.periodSec, 32.0));
+  assert.equal(f.mode, 'pad');
+  assert.ok(approx(f.deltaSec, -8.0));
+});
+
+test('boucle 6 mesures, sample 6 : période = 6 (divise exact, rien à couper)', () => {
+  const f = fitSampleToGrid(6 * 4.0, 4.0, 6);
+  assert.equal(f.bars, 6);
+  assert.equal(f.mode, 'exact');
+  assert.ok(approx(f.periodSec, 24.0));
+  assert.equal(f.deltaSec, 0);
+});
+
+test('sans contrainte de boucle : comportement historique inchangé', () => {
+  const f = fitSampleToGrid(8.1, 4.0);
+  assert.equal(f.bars, 2);
+  assert.equal(f.mode, 'cut');
+  const g = fitSampleToGrid(6.0, 4.0);
+  assert.equal(g.bars, 2);
+  assert.equal(g.mode, 'pad');
+});
+
+test('la période contrainte DIVISE toujours la durée de la boucle (wrap sans déphasage)', () => {
+  for (const n of [4, 6, 8, 9, 12, 16, 24, 32]) {
+    for (const dur of [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16]) {
+      const m = 4.0;
+      const f = fitSampleToGrid(dur * m, m, n);
+      assert.ok(f.bars >= 1, `bars=${f.bars} pour sample=${dur} mes, boucle=${n}`);
+      assert.ok(n % f.bars === 0, `bars ${f.bars} ne divise pas ${n} (sample ${dur} mes)`);
+      assert.ok(approx(f.periodSec, f.bars * m), `période ${f.periodSec} ≠ ${f.bars}×${m}`);
+    }
+  }
+});
+
 // ─── measureDurationSec : cas limites ──────────────────────────────────
 
 test('tempo et beatsPerBar négatifs → repli sain (4/4 à 120)', () => {

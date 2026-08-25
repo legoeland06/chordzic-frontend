@@ -114,15 +114,45 @@ export interface SampleGridFit {
 /** Calcule la période de boucle « parfaite » pour un sample : le multiple
  * entier de la mesure le plus proche de sa durée réelle (1 mesure minimum).
  * Ex. : sample 4,05 s, mesure 4 s → période 4 s (coupé de 50 ms) ;
- * sample 3,7 s, mesure 4 s → période 4 s (300 ms de silence ajoutés). */
+ * sample 3,7 s, mesure 4 s → période 4 s (300 ms de silence ajoutés).
+ *
+ * `loopMeasures` (optionnel) : nombre de mesures de la boucle de LECTURE du
+ * morceau (N). Quand il est fourni, la période choisie DOIT DIVISER la durée
+ * de la boucle (`bars | N`) : au wrap (fin → début, mode loop / repeat
+ * [L, R[), la tête saute de N mesures — si la période du sample ne divise
+ * pas N × mesure, sa phase continue (boucle Web Audio) alors que la tête a
+ * sauté → déphasage CUMULATIF à chaque répétition. Avec `bars | N`, le wrap
+ * retrouve le sample pile à sa phase initiale (calé au 1 de la 1re mesure),
+ * décalage (offset) utilisateur compris — sans aucun recalage. Parmi les
+ * diviseurs de N, on prend celui le plus proche de la durée naturelle du
+ * sample ; à égalité de distance, le PLUS GRAND diviseur (le pad est préféré
+ * au crop : le contenu du groove est préservé). Sans `loopMeasures`,
+ * comportement historique (multiple le plus proche, sans contrainte). */
 export function fitSampleToGrid(
   sampleDurationSec: number,
   measureSec: number,
+  loopMeasures?: number,
 ): SampleGridFit {
   if (!(sampleDurationSec > 0) || !(measureSec > 0)) {
     return { periodSec: Math.max(0, sampleDurationSec), bars: 1, mode: 'exact', deltaSec: 0 };
   }
-  const bars = Math.max(1, Math.round(sampleDurationSec / measureSec));
+  const naturalBars = Math.max(1, Math.round(sampleDurationSec / measureSec));
+  let bars = naturalBars;
+  if (loopMeasures !== undefined && Number.isFinite(loopMeasures) && loopMeasures >= 1) {
+    const n = Math.max(1, Math.round(loopMeasures));
+    // Diviseur de n le plus proche de naturalBars ; égalité → le PLUS GRAND.
+    let best = 1;
+    let bestDist = Infinity;
+    for (let d = 1; d <= n; d++) {
+      if (n % d !== 0) continue;
+      const dist = Math.abs(d - naturalBars);
+      if (dist < bestDist || (dist === bestDist && d > best)) {
+        bestDist = dist;
+        best = d;
+      }
+    }
+    bars = best;
+  }
   const periodSec = bars * measureSec;
   const deltaSec = sampleDurationSec - periodSec;
   if (Math.abs(deltaSec) < SAMPLE_GRID_EPS_SEC) {
