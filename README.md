@@ -367,9 +367,13 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   la mesure flottante 60/tempo → la dérive systématique à long terme (ex. ~0,7 ms sur
   20 boucles à 133 BPM) tombe sous ±0,5 échantillon par boucle (~0,2 ms sur 20). 64 pads :
   métronome quantifié à l'échantillon (`round(60/bpm × sr)`) → clic et boucles partagent
-  la même grille, **0 dérive par construction**. Mode Navig : phase calculée sur la
-  position WRAPPÉE (repeat [L, R[ / boucle complète) + resynchronisation du sample au
-  wrap quand la durée de boucle n'est pas un multiple de sa période. 451 tests frontend.
+  la même grille, **0 dérive par construction**. Mode Navig : **le calage (offset) est
+  RECALCULÉ en continu** — un watcher (200 ms) compare la phase réellement jouée
+  (horloge audio) à la phase désirée (position + calage) et resynchronise le sample dès
+  que la dérive accumulée dépasse 2 ms : l'arrondi de la période du buffer (~±0,5 éch)
+  ne peut plus s'accumuler à long terme (avant : calage appliqué UNE FOIS au démarrage,
+  dérive indéfinie). Resynchronisation aussi au wrap du repeat [L, R[ / boucle complète.
+  455 tests frontend.
 
 - **v2.8.0 (24/08/2026)** — 🎸 Groove & comping côté serveur (aucun changement
   de code frontend, comportement sonore du mode classique) : ghost notes de
