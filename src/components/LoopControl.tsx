@@ -212,14 +212,53 @@ export default function LoopControl({ tempo, sig, cfg, onChange }: LoopControlPr
         </span>
       )}
 
-      {/* Volume */}
+      {/* Volume — slider PERCEPTUEL : la position = √(v/100) → les
+          faibles volumes occupent PLUS de place sur le slider (réglage fin
+          sans couper le son) ; le GAIN reste v/100 (sémantique inchangée,
+          aucune régression des projets sauvegardés). Champ numérique + pas
+          ±1/±5 pour aligner le sample sur la séquence. */}
       {cfg.enabled && (
-        <input
-          type="range" min={0} max={100} value={cfg.volume}
-          onChange={(e) => onChange({ volume: parseInt(e.target.value) })}
-          title={`Volume du sample (${cfg.volume})`}
-          className="w-12 accent-emerald-500"
-        />
+        <div className="flex items-center gap-1 shrink-0" title={`Volume du sample (${cfg.volume}%) — slider perceptuel : les faibles volumes sont plus précis`}>
+          <span className="text-[10px] text-gray-400 shrink-0">Vol</span>
+          <input
+            type="range" min={0} max={100}
+            value={Math.round(Math.sqrt(cfg.volume / 100) * 100)}
+            onChange={(e) => {
+              const p = parseInt(e.target.value, 10) / 100;
+              onChange({ volume: Math.round(p * p * 100) });
+            }}
+            className="w-16 accent-emerald-500 shrink-0"
+          />
+          <button
+            onClick={() => onChange({ volume: Math.max(0, cfg.volume - 5) })}
+            className="px-1 py-0.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-[10px] rounded border border-gray-700 shrink-0"
+            title="−5 %"
+          >−5</button>
+          <button
+            onClick={() => onChange({ volume: Math.max(0, cfg.volume - 1) })}
+            className="px-1 py-0.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-[10px] rounded border border-gray-700 shrink-0"
+            title="−1 %"
+          >−1</button>
+          <input
+            type="number" min={0} max={100} step={1} value={cfg.volume}
+            onChange={(e) => {
+              const v = parseInt(e.target.value, 10);
+              if (!Number.isNaN(v)) onChange({ volume: Math.max(0, Math.min(100, v)) });
+            }}
+            className="w-9 bg-gray-800 text-emerald-300 text-xs rounded-md px-1 py-1 border border-gray-700 text-center shrink-0"
+            title="Volume en % (0-100)"
+          />
+          <button
+            onClick={() => onChange({ volume: Math.min(100, cfg.volume + 1) })}
+            className="px-1 py-0.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-[10px] rounded border border-gray-700 shrink-0"
+            title="+1 %"
+          >+1</button>
+          <button
+            onClick={() => onChange({ volume: Math.min(100, cfg.volume + 5) })}
+            className="px-1 py-0.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-[10px] rounded border border-gray-700 shrink-0"
+            title="+5 %"
+          >+5</button>
+        </div>
       )}
 
       {/* Décalage de phase — appliqué EN DIRECT pendant la lecture. Plage
