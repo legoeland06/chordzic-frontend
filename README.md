@@ -357,9 +357,26 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*451 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*457 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
+
+- **v2.8.2 (25/08/2026)** — 🐛 Pré-remplissage des pistes + boucle sample
+  calée à chaque répétition :
+  • Pistes Drums/Lead/Nappes/Bass : le serveur ne générait PAS les notes
+    des canaux MUTÉS → une piste en sourdine au moment d'une génération
+    (changement de tempo) gardait l'ancien contenu à l'écran. Le
+    pré-remplissage demande désormais les notes de TOUS les canaux
+    (`ignoreMute` — le mute coupe le son, pas la visibilité) ; le
+    changement de PATTERN (jazz/reggae) ou de SIGNATURE régénère les
+    pistes seed (deps ajoutées + moteur synchronisé avant l'appel).
+  • Boucle sample : la période du sample DIVISE la durée de la boucle de
+    lecture (`bars | N`, diviseur de N le plus proche de sa durée
+    naturelle) → au wrap global (mode loop / repeat [L, R[), le sample
+    revient PILE à sa phase initiale, calé au 1 de la 1re mesure, offset
+    compris — plus aucun déphasage cumulatif à force de répétitions.
+    Locators [L, R[ convertis sur la grille effective (tempo MIDI µs
+    arrondi) au lieu de 60/tempo théorique. 457 tests.
 
 - **v2.8.1 (25/08/2026)** — 🐛 Boucles sample sans dérive, correction STRUCTURELLE :
   le calage est calculé UNE fois (aucun recalage continu) mais sur la bonne grille —
