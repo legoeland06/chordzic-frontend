@@ -537,7 +537,17 @@ export default function ChordApp() {
   const applyGrilleDoc = (doc: GrilleEntry | GrilleDoc, projectNameValue: string | null) => {
     // Les instruments/paramètres sauvegardés ont priorité sur l'auto-config
     suppressAutoConfigRef.current = true;
+    // Parse AVANT de poser l'état : les accords font partie du MÊME batch
+    // React que le reste → le pré-remplissage des pistes ne tourne qu'UNE
+    // fois, avec les bons accords. (Avant : setTimeout 50 ms → la
+    // régénération partait avec les ANCIENS accords puis se re-déclenchait
+    // avec les bons, à chaque fois avec un NOUVEAU seed → les pistes seed
+    // « changeaient toutes seules » après le chargement, impression de
+    // devoir réactualiser la page.)
+    let parsedChords: ChordData[] = [];
+    try { parsedChords = parseGrille(doc.input ?? '', doc.tempo || 120).chords; } catch { /* grille invalide : on la garde vide */ }
     setInput(doc.input ?? ''); setTempo(doc.tempo ?? 120); setSig(doc.sig ?? '4/4');
+    setChords(parsedChords);
     setPianoNotes(doc.pianoNotes ?? {});
     // Les pistes de la grille REMPLACENT celles du projet courant (les
     // pistes orphelines de la session précédente sont retirées).
@@ -553,10 +563,6 @@ export default function ChordApp() {
     }
     if (doc.sampleLoop) applySampleLoop(doc.sampleLoop, doc.sig ?? '', doc.tempo ?? 120);
     setProjectName(projectNameValue);
-    // Parse différé (les accords sont recalculés après que le state est posé)
-    setTimeout(() => {
-      try { const grille = parseGrille(doc.input ?? '', doc.tempo || 120); setChords(grille.chords); } catch {}
-    }, 50);
   };
 
   /** Convertit les notes des piano rolls au format backend (custom_notes) —
@@ -614,7 +620,7 @@ export default function ChordApp() {
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [input, tempo, sig, tracks, pianoNotes, drumPattern, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR]);
+  }, [input, tempo, sig, tracks, pianoNotes, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR]);
 
   // ── FLUSH SYNCHRONE à la fermeture/actualisation : même si le debounce
   // n'a pas encore écrit, le dernier état connu est sauvegardé d'un coup. ──
@@ -693,7 +699,13 @@ export default function ChordApp() {
   const parseInput = () => {
     try {
       const grille = parseGrille(input, tempo);
-      setChords(grille.chords);
+      // Ne pas re-déclencher le pré-remplissage si la grille est inchangée
+      // (sinon : régénération avec un NOUVEAU seed → les pistes seed
+      // changent toutes seules après un Load/Import — « il faut
+      // réactualiser »).
+      if (JSON.stringify(grille.chords) !== JSON.stringify(chords)) {
+        setChords(grille.chords);
+      }
       if (grille.chords.length > 0) {
         setLastChiffrage(grille.chords[grille.chords.length - 1].chiffrage);
       }
@@ -1327,7 +1339,9 @@ export default function ChordApp() {
           }
           setStatus(`📥 Grille importée depuis ${file.name}`); setStatusColor('text-green-400');
           setProjectName(file.name.replace(/\.json$/i, '').trim() || null);
-          setTimeout(() => { try { const grille = parseGrille(data.input ?? '', data.tempo || 120); setChords(grille.chords); } catch {} }, 50);
+          // Même batch que le reste (pas de setTimeout) : le pré-remplissage
+          // ne part qu'une fois, avec les bons accords.
+          try { const grille = parseGrille(data.input ?? '', data.tempo || 120); setChords(grille.chords); } catch {}
         } else { setStatus('❌ Format de fichier invalide'); setStatusColor('text-red-400'); }
       } catch { setStatus('❌ Fichier JSON invalide'); setStatusColor('text-red-400'); }
     };
