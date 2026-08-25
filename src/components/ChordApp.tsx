@@ -773,17 +773,23 @@ export default function ChordApp() {
                 duration: n.duration,
                 velocity: n.velocity,
               }));
-            if (existing === undefined) {
-              // Jamais rempli → pré-remplissage
-              if (chNotes.length > 0) { next[ch] = chNotes; changed = true; }
-            } else if (existing.length > 0) {
-              // Déjà rempli par un PRÉ-REMPLISSAGE (ids `seed-`) : régénéré
-              // quand la config musicale change (walking bass, pattern…)
-              // pour que le nouveau réglage s'entende immédiatement.
-              const isSeed = existing.every(n => n.id.startsWith('seed-'));
-              if (isSeed && chNotes.length > 0) { next[ch] = chNotes; changed = true; }
+            // Canal sous contrôle de l'ALGO (jamais rempli, rempli par un
+            // pré-remplissage `seed-`, ou vidé par la génération — ex.
+            // JAZZ : les pistes Lead/Accent sont VIERGES) → suivre la
+            // génération, MÊME POUR VIDER : sinon les pistes jazz
+            // garderaient l'ancien contenu affiché (muet, trompeur).
+            // Une piste vidée volontairement par l'utilisateur est marquée
+            // `editedChannelsRef` → jamais touchée (continue ci-dessus).
+            const algoControlled = existing === undefined
+              || existing.length === 0
+              || existing.every(n => n.id.startsWith('seed-'));
+            if (algoControlled) {
+              const same = (existing?.length ?? 0) === chNotes.length;
+              if (!same || chNotes.length > 0) {
+                next[ch] = chNotes;
+                changed = true;
+              }
             }
-            // existing vide (vidé volontairement) → jamais re-rempli
           }
           return changed ? next : prev;
         });
