@@ -130,13 +130,14 @@ chargement.
 
 - Boucle d'échantillon : volume, **offset/décalage** mémorisés par sample
 - **Recadrage automatique sur la grille** (v2.6.7, amélioré v2.8.1) : période forcée à un
-  multiple exact de la **longueur EFFECTIVE d'une mesure** de la séquence — le tempo MIDI du
-  rendu serveur est arrondi à la µs (`floor(60e6/tempo)`, meta event 0x51) : le WAV et le
-  clic sont échantillonnés sur cette grille, la boucle sample aussi → **0 dérive du
-  métronome, même après 20 loops** (avant : mesure flottante 60/tempo → dérive systématique
-  à long terme, ex. ~0,7 ms cumulés sur 20 boucles à 133 BPM). Sample trop long **coupé**,
-  trop court **complété par du silence**, fade-out anti-clic ; resynchronisation au wrap du
-  repeat [L, R[ / boucle complète
+  multiple exact de la **longueur effective d'une mesure** de la séquence — le tempo MIDI du
+  rendu serveur est arrondi à la µs (`floor(60e6/tempo)`, meta event 0x51) : le WAV, le clic
+  et la boucle sample partagent la même grille → **le calage est calculé UNE seule fois et
+  tient indéfiniment** (fin du morceau, répétition, loop [L, R[) : la durée réelle du WAV est
+  un multiple exact de la mesure effective (le serveur convertit beats → secondes avec le
+  tempo MIDI arrondi, plus 60/tempo flottant qui décalait la fin du morceau et le wrap de
+  ~26 µs par répétition à 133 BPM). Sample trop long **coupé**, trop court **complété par du
+  silence**, fade-out anti-clic ; le sample s'arrête avec le morceau à la fin de la lecture
 - Extraction WAV : le sample actif est **mixé** au morceau exporté
 
 ## 🎛 MPE Modules (expression en direct)
@@ -361,19 +362,17 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
-- **v2.8.1 (25/08/2026)** — 🐛 Boucles sample sans dérive : la période de boucle
-  (mode Navig + 64 pads) est alignée sur la **longueur effective d'une mesure** de la
-  séquence (tempo MIDI du rendu serveur arrondi à la µs, `floor(60e6/tempo)`) au lieu de
-  la mesure flottante 60/tempo → la dérive systématique à long terme (ex. ~0,7 ms sur
-  20 boucles à 133 BPM) tombe sous ±0,5 échantillon par boucle (~0,2 ms sur 20). 64 pads :
-  métronome quantifié à l'échantillon (`round(60/bpm × sr)`) → clic et boucles partagent
-  la même grille, **0 dérive par construction**. Mode Navig : **le calage (offset) est
-  RECALCULÉ en continu** — un watcher (200 ms) compare la phase réellement jouée
-  (horloge audio) à la phase désirée (position + calage) et resynchronise le sample dès
-  que la dérive accumulée dépasse 2 ms : l'arrondi de la période du buffer (~±0,5 éch)
-  ne peut plus s'accumuler à long terme (avant : calage appliqué UNE FOIS au démarrage,
-  dérive indéfinie). Resynchronisation aussi au wrap du repeat [L, R[ / boucle complète.
-  455 tests frontend.
+- **v2.8.1 (25/08/2026)** — 🐛 Boucles sample sans dérive, correction STRUCTURELLE :
+  le calage est calculé UNE fois (aucun recalage continu) mais sur la bonne grille —
+  le serveur convertit désormais TOUTES les durées beats → secondes avec le tempo MIDI
+  EFFECTIF (`floor(60e6/tempo)` µs/noire, la grille réelle du rendu FluidSynth) au lieu
+  de 60/tempo flottant : durée du WAV, locators [L, R[, start_at, clic MIDI, rendu
+  externe. Conséquence : la durée du morceau est un multiple exact de la mesure effective
+  → la fin du morceau tombe sur une frontière de mesure et le wrap ne décale plus le
+  sample (avant : ~26 µs de décalage par répétition à 133 BPM, cumulés → le sample
+  « se décale du métronome » à la fin et à chaque répétition). Le sample est recadré sur
+  la même grille effective (mesure) et **s'arrête avec le morceau** à la fin de la
+  lecture (avant : il continuait de boucler seul). 451 tests frontend + 160 serveur.
 
 - **v2.8.0 (24/08/2026)** — 🎸 Groove & comping côté serveur (aucun changement
   de code frontend, comportement sonore du mode classique) : ghost notes de

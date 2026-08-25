@@ -15,8 +15,6 @@ import {
   beatDurationSec,
   tempoMicrosPerBeat,
   fitSampleToGrid,
-  sampleDriftSeconds,
-  SAMPLE_RESYNC_DRIFT_SEC,
   SAMPLE_OFFSET_MIN,
   SAMPLE_OFFSET_MAX,
   DEFAULT_SAMPLE_VOLUME,
@@ -357,27 +355,4 @@ test('la mesure théorique (ancienne) dérivait du WAV : le fix est mesurable', 
   const newDrift20 = Math.abs(newLen / sr - wavPeriod) * 20;
   assert.ok(oldDrift20 > 0.0005, `ancien : ${oldDrift20 * 1000} ms / 20 boucles`);
   assert.ok(newDrift20 < 0.00025, `nouveau : ${newDrift20 * 1000} ms / 20 boucles`);
-});
-
-// ─── Recalage périodique du calage (le bug « se décale à long terme ») ────
-
-test('sampleDriftSeconds : écart de phase signé, borné à ±période/2', () => {
-  assert.ok(approx(sampleDriftSeconds(0.5, 0.5, 4.0), 0));      // même dérive
-  assert.ok(approx(sampleDriftSeconds(0.0, 0.25, 4.0), 1.0));   // +1 s
-  assert.ok(approx(sampleDriftSeconds(0.25, 0.0, 4.0), -1.0));  // −1 s
-  // Enroulement : un écart de 0,9 boucle = −0,1 boucle (chemin le plus court)
-  assert.ok(approx(sampleDriftSeconds(0.0, 0.9, 4.0), -0.4));
-  assert.ok(approx(sampleDriftSeconds(0.9, 0.0, 4.0), 0.4));
-  // Période invalide → 0 (aucun recalage possible)
-  assert.equal(sampleDriftSeconds(0, 0.1, 0), 0);
-  assert.equal(sampleDriftSeconds(0, 0.1, -2), 0);
-});
-
-test('seuil de recalage : 2 ms — sous le seuil perceptible (~5 ms), au-dessus de la dérive par boucle', () => {
-  assert.equal(SAMPLE_RESYNC_DRIFT_SEC, 0.002);
-  // La dérive par boucle la plus défavorable (0,5 éch @44,1 kHz ≈ 11,3 µs)
-  // doit déclencher le recalage en moins de 1000 boucles…
-  assert.ok(0.5 / 44100 * 1000 > SAMPLE_RESYNC_DRIFT_SEC);
-  // … mais pas à chaque boucle (sinon micro-coupures constantes).
-  assert.ok(0.5 / 44100 < SAMPLE_RESYNC_DRIFT_SEC);
 });

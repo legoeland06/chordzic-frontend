@@ -11,27 +11,6 @@
 export const SAMPLE_OFFSET_MIN = -2000;
 export const SAMPLE_OFFSET_MAX = 2000;
 
-/**
- * Seuil de dérive du moteur (s) : quand l'écart entre la phase RÉELLE du
- * sample (horloge audio) et la phase désirée (position + calage) dépasse
- * cette valeur, la source est recréée à la bonne phase — le calage est ainsi
- * RECALCULÉ périodiquement et la dérive ne peut jamais s'accumuler à long
- * terme (2 ms est inaudible : le seuil de détection d'asynchronie est ~5 ms).
- */
-export const SAMPLE_RESYNC_DRIFT_SEC = 0.002;
-
-/**
- * Écart de phase signé (s) entre la dérive mesurée et la référence de
- * démarrage : `((driftNow − driftRef + 0,5) mod 1) − 0,5` ramené dans
- * [−période/2, +période/2]. Utilisé par le watcher du moteur pour décider
- * de resynchroniser (|écart| > SAMPLE_RESYNC_DRIFT_SEC).
- */
-export function sampleDriftSeconds(driftRef: number, driftNow: number, periodSec: number): number {
-  if (!(periodSec > 0)) return 0;
-  const diff = ((((driftNow - driftRef + 0.5) % 1) + 1) % 1) - 0.5;
-  return diff * periodSec;
-}
-
 /** Volume par défaut du sample (0-100) — volontairement DOUX (55 ≈ −3 dB
  * vs 80) : les samples bruts sont souvent plus forts que le rendu
  * FluidSynth. Le slider reste disponible en aval pour ajuster. */

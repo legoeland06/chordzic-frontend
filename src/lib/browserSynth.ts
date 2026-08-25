@@ -9,7 +9,7 @@
  */
 import { ChordData, GrilleData } from '../types/chord';
 import { backendUrl, chordToNoteNames } from './chordUtils';
-import { computeSamplePhase, fitSampleToGrid, measureDurationSec, sampleDriftSeconds, SAMPLE_RESYNC_DRIFT_SEC } from './sampleLoop';
+import { computeSamplePhase, fitSampleToGrid, measureDurationSec, tempoMicrosPerBeat } from './sampleLoop';
 import { estimatePositionSec, navStartAtBeats, wrapLoopPositionSec } from './navPosition';
 import { clickModeForRenderer, renderEndpoint, type Renderer } from './renderMode';
 
@@ -131,28 +131,6 @@ export class BrowserSynth {
   private _lastSampleName: string | null = null;
   private _sampleSource: AudioBufferSourceNode | null = null;
   private _sampleGain: GainNode | null = null;
-  /** Surveillance de la boucle sample (200 ms) :
-   *  1. WRAPS de la tête (boucle complète / repeat [L, R[) → resynchroniser si
-   *     la durée de la boucle n'est pas un multiple de la période du sample ;
-   *  2. DÉRIVE lente accumulée → le calage (offset) est RECALCULÉ à chaque
-   *     répétition : quand l'écart entre la phase réelle du sample (horloge
-   *     audio) et la phase désirée (position + calage) dépasse 2 ms, la source
-   *     est recréée à la bonne phase — la dérive ne peut JAMAIS s'accumuler à
-   *     long terme, même si la période du buffer diffère de la mesure réelle
-   *     d'un demi-échantillon (ce qui se cumulait avant, indéfiniment). */
-  private _wrapWatchTimer: ReturnType<typeof setInterval> | null = null;
-  private _lastWrappedPos = -1;
-  /** Temps audio (ctx.currentTime) du démarrage de la source sample. */
-  private _sampleStartCtxTime = 0;
-  /** Phase initiale (s) de la source sample dans son buffer. */
-  private _sampleStartPhase = 0;
-  /** Période de boucle du sample (s) — le buffer recadré. */
-  private _samplePeriod = 0;
-  /** Dérive de phase de RÉFÉRENCE (fraction de boucle) mesurée à la création
-   *  de la source : le watcher compare la dérive courante à cette référence —
-   *  l'écart est la dérive accumulée depuis la dernière resynchronisation
-   *  (le calage initial, choisi à l'oreille, se compense dans la référence). */
-  private _sampleDriftRef = 0;
   /** Sample RECADRÉ sur la grille (coupé ou complété par du silence) — c'est
    * CE buffer qui est bouclé, pour que chaque période soit un multiple exact
    * de la mesure et que le sample ne dérive jamais du métronome.
@@ -228,7 +206,6 @@ export class BrowserSynth {
 
   /** Arrête la source de la boucle sample (sans toucher au WAV principal). */
   private _stopSampleLoop() {
-    this._stopWrapWatch();
     if (this._sampleSource) {
       try { this._sampleSource.stop(); } catch {}
       this._sampleSource.disconnect();
@@ -238,88 +215,6 @@ export class BrowserSynth {
       this._sampleGain.disconnect();
       this._sampleGain = null;
     }
-  }
-
-  /** Démarre la surveillance de la boucle sample (appelé quand la source
-   *  sample est créée). Le timer s'arrête tout seul à l'arrêt de la lecture. */
-  private _startWrapWatch(): void {
-    this._lastWrappedPos = -1;
-    if (this._wrapWatchTimer !== null) return;
-    this._wrapWatchTimer = setInterval(() => {
-      if (!this._playing) {
-        this._stopWrapWatch();
-        return;
-      }
-      const period = this._samplePeriod;
-      if (!(period > 0)) return;
-      // 1) WRAP de la tête (boucle complète / repeat [L, R[) : la phase du
-      //    sample n'est correcte après le wrap que si la durée de la boucle
-      //    est un multiple de sa période — sinon resynchroniser maintenant.
-      const pos = this.getPosition();
-      const prev = this._lastWrappedPos;
-      this._lastWrappedPos = pos;
-      if (prev >= 0 && pos < prev - 0.25) {
-        const cfg = this._sampleLoop;
-        const aligned = this._sampleSource?.buffer;
-        if (cfg && aligned && this._sampleBuffer) {
-          const loopLen =
-            this._loopEndSec > this._loopStartSec
-              ? this._loopEndSec - this._loopStartSec
-              : (this._buffer?.duration ?? period);
-          const divergence = ((loopLen % period) + period) % period;
-          if (divergence > 0.001 && divergence < period - 0.001) {
-            this._syncSampleLoop();
-            return;
-          }
-        }
-      }
-      // 2) DÉRIVE lente : le calage est RECALCULÉ à chaque répétition — la
-      //    phase réellement jouée est comparée à la phase désirée ; si l'écart
-      //    dépasse le seuil (2 ms, inaudible), la source est recréée à la
-      //    bonne phase. La dérive (arrondi de la période du buffer, jitter du
-      //    rendu…) est ainsi BORNÉE : elle ne peut plus s'accumuler à long
-      //    terme (le bug « la répétition se décale du métronome »).
-      const driftSec = sampleDriftSeconds(
-        this._sampleDriftRef,
-        this._measureSampleDrift(),
-        period,
-      );
-      if (Math.abs(driftSec) > SAMPLE_RESYNC_DRIFT_SEC) {
-        this._syncSampleLoop();
-      }
-    }, 200);
-  }
-
-  /** Dérive de phase COURANTE du sample (fraction de boucle, signée) :
-   * phase réellement jouée (horloge audio) − phase désirée (position du
-   * morceau + calage, modulo la période cible). L'écart entre deux mesures
-   * = la dérive accumulée entre les deux (l'erreur d'initialisation de la
-   * source — ≤ 1 quantum audio — est constante et se compense dans la
-   * différence, comme le calage choisi à l'oreille). */
-  private _measureSampleDrift(): number {
-    const period = this._samplePeriod;
-    const ctx = this.audioCtx;
-    const cfg = this._sampleLoop;
-    if (!(period > 0) || !ctx || !cfg) return 0;
-    const elapsed = ctx.currentTime - this._sampleStartCtxTime;
-    const realPhase = ((this._sampleStartPhase + elapsed) % period + period) % period;
-    const fracPlayed = realPhase / period;
-    const measureSec = measureDurationSec(cfg.tempo ?? 120, cfg.beatsPerBar ?? 4);
-    const bars = Math.max(1, Math.round(period / measureSec));
-    const blockSec = bars * measureSec;
-    const pos = this.getPositionRaw();
-    if (pos < 0) return 0;
-    const desired = ((((pos + (cfg.offsetMs ?? 0) / 1000) % blockSec) + blockSec) % blockSec);
-    return fracPlayed - desired / blockSec;
-  }
-
-  /** Arrête la surveillance des wraps. */
-  private _stopWrapWatch(): void {
-    if (this._wrapWatchTimer !== null) {
-      clearInterval(this._wrapWatchTimer);
-      this._wrapWatchTimer = null;
-    }
-    this._lastWrappedPos = -1;
   }
 
   /** (Re)synchronise la boucle sample sur la position courante du morceau.
@@ -386,13 +281,6 @@ export class BrowserSynth {
       src.start(0, startPos);
       this._sampleSource = src;
       this._sampleGain = gain;
-      // État de la source pour la surveillance de dérive : temps de démarrage
-      // (horloge audio), phase initiale et période du buffer bouclé.
-      this._sampleStartCtxTime = ctx.currentTime;
-      this._sampleStartPhase = startPos;
-      this._samplePeriod = aligned.duration;
-      this._sampleDriftRef = this._measureSampleDrift();
-      this._startWrapWatch();
     })();
   }
 
@@ -613,8 +501,9 @@ export class BrowserSynth {
       this._lastNavBody = body;
       this._lastNavTempo = Number(body.tempo) || 120;
       this._sepActive = true;
-      // Départ décalé (start_at) : l'estimateur part de cette position.
-      const startSec = (Number(body.start_at) || 0) * 60 / Math.max(1, this._lastNavTempo);
+      // Départ décalé (start_at) : l'estimateur part de cette position —
+      // grille EFFECTIVE (tempo MIDI µs arrondi), la même que le serveur.
+      const startSec = (Number(body.start_at) || 0) * tempoMicrosPerBeat(this._lastNavTempo) / 1e6;
       this._sepStartMs = performance.now() - Math.max(0, startSec) * 1000;
       this._sepTotalSec = typeof data.total_duration_sec === 'number'
         ? data.total_duration_sec
@@ -652,7 +541,8 @@ export class BrowserSynth {
     this._rebuildLoopBuffer();
     // Départ décalé (locator gauche) : jouer depuis cet offset (le buffer
     // reste complet — la boucle [L, R[ est appliquée par loopStart/End).
-    const startSec = (Number(body.start_at) || 0) * 60 / Math.max(1, Number(body.tempo) || 120);
+    // Grille EFFECTIVE (tempo MIDI µs arrondi) — la même que le serveur.
+    const startSec = (Number(body.start_at) || 0) * tempoMicrosPerBeat(Number(body.tempo) || 120) / 1e6;
     if (startSec > 0) {
       this.playBufferFrom(startSec, doLoop);
     } else {
@@ -835,7 +725,14 @@ export class BrowserSynth {
     this._playing = true;
     this._syncSampleLoop();
     source.onended = () => {
-      if (this.source === source) { this._playing = false; this.source = null; }
+      if (this.source === source) {
+        this._playing = false;
+        this.source = null;
+        // Le morceau est terminé : la boucle sample s'arrête AVEC lui (avant,
+        // elle continuait de boucler seule, décalée du métronome — le bug
+        // « à la fin du morceau »).
+        this._stopSampleLoop();
+      }
     };
   }
 
@@ -882,7 +779,14 @@ export class BrowserSynth {
     this._playing = true;
     this._syncSampleLoop();
     source.onended = () => {
-      if (this.source === source) { this._playing = false; this.source = null; }
+      if (this.source === source) {
+        this._playing = false;
+        this.source = null;
+        // Le morceau est terminé : la boucle sample s'arrête AVEC lui (avant,
+        // elle continuait de boucler seule, décalée du métronome — le bug
+        // « à la fin du morceau »).
+        this._stopSampleLoop();
+      }
     };
   }
 
@@ -996,7 +900,14 @@ export class BrowserSynth {
     this._playing = true;
     this._syncSampleLoop();
     source.onended = () => {
-      if (this.source === source) { this._playing = false; this.source = null; }
+      if (this.source === source) {
+        this._playing = false;
+        this.source = null;
+        // Le morceau est terminé : la boucle sample s'arrête AVEC lui (avant,
+        // elle continuait de boucler seule, décalée du métronome — le bug
+        // « à la fin du morceau »).
+        this._stopSampleLoop();
+      }
     };
   }
 }
