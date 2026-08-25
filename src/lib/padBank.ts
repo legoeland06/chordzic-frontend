@@ -11,7 +11,7 @@
  */
 
 import { backendUrl } from './chordUtils';
-import { fitSampleToGrid } from './sampleLoop';
+import { fitSampleToGrid, tempoMicrosPerBeat } from './sampleLoop';
 
 export const PAD_COUNT = 64;
 export const PAD_COLS = 8;
@@ -345,14 +345,13 @@ export class PadPlayer {
   private running = false;
   /** Tempo courant du métronome (BPM, 40-240). */
   bpm = 120;
-  /** Grille du métronome quantifiée à l'ÉCHANTILLON : nombre d'échantillons
-   * du contexte par noire (round(60/bpm × sr)). Le clic AVANCE par pas de
-   * `beatSamples` et les boucles de sample sont recadrées sur un multiple
-   * EXACT de cette même grille → dérive NULLE par construction entre le
-   * métronome et les samples bouclés, même après 20 loops (avant : le clic
-   * avançait en secondes flottantes 60/bpm et la boucle en échantillons
-   * arrondis → ±0,5 échantillon de dérive par itération qui s'accumulait). */
-  private beatSamples = 0;
+  /** Durée d'une noire sur la grille EFFECTIVE du rendu serveur
+   * (tempo MIDI µs arrondi : floor(60e6/bpm) µs) — la même grille que le WAV
+   * de la séquence. Le clic avance par ce pas EXACT (pas de quantification
+   * échantillon : elle faisait dériver le métronome du temps réel de ~6 µs par
+   * noire à 133 BPM → « le clic n'est plus calé à partir d'un certain temps »)
+   * et les boucles de sample sont recadrées sur cette même grille. */
+  private beatSec = 0.5;
   /** Le clic du métronome est-il audible ? (toggle utilisateur) */
   metroAudible = false;
   /** Pads armés : joueront au prochain beat (quantification). */
@@ -373,10 +372,10 @@ export class PadPlayer {
     this.updateBeatGrid(this.bpm);
   }
 
-  /** Recalcule la grille échantillon du métronome pour un tempo (noire). */
+  /** Recalcule le pas du métronome (grille effective, en secondes). */
   private updateBeatGrid(bpm: number): void {
     const bpmClamped = Math.max(40, Math.min(240, bpm));
-    this.beatSamples = Math.max(1, Math.round((60 / bpmClamped) * this.ctx.sampleRate));
+    this.beatSec = tempoMicrosPerBeat(bpmClamped) / 1e6;
   }
 
   /** Charge le sample d'un pad (fetch + décodage). True si OK. */
@@ -435,12 +434,12 @@ export class PadPlayer {
     }
     const bpmClamped = Math.max(40, Math.min(240, bpm));
     const ctx = this.ctx;
-    // Grille du métronome quantifiée à l'échantillon : la période de boucle
-    // doit être un multiple EXACT de la mesure (4 noires) sur CETTE grille —
-    // le buffer fait alors bars×4×beatSamples échantillons pile, et chaque
-    // itération retombe exactement sur un temps du métronome (0 dérive).
-    const beatSamples = Math.max(1, Math.round((60 / bpmClamped) * ctx.sampleRate));
-    const measureSec = 4 * (beatSamples / ctx.sampleRate); // mesure 4/4 quantifiée
+    // Grille EFFECTIVE du rendu serveur (tempo MIDI µs arrondi) : la période
+    // de boucle est un multiple de la MESURE réelle (4 noires) — le buffer fait
+    // round(bars × mesure × sr) échantillons, au plus près de la grille du
+    // métronome (qui avance au même tempo exact) : dérive ≤ 0,5 éch/boucle.
+    const beatSec = tempoMicrosPerBeat(bpmClamped) / 1e6;
+    const measureSec = 4 * beatSec; // mesure 4/4 sur la grille effective
     const fit = fitSampleToGrid(buf.duration, measureSec);
     const periodSec = fit.periodSec;
     const n = Math.max(1, Math.round(periodSec * ctx.sampleRate));
@@ -561,7 +560,7 @@ export class PadPlayer {
     if (this.metroAudible) this.playClick(when, this.beatIdx % 4 === 0);
     for (const i of this.armed) this.playAt(i, when, this.armedLoop);
     this.armed.clear();
-    this.nextBeat += this.beatSamples / this.ctx.sampleRate;
+    this.nextBeat += this.beatSec;
     this.beatIdx++;
     this.onBeat?.(this.beatIdx, this.bpm);
   }

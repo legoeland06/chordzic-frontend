@@ -7,6 +7,7 @@
  * calcule le décompte de 4 temps du métronome de pré-roll.
  */
 import type { PianoNote } from './pianoRollTypes';
+import { tempoMicrosPerBeat } from './sampleLoop';
 
 /** Note enregistrée par le serveur (GET /rec-midi-state, POST /rec-midi). */
 export interface RecMidiEvent {
@@ -50,6 +51,9 @@ export function recEventsToNotes(
  * premier immédiat (t=0). L'enregistrement démarre après le dernier clic.
  */
 export function countdownClicks(tempo: number, count = 4): number[] {
-  const intervalMs = 60000 / tempo;
+  // Grille EFFECTIVE (tempo MIDI µs arrondi) : le countdown précède le
+  // play-along serveur, qui est lui-même sur cette grille — un countdown sur
+  // 60000/tempo flottant serait désynchronisé de quelques µs par noire.
+  const intervalMs = tempoMicrosPerBeat(tempo) / 1000;
   return Array.from({ length: count }, (_, i) => i * intervalMs);
 }

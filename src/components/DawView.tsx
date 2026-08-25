@@ -36,6 +36,7 @@ import type { PianoNote } from '../lib/pianoRollTypes';
 import type { RecognizedChord } from '../lib/chordRecognition';
 import { pitchesToPianoNotes } from '../lib/pitchesToNotes';
 import { RecMidiEvent, countdownClicks, recEventsToNotes } from '../lib/recMidi';
+import { tempoMicrosPerBeat } from '../lib/sampleLoop';
 import { backendUrl } from '../lib/chordUtils';
 
 // ─── Constantes d'affichage ────────────────────────────────────────────
@@ -1044,9 +1045,9 @@ export default function DawView({
   const recStateRef = useRef<'off' | 'countdown' | 'on'>('off');
   recStateRef.current = recState;
 
-  /** Joue un clic de métronome immédiat (Web Audio). */
-  const playClick = useCallback((ctx: AudioContext, freq: number) => {
-    const t = ctx.currentTime;
+  /** Joue un clic de métronome à un temps audio donné (défaut : maintenant). */
+  const playClick = useCallback((ctx: AudioContext, freq: number, when?: number) => {
+    const t = when ?? ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.frequency.value = freq;
@@ -1098,10 +1099,22 @@ export default function DawView({
     if (!recServerModeRef.current) {
       const ctx = recAudioRef.current;
       if (ctx) {
-        playClick(ctx, 800);
-        const intervalMs = 60000 / Math.max(40, tempo);
+        // Scheduler LOOKAHEAD sur l'horloge Web Audio (échantillon-exact) : le
+        // setInterval direct dérivait avec le throttling du navigateur → « le
+        // clic n'est plus calé à partir d'un certain temps ». Pas = grille
+        // EFFECTIVE du rendu (tempo MIDI µs arrondi), la même que le WAV.
+        const beatSec = tempoMicrosPerBeat(Math.max(40, tempo)) / 1e6;
+        playClick(ctx, 800); // beat 0 immédiat (temps 1)
+        const st = { next: ctx.currentTime + beatSec, beat: 1 };
         if (recMetronomeRef.current) clearInterval(recMetronomeRef.current);
-        recMetronomeRef.current = setInterval(() => playClick(ctx, 800), intervalMs);
+        recMetronomeRef.current = setInterval(() => {
+          const horizon = ctx.currentTime + 0.25;
+          while (st.next < horizon) {
+            playClick(ctx, st.beat % 4 === 0 ? 1200 : 800, st.next);
+            st.next += beatSec;
+            st.beat++;
+          }
+        }, 60);
       }
     }
   }, [tempo, playClick]);

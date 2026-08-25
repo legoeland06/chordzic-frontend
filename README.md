@@ -206,9 +206,8 @@ Grille de **64 pads (8×8)** échantillonnés : import de samples (wav/mp3/ogg/f
   bords) ;
 - **🔁 Mode LOOP par défaut** : les samples **bouclent en continu** jusqu'au ■ Stop (toggle
   🔁 Loop ON/OFF, persistant — OFF = one-shot) ; un nouvel appui redéclenche la boucle ;
-  **grille du métronome quantifiée à l'échantillon** (`round(60/bpm × sr)` par noire) : le
-  clic et les boucles partagent la même grille → **dérive nulle par construction**, même
-  après 20 loops ;
+  métronome et boucles sur la **grille effective** du rendu (tempo MIDI µs arrondi) : le
+  clic reste aligné sur le WAV de la séquence, même après des heures ;
 - **🔀 Mix / ① Single** : Mix = chaque clic mixe le pad avec ceux déjà lancés ;
   Single = chaque pad coupe TOUS les autres (sources + serveur) avant de se lancer ;
   persistant ;
@@ -372,7 +371,12 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   sample (avant : ~26 µs de décalage par répétition à 133 BPM, cumulés → le sample
   « se décale du métronome » à la fin et à chaque répétition). Le sample est recadré sur
   la même grille effective (mesure) et **s'arrête avec le morceau** à la fin de la
-  lecture (avant : il continuait de boucler seul). 451 tests frontend + 160 serveur.
+  lecture (avant : il continuait de boucler seul). MÉTRONOME : le clic du 64-pads avance
+  au pas EFFECTIF exact (la quantification échantillon le faisait dériver du temps réel
+  de ~6 µs/noire à 133 BPM → « le clic n'est plus calé à partir d'un certain temps ») ;
+  le métronome de secours du REC DAW passe d'un setInterval (dérive/throttling) à un
+  scheduler Web Audio lookahead échantillon-exact ; countdown aligné sur la grille
+  effective. 451 tests frontend + 160 serveur.
 
 - **v2.8.0 (24/08/2026)** — 🎸 Groove & comping côté serveur (aucun changement
   de code frontend, comportement sonore du mode classique) : ghost notes de

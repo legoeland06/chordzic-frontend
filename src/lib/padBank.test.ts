@@ -22,6 +22,7 @@ import {
   groupIndicesOf,
   groupNumber,
 } from './padBank';
+import { tempoMicrosPerBeat } from './sampleLoop';
 
 describe('dégradés de couleurs des pads', () => {
   it('solide : toutes les pads ont la même couleur', () => {
@@ -259,17 +260,17 @@ describe('PadPlayer — métronome & quantification', () => {
     player.stopMetronome();
   });
 
-  it('le métronome avance par pas QUANTIFIÉ beatSamples/sr (la grille des boucles)', () => {
-    // À 133 BPM sur un contexte 8 kHz : une noire quantifiée = round(60/133×8000)
-    // = 3609 échantillons = 0,451125 s (et non 60/133 = 0,4511278 s). Le clic
-    // et les boucles de sample partagent cette grille → dérive nulle.
+  it('le métronome avance par pas EFFECTIF (tempo MIDI µs arrondi) — la grille du WAV', () => {
+    // À 133 BPM : une noire effective = floor(60e6/133) = 451127 µs = 0,451127 s
+    // (et non 60/133 = 0,4511278 s flottant, ni une quantification échantillon
+    // qui faisait dériver le clic du temps réel). Le clic et les boucles de
+    // sample partagent cette grille → alignés sur le WAV de la séquence.
     vi.useFakeTimers();
     const { ctx, sources } = makeCtx();
     const player = new PadPlayer(ctx);
     player.setMetroAudible(true);
     player.startMetronome(133);
-    const beatSamples = Math.round((60 / 133) * 8000);
-    const step = beatSamples / 8000;
+    const step = tempoMicrosPerBeat(133) / 1e6;
     expect(sources[0].start).toHaveBeenCalledWith(0.04);
     ctx.currentTime = 0.04 + step + 0.05;
     vi.advanceTimersByTime(30);
@@ -438,11 +439,13 @@ describe('PadPlayer — boucle recadrée sur la grille métronomique', () => {
     expect(slow.duration).toBeCloseTo(4.0, 2);
   });
 
-  it('la période de boucle est un multiple EXACT de la mesure quantifiée → 0 dérive sur 20 loops', () => {
-    // Même contexte factice (sr 44100) : le buffer aligné doit faire un nombre
-    // ENTIER de mesures 4/4 sur la grille du métronome (4 × beatSamples), pas
-    // un arrondi de secondes flottantes — sinon chaque itération décale d'un
-    // demi-échantillon et la dérive s'accumule (le bug « se décale à long terme »).
+  it('la période de boucle est un multiple de la MESURE EFFECTIVE (≤ 0,5 éch de dérive par boucle)', () => {
+    // Même contexte factice (sr 44100) : la période du buffer aligné doit être
+    // le multiple de la MESURE RÉELLE (tempo MIDI µs arrondi) le plus proche —
+    // la même grille que le métronome (qui avance au pas effectif EXACT) et que
+    // le WAV de la séquence. La dérive par boucle est bornée à ±0,5 échantillon
+    // (≈ 11 µs) : inaudible même sur 20 loops, et le métronome, lui, ne dérive
+    // JAMAIS du temps réel (contrairement à la quantification échantillon).
     const mkBuf = (channels: number, len: number, sr: number) => ({
       numberOfChannels: channels,
       length: len,
@@ -474,18 +477,16 @@ describe('PadPlayer — boucle recadrée sur la grille métronomique', () => {
     player.buffers[0] = raw;
     const loopBufferFor = (player as unknown as { loopBufferFor: (i: number, b: AudioBuffer, t: number) => AudioBuffer }).loopBufferFor.bind(player);
     const aligned = loopBufferFor(0, raw, bpm);
-    // Grille du métronome : une noire = round(60/bpm × sr) échantillons
-    const beatSamples = Math.round((60 / bpm) * 44100);
-    const measureSamples = 4 * beatSamples;
-    // Multiple ENTIER de la mesure quantifiée → chaque itération retombe PILE
-    // sur un temps du métronome.
-    expect(aligned.length % measureSamples).toBe(0);
-    expect(Math.abs(aligned.length / measureSamples - 8)).toBeLessThanOrEqual(1);
-    // 20 loops : dérive cumulée EXACTEMENT 0 (le métronome avance de
-    // beatSamples/sr par noire, la boucle dure k×4×beatSamples/sr).
-    const periodSec = aligned.length / 44100;
-    const metroPeriodSec = (aligned.length / beatSamples) * (beatSamples / 44100);
-    expect(Math.abs(periodSec - metroPeriodSec) * 20).toBe(0);
+    // Grille effective : une noire = floor(60e6/133) µs
+    const beatSec = tempoMicrosPerBeat(bpm) / 1e6;
+    const measureSamples = 4 * beatSec * 44100; // 79578,8 éch (non entier)
+    // La période est le multiple de la mesure le plus proche (8 mesures) :
+    // l'écart à 8 × mesure effective est ≤ 0,5 échantillon.
+    expect(Math.abs(aligned.length - 8 * measureSamples)).toBeLessThanOrEqual(0.5 + 1e-6);
+    // 20 loops : dérive cumulée < 0,25 ms (inaudible), et le métronome avance
+    // au pas effectif EXACT (dérive nulle vs le WAV de la séquence).
+    const driftPerLoop = Math.abs(aligned.length / 44100 - 8 * 4 * beatSec);
+    expect(driftPerLoop * 20).toBeLessThan(0.00025);
   });
 });
 
