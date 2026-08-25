@@ -345,6 +345,14 @@ export class PadPlayer {
   private running = false;
   /** Tempo courant du métronome (BPM, 40-240). */
   bpm = 120;
+  /** Grille du métronome quantifiée à l'ÉCHANTILLON : nombre d'échantillons
+   * du contexte par noire (round(60/bpm × sr)). Le clic AVANCE par pas de
+   * `beatSamples` et les boucles de sample sont recadrées sur un multiple
+   * EXACT de cette même grille → dérive NULLE par construction entre le
+   * métronome et les samples bouclés, même après 20 loops (avant : le clic
+   * avançait en secondes flottantes 60/bpm et la boucle en échantillons
+   * arrondis → ±0,5 échantillon de dérive par itération qui s'accumulait). */
+  private beatSamples = 0;
   /** Le clic du métronome est-il audible ? (toggle utilisateur) */
   metroAudible = false;
   /** Pads armés : joueront au prochain beat (quantification). */
@@ -362,6 +370,13 @@ export class PadPlayer {
     this.metroGain = ctx.createGain();
     this.metroGain.gain.value = 0.55;
     this.metroGain.connect(ctx.destination);
+    this.updateBeatGrid(this.bpm);
+  }
+
+  /** Recalcule la grille échantillon du métronome pour un tempo (noire). */
+  private updateBeatGrid(bpm: number): void {
+    const bpmClamped = Math.max(40, Math.min(240, bpm));
+    this.beatSamples = Math.max(1, Math.round((60 / bpmClamped) * this.ctx.sampleRate));
   }
 
   /** Charge le sample d'un pad (fetch + décodage). True si OK. */
@@ -419,10 +434,15 @@ export class PadPlayer {
       return cached;
     }
     const bpmClamped = Math.max(40, Math.min(240, bpm));
-    const measureSec = 4 * (60 / bpmClamped); // mesure 4/4 au tempo courant
+    const ctx = this.ctx;
+    // Grille du métronome quantifiée à l'échantillon : la période de boucle
+    // doit être un multiple EXACT de la mesure (4 noires) sur CETTE grille —
+    // le buffer fait alors bars×4×beatSamples échantillons pile, et chaque
+    // itération retombe exactement sur un temps du métronome (0 dérive).
+    const beatSamples = Math.max(1, Math.round((60 / bpmClamped) * ctx.sampleRate));
+    const measureSec = 4 * (beatSamples / ctx.sampleRate); // mesure 4/4 quantifiée
     const fit = fitSampleToGrid(buf.duration, measureSec);
     const periodSec = fit.periodSec;
-    const ctx = this.ctx;
     const n = Math.max(1, Math.round(periodSec * ctx.sampleRate));
     const out = ctx.createBuffer(buf.numberOfChannels, n, ctx.sampleRate);
     const fadeN = Math.max(1, Math.round(ctx.sampleRate * 0.002)); // ~2 ms
@@ -476,6 +496,7 @@ export class PadPlayer {
   /** Change le tempo du métronome en cours de route (borne 40-240). */
   setBpm(bpm: number): void {
     this.bpm = Math.max(40, Math.min(240, bpm));
+    this.updateBeatGrid(this.bpm);
   }
 
   /**
@@ -540,7 +561,7 @@ export class PadPlayer {
     if (this.metroAudible) this.playClick(when, this.beatIdx % 4 === 0);
     for (const i of this.armed) this.playAt(i, when, this.armedLoop);
     this.armed.clear();
-    this.nextBeat += 60 / this.bpm;
+    this.nextBeat += this.beatSamples / this.ctx.sampleRate;
     this.beatIdx++;
     this.onBeat?.(this.beatIdx, this.bpm);
   }

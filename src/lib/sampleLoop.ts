@@ -69,11 +69,28 @@ export function computeSamplePhase(
 //  - trop long  → coupé à la période cible ;
 //  - trop court → complété par du silence (espace entre chaque répétition).
 
-/** Durée d'UNE mesure en secondes (ex. 4/4 à 120 BPM → 2 s). */
+/**
+ * Microsecondes par noire du tempo MIDI EFFECTIF du rendu serveur :
+ * `floor(60_000_000 / tempo)` (render.rs, meta event 0x51). Le WAV principal
+ * ET le clic (métronome) sont échantillonnés sur CETTE grille — pas sur la
+ * durée flottante 60/tempo. Ex. : 133 BPM → 451127 µs (au lieu de 451127,82) :
+ * c'est la « longueur effective d'une mesure » de la séquence, la seule sur
+ * laquelle la boucle sample peut être alignée SANS dériver à long terme.
+ */
+export function tempoMicrosPerBeat(tempo: number): number {
+  const t = Number.isFinite(tempo) && tempo > 0 ? Math.max(1, Math.round(tempo)) : 120;
+  return Math.floor(60_000_000 / t);
+}
+
+/** Durée EFFECTIVE d'une noire (s) dans le rendu serveur (tempo MIDI arrondi). */
+export function beatDurationSec(tempo: number): number {
+  return tempoMicrosPerBeat(tempo) / 1_000_000;
+}
+
+/** Durée d'UNE mesure EFFECTIVE en secondes (ex. 4/4 à 120 BPM → 2 s). */
 export function measureDurationSec(tempo: number, beatsPerBar: number): number {
   const bpb = Number.isFinite(beatsPerBar) && beatsPerBar >= 1 ? Math.floor(beatsPerBar) : 4;
-  const t = Number.isFinite(tempo) && tempo > 0 ? tempo : 120;
-  return (bpb * 60) / t;
+  return beatDurationSec(tempo) * bpb;
 }
 
 /** Tolérance d'ajustement (s) : en dessous, le sample est considéré déjà
@@ -109,7 +126,9 @@ export function fitSampleToGrid(
   const periodSec = bars * measureSec;
   const deltaSec = sampleDurationSec - periodSec;
   if (Math.abs(deltaSec) < SAMPLE_GRID_EPS_SEC) {
-    return { periodSec: sampleDurationSec, bars, mode: 'exact', deltaSec: 0 };
+    // Déjà sur la grille à < 1 échantillon : periodSec reste le multiple
+    // STRICT de la mesure (l'appelant décide de recopier ou non).
+    return { periodSec, bars, mode: 'exact', deltaSec: 0 };
   }
   return { periodSec, bars, mode: deltaSec > 0 ? 'cut' : 'pad', deltaSec };
 }

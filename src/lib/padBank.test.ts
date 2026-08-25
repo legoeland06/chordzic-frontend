@@ -258,6 +258,24 @@ describe('PadPlayer — métronome & quantification', () => {
     expect(sources.length).toBeGreaterThanOrEqual(2);
     player.stopMetronome();
   });
+
+  it('le métronome avance par pas QUANTIFIÉ beatSamples/sr (la grille des boucles)', () => {
+    // À 133 BPM sur un contexte 8 kHz : une noire quantifiée = round(60/133×8000)
+    // = 3609 échantillons = 0,451125 s (et non 60/133 = 0,4511278 s). Le clic
+    // et les boucles de sample partagent cette grille → dérive nulle.
+    vi.useFakeTimers();
+    const { ctx, sources } = makeCtx();
+    const player = new PadPlayer(ctx);
+    player.setMetroAudible(true);
+    player.startMetronome(133);
+    const beatSamples = Math.round((60 / 133) * 8000);
+    const step = beatSamples / 8000;
+    expect(sources[0].start).toHaveBeenCalledWith(0.04);
+    ctx.currentTime = 0.04 + step + 0.05;
+    vi.advanceTimersByTime(30);
+    expect(sources[1].start.mock.calls[0][0]).toBeCloseTo(0.04 + step, 6);
+    player.stopMetronome();
+  });
 });
 
 describe('labels et API', () => {
@@ -418,6 +436,56 @@ describe('PadPlayer — boucle recadrée sur la grille métronomique', () => {
     // à 60 BPM la mesure = 4 s → 1,3 s → période 4 s (1 mesure, silence ajouté))
     const slow = (player as unknown as { loopBufferFor: (i: number, b: AudioBuffer, t: number) => AudioBuffer }).loopBufferFor(0, raw, 60);
     expect(slow.duration).toBeCloseTo(4.0, 2);
+  });
+
+  it('la période de boucle est un multiple EXACT de la mesure quantifiée → 0 dérive sur 20 loops', () => {
+    // Même contexte factice (sr 44100) : le buffer aligné doit faire un nombre
+    // ENTIER de mesures 4/4 sur la grille du métronome (4 × beatSamples), pas
+    // un arrondi de secondes flottantes — sinon chaque itération décale d'un
+    // demi-échantillon et la dérive s'accumule (le bug « se décale à long terme »).
+    const mkBuf = (channels: number, len: number, sr: number) => ({
+      numberOfChannels: channels,
+      length: len,
+      sampleRate: sr,
+      duration: len / sr,
+      getChannelData: (_ch: number) => new Float32Array(len),
+    });
+    const fakeCtx = {
+      destination: {},
+      sampleRate: 44100,
+      currentTime: 0,
+      createGain: () => ({ gain: { value: 0 }, connect: vi.fn() }),
+      createBuffer: (ch: number, len: number, sr: number) => mkBuf(ch, len, sr),
+      createBufferSource: () => ({
+        buffer: null,
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+        disconnect: vi.fn(),
+        onended: null,
+      }),
+      decodeAudioData: vi.fn(),
+    } as unknown as AudioContext;
+    const player = new PadPlayer(fakeCtx);
+    const bpm = 133;
+    player.bpm = bpm;
+    // Sample ≈ 8 mesures théoriques à 133 BPM (14,436 s)
+    const raw = mkBuf(2, Math.round(8 * (4 * 60 / bpm) * 44100), 44100) as unknown as AudioBuffer;
+    player.buffers[0] = raw;
+    const loopBufferFor = (player as unknown as { loopBufferFor: (i: number, b: AudioBuffer, t: number) => AudioBuffer }).loopBufferFor.bind(player);
+    const aligned = loopBufferFor(0, raw, bpm);
+    // Grille du métronome : une noire = round(60/bpm × sr) échantillons
+    const beatSamples = Math.round((60 / bpm) * 44100);
+    const measureSamples = 4 * beatSamples;
+    // Multiple ENTIER de la mesure quantifiée → chaque itération retombe PILE
+    // sur un temps du métronome.
+    expect(aligned.length % measureSamples).toBe(0);
+    expect(Math.abs(aligned.length / measureSamples - 8)).toBeLessThanOrEqual(1);
+    // 20 loops : dérive cumulée EXACTEMENT 0 (le métronome avance de
+    // beatSamples/sr par noire, la boucle dure k×4×beatSamples/sr).
+    const periodSec = aligned.length / 44100;
+    const metroPeriodSec = (aligned.length / beatSamples) * (beatSamples / 44100);
+    expect(Math.abs(periodSec - metroPeriodSec) * 20).toBe(0);
   });
 });
 

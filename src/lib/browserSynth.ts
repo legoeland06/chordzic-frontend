@@ -131,6 +131,13 @@ export class BrowserSynth {
   private _lastSampleName: string | null = null;
   private _sampleSource: AudioBufferSourceNode | null = null;
   private _sampleGain: GainNode | null = null;
+  /** Surveillance des WRAPS de la tête de lecture (boucle complète / repeat
+   * [L, R[) : la source sample boucle seule, mais si la durée de la boucle du
+   * morceau n'est pas un multiple de la période du sample, sa phase devient
+   * fausse après chaque wrap — on la resynchronise alors (stop + rephase).
+   * Timer léger (200 ms), inerte quand rien ne boucle. */
+  private _wrapWatchTimer: ReturnType<typeof setInterval> | null = null;
+  private _lastWrappedPos = -1;
   /** Sample RECADRÉ sur la grille (coupé ou complété par du silence) — c'est
    * CE buffer qui est bouclé, pour que chaque période soit un multiple exact
    * de la mesure et que le sample ne dérive jamais du métronome.
@@ -206,6 +213,7 @@ export class BrowserSynth {
 
   /** Arrête la source de la boucle sample (sans toucher au WAV principal). */
   private _stopSampleLoop() {
+    this._stopWrapWatch();
     if (this._sampleSource) {
       try { this._sampleSource.stop(); } catch {}
       this._sampleSource.disconnect();
@@ -215,6 +223,48 @@ export class BrowserSynth {
       this._sampleGain.disconnect();
       this._sampleGain = null;
     }
+  }
+
+  /** Démarre la surveillance des wraps (appelé quand la source sample est
+   *  créée). Le timer s'arrête tout seul à l'arrêt de la lecture. */
+  private _startWrapWatch(): void {
+    this._lastWrappedPos = -1;
+    if (this._wrapWatchTimer !== null) return;
+    this._wrapWatchTimer = setInterval(() => {
+      if (!this._playing) {
+        this._stopWrapWatch();
+        return;
+      }
+      const pos = this.getPosition();
+      const prev = this._lastWrappedPos;
+      this._lastWrappedPos = pos;
+      // Wrap détecté : la position vient de sauter en arrière (> 250 ms).
+      if (prev < 0 || pos >= prev - 0.25) return;
+      // La phase du sample n'est correcte après le wrap que si la durée de la
+      // boucle est un multiple de sa période — sinon resynchroniser (le
+      // sample repart à la bonne phase pour la boucle suivante).
+      const cfg = this._sampleLoop;
+      const aligned = this._sampleSource?.buffer;
+      if (!cfg || !aligned || !this._sampleBuffer) return;
+      const period = aligned.duration;
+      const loopLen =
+        this._loopEndSec > this._loopStartSec
+          ? this._loopEndSec - this._loopStartSec
+          : (this._buffer?.duration ?? period);
+      const divergence = ((loopLen % period) + period) % period;
+      if (divergence > 0.001 && divergence < period - 0.001) {
+        this._syncSampleLoop();
+      }
+    }, 200);
+  }
+
+  /** Arrête la surveillance des wraps. */
+  private _stopWrapWatch(): void {
+    if (this._wrapWatchTimer !== null) {
+      clearInterval(this._wrapWatchTimer);
+      this._wrapWatchTimer = null;
+    }
+    this._lastWrappedPos = -1;
   }
 
   /** (Re)synchronise la boucle sample sur la position courante du morceau.
@@ -236,8 +286,9 @@ export class BrowserSynth {
       return;
     }
     const gen = this._sampleLoopGen; // config capturée pour ce cycle
-    const pos = this.getPositionRaw();
-    if (pos < 0) return;
+    // Garde : pas de source active (mode arrêté) → rien à synchroniser.
+    const raw = this.getPositionRaw();
+    if (raw < 0) return;
     void (async () => {
       // Cache INVALIDÉ si le sample change (sinon l'ancien buffer resservait)
       if (!this._sampleBuffer || this._lastSampleName !== cfg.sample) {
@@ -261,8 +312,12 @@ export class BrowserSynth {
       // décodage peuvent prendre 100-300 ms — utiliser la position d'avant
       // démarrait le sample en RETARD (décalage faux au premier Play, qui
       // disparaissait après un Stop/Play une fois le cache chaud).
-      const posNow = this.getPositionRaw();
-      if (posNow < 0) return;
+      // getPosition() (WRAPPÉE) et non getPositionRaw() : quand le morceau
+      // boucle (loopOn / repeat [L, R[), la tête saute — la phase du sample
+      // doit suivre la position RÉELLE, pas la position linéaire.
+      const rawNow = this.getPositionRaw();
+      if (rawNow < 0) return; // source partie pendant le fetch → abandon
+      const posNow = this.getPosition();
       // Phase cible : position du morceau + offset (modulo la période recadrée)
       const startPos = computeSamplePhase(posNow, cfg.offsetMs, aligned.duration);
       this._stopSampleLoop();
@@ -276,6 +331,7 @@ export class BrowserSynth {
       src.start(0, startPos);
       this._sampleSource = src;
       this._sampleGain = gain;
+      this._startWrapWatch();
     })();
   }
 

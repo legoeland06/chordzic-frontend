@@ -12,6 +12,8 @@ import {
   clampSampleOffset,
   sampleBelongsToTempo,
   measureDurationSec,
+  beatDurationSec,
+  tempoMicrosPerBeat,
   fitSampleToGrid,
   SAMPLE_OFFSET_MIN,
   SAMPLE_OFFSET_MAX,
@@ -222,7 +224,10 @@ test('sample très long, léger excès sous la tolérance : exact', () => {
   // 400 s + 10 µs < 1/44100 s → considéré parfait (aucune recopie massive)
   const f = fitSampleToGrid(400.00001, 4.0);
   assert.equal(f.mode, 'exact');
-  assert.ok(approx(f.periodSec, 400.00001));
+  // periodSec reste le multiple STRICT de la mesure (400 s), pas la durée
+  // brute : l'appelant sait que la période cible est exactement 100 mesures.
+  assert.ok(approx(f.periodSec, 400.0));
+  assert.equal(f.bars, 100);
 });
 
 test('période toujours ≥ 1 mesure et multiple strict de la mesure', () => {
@@ -262,4 +267,92 @@ test('phase indépendante du contexte de grille quand période = durée brute', 
   // Cohérence lecture/extraction : même position, même offset, même période
   // → même phase, que la période soit la durée brute ou un multiple exact.
   assert.ok(approx(computeSamplePhase(12.345, 37, 4.0), computeSamplePhase(12.345, 37, 4.0)));
+});
+
+// ─── Tempo MIDI EFFECTIF du rendu serveur (grille réelle du WAV + clic) ──
+
+const SR = 44100;
+
+/** Période de boucle en échantillons (le buffer joué a cette longueur). */
+const loopPeriodSamples = (bars: number, measureSec: number, sr = SR) =>
+  Math.round(bars * measureSec * sr);
+
+test('tempoMicrosPerBeat reproduit le meta event 0x51 du serveur (floor)', () => {
+  assert.equal(tempoMicrosPerBeat(120), 500_000); // 60e6/120 exact
+  assert.equal(tempoMicrosPerBeat(160), 375_000);
+  assert.equal(tempoMicrosPerBeat(133), 451_127); // 451127,82 → tronqué
+  assert.equal(tempoMicrosPerBeat(175), 342_857); // 342857,14 → tronqué
+  assert.equal(tempoMicrosPerBeat(0), 500_000);   // repli 120
+  assert.equal(tempoMicrosPerBeat(Number.NaN), 500_000);
+});
+
+test('beatDurationSec : noire effective = tempo µs / 1e6', () => {
+  assert.ok(approx(beatDurationSec(120), 0.5));
+  assert.ok(approx(beatDurationSec(133), 0.451127));
+  assert.ok(approx(beatDurationSec(175), 0.342857));
+});
+
+test('measureDurationSec = LONGUEUR EFFECTIVE de la mesure (grille du WAV)', () => {
+  // 133 BPM : 4 × 60/133 = 1,8045113 s (théorique) mais le WAV/le clic sont
+  // échantillonnés sur 4 × 451127 µs = 1,804508 s — c'est CETTE valeur qui
+  // doit cadrer la boucle sample (sinon dérive systématique à long terme).
+  assert.ok(approx(measureDurationSec(133, 4), 4 * 0.451127));
+  assert.ok(approx(measureDurationSec(175, 4), 4 * 0.342857));
+  // Tempos diviseurs exacts de 60e6 : inchangés (les mesures sont déjà exactes)
+  assert.ok(approx(measureDurationSec(120, 4), 2.0));
+  assert.ok(approx(measureDurationSec(160, 4), 1.5));
+});
+
+test('la période de boucle est un multiple de la MESURE EFFECTIVE (pas théorique)', () => {
+  const tempo = 133;
+  const measureEff = measureDurationSec(tempo, 4);
+  const bars = 8;
+  const periodSec = fitSampleToGrid(bars * measureEff, measureEff).periodSec;
+  // Multiple strict : l'écart à bars mesures EFFECTIVES est < 1 µs
+  assert.ok(Math.abs(periodSec / measureEff - bars) < 1e-6);
+  // Et la mesure effective est BIEN plus courte que la théorique (le floor
+  // du tempo MIDI tronque) : le fix corrige une vraie différence.
+  assert.ok(measureEff < 4 * (60 / tempo));
+});
+
+test('dérive par boucle vs le WAV réel : bornée ±0,5 échantillon, < 0,25 ms sur 20 boucles', () => {
+  // Le WAV (et le clic) jouent sur la grille tempo_us ; la meilleure période
+  // en échantillons est round(bars × mesure_effective × sr). L'erreur par
+  // boucle est alors ≤ 0,5 éch (≈ 11 µs) : même après 20 loops, aucun
+  // décrochage perceptible (contre ~0,7 ms avec la mesure théorique à 133).
+  for (const tempo of [106, 120, 133, 150, 160, 175, 192]) {
+    const measureEff = measureDurationSec(tempo, 4);
+    const bars = 8;
+    const periodSec = fitSampleToGrid(bars * measureEff, measureEff).periodSec;
+    const periodLen = loopPeriodSamples(bars, measureEff);
+    const periodReal = periodLen / SR;
+    const driftPerLoop = Math.abs(periodReal - periodSec);
+    assert.ok(
+      driftPerLoop <= 0.5 / SR + 1e-12,
+      `tempo ${tempo} : dérive ${driftPerLoop * 1e6} µs/boucle > 0,5 éch`,
+    );
+    assert.ok(
+      driftPerLoop * 20 < 0.00025,
+      `tempo ${tempo} : ${driftPerLoop * 20 * 1000} ms cumulés sur 20 boucles (≥ 0,25 ms)`,
+    );
+  }
+});
+
+test('la mesure théorique (ancienne) dérivait du WAV : le fix est mesurable', () => {
+  // À 133 BPM, recadrer sur 4×60/tempo (théorique) au lieu de la grille
+  // effective produit ~36 µs de dérive par boucle de 8 mesures → 0,7 ms sur
+  // 20 boucles (perceptible à long terme). La mesure effective ramène sous
+  // 0,25 ms. Ce test verrouille le choix de la grille.
+  const tempo = 133;
+  const sr = SR;
+  const measureEff = measureDurationSec(tempo, 4);
+  const measureTheo = 4 * (60 / tempo);
+  const bars = 8;
+  const wavPeriod = bars * measureEff; // ce que le WAV joue vraiment
+  const oldLen = loopPeriodSamples(bars, measureTheo);
+  const newLen = loopPeriodSamples(bars, measureEff);
+  const oldDrift20 = Math.abs(oldLen / sr - wavPeriod) * 20;
+  const newDrift20 = Math.abs(newLen / sr - wavPeriod) * 20;
+  assert.ok(oldDrift20 > 0.0005, `ancien : ${oldDrift20 * 1000} ms / 20 boucles`);
+  assert.ok(newDrift20 < 0.00025, `nouveau : ${newDrift20 * 1000} ms / 20 boucles`);
 });

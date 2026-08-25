@@ -129,8 +129,14 @@ chargement.
 ## Samples (boucles)
 
 - Boucle d'échantillon : volume, **offset/décalage** mémorisés par sample
-- **Recadrage automatique sur la grille** (v2.6.7) : période forcée à un multiple exact de la
-  mesure — sample trop long **coupé**, trop court **complété par du silence**, fade-out anti-clic
+- **Recadrage automatique sur la grille** (v2.6.7, amélioré v2.8.1) : période forcée à un
+  multiple exact de la **longueur EFFECTIVE d'une mesure** de la séquence — le tempo MIDI du
+  rendu serveur est arrondi à la µs (`floor(60e6/tempo)`, meta event 0x51) : le WAV et le
+  clic sont échantillonnés sur cette grille, la boucle sample aussi → **0 dérive du
+  métronome, même après 20 loops** (avant : mesure flottante 60/tempo → dérive systématique
+  à long terme, ex. ~0,7 ms cumulés sur 20 boucles à 133 BPM). Sample trop long **coupé**,
+  trop court **complété par du silence**, fade-out anti-clic ; resynchronisation au wrap du
+  repeat [L, R[ / boucle complète
 - Extraction WAV : le sample actif est **mixé** au morceau exporté
 
 ## 🎛 MPE Modules (expression en direct)
@@ -199,6 +205,9 @@ Grille de **64 pads (8×8)** échantillonnés : import de samples (wav/mp3/ogg/f
   bords) ;
 - **🔁 Mode LOOP par défaut** : les samples **bouclent en continu** jusqu'au ■ Stop (toggle
   🔁 Loop ON/OFF, persistant — OFF = one-shot) ; un nouvel appui redéclenche la boucle ;
+  **grille du métronome quantifiée à l'échantillon** (`round(60/bpm × sr)` par noire) : le
+  clic et les boucles partagent la même grille → **dérive nulle par construction**, même
+  après 20 loops ;
 - **🔀 Mix / ① Single** : Mix = chaque clic mixe le pad avec ceux déjà lancés ;
   Single = chaque pad coupe TOUS les autres (sources + serveur) avant de se lancer ;
   persistant ;
@@ -348,9 +357,19 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*443 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*451 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
+
+- **v2.8.1 (25/08/2026)** — 🐛 Boucles sample sans dérive : la période de boucle
+  (mode Navig + 64 pads) est alignée sur la **longueur effective d'une mesure** de la
+  séquence (tempo MIDI du rendu serveur arrondi à la µs, `floor(60e6/tempo)`) au lieu de
+  la mesure flottante 60/tempo → la dérive systématique à long terme (ex. ~0,7 ms sur
+  20 boucles à 133 BPM) tombe sous ±0,5 échantillon par boucle (~0,2 ms sur 20). 64 pads :
+  métronome quantifié à l'échantillon (`round(60/bpm × sr)`) → clic et boucles partagent
+  la même grille, **0 dérive par construction**. Mode Navig : phase calculée sur la
+  position WRAPPÉE (repeat [L, R[ / boucle complète) + resynchronisation du sample au
+  wrap quand la durée de boucle n'est pas un multiple de sa période. 451 tests frontend.
 
 - **v2.8.0 (24/08/2026)** — 🎸 Groove & comping côté serveur (aucun changement
   de code frontend, comportement sonore du mode classique) : ghost notes de
