@@ -361,6 +361,14 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.8.3 (25/08/2026)** — 🔀 Toggle GROOVE Binaire/Ternaire (♪/♫) dans la
+  barre de réglages : le reggae se joue en triolets de croches (ternaire,
+  défaut) ou en croches (binaire — pompe lead sur le contretemps, drums et
+  basse sur la grille 8ème, ghost notes 1 croche avant la noire). Le toggle
+  déclenche une régénération complète du générateur-hôte comme un
+  changement de tempo, et le groove est persisté dans les grilles (save /
+  load / autosave / import). L'Accent 2&4 ne change pas.
+
 - **v2.8.2 (25/08/2026)** — 🐛 Pré-remplissage des pistes + boucle sample
   calée à chaque répétition :
   • Pistes Drums/Lead/Nappes/Bass : le serveur ne générait PAS les notes

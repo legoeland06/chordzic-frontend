@@ -73,6 +73,7 @@ export class AudioEngine {
   private playGen = 0;                      // Génération de lecture (évite les conflits)
   private onChordHighlight?: (idx: number) => void;
   private drumPattern = "rock";
+  private groove: 'ternaire' | 'binaire' = 'ternaire';
   private walking = false;
   private tempo = 120;
   private sig = "4/4";
@@ -183,6 +184,7 @@ export class AudioEngine {
   setArpeggios(v: boolean)     { this.setTrack(0, { mute: !v }); }
   setNappes(v: boolean)        { this.setTrack(3, { mute: !v }); }
   setPattern(p: string)        { this.drumPattern = p; this.sendConfig(); }
+  setGroove(g: 'ternaire' | 'binaire') { this.groove = g; this.sendConfig(); }
   setSig(s: string)            { this.sig = s; this.sendConfig(); }
   setTempo(t: number)          { this.tempo = t; this.sendConfig({tempo: t}); }
   setWalking(v: boolean)       { this.walking = v; this.sendConfig(); }
@@ -198,7 +200,7 @@ export class AudioEngine {
             drums: t.drums ?? false,
           effects: t.fx ?? FX_ZERO,
         })),
-        pattern: this.drumPattern,
+        pattern: this.drumPattern, groove: this.groove,
         walking: this.walking,
         sig: this.sig,
         ...extra,
@@ -240,7 +242,7 @@ export class AudioEngine {
     if (this._browserAudio) {
       await this.browserSynth.playChordPreview(chord, this.tempo, {
         tempo: this.tempo,
-        pattern: this.drumPattern, walking: this.walking,
+        pattern: this.drumPattern, groove: this.groove, walking: this.walking,
         sig: this.sig,
         master_vol: this.masterVol,
         tracks: this.tracks.map(t => ({
@@ -257,7 +259,7 @@ export class AudioEngine {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sequence, tempo: this.tempo, sig: this.sig,
-            pattern: this.drumPattern, walking: this.walking, loop_enabled: true,
+            pattern: this.drumPattern, groove: this.groove, walking: this.walking, loop_enabled: true,
             tracks: this.tracks.map(t => ({
               channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
             drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
@@ -299,7 +301,7 @@ export class AudioEngine {
 
     if (this._browserAudio) {
       await this.browserSynth.playGrille(grille, this.tempo, loop, {
-        tempo: this.tempo, pattern: this.drumPattern, walking: this.walking, sig: this.sig,
+        tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, walking: this.walking, sig: this.sig,
         master_vol: this.masterVol,
         tracks: this.tracks.map(t => ({
           channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
@@ -326,7 +328,7 @@ export class AudioEngine {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sequence, tempo: this.tempo, sig: this.sig,
-            pattern: this.drumPattern, walking: this.walking, loop_enabled: loop || false,
+            pattern: this.drumPattern, groove: this.groove, walking: this.walking, loop_enabled: loop || false,
             tracks: this.tracks.map(t => ({
               channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
             drums: t.drums ?? false,
@@ -397,7 +399,7 @@ export class AudioEngine {
       notes: chordToNoteNames(c), beats: 4.0 / c.time,
     }));
     return this.browserSynth.getPianoNotes(sequence, this.tempo, {
-      tempo: this.tempo, pattern: this.drumPattern, walking: this.walking, sig: this.sig,
+      tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, walking: this.walking, sig: this.sig,
       tracks: this.tracks.map(t => ({
         channel: t.channel, program: t.program, volume: t.volume,
         mute: opts?.ignoreMute ? false : t.mute,
@@ -425,7 +427,7 @@ export class AudioEngine {
     const customChannels = [0, 2, 3, 4, 9];
     await this.browserSynth.playPianoRollChannel(customNotes, customChannels, tempo, {
       tempo: this.tempo,
-      pattern: this.drumPattern, walking: this.walking, sig: this.sig,
+      pattern: this.drumPattern, groove: this.groove, walking: this.walking, sig: this.sig,
       master_vol: this.masterVol,
       tracks: this.tracks.map(t => ({
         channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,

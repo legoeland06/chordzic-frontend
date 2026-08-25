@@ -39,6 +39,7 @@ export interface GrilleDoc {
   sig: string;
   tracks?: GrilleTrackDoc[];
   pattern?: string;
+  groove?: 'ternaire' | 'binaire';
   use432Hz?: boolean;
   loopOn?: boolean;
   walkingBass?: boolean;
@@ -74,6 +75,7 @@ export interface GrilleEntry {
   pianoNotes?: Record<number, PianoNote[]>;
   tracks?: GrilleTrackDoc[];
   pattern?: string;
+  groove?: 'ternaire' | 'binaire';
   use432Hz?: boolean;
   loopOn?: boolean;
   walkingBass?: boolean;
@@ -91,6 +93,7 @@ export interface GrilleState {
   sig: string;
   tracks: Array<{ channel: number; program: number; volume: number; mute: boolean; label: string; drums?: boolean; bankMsb?: number; bankLsb?: number; fx?: TrackFx }>;
   pattern: string;
+  groove: 'ternaire' | 'binaire';
   use432: boolean;
   loopOn: boolean;
   walkingBass: boolean;
@@ -170,6 +173,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
       fx: t.fx ?? FX_ZERO,
     })),
     pattern: state.pattern,
+    groove: state.groove,
     use432Hz: state.use432,
     loopOn: state.loopOn,
     walkingBass: state.walkingBass,

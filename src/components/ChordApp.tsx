@@ -364,6 +364,11 @@ export default function ChordApp() {
   // connaît toujours le walking courant quand les notes sont régénérées.
   useEffect(() => { engineRef.current?.setWalking(walkingBass); }, [walkingBass]);
   const [drumPattern, setDrumPattern] = useState('rock');
+  /** GROOVE rythmique : ternaire (triolets) ou binaire (croches) — toggle
+   * qui déclenche une régénération complète comme un changement de tempo. */
+  const [groove, setGroove] = useState<'ternaire' | 'binaire'>('ternaire');
+  // Synchronise l'engine avec le toggle groove (déclaré APRÈS le state).
+  useEffect(() => { engineRef.current?.setGroove(groove); }, [groove]);
   const [sig, setSig] = useState('4/4');
 
   // ── Boucle sample du mode Navig ──────────────────────────────────
@@ -532,6 +537,7 @@ export default function ChordApp() {
     // pistes orphelines de la session précédente sont retirées).
     if (doc.tracks && doc.tracks.length > 0) applyLoadedTracks(doc.tracks);
     if (doc.pattern) setDrumPattern(doc.pattern);
+    if (doc.groove) setGroove(doc.groove);
     if (doc.use432Hz !== undefined) setUse432(doc.use432Hz);
     if (doc.loopOn !== undefined) setLoopOn(doc.loopOn);
     if (doc.walkingBass !== undefined) setWalkingBass(doc.walkingBass);
@@ -588,7 +594,7 @@ export default function ChordApp() {
   useEffect(() => {
     const payload = JSON.stringify(buildGrilleDoc(
       {
-        input, tempo, sig, tracks, pattern: drumPattern, use432, loopOn,
+        input, tempo, sig, tracks, pattern: drumPattern, groove, use432, loopOn,
         walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
       },
       { savedAt: new Date().toISOString(), autosave: true },
@@ -740,6 +746,7 @@ export default function ChordApp() {
         // tourner avant ceux qui synchronisent setPattern/setSig).
         engine.setWalking(walkingBass);
         engine.setPattern(drumPattern);
+        engine.setGroove(groove);
         engine.setSig(sig);
         const fetched = await engine.getPianoNotes({ titre: 'Session', tempo, chords }, { ignoreMute: true });
         if (cancelled || !fetched) return;
@@ -778,7 +785,7 @@ export default function ChordApp() {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [browserAudio, chords, tempo, channelsKey, walkingBass, drumPattern, sig]);
+  }, [browserAudio, chords, tempo, channelsKey, walkingBass, drumPattern, groove, sig]);
 
   const playChordPreview = useCallback(async (chord: ChordData) => {
     const engine = await getEngine();
@@ -903,7 +910,7 @@ export default function ChordApp() {
    * Inclut désormais volume + locators [L, R[ (restaurés au chargement/F5). */
   const buildGrilleObject = (extra: Record<string, unknown>) => buildGrilleDoc(
     {
-      input, tempo, sig, tracks, pattern: drumPattern, use432, loopOn,
+      input, tempo, sig, tracks, pattern: drumPattern, groove, use432, loopOn,
       walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
     },
     extra,
@@ -1287,6 +1294,7 @@ export default function ChordApp() {
             if (data.instrument !== undefined) updateTrack(0, { program: data.instrument });
           }
           if (data.pattern) setDrumPattern(data.pattern);
+          if (data.groove) setGroove(data.groove);
           if (data.use432Hz !== undefined) setUse432(data.use432Hz);
           if (data.loopOn !== undefined) setLoopOn(data.loopOn);
           if (data.walkingBass !== undefined) setWalkingBass(data.walkingBass);
@@ -1524,6 +1532,8 @@ export default function ChordApp() {
             onSetWalkingBass={setWalkingBass}
             drumPattern={drumPattern}
             onSetDrumPattern={setDrumPattern}
+            groove={groove}
+            onSetGroove={setGroove}
             onSetSig={setSig}
             onPostProd={bounceToPostProd}
             renderInstruments={renderInstruments}
@@ -1584,6 +1594,7 @@ export default function ChordApp() {
             loopOn={loopOn} onSetLoop={setLoopOn}
             walkingBass={walkingBass} onSetWalkingBass={setWalkingBass}
             drumPattern={drumPattern} onSetDrumPattern={setDrumPattern}
+            groove={groove} onSetGroove={setGroove}
             sig={sig} onSetSig={setSig}
             playing={playing}
             tempo={tempo} onTempoChange={setTempo}

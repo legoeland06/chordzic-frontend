@@ -21,6 +21,9 @@ interface LiveSettingsBarProps {
   onSetWalkingBass: (v: boolean) => void;
   drumPattern: string;
   onSetDrumPattern: (v: string) => void;
+  /** GROOVE rythmique : ternaire (triolets) ou binaire (croches). */
+  groove: 'ternaire' | 'binaire';
+  onSetGroove: (v: 'ternaire' | 'binaire') => void;
   sig: string;
   onSetSig: (v: string) => void;
   playing: boolean;
@@ -54,6 +57,7 @@ const selectCls = 'bg-gray-800/60 text-[10px] px-1.5 py-1 rounded-md border bord
 function LiveSettingsBar({
   volume, onSetVolume, use432, onSet432, loopOn, onSetLoop,
   walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
+  groove, onSetGroove,
   sig, onSetSig, playing, showLoop = true,
   tempo, onTempoChange,
 }: LiveSettingsBarProps) {
@@ -118,6 +122,18 @@ function LiveSettingsBar({
           {PATTERNS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
         </select>
       </div>
+
+      {/* Groove Binaire / Ternaire — déclenche une régénération complète
+          (générateur-hôte) comme un changement de tempo : la décomposition
+          des pistes Pompe/Lead, Drums et Bass passe des triolets de croches
+          (ternaire) aux croches (binaire). L'Accent 2&4 ne change pas. */}
+      <button
+        onClick={() => onSetGroove(groove === 'binaire' ? 'ternaire' : 'binaire')}
+        className={toggleCls(groove === 'binaire', 'bg-sky-900/40 border-sky-500/50 text-sky-300')}
+        title="Groove : Ternaire = triolets de croches (reggae/jazz de référence) · Binaire = croches (reggae skank, jazz rapide)"
+      >
+        {groove === 'binaire' ? '♫ Binaire' : '♪ Ternaire'}
+      </button>
 
       {/* Signature rythmique */}
       <div className="flex items-center gap-1 shrink-0">

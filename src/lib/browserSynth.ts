@@ -44,6 +44,7 @@ export function deriveRenderEngine(
 export interface RenderOptions {
   tempo: number;
   pattern?: string;
+  groove?: 'ternaire' | 'binaire';
   walking?: boolean;
   sig?: string;
   tracks?: TrackCfg[];
@@ -443,6 +444,7 @@ export class BrowserSynth {
     const body: Record<string, unknown> = { sequence, tempo, loop_enabled: doLoop };
     if (opts) {
       if (opts.pattern) body.pattern = opts.pattern;
+      if (opts.groove) body.groove = opts.groove;
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
@@ -493,6 +495,7 @@ export class BrowserSynth {
     };
     if (opts) {
       if (opts.pattern) body.pattern = opts.pattern;
+      if (opts.groove) body.groove = opts.groove;
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
@@ -605,6 +608,7 @@ export class BrowserSynth {
     const body: Record<string, unknown> = { sequence, tempo };
     if (opts) {
       if (opts.pattern) body.pattern = opts.pattern;
+      if (opts.groove) body.groove = opts.groove;
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;

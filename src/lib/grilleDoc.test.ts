@@ -25,6 +25,7 @@ const baseState: GrilleState = {
     { channel: 2, program: 33, volume: 70, mute: false, label: 'Bass', drums: false },
   ],
   pattern: 'rock',
+  groove: 'ternaire',
   use432: false,
   loopOn: true,
   walkingBass: false,
@@ -93,6 +94,7 @@ describe('buildGrilleDoc', () => {
       pianoNotes: { 0: [{ id: 'a', startTime: 0, pitch: 60, duration: 1, velocity: 100 }] },
       use432: true,
       walkingBass: true,
+      groove: 'binaire',
       sampleLoop: { enabled: true, sample: 'loop.wav', volume: 55, offsetMs: 120 },
     };
     const json = JSON.stringify(buildGrilleDoc(state, { savedAt: '2026-08-23T00:00:00Z' }));
@@ -102,6 +104,7 @@ describe('buildGrilleDoc', () => {
     expect(doc!.tempo).toBe(120);
     expect(doc!.use432Hz).toBe(true);
     expect(doc!.walkingBass).toBe(true);
+    expect(doc!.groove).toBe('binaire');
     expect(doc!.volume).toBe(100);
     expect(doc!.locL).toBe(8);
     expect(doc!.locR).toBe(16);
