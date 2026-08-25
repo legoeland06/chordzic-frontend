@@ -387,16 +387,21 @@ export class AudioEngine {
     }
   }
 
-  /** Récupère les notes du mode classique (pré-remplissage PianoRoll). */
-  async getPianoNotes(grille: GrilleData): Promise<RenderOptions['customNotes']> {
+  /** Récupère les notes du mode classique (pré-remplissage PianoRoll).
+   * `opts.ignoreMute` : génère les notes de TOUS les canaux, même mutés —
+   * le mute coupe le SON, pas la visibilité : l'aperçu PianoRoll doit
+   * toujours montrer le contenu fabriqué par l'algorithme (sinon une piste
+   * mutée pendant une génération garde l'ancien contenu à l'écran). */
+  async getPianoNotes(grille: GrilleData, opts?: { ignoreMute?: boolean }): Promise<RenderOptions['customNotes']> {
     const sequence = grille.chords.map(c => ({
       notes: chordToNoteNames(c), beats: 4.0 / c.time,
     }));
     return this.browserSynth.getPianoNotes(sequence, this.tempo, {
       tempo: this.tempo, pattern: this.drumPattern, walking: this.walking, sig: this.sig,
       tracks: this.tracks.map(t => ({
-        channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
-            drums: t.drums ?? false,
+        channel: t.channel, program: t.program, volume: t.volume,
+        mute: opts?.ignoreMute ? false : t.mute,
+        drums: t.drums ?? false,
         effects: t.fx ?? FX_ZERO,
       })),
     });

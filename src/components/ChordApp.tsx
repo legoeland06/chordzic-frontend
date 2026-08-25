@@ -721,9 +721,13 @@ export default function ChordApp() {
   // non encore initialisées reçoivent les notes du mode classique (seed).
   // Les pistes déjà remplies (éditées OU vidées par l'utilisateur) ne sont
   // jamais touchées. Re-déclenché quand la grille change, quand les canaux
-  // des pistes changent, et quand le WALKING BASS change (les pistes seed
-  // sont alors régénérées pour que le nouveau réglage s'entende — sans
-  // avoir à cliquer sur un bouton « Analyser »).
+  // des pistes changent, et quand un paramètre de GÉNÉRATION change (walking
+  // bass, PATTERN jazz/reggae, signature) — les pistes seed sont alors
+  // régénérées pour que le nouveau réglage s'entende SANS avoir à cliquer.
+  // ignoreMute : les canaux mutés sont générés quand même (le mute coupe le
+  // son, pas l'affichage du contenu — sinon une piste mutée pendant une
+  // génération garde l'ancien contenu à l'écran, bug « pistes non
+  // rafraîchies »).
   const channelsKey = tracks.map(t => t.channel).join(',');
   useEffect(() => {
     if (!browserAudio || chords.length === 0) return;
@@ -731,11 +735,13 @@ export default function ChordApp() {
     (async () => {
       try {
         const engine = await getEngine();
-        // L'engine doit connaître le walking courant AVANT de demander les
-        // notes (ordre des effets : ce useEffect peut tourner avant celui
-        // qui synchronise setWalking).
+        // L'engine doit connaître les paramètres de génération courants
+        // AVANT de demander les notes (ordre des effets : ce useEffect peut
+        // tourner avant ceux qui synchronisent setPattern/setSig).
         engine.setWalking(walkingBass);
-        const fetched = await engine.getPianoNotes({ titre: 'Session', tempo, chords });
+        engine.setPattern(drumPattern);
+        engine.setSig(sig);
+        const fetched = await engine.getPianoNotes({ titre: 'Session', tempo, chords }, { ignoreMute: true });
         if (cancelled || !fetched) return;
         setPianoNotes(prev => {
           const next = { ...prev };
@@ -772,7 +778,7 @@ export default function ChordApp() {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [browserAudio, chords, tempo, channelsKey, walkingBass]);
+  }, [browserAudio, chords, tempo, channelsKey, walkingBass, drumPattern, sig]);
 
   const playChordPreview = useCallback(async (chord: ChordData) => {
     const engine = await getEngine();
