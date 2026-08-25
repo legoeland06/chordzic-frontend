@@ -425,7 +425,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="🗑 Effacer" v="Arrête et vide la grille." />
             <Row k="💾 Save / 📂 Load" v="Sauvegarde / charge une grille sur le serveur (fichier JSON)." />
             <Row k="📤 / 📥" v="Exporte la grille en fichier JSON / importe un fichier JSON." />
-            <Row k="Tempo" v="Slider 40–220 BPM + champ numérique (rangée de réglages sous la barre de contrôle, à droite de la Mesure)." />
+            <Row k="Tempo" v="Slider 40–260 BPM + champ numérique éditable (rangée de réglages sous la barre de contrôle, à droite de la Mesure)." />
           </Section>
 
           {/* ── Clic & sortie dédiée ── */}

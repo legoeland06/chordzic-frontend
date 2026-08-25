@@ -1379,13 +1379,27 @@ const REC_COUNTDOWN_BEATS = 4;
           <span className={tLcdVal}>{sig}</span>
         </div>
 
-        {/* Tempo (réglage) */}
-        <input
-          type="range" min={40} max={220} value={tempo}
-          onChange={(e) => onTempoChange(parseInt(e.target.value))}
-          className="w-16 accent-[#6ea8d8] shrink-0"
-          title="Tempo (40-220 BPM)"
-        />
+        {/* Tempo (réglage) — slider + champ NUMÉRIQUE ÉDITABLE (comme le
+            mode Live), fourchette d'acceptation 40-260 BPM. */}
+        <div className="flex items-center gap-1 shrink-0">
+          <input
+            type="range" min={40} max={260} value={tempo}
+            onChange={(e) => onTempoChange(parseInt(e.target.value))}
+            className="w-16 accent-[#6ea8d8] shrink-0"
+            title="Tempo (40-260 BPM)"
+          />
+          <input
+            type="number" min={40} max={260} value={tempo}
+            onChange={(e) => {
+              const v = parseInt(e.target.value, 10);
+              if (!Number.isNaN(v)) {
+                onTempoChange(Math.max(40, Math.min(260, v)));
+              }
+            }}
+            className="w-10 bg-transparent text-[10px] font-bold text-[#6ea8d8] outline-none shrink-0"
+            title="Tempo en BPM (40-260)"
+          />
+        </div>
 
         <div className={tSep} />
 
