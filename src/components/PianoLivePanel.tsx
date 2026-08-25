@@ -49,8 +49,6 @@ interface PianoLivePanelProps {
   illuminationEnabled?: boolean;
   /** Navig : bascule l'illumination piste. */
   onToggleIllumination?: () => void;
-  /** Live : bascule vers le mode Navig (bouton charnière, en haut du cadre). */
-  onGoNavig?: () => void;
   /** Live : état du moteur live (son actuel du Roland) — affiché en badge
    * cliquable 🎛️ sur le panneau du LivePiano (les deux modes). */
   live?: LiveInstrumentState | null;
@@ -62,8 +60,6 @@ interface PianoLivePanelProps {
   /** Dernière erreur du moteur live → badge « ⚠️ » (FluidSynth indisponible,
    * preset introuvable…). */
   liveError?: string | null;
-  /** Navig : retour vers le mode Live (même emplacement, symétrique). */
-  onGoLive?: () => void;
   /** Touche cliquée : `(pitch, true)` appui / `(pitch, false)` relâchement
    * — le parent envoie la note au Roland (POST /piano-note). */
   onPlayNote?: (pitch: number, on: boolean) => void;
@@ -116,8 +112,6 @@ function PianoLivePanel({
   trackNotes = [],
   illuminationEnabled = true,
   onToggleIllumination,
-  onGoNavig,
-  onGoLive,
   onPlayNote,
   live = null,
   onOpenInstruments,
@@ -320,29 +314,6 @@ function PianoLivePanel({
             <span className="truncate">
               {liveBusy ? '⏳ chargement…' : liveError ? `⚠️ ${liveError}` : liveInstrumentLabel(live)}
             </span>
-          </button>
-        )}
-
-        {/* Mode Live : bascule vers Navig (bouton charnière, aligné à la
-            mention « Accord détecté ») */}
-        {mode === 'live' && onGoNavig && (
-          <button
-            onClick={onGoNavig}
-            className="shrink-0 px-2 py-1 text-[10px] font-bold rounded-md border transition-colors bg-violet-900/40 border-violet-700/50 text-violet-300 hover:bg-violet-800/40"
-            title="Passer en mode Navig (vue DAW : mixeur, pistes, piano roll)"
-          >
-            📱 Navig.
-          </button>
-        )}
-
-        {/* Mode Navig : retour vers Live (même emplacement, symétrique) */}
-        {mode === 'navig' && onGoLive && (
-          <button
-            onClick={onGoLive}
-            className="shrink-0 px-2 py-1 text-[10px] font-bold rounded-md border transition-colors bg-[#223a5a] text-[#8fb8e8] border-[#2f4a6e] hover:bg-[#2a4a70]"
-            title="Revenir au mode Live (MIDI temps réel)"
-          >
-            🖥 Live
           </button>
         )}
 

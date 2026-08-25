@@ -14,6 +14,10 @@ import { memo } from 'react';
 import { Play, Square, Trash2, Save, FolderOpen, Download, FilePlus2 } from 'lucide-react';
 
 interface ControlBarProps {
+  /** Contenu optionnel affiché à l'extrême droite de la barre (ex. bascule
+   * de mode) — toujours visible, hors des panneaux rétractables. */
+  rightSlot?: React.ReactNode;
+
   chords: { time: number }[];
   playing: boolean;
   onPlay: () => void;
@@ -39,6 +43,7 @@ function ControlBar({
   onPlay, onStop, onClear,
   onSave, onLoad, onExport, onImport, onNewProject,
   onExtractWav, hasWav,
+  rightSlot,
 }: ControlBarProps) {
   return (
     <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3 mb-2 overflow-x-auto">
@@ -119,6 +124,11 @@ function ControlBar({
         >
           📥
         </button>
+        {rightSlot && (
+          <div className="ml-auto flex items-center gap-1.5 shrink-0">
+            {rightSlot}
+          </div>
+        )}
       </div>
     </div>
   );

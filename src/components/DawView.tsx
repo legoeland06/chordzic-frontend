@@ -1379,6 +1379,16 @@ const REC_COUNTDOWN_BEATS = 4;
           <span className={tLcdVal}>{sig}</span>
         </div>
 
+        {/* Bascule vers le mode Live — TOUJOURS visible (hors du panneau
+            rétractable du LivePiano), à l'extrême droite du transport */}
+        <button
+          onClick={onSetLive}
+          className="shrink-0 px-2 py-1 text-[10px] font-bold rounded-md border transition-colors ml-auto bg-[#223a5a] text-[#8fb8e8] border-[#2f4a6e] hover:bg-[#2a4a70]"
+          title="Revenir au mode Live (MIDI temps réel)"
+        >
+          🖥 Live
+        </button>
+
         {/* Tempo (réglage) — slider + champ NUMÉRIQUE ÉDITABLE (comme le
             mode Live), fourchette d'acceptation 40-260 BPM. */}
         <div className="flex items-center gap-1 shrink-0">
@@ -1495,13 +1505,6 @@ const REC_COUNTDOWN_BEATS = 4;
         </div>
       </div>
 
-      {/* Slot de la barre d'outils du PianoRoll intégré (rempli par portal
-          quand une piste est agrandie) — au-dessus de la table de mixage */}
-      <div
-        id="pianoroll-toolbar-slot"
-        className={expandedCh !== null ? 'border-b border-gray-800 bg-[#0e1016]' : 'hidden'}
-      />
-
       {/* ── Panneau supérieur rétractable : 🎹 Piano (défaut, à la place de
           la table de mixage) ou 🎚 Mixer — deux onglets ── */}
       <div className="mb-3 pb-3 border-b border-gray-800">
@@ -1538,7 +1541,6 @@ const REC_COUNTDOWN_BEATS = 4;
             trackNotes={trackNotes}
             illuminationEnabled={illumOn}
             onToggleIllumination={toggleIllum}
-            onGoLive={onSetLive}
             onPlayNote={navigPlayNote}
             live={live}
             onOpenInstruments={() => setShowInstruments(true)}
@@ -1656,6 +1658,14 @@ const REC_COUNTDOWN_BEATS = 4;
         </div>
         )}
       </div>
+
+      {/* Slot de la barre d'outils du PianoRoll intégré (rempli par portal
+          quand une piste est agrandie) — EN DESSOUS du LivePiano : accès
+          rapide aux outils de sélection/édition, collés à la piste agrandie */}
+      <div
+        id="pianoroll-toolbar-slot"
+        className={expandedCh !== null ? 'border-b border-gray-800 bg-[#0e1016]' : 'hidden'}
+      />
 
       {/* ── Pistes horizontales (lanes) ── */}
       <div>

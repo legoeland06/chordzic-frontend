@@ -1576,7 +1576,6 @@ export default function ChordApp() {
               <PianoLivePanel
                 mode="live"
                 onInsert={handleLiveInsert}
-                onGoNavig={() => setNavigMode(true)}
                 onPlayNote={livePlayNote}
                 live={live}
                 onOpenInstruments={() => setLivePickerOpen(true)}
@@ -1596,6 +1595,15 @@ export default function ChordApp() {
             onExport={handleExport} onImport={() => fileInputRef.current?.click()}
             onNewProject={requestNewProject}
             onExtractWav={handleExtractWav} hasWav={hasWav}
+            rightSlot={
+              <button
+                onClick={() => setNavigMode(true)}
+                className="shrink-0 px-2 py-1 text-[10px] font-bold rounded-md border transition-colors bg-violet-900/40 border-violet-700/50 text-violet-300 hover:bg-violet-800/40"
+                title="Passer en mode Navig (vue DAW : mixeur, pistes, piano roll)"
+              >
+                📱 Navig.
+              </button>
+            }
           />
         </div>
 
