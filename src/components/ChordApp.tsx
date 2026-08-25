@@ -367,8 +367,14 @@ export default function ChordApp() {
   /** GROOVE rythmique : ternaire (triolets) ou binaire (croches) — toggle
    * qui déclenche une régénération complète comme un changement de tempo. */
   const [groove, setGroove] = useState<'ternaire' | 'binaire'>('ternaire');
-  // Synchronise l'engine avec le toggle groove (déclaré APRÈS le state).
-  useEffect(() => { engineRef.current?.setGroove(groove); }, [groove]);
+  // AUTO-BASCULE : le jazz rapide (> 180 BPM) se joue BINAIRE (croches) —
+  // le groove EFFECTIF envoyé au moteur dérive du tempo, le state reste le
+  // choix explicite de l'utilisateur (persisté tel quel).
+  const grooveEffectif: 'ternaire' | 'binaire' =
+    drumPattern === 'jazz' && tempo > 180 ? 'binaire' : groove;
+  const grooveAuto = grooveEffectif !== groove;
+  // Synchronise l'engine avec le groove EFFECTIF (déclaré APRÈS le state).
+  useEffect(() => { engineRef.current?.setGroove(grooveEffectif); }, [grooveEffectif]);
   const [sig, setSig] = useState('4/4');
 
   // ── Boucle sample du mode Navig ──────────────────────────────────
@@ -746,7 +752,7 @@ export default function ChordApp() {
         // tourner avant ceux qui synchronisent setPattern/setSig).
         engine.setWalking(walkingBass);
         engine.setPattern(drumPattern);
-        engine.setGroove(groove);
+        engine.setGroove(grooveEffectif);
         engine.setSig(sig);
         const fetched = await engine.getPianoNotes({ titre: 'Session', tempo, chords }, { ignoreMute: true });
         if (cancelled || !fetched) return;
@@ -785,7 +791,7 @@ export default function ChordApp() {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [browserAudio, chords, tempo, channelsKey, walkingBass, drumPattern, groove, sig]);
+  }, [browserAudio, chords, tempo, channelsKey, walkingBass, drumPattern, grooveEffectif, sig]);
 
   const playChordPreview = useCallback(async (chord: ChordData) => {
     const engine = await getEngine();
@@ -1532,8 +1538,9 @@ export default function ChordApp() {
             onSetWalkingBass={setWalkingBass}
             drumPattern={drumPattern}
             onSetDrumPattern={setDrumPattern}
-            groove={groove}
+            groove={grooveEffectif}
             onSetGroove={setGroove}
+            grooveAuto={grooveAuto}
             onSetSig={setSig}
             onPostProd={bounceToPostProd}
             renderInstruments={renderInstruments}
@@ -1594,7 +1601,7 @@ export default function ChordApp() {
             loopOn={loopOn} onSetLoop={setLoopOn}
             walkingBass={walkingBass} onSetWalkingBass={setWalkingBass}
             drumPattern={drumPattern} onSetDrumPattern={setDrumPattern}
-            groove={groove} onSetGroove={setGroove}
+            groove={grooveEffectif} onSetGroove={setGroove} grooveAuto={grooveAuto}
             sig={sig} onSetSig={setSig}
             playing={playing}
             tempo={tempo} onTempoChange={setTempo}

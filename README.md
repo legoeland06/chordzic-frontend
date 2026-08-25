@@ -361,6 +361,12 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.8.4 (25/08/2026)** — 🎷 AUTO-BASCULE jazz > 180 BPM : quand le pattern
+  est jazz et le tempo dépasse 180, le groove passe automatiquement en
+  binaire (croches — ride sur les temps, comping snare sur contretemps
+  8èmes). Badge ⚡ sur le toggle ; le choix explicite de l'utilisateur reste
+  persisté et revient quand le tempo redescend.
+
 - **v2.8.3 (25/08/2026)** — 🔀 Toggle GROOVE Binaire/Ternaire (♪/♫) dans la
   barre de réglages : le reggae se joue en triolets de croches (ternaire,
   défaut) ou en croches (binaire — pompe lead sur le contretemps, drums et
