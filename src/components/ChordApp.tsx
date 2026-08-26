@@ -20,6 +20,7 @@ import { deriveRenderEngine } from '../lib/browserSynth';
 import { DEFAULT_SAMPLE_VOLUME } from '../lib/sampleLoop';
 import ChordInput from './ChordInput';
 import ControlBar from './ControlBar';
+import MidiLinkButton from './MidiLinkButton';
 import LiveSettingsBar from './LiveSettingsBar';
 import ProgressBar from './ProgressBar';
 import ChordGrid from './ChordGrid';
@@ -1647,13 +1648,16 @@ export default function ChordApp() {
             onNewProject={requestNewProject}
             onExtractWav={handleExtractWav} hasWav={hasWav}
             rightSlot={
-              <button
-                onClick={() => setNavigMode(true)}
-                className="shrink-0 px-2 py-1 text-[10px] font-bold rounded-md border transition-colors bg-violet-900/40 border-violet-700/50 text-violet-300 hover:bg-violet-800/40"
-                title="Passer en mode Navig (vue DAW : mixeur, pistes, piano roll)"
-              >
-                📱 Navig.
-              </button>
+              <div className="flex items-center gap-1.5">
+                <MidiLinkButton withLabel />
+                <button
+                  onClick={() => setNavigMode(true)}
+                  className="shrink-0 px-2 py-1 text-[10px] font-bold rounded-md border transition-colors bg-violet-900/40 border-violet-700/50 text-violet-300 hover:bg-violet-800/40"
+                  title="Passer en mode Navig (vue DAW : mixeur, pistes, piano roll)"
+                >
+                  📱 Navig.
+                </button>
+              </div>
             }
           />
         </div>

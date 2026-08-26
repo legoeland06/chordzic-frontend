@@ -14,6 +14,7 @@
  */
 import React, { memo, useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, FilePlus2, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors } from 'lucide-react';
+import MidiLinkButton from './MidiLinkButton';
 import MpeMenu from './mpe/MpeMenu';
 import InstrumentPicker from './InstrumentPicker';
 import ClickControl from './ClickControl';
@@ -28,6 +29,7 @@ import TransportReadout from './TransportReadout';
 import { getPlayheadPosition, setPlayheadPosition } from '../lib/playhead';
 import { AudioEngine, TrackConfig, FX_ZERO } from '../lib/audioEngine';
 import type { SampleLoopCfg } from '../lib/browserSynth';
+import { backendUrl } from '../lib/chordUtils';
 import { getClickSig } from '../lib/clickPrefs';
 import { wrapLoopPositionSec, locBeatToMes, locMesToBeat, computeStartBeats, laneTop } from '../lib/navPosition';
 import { parseRepeat } from '../types/chord';
@@ -37,7 +39,6 @@ import type { RecognizedChord } from '../lib/chordRecognition';
 import { pitchesToPianoNotes } from '../lib/pitchesToNotes';
 import { RecMidiEvent, countdownClicks, recEventsToNotes } from '../lib/recMidi';
 import { tempoMicrosPerBeat } from '../lib/sampleLoop';
-import { backendUrl } from '../lib/chordUtils';
 
 // ─── Constantes d'affichage ────────────────────────────────────────────
 
@@ -1027,6 +1028,10 @@ export default function DawView({
     onNotesChange(expandedCh, [...existing, ...pitchesToPianoNotes(pitches, start, beatsPerBar)]);
   }, [expandedCh, pianoNotes, onNotesChange, sig]);
 
+  // ── Lien MIDI clavier (disconnect / reconnect) ────────────────────────
+  // Géré par <MidiLinkButton /> (état /live-input + POST /live-input-link) —
+  // présent dans la barre de transport Navig ET dans le mode Live.
+
   // ── Enregistrement MIDI (Rec) — mode Navig ───────────────────────────
   /** État : off / décompte de 4 temps / enregistrement en cours. */
   const [recState, setRecState] = useState<'off' | 'countdown' | 'on'>('off');
@@ -1450,6 +1455,11 @@ const REC_COUNTDOWN_BEATS = 4;
         >
           <Scissors className="w-3.5 h-3.5" />
         </button>
+
+        {/* Lien MIDI clavier : disconnect/reconnect — comme débrancher le
+            câble : le pianiste s'entraîne avec ses propres sons (local
+            control on) sans envoyer de données au PC. */}
+        <MidiLinkButton />
 
         <div className={tSep} />
 

@@ -363,7 +363,11 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 - **v2.8.5 (26/08/2026)** — 🎛️ GROOVE libre : suppression de l'auto-bascule
   ternaire → binaire au-delà de 180 BPM (jazz) — le groove choisi est
-  TOUJOURS respecté, quel que soit le tempo.
+  TOUJOURS respecté, quel que soit le tempo. · 🔌 Bouton disconnect /
+  reconnect du clavier (mode Navig, barre de transport) : coupe l'écoute
+  MIDI du Roland comme un débranchement physique — le pianiste s'entraîne
+  avec ses propres sons (local control on) sans envoyer de données au PC ;
+  le rebranchement relance la reconnaissance d'accords et l'écho.
 
 - **v2.8.3 (25/08/2026)** — 🔀 Toggle GROOVE Binaire/Ternaire (♪/♫) dans la
   barre de réglages : le reggae se joue en triolets de croches (ternaire,
