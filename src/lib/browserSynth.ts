@@ -155,6 +155,10 @@ export class BrowserSynth {
   /** Dernier body envoyé à /navig-play (pour relancer depuis une position). */
   private _lastNavBody: Record<string, unknown> | null = null;
   private _lastNavTempo = 120;
+  /** Un rendu séparé (serveur) a déjà réussi : l'extraction WAV peut
+   * récupérer le fichier du serveur (GET /navig-last-wav) même après
+   * l'arrêt de la lecture — le navigateur n'a pas de buffer local. */
+  private _sepRendered = false;
   /** Génération des scrubs séparés : seul le DERNIER clic gagne (un scrub
    * plus lent qui répond après un plus récent n'écrase pas sa position). */
   private _seekGen = 0;
@@ -548,6 +552,7 @@ export class BrowserSynth {
       this._lastNavBody = body;
       this._lastNavTempo = Number(body.tempo) || 120;
       this._sepActive = true;
+      this._sepRendered = true;
       // Départ décalé (start_at) : l'estimateur part de cette position —
       // grille EFFECTIVE (tempo MIDI µs arrondi), la même que le serveur.
       const startSec = (Number(body.start_at) || 0) * tempoMicrosPerBeat(this._lastNavTempo) / 1e6;
@@ -583,6 +588,9 @@ export class BrowserSynth {
     const ctx = await this.getContext();
     const buffer = await ctx.decodeAudioData(wavData);
     this._buffer = buffer;
+    // Un buffer local prime sur le mode séparé (l'extraction utilise le WAV
+    // frais ; l'ancien rendu serveur ne doit plus resservir).
+    this._sepRendered = false;
     // Intervalle de boucle actif → buffer de lecture tronqué à R (le WAV est
     // rendu complet ; la boucle [L, R[ doit s'arrêter à R dès le 1er passage).
     this._rebuildLoopBuffer();
@@ -676,22 +684,54 @@ export class BrowserSynth {
 
   /** WAV à extraire : si la boucle sample est ACTIVE, le sample est MIXÉ au
    * morceau (OfflineAudioContext — rendu hors-ligne, mêmes volume/offset que
-   * la lecture) puis encodé en WAV. Sinon, le WAV brut du rendu. */
+   * la lecture) puis encodé en WAV. Sinon, le WAV brut du rendu.
+   * En mode SÉPARÉ (le serveur joue main + clic, le navigateur n'a pas de
+   * buffer) : le dernier WAV du serveur est récupéré (GET /navig-last-wav)
+   * — l'extraction marche aussi après la lecture (bug « Aucun WAV à
+   * extraire » corrigé). */
   async getExtractWavBlob(): Promise<Blob | null> {
     const cfg = this._sampleLoop;
-    if (!this._buffer) return this._lastWavBlob;
     const sampleActive = !!(cfg && cfg.enabled && cfg.sample);
-    if (!sampleActive) return this._lastWavBlob;
 
+    // Mode séparé : pas de buffer local — récupérer le WAV du serveur.
+    if (!this._buffer && this._sepRendered) {
+      try {
+        const resp = await fetch(`${backendUrl()}/navig-last-wav`);
+        if (resp.ok) {
+          const buf = await resp.arrayBuffer();
+          this._lastWavBlob = new Blob([buf], { type: 'audio/wav' });
+          if (!sampleActive) return this._lastWavBlob;
+          const ctx = await this.getContext();
+          const main = await ctx.decodeAudioData(buf);
+          const mixed = await this._mixSampleInto(main);
+          if (mixed) { this._lastWavBlob = mixed; return mixed; }
+          return this._lastWavBlob;
+        }
+      } catch { /* serveur injoignable → repli sur l'ancien blob */ }
+      return this._lastWavBlob;
+    }
+
+    if (!this._buffer) return this._lastWavBlob;
+    if (!sampleActive) return this._lastWavBlob;
+    const mixed = await this._mixSampleInto(this._buffer);
+    if (mixed) return mixed;
+    return this._lastWavBlob; // sample illisible → brut
+  }
+
+  /** Mixe la boucle sample (mêmes volume/offset/recadrage que la lecture)
+   * dans un AudioBuffer puis encode le résultat en WAV. null si la boucle
+   * sample est inactive ou illisible (repli sur le WAV brut). */
+  private async _mixSampleInto(main: AudioBuffer): Promise<Blob | null> {
+    const cfg = this._sampleLoop;
+    if (!cfg || !cfg.enabled || !cfg.sample) return null;
     // Charger le sample s'il n'est pas déjà en cache
     if (!this._sampleBuffer || this._lastSampleName !== cfg.sample) {
       this._sampleBuffer = await this._loadSample(cfg.sample);
       this._lastSampleName = cfg.sample;
     }
     const sample = this._sampleBuffer;
-    if (!sample) return this._lastWavBlob; // sample illisible → brut
+    if (!sample) return null;
 
-    const main = this._buffer;
     const ctx = new OfflineAudioContext(
       main.numberOfChannels,
       Math.ceil(main.duration * main.sampleRate),
@@ -871,6 +911,7 @@ export class BrowserSynth {
         // Le serveur repart de `seconds` (durée restante renvoyée) →
         // l'estimateur repart de cette position, le clic continue.
         this._sepActive = true;
+        this._sepRendered = true;
         this._sepStartMs = performance.now() - Math.max(0, seconds) * 1000;
         if (typeof data.total_duration_sec === 'number') this._sepTotalSec = data.total_duration_sec;
         else if (typeof data.duration_sec === 'number') {

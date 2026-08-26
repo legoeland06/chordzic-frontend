@@ -365,16 +365,12 @@ export default function ChordApp() {
   useEffect(() => { engineRef.current?.setWalking(walkingBass); }, [walkingBass]);
   const [drumPattern, setDrumPattern] = useState('rock');
   /** GROOVE rythmique : ternaire (triolets) ou binaire (croches) — toggle
-   * qui déclenche une régénération complète comme un changement de tempo. */
+   * qui déclenche une régénération complète comme un changement de tempo.
+   * Choix LIBRE de l'utilisateur : plus d'auto-bascule à > 180 BPM (le
+   * groove effectif est TOUJOURS le groove choisi). */
   const [groove, setGroove] = useState<'ternaire' | 'binaire'>('ternaire');
-  // AUTO-BASCULE : le jazz rapide (> 180 BPM) se joue BINAIRE (croches) —
-  // le groove EFFECTIF envoyé au moteur dérive du tempo, le state reste le
-  // choix explicite de l'utilisateur (persisté tel quel).
-  const grooveEffectif: 'ternaire' | 'binaire' =
-    drumPattern === 'jazz' && tempo > 180 ? 'binaire' : groove;
-  const grooveAuto = grooveEffectif !== groove;
-  // Synchronise l'engine avec le groove EFFECTIF (déclaré APRÈS le state).
-  useEffect(() => { engineRef.current?.setGroove(grooveEffectif); }, [grooveEffectif]);
+  // Synchronise l'engine avec le groove (déclaré APRÈS le state).
+  useEffect(() => { engineRef.current?.setGroove(groove); }, [groove]);
   const [sig, setSig] = useState('4/4');
 
   // ── Boucle sample du mode Navig ──────────────────────────────────
@@ -741,75 +737,97 @@ export default function ChordApp() {
     engineRef.current.browserAudio = v;
   };
 
-  // ── Pré-remplissage Navig : à l'activation du mode 📱, toutes les pistes
-  // non encore initialisées reçoivent les notes du mode classique (seed).
-  // Les pistes déjà remplies (éditées OU vidées par l'utilisateur) ne sont
-  // jamais touchées. Re-déclenché quand la grille change, quand les canaux
-  // des pistes changent, et quand un paramètre de GÉNÉRATION change (walking
-  // bass, PATTERN jazz/reggae, signature) — les pistes seed sont alors
-  // régénérées pour que le nouveau réglage s'entende SANS avoir à cliquer.
+  // ── Pré-remplissage Navig : les pistes seed suivent la grille et les
+  // paramètres de génération EN CONTINU (même en mode Live — plus besoin
+  // d'actualiser la page pour que les accords ajoutés au piano soient pris
+  // en compte au passage en Navig). Les pistes déjà remplies (éditées OU
+  // vidées par l'utilisateur) ne sont jamais touchées. Re-déclenché quand
+  // la grille change, quand les canaux des pistes changent, et quand un
+  // paramètre de GÉNÉRATION change (walking bass, PATTERN jazz/reggae,
+  // groove, signature, tempo) — les pistes seed sont alors régénérées pour
+  // que le nouveau réglage s'entende SANS avoir à cliquer.
   // ignoreMute : les canaux mutés sont générés quand même (le mute coupe le
   // son, pas l'affichage du contenu — sinon une piste mutée pendant une
   // génération garde l'ancien contenu à l'écran, bug « pistes non
   // rafraîchies »).
   const channelsKey = tracks.map(t => t.channel).join(',');
-  useEffect(() => {
-    if (!browserAudio || chords.length === 0) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const engine = await getEngine();
-        // L'engine doit connaître les paramètres de génération courants
-        // AVANT de demander les notes (ordre des effets : ce useEffect peut
-        // tourner avant ceux qui synchronisent setPattern/setSig).
-        engine.setWalking(walkingBass);
-        engine.setPattern(drumPattern);
-        engine.setGroove(grooveEffectif);
-        engine.setSig(sig);
-        const fetched = await engine.getPianoNotes({ titre: 'Session', tempo, chords }, { ignoreMute: true });
-        if (cancelled || !fetched) return;
-        setPianoNotes(prev => {
-          const next = { ...prev };
-          let changed = false;
-          for (const t of tracks) {
-            const ch = t.channel;
-            // Piste éditée par l'utilisateur → jamais touchée
-            if (editedChannelsRef.current.has(ch)) continue;
-            const existing = next[ch];
-            const chNotes = fetched
-              .filter(n => n.channel === ch)
-              .map((n, i) => ({
-                id: `seed-${ch}-${i}`,
-                startTime: n.start_time,
-                pitch: n.pitch,
-                duration: n.duration,
-                velocity: n.velocity,
-              }));
-            // Canal sous contrôle de l'ALGO (jamais rempli, rempli par un
-            // pré-remplissage `seed-`, ou vidé par la génération — ex.
-            // JAZZ : les pistes Lead/Accent sont VIERGES) → suivre la
-            // génération, MÊME POUR VIDER : sinon les pistes jazz
-            // garderaient l'ancien contenu affiché (muet, trompeur).
-            // Une piste vidée volontairement par l'utilisateur est marquée
-            // `editedChannelsRef` → jamais touchée (continue ci-dessus).
-            const algoControlled = existing === undefined
-              || existing.length === 0
-              || existing.every(n => n.id.startsWith('seed-'));
-            if (algoControlled) {
-              const same = (existing?.length ?? 0) === chNotes.length;
-              if (!same || chNotes.length > 0) {
-                next[ch] = chNotes;
-                changed = true;
-              }
-            }
+  // Clé de fraîcheur des pistes seed : la grille + TOUS les paramètres de
+  // génération. Le pré-remplissage est à jour si la clé n'a pas changé
+  // depuis le dernier fetch réussi.
+  const prefillKeyRef = useRef('');
+  /** Dernier pré-remplissage en vol : le Play l'attend pour ne jamais
+   * jouer des notes seed périmées (« il faut actualiser la page »). */
+  const prefillPromiseRef = useRef<Promise<void> | null>(null);
+  /** Valeur FRAÎCHE de pianoNotes pour le Play (après l'attente du
+   * pré-remplissage, la closure du useCallback serait périmée). */
+  const pianoNotesRef = useRef(pianoNotes);
+  pianoNotesRef.current = pianoNotes;
+
+  /** Régénère les pistes seed pour `chordsFor` (une note par temps, idem
+   * render-notes). Retourne tôt si la clé de fraîcheur est inchangée. */
+  const prefillChords = useCallback(async (chordsFor: ChordData[]) => {
+    const key = JSON.stringify({
+      chords: chordsFor, tempo, walkingBass, drumPattern,
+      groove, sig, channelsKey,
+    });
+    if (key === prefillKeyRef.current) return;
+    const engine = await getEngine();
+    // L'engine doit connaître les paramètres de génération courants AVANT
+    // de demander les notes.
+    engine.setWalking(walkingBass);
+    engine.setPattern(drumPattern);
+    engine.setGroove(groove);
+    engine.setSig(sig);
+    const fetched = await engine.getPianoNotes({ titre: 'Session', tempo, chords: chordsFor }, { ignoreMute: true });
+    if (!fetched) return;
+    setPianoNotes(prev => {
+      const next = { ...prev };
+      let changed = false;
+      for (const t of tracks) {
+        const ch = t.channel;
+        // Piste éditée par l'utilisateur → jamais touchée
+        if (editedChannelsRef.current.has(ch)) continue;
+        const existing = next[ch];
+        const chNotes = fetched
+          .filter(n => n.channel === ch)
+          .map((n, i) => ({
+            id: `seed-${ch}-${i}`,
+            startTime: n.start_time,
+            pitch: n.pitch,
+            duration: n.duration,
+            velocity: n.velocity,
+          }));
+        // Canal sous contrôle de l'ALGO (jamais rempli, rempli par un
+        // pré-remplissage `seed-`, ou vidé par la génération — ex.
+        // JAZZ : les pistes Lead/Accent sont VIERGES) → suivre la
+        // génération, MÊME POUR VIDER : sinon les pistes jazz
+        // garderaient l'ancien contenu affiché (muet, trompeur).
+        // Une piste vidée volontairement par l'utilisateur est marquée
+        // `editedChannelsRef` → jamais touchée (continue ci-dessus).
+        const algoControlled = existing === undefined
+          || existing.length === 0
+          || existing.every(n => n.id.startsWith('seed-'));
+        if (algoControlled) {
+          const same = (existing?.length ?? 0) === chNotes.length;
+          if (!same || chNotes.length > 0) {
+            next[ch] = chNotes;
+            changed = true;
           }
-          return changed ? next : prev;
-        });
-      } catch { /* silencieux */ }
-    })();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [browserAudio, chords, tempo, channelsKey, walkingBass, drumPattern, grooveEffectif, sig]);
+        }
+      }
+      return changed ? next : prev;
+    });
+    prefillKeyRef.current = key;
+  }, [getEngine, tempo, walkingBass, drumPattern, groove, sig, channelsKey, tracks]);
+
+  // Effet : pré-remplissage à chaque changement de grille/paramètres — dans
+  // TOUS les modes (Live compris), pour que les pistes seed soient toujours
+  // prêtes quand on passe en Navig ou qu'on lance une lecture.
+  useEffect(() => {
+    if (chords.length === 0) return;
+    const p = prefillChords(chords).catch(() => {});
+    prefillPromiseRef.current = p;
+  }, [chords, prefillChords]);
 
   const playChordPreview = useCallback(async (chord: ChordData) => {
     const engine = await getEngine();
@@ -858,10 +876,30 @@ export default function ChordApp() {
       } catch {}
     }
 
-    // Convertir les pianoNotes en customNotes pour le backend (calculé
-    // AVANT le garde-fou : la lecture Navig doit marcher avec des notes
-    // même si la grille Live est vide).
-    const customNotes = pianoNotesToCustom(pianoNotes);
+    // Les pistes seed doivent refléter la grille et les réglages COURANTS
+    // avant la lecture : si un pré-remplissage est en vol, on l'attend ; si
+    // la clé de fraîcheur a changé (ex. accords ajoutés en mode Live), on le
+    // déclenche — sinon la lecture jouerait les notes d'avant (« il faut
+    // actualiser la page »).
+    if (chordsToPlay.length > 0) {
+      const key = JSON.stringify({
+        chords: chordsToPlay, tempo, walkingBass, drumPattern,
+        groove, sig, channelsKey,
+      });
+      if (key !== prefillKeyRef.current) {
+        const p = prefillChords(chordsToPlay).catch(() => {});
+        prefillPromiseRef.current = p;
+      }
+      if (prefillPromiseRef.current) {
+        try { await prefillPromiseRef.current; } catch {}
+      }
+    }
+
+    // Convertir les pianoNotes (FRAÎCHES après l'attente du pré-remplissage)
+    // en customNotes pour le backend (calculé AVANT le garde-fou : la
+    // lecture Navig doit marcher avec des notes même si la grille Live est
+    // vide).
+    const customNotes = pianoNotesToCustom(pianoNotesRef.current);
     // Rien à jouer : alerte UNIQUEMENT si la grille ET les notes sont vides.
     if (!hasPlayableContent(chordsToPlay.length, customNotes.length)) {
       setStatus('❌ Rien à jouer — entre des accords (Live) ou des notes (Navig)');
@@ -887,7 +925,7 @@ export default function ChordApp() {
 
     // Canaux en mode PianoRoll (ouverts/édités) — les autres canaux
     // continuent de jouer en mode classique
-    const customChannels = customChannelsOf(pianoNotes);
+    const customChannels = customChannelsOf(pianoNotesRef.current);
 
     const grille = { titre: 'Session', tempo, chords: chordsToPlay };
     // En mode Navig (rendu WAV), le WAV sera disponible à l'extraction
@@ -900,7 +938,7 @@ export default function ChordApp() {
       setPlaying(false);
       setStatus(`❌ Erreur: ${e.message}`); setStatusColor('text-red-400');
     });
-  }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, pianoNotes, locL, locR]);
+  }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, locL, locR, prefillChords, channelsKey, groove]);
 
   const stop = () => {
     if (engineRef.current) engineRef.current.stop();
@@ -1558,9 +1596,8 @@ export default function ChordApp() {
             onSetWalkingBass={setWalkingBass}
             drumPattern={drumPattern}
             onSetDrumPattern={setDrumPattern}
-            groove={grooveEffectif}
+            groove={groove}
             onSetGroove={setGroove}
-            grooveAuto={grooveAuto}
             onSetSig={setSig}
             onPostProd={bounceToPostProd}
             renderInstruments={renderInstruments}
@@ -1629,7 +1666,7 @@ export default function ChordApp() {
             loopOn={loopOn} onSetLoop={setLoopOn}
             walkingBass={walkingBass} onSetWalkingBass={setWalkingBass}
             drumPattern={drumPattern} onSetDrumPattern={setDrumPattern}
-            groove={grooveEffectif} onSetGroove={setGroove} grooveAuto={grooveAuto}
+            groove={groove} onSetGroove={setGroove}
             sig={sig} onSetSig={setSig}
             playing={playing}
             tempo={tempo} onTempoChange={setTempo}

@@ -107,8 +107,6 @@ interface DawViewProps {
   onSetDrumPattern: (v: string) => void;
   groove: 'ternaire' | 'binaire';
   onSetGroove: (v: 'ternaire' | 'binaire') => void;
-  /** Auto-bascule active (jazz > 180 BPM) — le groove effectif diffère du choix. */
-  grooveAuto?: boolean;
   onSetSig: (v: string) => void;
   engine: AudioEngine;                  // lecture / pause / seek
   onPlay: (startAtBeats?: number) => void; // rend le WAV (moteur interne, silencieux) + joue — le son du synthé se fait via ▶ MIDI
@@ -512,7 +510,7 @@ function LocatorHandle({ side, beat, contentW, totalBeats, color, onMove }: {
 export default function DawView({
   tracks, pianoNotes, playing, hasWav, tempo, loopOn, locL, locR, onLocatorsChange, sig, input, engine,
   volume, onSetVolume, use432, onSet432, walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
-  groove, onSetGroove, grooveAuto,
+  groove, onSetGroove,
   onSetSig,
   onPlay, onExtractWav, onTempoChange, onSetLoop, onSetLive,
   onSave, onLoad, onExport, onImport, onNewProject,
@@ -1468,7 +1466,7 @@ const REC_COUNTDOWN_BEATS = 4;
             loopOn={loopOn} onSetLoop={onSetLoop}
             walkingBass={walkingBass} onSetWalkingBass={onSetWalkingBass}
             drumPattern={drumPattern} onSetDrumPattern={onSetDrumPattern}
-            groove={groove} onSetGroove={onSetGroove} grooveAuto={grooveAuto}
+            groove={groove} onSetGroove={onSetGroove}
             sig={sig} onSetSig={onSetSig}
             playing={playState === 'playing'}
             showLoop={false}
