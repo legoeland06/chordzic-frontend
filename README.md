@@ -361,6 +361,13 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.8.6 (27/08/2026)** — 🥁 Piste **Percus** automatique (nouvelle piste
+  par défaut, canal 1, kit drums) : générée comme la drums reggae — cycle
+  de 8 mesures ternaire/binaire (bongos, congas, cabasa, cowbell,
+  vibraslap, agogo) calqué sur le pattern créé à la main dans
+  `ChordZIC/grilles/coolre.json`, allégé pendant les fills, humanisé par le
+  seed. Le son sort par le kit drums (canal 9).
+
 - **v2.8.5 (26/08/2026)** — 🎛️ GROOVE libre : suppression de l'auto-bascule
   ternaire → binaire au-delà de 180 BPM (jazz) — le groove choisi est
   TOUJOURS respecté, quel que soit le tempo. · 🔌 Bouton disconnect /

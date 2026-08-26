@@ -112,6 +112,10 @@ export default function ChordApp() {
     { channel: 3, label: 'Nappes',  program: 48, volume: 60, mute: false },
     { channel: 9, label: 'Drums',   program: 1,  volume: 90, mute: false },
     { channel: 4, label: 'Accent',  program: 2,  volume: 50, mute: false },
+    // PERCUS (canal 1, kit drums) : générée automatiquement en reggae/jazz
+    // (cycle de 8 mesures ternaire/binaire — bongos, congas, cabasa,
+    // cowbell, vibraslap, agogo), comme la drums. Le son sort par le kit.
+    { channel: 1, label: 'Percus',  program: 0,  volume: 80, mute: false, drums: true },
   ];
 
   const [tracks, setLocalTracks] = useState<TrackConfig[]>(DEFAULT_TRACKS);
