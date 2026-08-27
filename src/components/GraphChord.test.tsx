@@ -120,19 +120,45 @@ describe('<GraphChord />', () => {
       const onPreview = vi.fn();
       const onPreviewStop = vi.fn();
       ({ root, container } = renderGraph(() => {}, () => {}, onPreview, onPreviewStop));
+      const canvas = container.querySelector('canvas')!;
       // Survol stable sur C → la boucle démarre après 4 s
       act(() => {
         window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: -215 }));
       });
       act(() => { vi.advanceTimersByTime(4500); });
       expect(onPreview).toHaveBeenCalledTimes(1);
-      // On quitte le nœud (centre = vide) → la boucle s'arrête
+      // La souris SORT du canvas → la boucle s'arrête
       act(() => {
-        window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: 0 }));
+        canvas.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
       });
       expect(onPreviewStop).toHaveBeenCalledTimes(1);
       // Pas de re-déclenchement sans survol
       act(() => { vi.advanceTimersByTime(5000); });
+      expect(onPreview).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rollDown (molette ↓) pendant la pré-écoute → onPreviewStop, sans re-déclenchement', () => {
+    vi.useFakeTimers();
+    try {
+      const onPreview = vi.fn();
+      const onPreviewStop = vi.fn();
+      ({ root, container } = renderGraph(() => {}, () => {}, onPreview, onPreviewStop));
+      const canvas = container.querySelector('canvas')!;
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: -215 }));
+      });
+      act(() => { vi.advanceTimersByTime(4500); });
+      expect(onPreview).toHaveBeenCalledTimes(1);
+      // Molette ↓ (deltaY > 0) → la boucle s'arrête
+      act(() => {
+        canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }));
+      });
+      expect(onPreviewStop).toHaveBeenCalledTimes(1);
+      // Le survol continue (même nœud) : PAS de re-déclenchement
+      act(() => { vi.advanceTimersByTime(6000); });
       expect(onPreview).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();

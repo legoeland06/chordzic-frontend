@@ -289,12 +289,14 @@ export class AudioEngine {
   }
 
   /**
-   * Joue un accord EN BOUCLE, comme une RONDE (4 temps) répétée, avec TOUTE
-   * l'instrumentation et dans la configuration de style CONTEXTUELLE
-   * (groove, signature, walking, pistes, volume) — par le moteur MIDI du
-   * serveur (`seq` → generate_notes, le même moteur que le Navig).
-   * Utilisé par le GraphChord (survol > 4 s sur un accord) ; la boucle
-   * s'arrête via `stop()` quand le survol se termine.
+   * Joue un accord EN BOUCLE, comme 4 MESURES du même accord (4 × 4 temps)
+   * répétées, avec TOUTE l'instrumentation et dans la configuration de
+   * style CONTEXTUELLE (groove, signature, walking, pistes, volume) — par
+   * le moteur MIDI du serveur (`seq` → generate_notes, le même moteur que
+   * le Navig ; 4 mesures = le générateur-hôte déploie ses variations :
+   * fills, breath, appuis). Utilisé par le GraphChord (survol > 4 s sur un
+   * accord) ; la boucle s'arrête via `stop()` quand le survol se termine ou
+   * au rollDown.
    */
   async playChordLoop(chord: ChordData): Promise<void> {
     if (this._browserAudio) {
@@ -320,8 +322,9 @@ export class AudioEngine {
         body: JSON.stringify({
           // `seq` (ChordEv) → le serveur passe par generate_notes : TOUTE
           // l'instrumentation (lead, basse, nappes, drums, accent, percus)
-          // dans le style courant. Une ronde = 4 temps, bouclée [0, 4[.
-          seq: [{ notes: noteNames, beats: 4.0 }],
+          // dans le style courant. 4 mesures du même accord (4 × 4 temps),
+          // bouclées [0, 16[ — le générateur-hôte varie sur 4 mesures.
+          seq: Array.from({ length: 4 }, () => ({ notes: noteNames, beats: 4.0 })),
           tempo: this.tempo, sig: this.sig,
           pattern: this.drumPattern, groove: this.groove, walking: this.walking,
           loop_enabled: true,

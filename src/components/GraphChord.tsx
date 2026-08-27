@@ -94,6 +94,9 @@ interface SimState {
   hoverSince: number | null;
   /** Pré-écoute déjà déclenchée pour le survol courant ? (une seule fois). */
   previewFired: boolean;
+  /** Pré-écoute écartée par un rollDown (molette ↓) : ce survol ne
+   *  redéclenchera pas tant qu'on ne change pas de nœud. */
+  previewDismissed: boolean;
   dragNode: SimNode | null;
   dragMoved: boolean;
   pan: { sx: number; sy: number; tx0: number; ty0: number } | null;
@@ -235,7 +238,7 @@ function GraphChord({ onPick, onClose, onPreview, onPreviewStop }: GraphChordPro
       transform: { k: 1, x: 0, y: 0 },
       zoomTarget: { k: 1, x: 0, y: 0 },
       focusId: null, focusT: 0, focusTarget: 0,
-      hoverId: null, hoverSince: null, previewFired: false,
+      hoverId: null, hoverSince: null, previewFired: false, previewDismissed: false,
       dragNode: null, dragMoved: false,
       pan: null,
       flashId: null, flashT: 0,
@@ -331,8 +334,14 @@ function GraphChord({ onPick, onClose, onPreview, onPreviewStop }: GraphChordPro
           zoomGlobal(mx, my, 1.18);            // rollUp sur le vide → zoom global
         }
       } else {
+        // RollDown (molette ↓) : coupe la pré-écoute si elle tourne, et ce
+        // survol ne la redéclenchera pas (previewDismissed) tant qu'on ne
+        // change pas de nœud. Puis retour focus ou zoom global.
+        if (sim.previewFired) onPreviewStopRef.current?.();
+        sim.previewFired = false;
+        sim.previewDismissed = sim.hoverId !== null;
         if (sim.focusId) {
-          endFocus();                          // rollDown → retour (variantes + zoom)
+          endFocus();
         } else {
           zoomGlobal(mx, my, 1 / 1.18);
         }
@@ -381,6 +390,7 @@ function GraphChord({ onPick, onClose, onPreview, onPreviewStop }: GraphChordPro
           sim.hoverId = newId;
           sim.hoverSince = newId ? performance.now() : null;
           sim.previewFired = false;
+          sim.previewDismissed = false;
         }
         canvas.style.cursor = hit ? 'pointer' : 'default';
       }
@@ -404,6 +414,7 @@ function GraphChord({ onPick, onClose, onPreview, onPreviewStop }: GraphChordPro
       sim.hoverId = null;
       sim.hoverSince = null;
       sim.previewFired = false;
+      sim.previewDismissed = false;
       if (!sim.dragNode) canvas.style.cursor = 'default';
     };
     canvas.addEventListener('mousedown', onMouseDown);
@@ -490,7 +501,7 @@ function GraphChord({ onPick, onClose, onPreview, onPreviewStop }: GraphChordPro
 
       // ── Pré-écoute : survol > 4 s sur un accord → joué en ronde (une
       //     seule fois par survol, via le moteur MIDI du parent) ──
-      if (sim.hoverId && sim.hoverSince !== null && !sim.previewFired) {
+      if (sim.hoverId && sim.hoverSince !== null && !sim.previewFired && !sim.previewDismissed) {
         const held = performance.now() - sim.hoverSince;
         if (held >= PREVIEW_HOLD_MS) {
           sim.previewFired = true;
@@ -616,7 +627,7 @@ function GraphChord({ onPick, onClose, onPreview, onPreviewStop }: GraphChordPro
 
       // ── Pré-écoute : anneau de progression pendant le survol maintenu
       //     (4 s), puis cercle vert pointillé une fois l'accord joué ──
-      if (s.hoverId && s.hoverSince !== null && !s.previewFired) {
+      if (s.hoverId && s.hoverSince !== null && !s.previewFired && !s.previewDismissed) {
         const n = s.nodes.get(s.hoverId);
         if (n) {
           const held = performance.now() - s.hoverSince;

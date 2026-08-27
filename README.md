@@ -67,12 +67,14 @@ leurs notes communes, pour insérer des accords **au clic souris**.
   arrière-plan** (le parent focalisé reste en pleine lumière). **RollDown**
   (molette ↓) = retour.
 - **Pré-écoute** : survol maintenu **> 4 s** sur un accord → il est joué
-  **EN BOUCLE** (ronde de 4 temps répétée) avec **toute l'instrumentation**
-  dans le **style contextuel** courant (groove, signature, walking, pistes,
-  volume) — par le moteur MIDI du serveur (`POST /play` avec `seq` →
-  `generate_notes`, le même moteur que le Navig). Un anneau de progression
-  entoure le nœud pendant le chrono ; la boucle s'arrête dès qu'on quitte le
-  nœud (ou qu'on ferme le graphe).
+  **EN BOUCLE** (4 mesures du même accord, 4 × 4 temps — le générateur-hôte
+  déploie ses variations : fills, breath, appuis) avec **toute
+  l'instrumentation** dans le **style contextuel** courant (groove,
+  signature, walking, pistes, volume) — par le moteur MIDI du serveur
+  (`POST /play` avec `seq` → `generate_notes`, le même moteur que le
+  Navig). Un anneau de progression entoure le nœud pendant le chrono ; la
+  boucle s'arrête dès qu'on **quitte le nœud, sort du canvas, ou rollDown**
+  (molette ↓ — ce survol ne redéclenche pas).
 - **Clic** sur un accord = insertion dans la grille (1 ronde).
 - Molette sur le vide = zoom global · glisser un nœud = le déplacer ·
   glisser le fond = panorama.
@@ -391,7 +393,7 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*486 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*488 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
 
@@ -399,8 +401,9 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   insérables au clic (mode Live) — rollUp = variantes au premier plan en
   ambre vif (16 maj / 12 min), arrière-plan estompé, liens en courbes de
   Bézier, cercles ajustés au contenu (police adaptative), **pré-écoute au
-  survol > 4 s** : l'accord joué **en boucle** avec toute l'instrumentation
-  dans le style contextuel (moteur MIDI serveur).
+  survol > 4 s** : l'accord joué **en boucle sur 4 mesures** avec toute
+  l'instrumentation dans le style contextuel (moteur MIDI serveur), arrêt à
+  la sortie du nœud ou au rollDown.
 
 - **v2.8.6 (27/08/2026)** — 🥁 Piste **Percus** automatique (nouvelle piste
   par défaut, canal 1, kit drums) : générée comme la drums reggae — cycle
