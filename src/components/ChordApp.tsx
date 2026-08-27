@@ -116,7 +116,7 @@ export default function ChordApp() {
     // (cycle de 8 mesures ternaire/binaire — bongos, congas, cabasa,
     // cowbell, vibraslap, agogo), comme la drums. Le son sort par le kit.
     // Volume aligné sur la basse (70).
-    { channel: 1, label: 'Percus',  program: 0,  volume: 70, mute: false, drums: true },
+    { channel: 1, label: 'Percus',  program: 0,  volume: 80, mute: false, drums: true },
   ];
 
   const [tracks, setLocalTracks] = useState<TrackConfig[]>(DEFAULT_TRACKS);
