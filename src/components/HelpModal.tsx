@@ -60,7 +60,7 @@ function Section({ id, icon, title, children, onSpeak, speaking }: {
             className={`ml-auto text-[10px] px-2 py-1 rounded-md border transition-colors shrink-0 ${
               speaking
                 ? 'bg-sky-900/40 border-sky-700/50 text-sky-300'
-                : 'bg-gray-800 border-gray-700 text-gray-400 hover:text-white hover:border-gray-500'
+                : 'bg-gray-800 border-gray-600 text-sky-300 hover:text-white hover:border-sky-400 hover:bg-gray-700'
             }`}
             title={speaking ? 'Arrêter la lecture' : 'Lire la rubrique à voix haute (Piper)'}
           >
@@ -183,7 +183,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
       onClick={() => { stopSpeaking(); onClose(); }}
     >
       <div
-        className="bg-gray-900 rounded-xl border border-gray-700 shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col"
+        className="bg-gray-900 rounded-xl border border-gray-700 shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col select-text"
         onClick={(e) => e.stopPropagation()}
       >
         {/* En-tête */}
