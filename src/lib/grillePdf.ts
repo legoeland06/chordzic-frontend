@@ -81,6 +81,26 @@ const PAGE_W = 210;
 const PAGE_H = 297;
 const MARGIN = 20;
 
+/** Couleur de RUBRIQUE par type de section (demande Eric : les couplets,
+ *  refrains et intros doivent se distinguer pour une meilleure lecture).
+ *  Teintes foncées, lisibles sur blanc, harmonieuses entre elles. */
+export const SECTION_COLORS: Record<string, [number, number, number]> = {
+  Intro: [37, 63, 140],      // bleu nuit
+  Couplet: [20, 83, 45],     // vert forêt
+  Refrain: [107, 33, 168],   // violet prune
+  Pont: [176, 88, 14],       // orange brûlé
+  Lyrics: [13, 95, 100],     // bleu pétrole
+};
+
+/** Version éclaircie d'une couleur (pour la fine ligne sous les titres). */
+function lighten(c: [number, number, number], t: number): [number, number, number] {
+  return [
+    Math.round(c[0] + (255 - c[0]) * t),
+    Math.round(c[1] + (255 - c[1]) * t),
+    Math.round(c[2] + (255 - c[2]) * t),
+  ];
+}
+
 /** Génère le PDF (jsPDF) du morceau construit dans le champ d'édition. */
 export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
   const { titre, sections, comments, chords } = buildPdfSections(input);
@@ -137,13 +157,16 @@ export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
 
     for (const sec of displaySections) {
       newPageIfNeeded(18);
-      // Titre de section : capitales, léger, trait fin souligné court
+      // Titre de section : capitales, léger, couleur propre au TYPE de
+      // section (Intro bleu nuit, Couplet vert forêt, Refrain violet,
+      // Pont orange…) + trait fin assorti éclairci.
+      const color = SECTION_COLORS[sec.tag] ?? BLUE;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(14);
-      doc.setTextColor(...BLUE);
+      doc.setTextColor(...color);
       doc.text(sec.tag.toUpperCase(), M, y);
       y += 2.5;
-      doc.setDrawColor(191, 205, 240);
+      doc.setDrawColor(...lighten(color, 0.6));
       doc.setLineWidth(0.2);
       doc.line(M, y, M + 55, y);
       y += 6;

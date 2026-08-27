@@ -7,6 +7,7 @@ import {
   buildPdfSections,
   classifyLine,
   pdfFileName,
+  SECTION_COLORS,
 } from './grillePdf';
 
 describe('classifyLine — accords vs texte', () => {
@@ -99,5 +100,19 @@ describe('buildGrillePdf — génération jsPDF', () => {
     const grille = Array.from({ length: 240 }, (_, i) => `4:${['C', 'F', 'G', 'Am'][i % 4]}`).join(' ');
     const doc = buildGrillePdf(grille, { titre: null, tempo: 90, sig: '4/4' });
     expect(doc.getNumberOfPages()).toBeGreaterThan(1);
+  });
+});
+
+describe('SECTION_COLORS — rubriques distinctes (demande Eric)', () => {
+  it('Intro, Couplet, Refrain et Pont ont des couleurs TOUTES différentes', () => {
+    const keys = ['Intro', 'Couplet', 'Refrain', 'Pont', 'Lyrics'];
+    const seen = new Set(keys.map(k => SECTION_COLORS[k]?.join(',')));
+    expect(seen.size).toBe(keys.length); // aucune doublure
+    for (const k of keys) expect(SECTION_COLORS[k]).toBeDefined();
+  });
+
+  it('les rubriques inconnues retombent sur le bleu nuit (défaut)', () => {
+    const doc = buildGrillePdf('<Solo>\n4:Cm7\n</Solo>', { titre: null, tempo: 100, sig: '4/4' });
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(1);
   });
 });

@@ -81,12 +81,12 @@ lisible, grosses polices aux traits fins :
 - **Titre** (balise `<Titre>`, sinon nom du projet) en gros, trait fin
   souligné, métadonnées (tempo, signature, **style musical** reggae/jazz/
   pop/rock…, **type binaire/ternaire**, nombre d'accords) ;
-- **Structure** : chaque section (`<Intro>`, `<Couplet>`, `<Refrain>`,
-  `<Pont>`…) avec ses **paroles** (lignes `**`) en **vert sapin** et ses
-  **accords** (monospace encre) — **titres de rubrique en bleu nuit** ;
-  les sections répétées restent distinctes ; les **commentaires hors
-  balises** (lyrics libres, notes) apparaissent dans une rubrique
-  **NOTES** en fin de document ;
+- **Structure** : chaque section avec son **titre de rubrique COLORÉ par
+  type** (Intro bleu nuit, Couplet vert forêt, Refrain violet prune, Pont
+  orange brûlé, Lyrics bleu pétrole — fine ligne assortie) ; **paroles**
+  (lignes `**`) en **vert sapin**, **accords** en monospace encre ; les
+  sections répétées restent distinctes ; les **commentaires hors balises**
+  apparaissent dans une rubrique **NOTES** en fin de document ;
 - Sans balises : la **grille d'accords** s'affiche en 2 colonnes ;
 - Pagination automatique, pied de page `page X / Y`.
 
@@ -437,7 +437,7 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*525 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*527 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
 
