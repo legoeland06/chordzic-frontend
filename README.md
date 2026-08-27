@@ -114,6 +114,10 @@ liens en courbes de Bézier, zoom/pan interpolés).
   ajout/suppression/réordonnancement des pistes
 - **Pistes horizontales** avec mini-vumètres, locators L/R draggables (boucle [L, R[), tête de
   lecture (scrub au clic)
+- **Règle GLOBALE (locators / repeat)** : quel que soit le mode (Live MIDI,
+  Navig MIDI, Navig WAV, mode séparé), le **repeat se réfère UNIQUEMENT à la
+  position exacte des locators [L, R[** — jamais au morceau complet quand un
+  intervalle est défini ; sans locators, le repeat boucle le morceau entier.
 - Lecture **▶ Play** = rendu audio interne (FluidSynth, silencieux) ; **▶ MIDI** = toutes les
   pistes sur le port choisi (Roland)
 

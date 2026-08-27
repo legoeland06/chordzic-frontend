@@ -384,6 +384,9 @@ export class AudioEngine {
           body: JSON.stringify({
             sequence, tempo: this.tempo, sig: this.sig,
             pattern: this.drumPattern, groove: this.groove, walking: this.walking, loop_enabled: loop || false,
+            // RÈGLE GLOBALE (Eric) : le repeat se réfère UNIQUEMENT aux
+            // locators [L, R[ — sans eux, le serveur boucle le morceau complet.
+            ...(loopInterval ? { loop_start: loopInterval.start, loop_end: loopInterval.end } : {}),
             tracks: this.tracks.map(t => ({
               channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
             drums: t.drums ?? false,
