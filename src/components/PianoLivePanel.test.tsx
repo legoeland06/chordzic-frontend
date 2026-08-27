@@ -178,3 +178,51 @@ describe('PianoLivePanel — insertion auto suspendue pendant la lecture (bug 2)
     act(() => { root.unmount(); });
   });
 });
+
+describe('PianoLivePanel — bouton GraphChord (mode Live)', () => {
+  let root: Root;
+  let container: HTMLElement;
+
+  beforeEach(() => {
+    globalThis.fetch = vi.fn(async () =>
+      ({ ok: true, json: async () => ({ device: null, active: [] }) }),
+    ) as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    act(() => { root?.unmount(); });
+    container?.remove();
+    vi.restoreAllMocks();
+  });
+
+  it("le bouton 🕸️ GraphChord n'existe qu'en mode live", async () => {
+    ({ root, container } = renderPanel({ mode: 'live', onInsert: () => {} }));
+    await settle();
+    const btn = [...container.querySelectorAll('button')]
+      .find(b => b.textContent?.includes('GraphChord'));
+    expect(btn).toBeDefined();
+
+    act(() => { root.unmount(); });
+    ({ root, container } = renderPanel({ mode: 'navig', targetTrackLabel: 'Lead', onInsert: () => {} }));
+    await settle();
+    const btnNavig = [...container.querySelectorAll('button')]
+      .find(b => b.textContent?.includes('GraphChord'));
+    expect(btnNavig).toBeUndefined();
+  });
+
+  it('le clic sur GraphChord ouvre le graphe (titre visible), le ✕ le ferme', async () => {
+    ({ root, container } = renderPanel({ mode: 'live', onInsert: () => {} }));
+    await settle();
+    const btn = [...container.querySelectorAll('button')]
+      .find(b => b.textContent?.includes('GraphChord'))!;
+    act(() => { btn.click(); });
+    expect(container.textContent).toContain('GraphChord');
+    expect(container.querySelector('canvas')).not.toBeNull();
+
+    const closeBtn = [...container.querySelectorAll('button')]
+      .find(b => b.title === 'Fermer le graphe');
+    expect(closeBtn).toBeDefined();
+    act(() => { closeBtn!.click(); });
+    expect(container.querySelector('canvas')).toBeNull();
+  });
+});

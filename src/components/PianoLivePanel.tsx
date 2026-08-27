@@ -21,11 +21,12 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { recognizeChord, RecognizedChord } from '../lib/chordRecognition';
 import { computeAutoInsert, initialAutoInsertState } from '../lib/autoInsert';
-import { NOTE_NAMES } from '../types/chord';
+import { NOTE_NAMES, NOTE_TO_MIDI, parseChord } from '../types/chord';
 import { activePitchesAt } from '../lib/pitchesToNotes';
 import type { PianoNote } from '../lib/pianoRollTypes';
 import { getPlayheadPosition } from '../lib/playhead';
 import LivePiano from './LivePiano';
+import GraphChord from './GraphChord';
 import { backendUrl } from '../lib/chordUtils';
 import { liveInstrumentLabel } from '../lib/liveInstrument';
 import type { LiveInstrumentState } from '../lib/liveInstrument';
@@ -124,6 +125,8 @@ function PianoLivePanel({
   const [active, setActive] = useState<number[]>([]);
   const [delayS, setDelayS] = useState(3);
   const [justInserted, setJustInserted] = useState(false);
+  /** Graphe d'accords (GraphChord) ouvert ? */
+  const [graphOpen, setGraphOpen] = useState(false);
 
   // État du timer d'insertion automatique (persisté entre les ticks).
   const timerRef = useRef(initialAutoInsertState());
@@ -217,6 +220,27 @@ function PianoLivePanel({
   const handleInsert = () => {
     if (insertDisabled || !detected) return;
     onInsert(detected, active);
+    setJustInserted(true);
+    if (flashRef.current) clearTimeout(flashRef.current);
+    flashRef.current = setTimeout(() => setJustInserted(false), 1200);
+  };
+
+  /** Insertion depuis le GraphChord : le chiffrage cliqué (ex: "Cm7") est
+   *  re-parsé en un accord reconnu complet — le parent (mode live) l'insère
+   *  dans la grille comme un accord détecté (1 ronde). */
+  const handleGraphPick = (label: string) => {
+    const c = parseChord(label);
+    const chord: RecognizedChord = {
+      root: NOTE_TO_MIDI[c.name] ?? 0,
+      quality: c.quality,
+      label: c.chiffrage,
+      classes: c.midiValues.map(v => v % 12),
+      exact: true,
+      noteOnly: false,
+      insertable: true,
+      bass: c.bass !== c.name ? c.bass : null,
+    };
+    onInsert(chord, []);
     setJustInserted(true);
     if (flashRef.current) clearTimeout(flashRef.current);
     flashRef.current = setTimeout(() => setJustInserted(false), 1200);
@@ -317,6 +341,18 @@ function PianoLivePanel({
           </button>
         )}
 
+        {/* 🕸️ GraphChord (mode Live) : graphe interactif des 24 triades +
+            variantes — clic sur un accord = insertion dans la grille. */}
+        {mode === 'live' && (
+          <button
+            onClick={() => setGraphOpen(true)}
+            className="shrink-0 text-[10px] px-2 py-1 rounded-md border transition-colors bg-cyan-900/40 border-cyan-700/50 text-cyan-300 hover:bg-cyan-800/40"
+            title="GraphChord — graphe des 24 triades (molette ↑ = variantes) : clic = insérer l'accord dans la grille"
+          >
+            🕸️ GraphChord
+          </button>
+        )}
+
         {/* Timer d'insertion automatique (délai réglable) */}
         <button
           onClick={cycleDelay}
@@ -346,6 +382,11 @@ function PianoLivePanel({
       <div className="overflow-x-auto mt-2 pt-2 border-t border-gray-800">
         <LivePiano activePitches={pianoPitches} onPlayNote={onPlayNote} />
       </div>
+
+      {/* ── GraphChord (mode Live) : graphe interactif — clic = insertion ── */}
+      {graphOpen && (
+        <GraphChord onPick={handleGraphPick} onClose={() => setGraphOpen(false)} />
+      )}
     </div>
   );
 }

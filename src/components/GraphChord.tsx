@@ -1,0 +1,675 @@
+/**
+ * GraphChord — insertion d'accords au clic sur un graphe interactif (mode Live).
+ *
+ * Adapté de `play_chords/index.html` (« Modèle de Monde Interactif ») :
+ * un réseau de nœuds animé par simulation de forces, avec liens primaires
+ * bien visibles (notes communes) et liens secondaires en filigrane.
+ *
+ * Comportement (demande Eric) :
+ * - PREMIER PLAN : les 24 accords triades (12 fondamentales × majeur/mineur) ;
+ * - ROLL UP (molette ↑) pointé sur une triade → zoomIn vers l'accord + les
+ *   variantes secondaires ARRIVENT par interpolation de mouvement (Cm → Cm7,
+ *   Cm6, Cm9, Cm11…) et disparaissent de la même façon au rollDown (molette ↓) ;
+ * - CLIC sur un accord (triade ou variante) → insertion dans la grille ;
+ * - molette sur le vide = zoom global · glisser un nœud = le déplacer ·
+ *   glisser le fond = panorama.
+ *
+ * Zéro dépendance : simulation de forces maison (répulsion + ressorts de
+ * liens + centrage + mouvement brownien permanent — le réseau « respire »),
+ * zoom/pan interpolés, rendu canvas 2D.
+ */
+import { memo, useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import {
+  buildGraphChordData,
+  GRAPH_QUINT_CYCLE,
+  GraphChordNode,
+  nodeNoteNames,
+} from '../lib/graphChordData';
+
+interface GraphChordProps {
+  /** Insère l'accord (chiffrage, ex: "Cm7") dans la grille. */
+  onPick: (label: string) => void;
+  /** Ferme le graphe. */
+  onClose: () => void;
+}
+
+// ─── Types internes (simulation) ───────────────────────────────────────
+
+interface SimNode {
+  id: string;
+  label: string;
+  root: string;
+  quality: string;
+  minor: boolean;
+  primary: boolean;
+  notes: number[];
+  parentId?: string;
+  r: number;
+  x: number; y: number;
+  vx: number; vy: number;
+  /** Position figée par le drag (null = libre). */
+  fx: number | null; fy: number | null;
+  /** Index de la variante dans la famille (orbite). */
+  orbitIndex: number;
+  orbitCount: number;
+}
+
+interface SimLink {
+  source: string;
+  target: string;
+  notes: number[];
+  secondary: boolean;
+}
+
+interface Transform { k: number; x: number; y: number; }
+
+interface SimState {
+  nodes: Map<string, SimNode>;
+  primaryNodes: SimNode[];
+  links: SimLink[];
+  transform: Transform;
+  zoomTarget: Transform;
+  focusId: string | null;
+  focusT: number;
+  focusTarget: number;
+  hoverId: string | null;
+  dragNode: SimNode | null;
+  dragMoved: boolean;
+  pan: { sx: number; sy: number; tx0: number; ty0: number } | null;
+  flashId: string | null;
+  flashT: number;
+  width: number;
+  height: number;
+}
+
+// ─── Constantes de réglage ─────────────────────────────────────────────
+
+const REPULSION = 4200;        // force de répulsion entre triades
+const LINK_STIFFNESS = 0.012;  // raideur des ressorts de liens
+const LINK_REST = 150;         // distance de repos (moins notes communes → plus loin)
+const LINK_REST_WEAK = 185;    // liens filigrane (1 note commune)
+const CENTER_PULL = 0.004;     // rappel vers le centre
+const BROWNIAN = 0.09;         // agitation permanente (le réseau respire)
+const DAMPING = 0.85;          // amortissement des vélocités
+const ORBIT_RADIUS = 118;      // rayon de l'orbite des variantes (monde)
+const FOCUS_ZOOM = 2.0;        // zoom du rollUp
+const MIN_ZOOM = 0.3;
+const MAX_ZOOM = 5;
+const FOCUS_EASE = 0.09;       // vitesse d'interpolation focusT / zoom
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+/** Interpolation douce (smoothstep) pour l'apparition des variantes. */
+function smooth(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+/** Position d'orbite d'une variante autour de son parent (monde). */
+function orbitPos(parent: SimNode, index: number, count: number): { x: number; y: number } {
+  const angle = (index / Math.max(1, count)) * Math.PI * 2 - Math.PI / 2;
+  return {
+    x: parent.x + Math.cos(angle) * ORBIT_RADIUS,
+    y: parent.y + Math.sin(angle) * ORBIT_RADIUS,
+  };
+}
+
+// ─── Composant ─────────────────────────────────────────────────────────
+
+function GraphChord({ onPick, onClose }: GraphChordProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const simRef = useRef<SimState | null>(null);
+  const rafRef = useRef<number>(0);
+  /** Dernier accord inséré (feedback « ✓ » dans le bandeau). */
+  const [lastInserted, setLastInserted] = useState<string | null>(null);
+  /** Infobulle de survol (label + notes + action). */
+  const [hint, setHint] = useState<{ label: string; notes: string } | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // ── Construction du graphe ──
+    const data = buildGraphChordData();
+    const nodes = new Map<string, SimNode>();
+    const primaryNodes: SimNode[] = [];
+    const layoutOrder: GraphChordNode[] = [];
+    for (const root of GRAPH_QUINT_CYCLE) {
+      layoutOrder.push(
+        data.primaries.find(n => n.root === root && !n.minor)!,
+        data.primaries.find(n => n.root === root && n.minor)!,
+      );
+    }
+    layoutOrder.forEach((n, i) => {
+      const angle = (i / layoutOrder.length) * Math.PI * 2 - Math.PI / 2;
+      const sim: SimNode = {
+        ...n,
+        x: Math.cos(angle) * 215,
+        y: Math.sin(angle) * 215,
+        vx: 0, vy: 0, fx: null, fy: null,
+        orbitIndex: 0, orbitCount: 0,
+      };
+      nodes.set(sim.id, sim);
+      primaryNodes.push(sim);
+    });
+    // Variantes secondaires (créées, positionnées sur leur parent — la
+    // cinématique d'orbite les déploiera au rollUp).
+    for (const p of primaryNodes) {
+      const family = data.secondaries.get(p.id) ?? [];
+      family.forEach((s, i) => {
+        const sim: SimNode = {
+          ...s,
+          x: p.x, y: p.y, vx: 0, vy: 0, fx: null, fy: null,
+          orbitIndex: i, orbitCount: family.length,
+        };
+        nodes.set(sim.id, sim);
+      });
+    }
+    const links: SimLink[] = [
+      ...data.primaryLinks.map(l => ({ ...l })),
+      ...data.secondaryLinks.map(l => ({ ...l })),
+    ];
+
+    const sim: SimState = {
+      nodes, primaryNodes, links,
+      transform: { k: 1, x: 0, y: 0 },
+      zoomTarget: { k: 1, x: 0, y: 0 },
+      focusId: null, focusT: 0, focusTarget: 0,
+      hoverId: null,
+      dragNode: null, dragMoved: false,
+      pan: null,
+      flashId: null, flashT: 0,
+      width: 0, height: 0,
+    };
+    simRef.current = sim;
+
+    const resize = () => {
+      const dpr = window.devicePixelRatio || 1;
+      sim.width = canvas.clientWidth;
+      sim.height = canvas.clientHeight;
+      canvas.width = Math.max(1, Math.round(sim.width * dpr));
+      canvas.height = Math.max(1, Math.round(sim.height * dpr));
+      // Recentre la vue si elle n'a jamais été touchée
+      if (sim.transform.k === 1 && sim.zoomTarget.k === 1 && sim.focusId === null) {
+        const cx = sim.width / 2;
+        const cy = sim.height / 2;
+        sim.transform.x = cx; sim.transform.y = cy;
+        sim.zoomTarget.x = cx; sim.zoomTarget.y = cy;
+      }
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    // ── Conversion souris écran ↔ monde ──
+    const toWorld = (mx: number, my: number) => {
+      const t = sim.transform;
+      return { x: (mx - t.x) / t.k, y: (my - t.y) / t.k };
+    };
+
+    // ── Hit test : variantes d'abord (si révélées), puis triades ──
+    const nodeAt = (wx: number, wy: number): SimNode | null => {
+      const focusFamily = sim.focusId ? sim.nodes.get(sim.focusId) : null;
+      let best: SimNode | null = null;
+      let bestD = Infinity;
+      const test = (n: SimNode) => {
+        const d = Math.hypot(n.x - wx, n.y - wy);
+        if (d <= n.r + 7 && d < bestD) { best = n; bestD = d; }
+      };
+      if (sim.focusT > 0.35 && focusFamily) {
+        for (const n of sim.nodes.values()) {
+          if (n.primary || n.parentId !== sim.focusId) continue;
+          test(n);
+        }
+      }
+      for (const n of primaryNodes) test(n);
+      return best;
+    };
+
+    // ── Focus (rollUp) / dé-focus (rollDown) ──
+    // Le zoom cible passe à FOCUS_ZOOM (le nœud focalisé reste centré, cf.
+    // boucle) ; au rollDown, retour à la vue normale (k = 1, monde centré).
+    const beginFocus = (id: string) => {
+      sim.focusId = id;
+      sim.focusTarget = 1;
+      sim.zoomTarget.k = FOCUS_ZOOM;
+    };
+    const endFocus = () => {
+      sim.focusId = null;
+      sim.focusTarget = 0;
+      sim.zoomTarget.k = 1;
+      sim.zoomTarget.x = sim.width / 2;
+      sim.zoomTarget.y = sim.height / 2;
+    };
+
+    const zoomGlobal = (mx: number, my: number, factor: number) => {
+      const t = sim.transform;
+      const kNew = clamp(t.k * factor, MIN_ZOOM, MAX_ZOOM);
+      const ratio = kNew / t.k;
+      sim.zoomTarget.k = kNew;
+      sim.zoomTarget.x = mx - (mx - t.x) * ratio;
+      sim.zoomTarget.y = my - (my - t.y) * ratio;
+      sim.transform.k = kNew;
+      sim.transform.x = sim.zoomTarget.x;
+      sim.transform.y = sim.zoomTarget.y;
+    };
+
+    // ── Wheel : rollUp / rollDown ──
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const w = toWorld(mx, my);
+      const hit = nodeAt(w.x, w.y);
+      const up = e.deltaY < 0;
+
+      if (up) {
+        if (sim.focusId) return;              // déjà focus : molette ↑ = neutre
+        if (hit && hit.primary) {
+          beginFocus(hit.id);                  // rollUp sur une triade → zoom + variantes
+        } else {
+          zoomGlobal(mx, my, 1.18);            // rollUp sur le vide → zoom global
+        }
+      } else {
+        if (sim.focusId) {
+          endFocus();                          // rollDown → retour (variantes + zoom)
+        } else {
+          zoomGlobal(mx, my, 1 / 1.18);
+        }
+      }
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+
+    // ── Souris : drag nœud / panorama / clic = insertion ──
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const w = toWorld(mx, my);
+      const hit = nodeAt(w.x, w.y);
+      if (hit) {
+        hit.fx = hit.x; hit.fy = hit.y;
+        sim.dragNode = hit;
+        sim.dragMoved = false;
+      } else {
+        sim.pan = { sx: mx, sy: my, tx0: sim.transform.x, ty0: sim.transform.y };
+      }
+    };
+    const onMouseMove = (e: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+      if (sim.dragNode) {
+        const w = toWorld(mouseX, mouseY);
+        const n = sim.dragNode;
+        n.fx = w.x; n.fy = w.y;
+        if (Math.hypot(w.x - n.x, w.y - n.y) > 6) sim.dragMoved = true;
+      } else if (sim.pan) {
+        sim.transform.x = sim.pan.tx0 + (mouseX - sim.pan.sx);
+        sim.transform.y = sim.pan.ty0 + (mouseY - sim.pan.sy);
+        sim.zoomTarget.x = sim.transform.x;
+        sim.zoomTarget.y = sim.transform.y;
+      } else {
+        const w = toWorld(mouseX, mouseY);
+        const hit = nodeAt(w.x, w.y);
+        sim.hoverId = hit ? hit.id : null;
+        canvas.style.cursor = hit ? 'pointer' : 'default';
+      }
+    };
+    const onMouseUp = () => {
+      if (sim.dragNode) {
+        const n = sim.dragNode;
+        if (!sim.dragMoved) {
+          onPick(n.label);
+          sim.flashId = n.id;
+          sim.flashT = 1;
+          setLastInserted(n.label);
+        }
+        n.fx = null; n.fy = null;
+        sim.dragNode = null;
+      }
+      sim.pan = null;
+    };
+    const onMouseLeave = () => {
+      sim.hoverId = null;
+      if (!sim.dragNode) canvas.style.cursor = 'default';
+    };
+    canvas.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    canvas.addEventListener('mouseleave', onMouseLeave);
+
+    // ── Boucle : simulation + dessin ──
+    const tick = () => {
+      const t = sim.transform;
+
+      // Interpolations douces (focusT, zoom)
+      sim.focusT += (sim.focusTarget - sim.focusT) * FOCUS_EASE;
+      if (sim.focusT < 0.001 && sim.focusTarget === 0) sim.focusT = 0;
+
+      const kNew = t.k + (sim.zoomTarget.k - t.k) * FOCUS_EASE;
+      t.k = kNew;
+      // Cible du zoom en focus : le nœud focalisé reste centré (il bouge
+      // avec la simulation) ; sinon la cible panoramique.
+      if (sim.focusId) {
+        const f = sim.nodes.get(sim.focusId);
+        if (f) {
+          sim.zoomTarget.x = sim.width / 2 - f.x * sim.zoomTarget.k;
+          sim.zoomTarget.y = sim.height / 2 - f.y * sim.zoomTarget.k;
+        }
+      }
+      t.x += (sim.zoomTarget.x - t.x) * FOCUS_EASE;
+      t.y += (sim.zoomTarget.y - t.y) * FOCUS_EASE;
+
+      // ── Simulation de forces (triades uniquement) ──
+      const nodes = primaryNodes;
+      const n = nodes.length;
+      // Répulsion
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const a = nodes[i]; const b = nodes[j];
+          let dx = b.x - a.x; let dy = b.y - a.y;
+          let d2 = dx * dx + dy * dy;
+          if (d2 < 1) { dx = (Math.random() - 0.5); dy = (Math.random() - 0.5); d2 = 1; }
+          const d = Math.sqrt(d2);
+          const f = REPULSION / d2;
+          const fx = (dx / d) * f;
+          const fy = (dy / d) * f;
+          a.vx -= fx; a.vy -= fy;
+          b.vx += fx; b.vy += fy;
+        }
+      }
+      // Ressorts de liens primaires (les variantes sont cinématiques)
+      for (const l of sim.links) {
+        const a = sim.nodes.get(l.source);
+        const b = sim.nodes.get(l.target);
+        if (!a || !b) continue;
+        if (!a.primary || !b.primary) continue;
+        const rest = l.notes.length >= 2 ? LINK_REST - l.notes.length * 14 : LINK_REST_WEAK;
+        let dx = b.x - a.x; let dy = b.y - a.y;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        const f = (d - rest) * LINK_STIFFNESS;
+        const fx = (dx / d) * f;
+        const fy = (dy / d) * f;
+        a.vx += fx; a.vy += fy;
+        b.vx -= fx; b.vy -= fy;
+      }
+      // Rappel au centre + mouvement brownien + intégration
+      for (const node of nodes) {
+        node.vx += (0 - node.x) * CENTER_PULL + (Math.random() - 0.5) * BROWNIAN;
+        node.vy += (0 - node.y) * CENTER_PULL + (Math.random() - 0.5) * BROWNIAN;
+        if (node.fx === null) { node.x += node.vx; node.y += node.vy; }
+        node.vx *= DAMPING; node.vy *= DAMPING;
+      }
+      // Variantes : position cinématique sur l'orbite (interpolée du parent)
+      if (sim.focusId) {
+        const parent = sim.nodes.get(sim.focusId);
+        if (parent) {
+          const e = smooth(sim.focusT);
+          for (const v of sim.nodes.values()) {
+            if (v.primary || v.parentId !== sim.focusId) continue;
+            const o = orbitPos(parent, v.orbitIndex, v.orbitCount);
+            v.x = parent.x + (o.x - parent.x) * e;
+            v.y = parent.y + (o.y - parent.y) * e;
+          }
+        }
+      }
+      if (sim.flashT > 0) sim.flashT -= 0.05;
+
+      draw(ctx, sim, primaryNodes);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    const draw = (
+      g: CanvasRenderingContext2D,
+      s: SimState,
+      primaries: SimNode[],
+    ) => {
+      const dpr = window.devicePixelRatio || 1;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Fond
+      g.fillStyle = '#070b13';
+      g.fillRect(0, 0, s.width, s.height);
+      // Vignette douce
+      const vg = g.createRadialGradient(
+        s.width / 2, s.height / 2, 0,
+        s.width / 2, s.height / 2, Math.max(s.width, s.height) * 0.75,
+      );
+      vg.addColorStop(0, 'rgba(30, 60, 110, 0.16)');
+      vg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      g.fillStyle = vg;
+      g.fillRect(0, 0, s.width, s.height);
+
+      g.save();
+      g.translate(s.transform.x, s.transform.y);
+      g.scale(s.transform.k, s.transform.k);
+
+      const time = performance.now() * 0.00025;
+      const byId = (id: string) => s.nodes.get(id);
+      const focusFamily = s.focusId ? s.nodes.get(s.focusId) : null;
+
+      // ── Liens primaires (bien visibles) + filigrane (1 note) ──
+      for (const l of s.links) {
+        if (l.secondary) continue;
+        const a = byId(l.source); const b = byId(l.target);
+        if (!a || !b) continue;
+        const strong = l.notes.length >= 2;
+        g.beginPath();
+        g.moveTo(a.x, a.y);
+        g.lineTo(b.x, b.y);
+        if (strong) {
+          g.lineWidth = 1.1 + l.notes.length * 0.35;
+          g.strokeStyle = 'rgba(90, 220, 255, 0.32)';
+          g.stroke();
+          // Particules de flux (comme l'original)
+          const speed = 0.08 + (a.r + b.r) / 200 * 0.1;
+          const pos = (time * speed) % 1;
+          const px = a.x + (b.x - a.x) * pos;
+          const py = a.y + (b.y - a.y) * pos;
+          g.beginPath();
+          g.fillStyle = pos < 0.5 ? 'rgba(0, 120, 255, 0.9)' : 'rgba(80, 255, 160, 0.9)';
+          g.arc(px, py, 2, 0, Math.PI * 2);
+          g.fill();
+        } else {
+          g.lineWidth = 0.5;
+          g.strokeStyle = 'rgba(255, 90, 220, 0.10)';
+          g.stroke();
+        }
+      }
+
+      // ── Liens secondaires (filigrane, variantes du focus) ──
+      if (s.focusT > 0.02 && focusFamily) {
+        g.setLineDash([4, 4]);
+        for (const l of s.links) {
+          if (!l.secondary || l.source !== s.focusId) continue;
+          const b = byId(l.target);
+          if (!b) continue;
+          g.beginPath();
+          g.moveTo(focusFamily.x, focusFamily.y);
+          g.lineTo(b.x, b.y);
+          g.lineWidth = 0.8;
+          g.strokeStyle = `rgba(140, 210, 255, ${0.30 * s.focusT})`;
+          g.stroke();
+        }
+        g.setLineDash([]);
+      }
+
+      // ── Nœuds secondaires (arrivent par interpolation de mouvement :
+      //     position smoothstep depuis le parent + alpha = focusT) ──
+      if (s.focusT > 0.02 && focusFamily) {
+        for (const v of s.nodes.values()) {
+          if (v.primary || v.parentId !== s.focusId) continue;
+          drawNode(g, v, s, s.focusT, 11, v.label);
+        }
+      }
+
+      // ── Nœuds primaires ──
+      for (const p of primaries) {
+        drawNode(g, p, s, 1, p.r, p.label);
+      }
+
+      g.restore();
+
+      // ── Flash d'insertion (halo vert, écran) ──
+      if (s.flashId && s.flashT > 0) {
+        const f = s.nodes.get(s.flashId);
+        if (f) {
+          const sx = f.x * s.transform.k + s.transform.x;
+          const sy = f.y * s.transform.k + s.transform.y;
+          const rr = (f.r + 8 + (1 - s.flashT) * 26) * s.transform.k;
+          g.beginPath();
+          g.strokeStyle = `rgba(60, 255, 130, ${s.flashT * 0.9})`;
+          g.lineWidth = 2.5;
+          g.arc(sx, sy, rr, 0, Math.PI * 2);
+          g.stroke();
+        }
+      }
+    };
+
+    const drawNode = (
+      g: CanvasRenderingContext2D,
+      node: SimNode,
+      s: SimState,
+      alpha: number,
+      r: number,
+      label: string,
+    ) => {
+      const focused = s.focusId === node.id;
+      const hovered = s.hoverId === node.id;
+      if (alpha <= 0.02) return;
+      // Halo radial
+      const grad = g.createRadialGradient(node.x, node.y, 0, node.x, node.y, r * 1.6);
+      const base = node.primary
+        ? node.minor ? '100, 90, 230' : '60, 180, 255'
+        : '140, 160, 200';
+      grad.addColorStop(0, `rgba(${base}, ${0.75 * alpha})`);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      g.beginPath();
+      g.fillStyle = grad;
+      g.arc(node.x, node.y, r * 1.6, 0, Math.PI * 2);
+      g.fill();
+      // Cercle
+      g.beginPath();
+      g.arc(node.x, node.y, r, 0, Math.PI * 2);
+      if (focused) {
+        g.fillStyle = `rgba(40, 120, 200, ${0.85 * alpha})`;
+        g.fill();
+        g.strokeStyle = `rgba(120, 230, 255, ${alpha})`;
+        g.lineWidth = 2.5;
+      } else if (hovered) {
+        g.fillStyle = `rgba(80, 150, 230, ${0.8 * alpha})`;
+        g.fill();
+        g.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+        g.lineWidth = 2;
+      } else {
+        g.fillStyle = `rgba(70, 110, 170, ${0.55 * alpha})`;
+        g.fill();
+        g.strokeStyle = `rgba(220, 235, 255, ${0.55 * alpha})`;
+        g.lineWidth = 1;
+      }
+      g.stroke();
+      // Label
+      const fontSize = focused ? 17 : hovered ? 15 : (node.primary ? 12.5 : 11);
+      g.font = `600 ${fontSize}px 'Segoe UI', system-ui, sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = `rgba(255, 255, 255, ${0.95 * alpha})`;
+      g.fillText(label, node.x, node.y);
+      // Petit repère « clic = insérer » sous le nœud survolé
+      if (hovered) {
+        g.font = '9px monospace';
+        g.fillStyle = `rgba(140, 255, 180, ${0.8 * alpha})`;
+        g.fillText('cliquer = insérer', node.x, node.y + r + 13);
+      }
+    };
+
+    // ── Infobulle (React state, mise à jour seulement quand elle change) ──
+    const hintTimer = setInterval(() => {
+      const s = simRef.current;
+      if (!s) return;
+      const h = s.hoverId ? s.nodes.get(s.hoverId) : null;
+      setHint(prev => {
+        if (!h) return prev ? null : prev;
+        const next = { label: h.label, notes: nodeNoteNames(h) };
+        if (prev && prev.label === next.label && prev.notes === next.notes) return prev;
+        return next;
+      });
+    }, 120);
+    // Nettoyage du hint quand plus rien sous la souris
+    const cleanupHint = setInterval(() => {
+      const s = simRef.current;
+      if (s && s.hoverId === null) setHint(null);
+    }, 400);
+
+    rafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(rafRef.current);
+      window.removeEventListener('resize', resize);
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      canvas.removeEventListener('mouseleave', onMouseLeave);
+      clearInterval(hintTimer);
+      clearInterval(cleanupHint);
+      simRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-[80] flex flex-col bg-[#070b13]">
+      {/* Bandeau */}
+      <div className="flex items-center gap-3 px-4 py-2.5 bg-gray-900/90 border-b border-gray-800 shrink-0">
+        <span className="text-lg select-none" title="Graphe d'accords interactif">🕸️</span>
+        <div className="flex-1 min-w-0">
+          <div className="text-xs font-bold text-white">GraphChord</div>
+          <div className="text-[10px] text-gray-500 truncate">
+            Insertion d'accords au clic — 24 triades · molette ↑ sur un accord = variantes
+          </div>
+        </div>
+        {lastInserted && (
+          <span className="shrink-0 text-[10px] font-bold text-green-400 bg-green-900/40 border border-green-700/40 rounded-md px-2 py-1">
+            ✓ {lastInserted} inséré
+          </span>
+        )}
+        <button
+          onClick={onClose}
+          className="shrink-0 w-8 h-8 rounded-lg bg-gray-800 text-gray-400 border border-gray-700 hover:text-white hover:border-gray-500 transition-colors flex items-center justify-center"
+          title="Fermer le graphe"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Canvas */}
+      <div className="relative flex-1 min-h-0">
+        <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
+        {hint && (
+          <div className="absolute top-3 left-3 pointer-events-none bg-black/70 border border-gray-700 rounded-lg px-3 py-2 max-w-[280px]">
+            <div className="text-sm font-bold text-cyan-300 font-mono">{hint.label}</div>
+            <div className="text-[10px] text-gray-400 font-mono mt-0.5">{hint.notes}</div>
+            <div className="text-[10px] text-green-400/90 mt-1">🖱️ cliquer = insérer dans la grille</div>
+          </div>
+        )}
+      </div>
+
+      {/* Instructions */}
+      <div className="px-4 py-2 bg-gray-900/90 border-t border-gray-800 text-[10px] text-gray-500 shrink-0 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span>🖱️ <b className="text-gray-300">Clic</b> sur un accord = l'insérer (1 ronde)</span>
+        <span>⬆️ <b className="text-gray-300">Molette ↑</b> sur une triade = zoom + variantes (Cm7, Cm6…)</span>
+        <span>⬇️ <b className="text-gray-300">Molette ↓</b> = revenir</span>
+        <span>✋ <b className="text-gray-300">Glisser</b> un nœud = le déplacer · le fond = panorama</span>
+        <span>🔍 Molette sur le vide = zoom global</span>
+      </div>
+    </div>
+  );
+}
+
+export default memo(GraphChord);

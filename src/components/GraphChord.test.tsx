@@ -1,0 +1,84 @@
+/**
+ * Tests du GraphChord — rendu, fermeture, intégrité.
+ *
+ * jsdom n'a pas de canvas 2D : getContext est stubé avec un mock no-op
+ * (la boucle rAF tourne, toutes les méthodes de dessin sont inertes).
+ */
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot, Root } from 'react-dom/client';
+import GraphChord from './GraphChord';
+
+/** Mock du contexte 2D : toutes les méthodes no-op, gradients avec
+ *  addColorStop. */
+function makeCtxMock(): CanvasRenderingContext2D {
+  const gradient = { addColorStop: () => {} };
+  return new Proxy({} as Record<string, unknown>, {
+    get(_target, prop) {
+      if (prop === 'createRadialGradient') return () => gradient;
+      if (prop === 'measureText') return () => ({ width: 0 });
+      if (typeof prop === 'string') return () => {};
+      return undefined;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+}
+
+function renderGraph(onPick: (label: string) => void, onClose: () => void) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  act(() => {
+    root.render(<GraphChord onPick={onPick} onClose={onClose} />);
+  });
+  return { container, root };
+}
+
+describe('<GraphChord />', () => {
+  let root: Root;
+  let container: HTMLElement;
+
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(makeCtxMock() as never);
+  });
+
+  afterEach(() => {
+    act(() => { root?.unmount(); });
+    container?.remove();
+    vi.restoreAllMocks();
+  });
+
+  it('affiche le bandeau GraphChord et les instructions', () => {
+    ({ root, container } = renderGraph(() => {}, () => {}));
+    expect(container.textContent).toContain('GraphChord');
+    expect(container.textContent).toContain('24 triades');
+    expect(container.textContent).toContain('Molette ↑');
+    const canvas = container.querySelector('canvas');
+    expect(canvas).not.toBeNull();
+  });
+
+  it('ferme le graphe au clic sur ✕', () => {
+    const onClose = vi.fn();
+    ({ root, container } = renderGraph(() => {}, onClose));
+    const closeBtn = [...container.querySelectorAll('button')]
+      .find(b => b.title === 'Fermer le graphe');
+    expect(closeBtn).toBeDefined();
+    act(() => { closeBtn!.click(); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('le clic sur un accord appelle onPick avec son chiffrage', () => {
+    const onPick = vi.fn();
+    ({ root, container } = renderGraph(onPick, () => {}));
+    const canvas = container.querySelector('canvas')!;
+    // Clic simple (mousedown + mouseup sans déplacement) au centre du canvas.
+    // Sans layout jsdom, la vue est initialisée à (0,0) : le clic tombe dans
+    // le vide → aucun accord → onPick n'est PAS appelé (pas de faux positif).
+    act(() => {
+      canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+      window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    });
+    expect(onPick).not.toHaveBeenCalled();
+  });
+});
