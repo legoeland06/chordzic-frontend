@@ -14,6 +14,11 @@
  *   tandis que le reste du graphe (triades + liens) s'estompe en arrière-plan
  *   nuancé — seul le parent focalisé reste en pleine lumière ;
  * - CLIC sur un accord (triade ou variante) → insertion dans la grille ;
+ * - SURVOL MAINTENU > 4 s sur un accord → pré-écoute : l'accord est joué
+ *   comme une RONDE avec toute l'instrumentation, dans la configuration de
+ *   style contextuelle (groove, signature, walking, pistes) par le moteur
+ *   MIDI du serveur — un anneau de progression entoure le nœud pendant le
+ *   chrono ;
  * - molette sur le vide = zoom global · glisser un nœud = le déplacer ·
  *   glisser le fond = panorama.
  *
@@ -25,14 +30,19 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   buildGraphChordData,
+  fittedRadius,
   GRAPH_QUINT_CYCLE,
   GraphChordNode,
   nodeNoteNames,
+  secondaryFontSize,
 } from '../lib/graphChordData';
 
 interface GraphChordProps {
   /** Insère l'accord (chiffrage, ex: "Cm7") dans la grille. */
   onPick: (label: string) => void;
+  /** Survol > 4 s sur un accord → le jouer en ronde (toute l'instrumentation,
+   *  style contextuel — câblé au moteur MIDI par le parent). */
+  onPreview?: (label: string) => void;
   /** Ferme le graphe. */
   onClose: () => void;
 }
@@ -77,6 +87,11 @@ interface SimState {
   focusT: number;
   focusTarget: number;
   hoverId: string | null;
+  /** Début du survol courant (performance.now) — null si rien sous la
+   *  souris. Sert au déclenchement de la pré-écoute (> 4 s). */
+  hoverSince: number | null;
+  /** Pré-écoute déjà déclenchée pour le survol courant ? (une seule fois). */
+  previewFired: boolean;
   dragNode: SimNode | null;
   dragMoved: boolean;
   pan: { sx: number; sy: number; tx0: number; ty0: number } | null;
@@ -95,11 +110,13 @@ const LINK_REST_WEAK = 185;    // liens filigrane (1 note commune)
 const CENTER_PULL = 0.004;     // rappel vers le centre
 const BROWNIAN = 0.09;         // agitation permanente (le réseau respire)
 const DAMPING = 0.85;          // amortissement des vélocités
-const ORBIT_RADIUS = 118;      // rayon de l'orbite des variantes (monde)
+const ORBIT_RADIUS = 135;      // rayon de l'orbite des variantes (monde)
 const FOCUS_ZOOM = 2.0;        // zoom du rollUp
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 5;
 const FOCUS_EASE = 0.09;       // vitesse d'interpolation focusT / zoom
+const PREVIEW_HOLD_MS = 4000;  // survol (sans bouger) → pré-écoute de l'accord
+const CURVE_BOW = 0.14;        // courbure des liens (fraction de la distance)
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -119,12 +136,42 @@ function orbitPos(parent: SimNode, index: number, count: number): { x: number; y
   };
 }
 
+/** Point de contrôle d'une courbe de Bézier quadratique entre a et b : le
+ *  milieu décalé perpendiculairement de CURVE_BOW × distance — les liens
+ *  s'incurvent légèrement au lieu de rester des traits rigides. */
+function bezierControl(a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const d = Math.max(1, Math.hypot(dx, dy));
+  const nx = -dy / d;
+  const ny = dx / d;
+  const bow = d * CURVE_BOW;
+  return { x: (a.x + b.x) / 2 + nx * bow, y: (a.y + b.y) / 2 + ny * bow };
+}
+
+/** Point sur la quadratique à t ∈ [0, 1] (particules de flux). */
+function bezierPoint(
+  a: { x: number; y: number },
+  c: { x: number; y: number },
+  b: { x: number; y: number },
+  t: number,
+): { x: number; y: number } {
+  const u = 1 - t;
+  return {
+    x: u * u * a.x + 2 * u * t * c.x + t * t * b.x,
+    y: u * u * a.y + 2 * u * t * c.y + t * t * b.y,
+  };
+}
+
 // ─── Composant ─────────────────────────────────────────────────────────
 
-function GraphChord({ onPick, onClose }: GraphChordProps) {
+function GraphChord({ onPick, onClose, onPreview }: GraphChordProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const simRef = useRef<SimState | null>(null);
   const rafRef = useRef<number>(0);
+  /** Callback de pré-écoute via ref (l'effet principal est monté une fois). */
+  const onPreviewRef = useRef(onPreview);
+  useEffect(() => { onPreviewRef.current = onPreview; }, [onPreview]);
   /** Dernier accord inséré (feedback « ✓ » dans le bandeau). */
   const [lastInserted, setLastInserted] = useState<string | null>(null);
   /** Infobulle de survol (label + notes + action). */
@@ -155,6 +202,8 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
         y: Math.sin(angle) * 215,
         vx: 0, vy: 0, fx: null, fy: null,
         orbitIndex: 0, orbitCount: 0,
+        // Rayon ajusté : le cercle contient ENTIÈREMENT le chiffrage.
+        r: fittedRadius(n.label, 17, 12.5),
       };
       nodes.set(sim.id, sim);
       primaryNodes.push(sim);
@@ -182,7 +231,7 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
       transform: { k: 1, x: 0, y: 0 },
       zoomTarget: { k: 1, x: 0, y: 0 },
       focusId: null, focusT: 0, focusTarget: 0,
-      hoverId: null,
+      hoverId: null, hoverSince: null, previewFired: false,
       dragNode: null, dragMoved: false,
       pan: null,
       flashId: null, flashT: 0,
@@ -320,7 +369,13 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
       } else {
         const w = toWorld(mouseX, mouseY);
         const hit = nodeAt(w.x, w.y);
-        sim.hoverId = hit ? hit.id : null;
+        const newId = hit ? hit.id : null;
+        if (newId !== sim.hoverId) {
+          // Changement de cible (ou sortie) : le chrono de pré-écoute repart.
+          sim.hoverId = newId;
+          sim.hoverSince = newId ? performance.now() : null;
+          sim.previewFired = false;
+        }
         canvas.style.cursor = hit ? 'pointer' : 'default';
       }
     };
@@ -340,6 +395,8 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
     };
     const onMouseLeave = () => {
       sim.hoverId = null;
+      sim.hoverSince = null;
+      sim.previewFired = false;
       if (!sim.dragNode) canvas.style.cursor = 'default';
     };
     canvas.addEventListener('mousedown', onMouseDown);
@@ -424,6 +481,17 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
       }
       if (sim.flashT > 0) sim.flashT -= 0.05;
 
+      // ── Pré-écoute : survol > 4 s sur un accord → joué en ronde (une
+      //     seule fois par survol, via le moteur MIDI du parent) ──
+      if (sim.hoverId && sim.hoverSince !== null && !sim.previewFired) {
+        const held = performance.now() - sim.hoverSince;
+        if (held >= PREVIEW_HOLD_MS) {
+          sim.previewFired = true;
+          const n = sim.nodes.get(sim.hoverId);
+          if (n) onPreviewRef.current?.(n.label);
+        }
+      }
+
       draw(ctx, sim, primaryNodes);
       rafRef.current = requestAnimationFrame(tick);
     };
@@ -466,29 +534,38 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
         const a = byId(l.source); const b = byId(l.target);
         if (!a || !b) continue;
         const strong = l.notes.length >= 2;
+        const ctrl = bezierControl(a, b);
         g.beginPath();
         g.moveTo(a.x, a.y);
-        g.lineTo(b.x, b.y);
+        g.quadraticCurveTo(ctrl.x, ctrl.y, b.x, b.y);
         if (strong) {
-          g.lineWidth = 1.1 + l.notes.length * 0.35;
-          g.strokeStyle = `rgba(${Math.round(90 * dimF)}, ${Math.round(220 * dimF)}, ${Math.round(255 * dimF)}, ${0.32 * dimF})`;
+          // Double passe pour la finesse : halo large très doux + trait fin
+          // en dégradé (cyan pâle → profond) le long de la courbe.
+          const grad = g.createLinearGradient(a.x, a.y, b.x, b.y);
+          grad.addColorStop(0, `rgba(${Math.round(140 * dimF)}, ${Math.round(235 * dimF)}, 255, ${0.42 * dimF})`);
+          grad.addColorStop(1, `rgba(${Math.round(50 * dimF)}, ${Math.round(150 * dimF)}, ${Math.round(235 * dimF)}, ${0.30 * dimF})`);
+          g.lineWidth = 3.2;
+          g.strokeStyle = `rgba(80, 190, 255, ${0.07 * dimF})`;
           g.stroke();
-          // Particules de flux (comme l'original) — estompées pendant le focus
+          g.lineWidth = 0.85;
+          g.strokeStyle = grad;
+          g.stroke();
+          // Particules de flux le long de la courbe (comme l'original) —
+          // estompées pendant le focus
           if (dimF > 0.15) {
-            const speed = 0.08 + (a.r + b.r) / 200 * 0.1;
+            const speed = 0.08 + (a.r + b.r) / 220 * 0.1;
             const pos = (time * speed) % 1;
-            const px = a.x + (b.x - a.x) * pos;
-            const py = a.y + (b.y - a.y) * pos;
+            const p = bezierPoint(a, ctrl, b, pos);
             g.beginPath();
             g.fillStyle = pos < 0.5
-              ? `rgba(0, 120, 255, ${0.9 * dimF})`
-              : `rgba(80, 255, 160, ${0.9 * dimF})`;
-            g.arc(px, py, 2, 0, Math.PI * 2);
+              ? `rgba(0, 120, 255, ${0.8 * dimF})`
+              : `rgba(80, 255, 160, ${0.8 * dimF})`;
+            g.arc(p.x, p.y, 1.5, 0, Math.PI * 2);
             g.fill();
           }
         } else {
-          g.lineWidth = 0.5;
-          g.strokeStyle = `rgba(255, 90, 220, ${0.10 * dimF})`;
+          g.lineWidth = 0.45;
+          g.strokeStyle = `rgba(255, 90, 220, ${0.09 * dimF})`;
           g.stroke();
         }
       }
@@ -526,7 +603,36 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
       if (focusActive) {
         for (const v of s.nodes.values()) {
           if (v.primary || v.parentId !== s.focusId) continue;
-          drawNode(g, v, s, s.focusT, 12.5, v.label, 'vivid');
+          drawNode(g, v, s, s.focusT, v.r, v.label, 'vivid');
+        }
+      }
+
+      // ── Pré-écoute : anneau de progression pendant le survol maintenu
+      //     (4 s), puis cercle vert pointillé une fois l'accord joué ──
+      if (s.hoverId && s.hoverSince !== null && !s.previewFired) {
+        const n = s.nodes.get(s.hoverId);
+        if (n) {
+          const held = performance.now() - s.hoverSince;
+          const t = Math.min(1, held / PREVIEW_HOLD_MS);
+          if (t > 0.02) {
+            g.beginPath();
+            g.arc(n.x, n.y, n.r + 6, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
+            g.strokeStyle = 'rgba(120, 230, 255, 0.85)';
+            g.lineWidth = 1.6;
+            g.lineCap = 'round';
+            g.stroke();
+          }
+        }
+      } else if (s.hoverId && s.previewFired) {
+        const n = s.nodes.get(s.hoverId);
+        if (n) {
+          g.beginPath();
+          g.arc(n.x, n.y, n.r + 6, 0, Math.PI * 2);
+          g.strokeStyle = 'rgba(120, 255, 180, 0.5)';
+          g.lineWidth = 1.4;
+          g.setLineDash([3, 4]);
+          g.stroke();
+          g.setLineDash([]);
         }
       }
 
@@ -608,8 +714,9 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
         g.lineWidth = 1;
       }
       g.stroke();
-      // Label
-      const fontSize = focused ? 17 : hovered ? 15 : style === 'vivid' ? 13 : (node.primary ? 12.5 : 11);
+      // Label — les variantes adaptent leur police à la longueur du
+      // chiffrage (les cercles ajustés contiennent alors tout le texte).
+      const fontSize = focused ? 17 : hovered ? 15 : (node.primary ? 12.5 : secondaryFontSize(label));
       g.font = `600 ${fontSize}px 'Segoe UI', system-ui, sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
@@ -666,7 +773,7 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
         <div className="flex-1 min-w-0">
           <div className="text-xs font-bold text-white">GraphChord</div>
           <div className="text-[10px] text-gray-500 truncate">
-            Insertion d'accords au clic — 24 triades · molette ↑ sur un accord = variantes
+            Insertion d'accords au clic — 24 triades · molette ↑ = variantes · survol 4 s = écouter
           </div>
         </div>
         {lastInserted && (
@@ -698,6 +805,7 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
       {/* Instructions */}
       <div className="px-4 py-2 bg-gray-900/90 border-t border-gray-800 text-[10px] text-gray-500 shrink-0 flex flex-wrap items-center gap-x-4 gap-y-1">
         <span>🖱️ <b className="text-gray-300">Clic</b> sur un accord = l'insérer (1 ronde)</span>
+        <span>⏱️ <b className="text-gray-300">Survol 4 s</b> = pré-écoute (ronde, toute l'instrumentation)</span>
         <span>⬆️ <b className="text-gray-300">Molette ↑</b> sur une triade = zoom + variantes (Cm7, Cm6…)</span>
         <span>⬇️ <b className="text-gray-300">Molette ↓</b> = revenir</span>
         <span>✋ <b className="text-gray-300">Glisser</b> un nœud = le déplacer · le fond = panorama</span>

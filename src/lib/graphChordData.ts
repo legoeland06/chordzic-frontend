@@ -38,6 +38,24 @@ export const MINOR_SECONDARY_QUALITIES = [
  *  soit « primaire » (bien visible) — sinon il reste en filigrane. */
 export const PRIMARY_LINK_MIN_SHARED = 2;
 
+/** Largeur estimée d'un label (px monde) — calibrage des cercles : le
+ *  cercle doit CONTENIR ENTIÈREMENT le chiffrage (Segoe UI semibold ≈ 0,62
+ *  em par caractère en moyenne). */
+export function labelWidthPx(label: string, fontSize: number): number {
+  return label.length * fontSize * 0.62;
+}
+
+/** Rayon ajusté pour que le label tienne entièrement dans le cercle. */
+export function fittedRadius(label: string, baseR: number, fontSize: number): number {
+  return Math.max(baseR, Math.ceil(labelWidthPx(label, fontSize) / 2) + 6);
+}
+
+/** Police des variantes selon la longueur du chiffrage : les labels longs
+ *  (Cm7add11, C7#11…) rétrécissent pour rester lisibles dans le cercle. */
+export function secondaryFontSize(label: string): number {
+  return label.length >= 8 ? 10.5 : label.length >= 6 ? 11.5 : 13;
+}
+
 /** Nœud du graphe (primaire = triade, ou secondaire = variante). */
 export interface GraphChordNode {
   id: string;
@@ -102,17 +120,20 @@ export function buildPrimaryNodes(): GraphChordNode[] {
 /** Construit les variantes secondaires d'une triade primaire. */
 export function buildSecondaryNodes(primary: GraphChordNode): GraphChordNode[] {
   const qualities = primary.minor ? MINOR_SECONDARY_QUALITIES : MAJOR_SECONDARY_QUALITIES;
-  return qualities.map((q, i) => ({
-    id: `sec:${primary.id}:${q}`,
-    label: `${primary.root}${q}`,
-    root: primary.root,
-    quality: q,
-    minor: primary.minor,
-    primary: false,
-    notes: chordClasses(primary.root, q),
-    parentId: primary.id,
-    r: 11,
-  }));
+  return qualities.map((q, i) => {
+    const label = `${primary.root}${q}`;
+    return {
+      id: `sec:${primary.id}:${q}`,
+      label,
+      root: primary.root,
+      quality: q,
+      minor: primary.minor,
+      primary: false,
+      notes: chordClasses(primary.root, q),
+      parentId: primary.id,
+      r: fittedRadius(label, 12.5, secondaryFontSize(label)),
+    };
+  });
 }
 
 /** Construit TOUS les nœuds secondaires (indexés par parent). */

@@ -289,6 +289,60 @@ export class AudioEngine {
   }
 
   /**
+   * Joue un accord UNE SEULE FOIS, comme une RONDE (4 temps), avec TOUTE
+   * l'instrumentation et dans la configuration de style CONTEXTUELLE
+   * (groove, signature, walking, pistes, volume) — par le moteur MIDI du
+   * serveur (`seq` → generate_notes, le même moteur que le Navig).
+   * Utilisé par le GraphChord (survol > 4 s sur un accord).
+   */
+  async playChordOnce(chord: ChordData): Promise<void> {
+    if (this._browserAudio) {
+      // Mode navigateur : aperçu du synthétiseur local, coupé après 1 ronde.
+      await this.stop();
+      await this.browserSynth.playChordPreview(chord, this.tempo, {
+        tempo: this.tempo,
+        pattern: this.drumPattern, groove: this.groove, walking: this.walking,
+        sig: this.sig,
+        master_vol: this.masterVol,
+        tracks: this.tracks.map(t => ({
+          channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
+          drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
+        })),
+      });
+      const msPerChord = (60000.0 / this.tempo) * 4;
+      await new Promise(r => setTimeout(r, msPerChord));
+      await this.stop();
+      return;
+    }
+    const noteNames = chordToNoteNames(chord);
+    try {
+      const resp = await fetch(`${backendUrl()}/play`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          // `seq` (ChordEv) → le serveur passe par generate_notes : TOUTE
+          // l'instrumentation (lead, basse, nappes, drums, accent, percus)
+          // dans le style courant. Une ronde = 4 temps.
+          seq: [{ notes: noteNames, beats: 4.0 }],
+          tempo: this.tempo, sig: this.sig,
+          pattern: this.drumPattern, groove: this.groove, walking: this.walking,
+          loop_enabled: false,
+          master_vol: this.masterVol,
+          tracks: this.tracks.map(t => ({
+            channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
+            drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
+          })),
+        }),
+      });
+      if (!resp.ok) {
+        console.warn('Pré-écoute GraphChord échouée', resp.status);
+      }
+    } catch (e) {
+      console.warn('Pré-écoute GraphChord échouée', e);
+    }
+  }
+
+  /**
    * Joue une grille complète d'accords, avec ou sans boucle.
    */
   async playGrille(grille: GrilleData, loop?: boolean, customNotes?: RenderOptions['customNotes'], customChannels?: number[], loopInterval?: { start: number; end: number }, startAtBeats?: number, renderer?: Renderer): Promise<void> {

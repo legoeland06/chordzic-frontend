@@ -16,7 +16,7 @@ function makeCtxMock(): CanvasRenderingContext2D {
   const gradient = { addColorStop: () => {} };
   return new Proxy({} as Record<string, unknown>, {
     get(_target, prop) {
-      if (prop === 'createRadialGradient') return () => gradient;
+      if (prop === 'createRadialGradient' || prop === 'createLinearGradient') return () => gradient;
       if (prop === 'measureText') return () => ({ width: 0 });
       if (typeof prop === 'string') return () => {};
       return undefined;
@@ -24,12 +24,16 @@ function makeCtxMock(): CanvasRenderingContext2D {
   }) as unknown as CanvasRenderingContext2D;
 }
 
-function renderGraph(onPick: (label: string) => void, onClose: () => void) {
+function renderGraph(
+  onPick: (label: string) => void,
+  onClose: () => void,
+  onPreview?: (label: string) => void,
+) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   act(() => {
-    root.render(<GraphChord onPick={onPick} onClose={onClose} />);
+    root.render(<GraphChord onPick={onPick} onClose={onClose} onPreview={onPreview} />);
   });
   return { container, root };
 }
@@ -80,5 +84,32 @@ describe('<GraphChord />', () => {
       window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
     expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it('survol MAINTENU > 4 s sur un accord → onPreview appelé une fois (ronde)', () => {
+    vi.useFakeTimers();
+    try {
+      const onPreview = vi.fn();
+      ({ root, container } = renderGraph(() => {}, () => {}, onPreview));
+      const canvas = container.querySelector('canvas')!;
+      // Sans layout jsdom (rect 0), la vue est à (0,0) et le nœud C est à
+      // (0, -215) monde (cycle des quintes, angle -90°) : le survol tombe
+      // dessus. On NE bouge plus la souris ensuite → survol stable.
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: -215 }));
+      });
+      // < 4 s : rien
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(onPreview).not.toHaveBeenCalled();
+      // Franchit les 4 s → la pré-écoute part (une seule fois)
+      act(() => { vi.advanceTimersByTime(1500); });
+      expect(onPreview).toHaveBeenCalledTimes(1);
+      expect(onPreview).toHaveBeenCalledWith('C');
+      // Le survol continue : pas de re-déclenchement
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect(onPreview).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -866,6 +866,32 @@ export default function ChordApp() {
     });
   }, [tempo, volume, tracks, use432, drumPattern, sig, getEngine, walkingBass]);
 
+  /** Pré-écoute GraphChord : survol > 4 s sur un accord → joué en RONDE avec
+   *  toute l'instrumentation, dans le style contextuel (moteur MIDI). Ne
+   *  touche ni à l'état de lecture ni au highlight — c'est une écoute
+   *  ponctuelle. */
+  const previewGraphChord = useCallback(async (label: string) => {
+    const engine = await getEngine();
+    if (!engine) return;
+    // Contextualisation : on resynchronise l'engine avec l'état courant
+    // (pistes, groove, signature, walking, volume) avant l'envoi.
+    const tLead = tracks.find(t => t.channel === 0);
+    const tBass = tracks.find(t => t.channel === 2);
+    const tStr = tracks.find(t => t.channel === 3);
+    const tDrums = tracks.find(t => t.channel === 9);
+    engine.setTrack(0, { program: tLead?.program ?? 0, mute: tLead?.mute ?? true });
+    engine.setWalking(walkingBass); engine.set432Hz(use432); engine.setVolume(volume);
+    engine.setDrums(!(tDrums?.mute ?? true)); engine.setBass(!(tBass?.mute ?? true));
+    engine.setArpeggios(!(tLead?.mute ?? true)); engine.setNappes(!(tStr?.mute ?? true));
+    engine.setPattern(drumPattern); engine.setSig(sig);
+    try {
+      const c = parseChord(label);
+      await engine.playChordOnce(c);
+    } catch (e) {
+      console.warn('Pré-écoute GraphChord :', e);
+    }
+  }, [tempo, volume, tracks, use432, drumPattern, sig, getEngine, walkingBass]);
+
   const play = useCallback(async (startAtBeats = 0, renderer?: Renderer) => {
     const engine = await getEngine();
     if (!engine) return;
@@ -1639,6 +1665,7 @@ export default function ChordApp() {
                 liveBusy={liveBusy}
                 liveError={liveError}
                 playing={playing}
+                onPreviewChord={previewGraphChord}
               />
             </CollapsiblePanel>
 

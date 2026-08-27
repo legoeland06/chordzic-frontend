@@ -12,6 +12,9 @@ import {
   buildSecondaryLinks,
   buildGraphChordData,
   chordClasses,
+  fittedRadius,
+  labelWidthPx,
+  secondaryFontSize,
   sharedNotes,
   nodeNoteNames,
 } from './graphChordData';
@@ -129,6 +132,32 @@ describe('buildSecondaryNodes — variantes au rollUp', () => {
         expect(s.label.length).toBeGreaterThan(s.root.length);
       }
     }
+  });
+});
+
+describe('cercles ajustés au contenu (demande Eric 04:11)', () => {
+  it('fittedRadius : le cercle contient ENTIÈREMENT le label (r ≥ demi-largeur + marge)', () => {
+    for (const [label, fs] of [['C', 13], ['Cm7add11', 10.5], ['C7#11', 13], ['Cm13', 13]] as const) {
+      const r = fittedRadius(label, 12.5, fs);
+      expect(r).toBeGreaterThanOrEqual(12.5);
+      expect(r).toBeGreaterThanOrEqual(Math.ceil(labelWidthPx(label, fs) / 2) + 6);
+    }
+  });
+
+  it('les variantes à chiffrage LONG ont un cercle plus grand que les courtes', () => {
+    const c = buildPrimaryNodes().find(n => n.label === 'C')!;
+    const sec = buildSecondaryNodes(c);
+    const short = sec.find(s => s.label === 'C7')!;
+    const long = sec.find(s => s.label === 'Cm7add11' || s.label === 'C7#11');
+    expect(long).toBeDefined();
+    expect(long!.r).toBeGreaterThan(short.r);
+  });
+
+  it('secondaryFontSize : police décroissante avec la longueur du chiffrage', () => {
+    expect(secondaryFontSize('C7')).toBe(13);
+    expect(secondaryFontSize('C7#11')).toBe(13);
+    expect(secondaryFontSize('C7sus4')).toBe(11.5);
+    expect(secondaryFontSize('Cm7add11')).toBe(10.5);
   });
 });
 
