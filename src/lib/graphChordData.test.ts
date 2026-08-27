@@ -81,6 +81,17 @@ describe('buildSecondaryNodes — variantes au rollUp', () => {
     }
   });
 
+  it('les familles sont ENRICHIES : 16 variantes majeures, 12 mineures', () => {
+    const labelsMaj = buildSecondaryNodes(cMajor).map(n => n.label);
+    const labelsMin = buildSecondaryNodes(cMinor).map(n => n.label);
+    for (const wanted of ['C6', 'C69', 'C13', 'C7b9', 'C7#9', 'C7#11']) {
+      expect(labelsMaj, wanted).toContain(wanted);
+    }
+    for (const wanted of ['Cm7add11', 'Cmadd4', 'Cdim7', 'Cm13']) {
+      expect(labelsMin, wanted).toContain(wanted);
+    }
+  });
+
   it('toutes les variantes sont des nœuds secondaires reliés au parent', () => {
     for (const s of buildSecondaryNodes(cMajor)) {
       expect(s.primary).toBe(false);

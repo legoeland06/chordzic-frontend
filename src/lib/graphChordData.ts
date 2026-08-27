@@ -24,12 +24,14 @@ export const GRAPH_QUINT_CYCLE = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'Ab'
 
 /** Qualités (chiffrage) des variantes secondaires d'une triade MAJEURE. */
 export const MAJOR_SECONDARY_QUALITIES = [
-  'maj7', '7', '6', '9', 'maj9', 'add9', 'sus4', 'sus2', '7sus4', 'aug', 'dim',
+  'maj7', '7', '6', '9', 'maj9', 'add9', '69', '13',
+  'sus4', 'sus2', '7sus4', 'aug', 'dim', '7b9', '7#9', '7#11',
 ] as const;
 
 /** Qualités (chiffrage) des variantes secondaires d'une triade MINEURE. */
 export const MINOR_SECONDARY_QUALITIES = [
   'm7', 'm6', 'm9', 'm11', 'm7b5', 'madd9', 'mM7', 'm69',
+  'm7add11', 'madd4', 'dim7', 'm13',
 ] as const;
 
 /** Intervalle minimal de notes communes pour qu'un lien entre deux triades

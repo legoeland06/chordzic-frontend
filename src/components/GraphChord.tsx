@@ -10,6 +10,9 @@
  * - ROLL UP (molette ↑) pointé sur une triade → zoomIn vers l'accord + les
  *   variantes secondaires ARRIVENT par interpolation de mouvement (Cm → Cm7,
  *   Cm6, Cm9, Cm11…) et disparaissent de la même façon au rollDown (molette ↓) ;
+ *   au rollUp, les variantes passent AU PREMIER PLAN en couleur vive (ambre)
+ *   tandis que le reste du graphe (triades + liens) s'estompe en arrière-plan
+ *   nuancé — seul le parent focalisé reste en pleine lumière ;
  * - CLIC sur un accord (triade ou variante) → insertion dans la grille ;
  * - molette sur le vide = zoom global · glisser un nœud = le déplacer ·
  *   glisser le fond = panorama.
@@ -452,6 +455,10 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
       const time = performance.now() * 0.00025;
       const byId = (id: string) => s.nodes.get(id);
       const focusFamily = s.focusId ? s.nodes.get(s.focusId) : null;
+      // Progression douce du focus (0 → 1) : pilote l'apparition des variantes
+      // ET l'atténuation de l'arrière-plan (triades + liens).
+      const e = smooth(s.focusT);
+      const dimF = 1 - 0.72 * e;   // facteur d'atténuation global de l'arrière-plan
 
       // ── Liens primaires (bien visibles) + filigrane (1 note) ──
       for (const l of s.links) {
@@ -464,20 +471,24 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
         g.lineTo(b.x, b.y);
         if (strong) {
           g.lineWidth = 1.1 + l.notes.length * 0.35;
-          g.strokeStyle = 'rgba(90, 220, 255, 0.32)';
+          g.strokeStyle = `rgba(${Math.round(90 * dimF)}, ${Math.round(220 * dimF)}, ${Math.round(255 * dimF)}, ${0.32 * dimF})`;
           g.stroke();
-          // Particules de flux (comme l'original)
-          const speed = 0.08 + (a.r + b.r) / 200 * 0.1;
-          const pos = (time * speed) % 1;
-          const px = a.x + (b.x - a.x) * pos;
-          const py = a.y + (b.y - a.y) * pos;
-          g.beginPath();
-          g.fillStyle = pos < 0.5 ? 'rgba(0, 120, 255, 0.9)' : 'rgba(80, 255, 160, 0.9)';
-          g.arc(px, py, 2, 0, Math.PI * 2);
-          g.fill();
+          // Particules de flux (comme l'original) — estompées pendant le focus
+          if (dimF > 0.15) {
+            const speed = 0.08 + (a.r + b.r) / 200 * 0.1;
+            const pos = (time * speed) % 1;
+            const px = a.x + (b.x - a.x) * pos;
+            const py = a.y + (b.y - a.y) * pos;
+            g.beginPath();
+            g.fillStyle = pos < 0.5
+              ? `rgba(0, 120, 255, ${0.9 * dimF})`
+              : `rgba(80, 255, 160, ${0.9 * dimF})`;
+            g.arc(px, py, 2, 0, Math.PI * 2);
+            g.fill();
+          }
         } else {
           g.lineWidth = 0.5;
-          g.strokeStyle = 'rgba(255, 90, 220, 0.10)';
+          g.strokeStyle = `rgba(255, 90, 220, ${0.10 * dimF})`;
           g.stroke();
         }
       }
@@ -493,24 +504,30 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
           g.moveTo(focusFamily.x, focusFamily.y);
           g.lineTo(b.x, b.y);
           g.lineWidth = 0.8;
-          g.strokeStyle = `rgba(140, 210, 255, ${0.30 * s.focusT})`;
+          g.strokeStyle = `rgba(255, 205, 110, ${0.38 * s.focusT})`;
           g.stroke();
         }
         g.setLineDash([]);
       }
 
-      // ── Nœuds secondaires (arrivent par interpolation de mouvement :
-      //     position smoothstep depuis le parent + alpha = focusT) ──
-      if (s.focusT > 0.02 && focusFamily) {
-        for (const v of s.nodes.values()) {
-          if (v.primary || v.parentId !== s.focusId) continue;
-          drawNode(g, v, s, s.focusT, 11, v.label);
+      // ── Nœuds primaires : pleine lumière à vide ; en ARRIÈRE-PLAN nuancé
+      //     pendant le focus (sauf le parent focalisé, qui reste au centre) ──
+      const focusActive = s.focusT > 0.02 && focusFamily;
+      for (const p of primaries) {
+        if (focusActive && s.focusId !== p.id) {
+          drawNode(g, p, s, 1 - 0.72 * e, p.r, p.label, 'dim');
+        } else {
+          drawNode(g, p, s, 1, p.r, p.label, 'normal');
         }
       }
 
-      // ── Nœuds primaires ──
-      for (const p of primaries) {
-        drawNode(g, p, s, 1, p.r, p.label);
+      // ── Nœuds secondaires : AU PREMIER PLAN (dessinés en dernier), couleur
+      //     vive (ambre) ; position smoothstep depuis le parent + alpha = focusT ──
+      if (focusActive) {
+        for (const v of s.nodes.values()) {
+          if (v.primary || v.parentId !== s.focusId) continue;
+          drawNode(g, v, s, s.focusT, 12.5, v.label, 'vivid');
+        }
       }
 
       g.restore();
@@ -538,16 +555,24 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
       alpha: number,
       r: number,
       label: string,
+      style: 'normal' | 'dim' | 'vivid' = 'normal',
     ) => {
       const focused = s.focusId === node.id;
       const hovered = s.hoverId === node.id;
       if (alpha <= 0.02) return;
+      // Couleur de base selon le rôle : variante vive (ambre) au premier plan,
+      // triade normale (cyan/violet), ou triade assombrie en arrière-plan.
+      let base: string;
+      if (style === 'vivid') base = '255, 190, 64';
+      else if (node.primary) base = node.minor ? '100, 90, 230' : '60, 180, 255';
+      else base = '140, 160, 200';
+      if (style === 'dim') {
+        const [rr, gg, bb] = base.split(',').map(x => Math.round(parseFloat(x) * 0.42));
+        base = `${rr}, ${gg}, ${bb}`;
+      }
       // Halo radial
       const grad = g.createRadialGradient(node.x, node.y, 0, node.x, node.y, r * 1.6);
-      const base = node.primary
-        ? node.minor ? '100, 90, 230' : '60, 180, 255'
-        : '140, 160, 200';
-      grad.addColorStop(0, `rgba(${base}, ${0.75 * alpha})`);
+      grad.addColorStop(0, `rgba(${base}, ${style === 'vivid' ? 0.9 : 0.75 * alpha})`);
       grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       g.beginPath();
       g.fillStyle = grad;
@@ -562,10 +587,20 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
         g.strokeStyle = `rgba(120, 230, 255, ${alpha})`;
         g.lineWidth = 2.5;
       } else if (hovered) {
-        g.fillStyle = `rgba(80, 150, 230, ${0.8 * alpha})`;
+        g.fillStyle = `rgba(255, 215, 120, ${0.9 * alpha})`;
         g.fill();
         g.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
         g.lineWidth = 2;
+      } else if (style === 'vivid') {
+        g.fillStyle = `rgba(255, 166, 36, ${0.94 * alpha})`;
+        g.fill();
+        g.strokeStyle = `rgba(255, 242, 186, ${0.92 * alpha})`;
+        g.lineWidth = 1.6;
+      } else if (style === 'dim') {
+        g.fillStyle = `rgba(42, 62, 100, ${0.5 * alpha})`;
+        g.fill();
+        g.strokeStyle = `rgba(150, 170, 205, ${0.38 * alpha})`;
+        g.lineWidth = 1;
       } else {
         g.fillStyle = `rgba(70, 110, 170, ${0.55 * alpha})`;
         g.fill();
@@ -574,7 +609,7 @@ function GraphChord({ onPick, onClose }: GraphChordProps) {
       }
       g.stroke();
       // Label
-      const fontSize = focused ? 17 : hovered ? 15 : (node.primary ? 12.5 : 11);
+      const fontSize = focused ? 17 : hovered ? 15 : style === 'vivid' ? 13 : (node.primary ? 12.5 : 11);
       g.font = `600 ${fontSize}px 'Segoe UI', system-ui, sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
