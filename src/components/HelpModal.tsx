@@ -159,12 +159,13 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
   // Sommaire : sections + mots-clés de recherche
   const sections = [
     { id: 'demarrage', icon: '🚀', title: 'Démarrage rapide', keys: 'démarrer jouer premier accord grille' },
-    { id: 'accords', icon: '🎼', title: 'Saisie des accords', keys: 'format durée qualité basse silence autocomplétion éditer' },
+    { id: 'accords', icon: '🎼', title: 'Saisie des accords', keys: 'format durée qualité basse silence autocomplétion éditer balises commentaires lyrics paroles structure titre intro couplet refrain pont complétion curseur insertion' },
     { id: 'livepiano', icon: '🎹', title: 'LivePiano', keys: 'piano live accord détecté illumination insertion grille piste roland midi timer program sustain son' },
     { id: 'graphchord', icon: '🕸️', title: 'GraphChord', keys: 'graph graphe accords 24 triades variantes molette zoom inserer insertion clic souris Cm7 Cm6 Cm9 Cm11 graphchord' },
     { id: 'mpe', icon: '🎛', title: 'MPE — expression', keys: 'mpe bend pitch aftertouch pression timbre brillance cc74 lfo vibrato seaboard roli osmose enregistrement rec expression jouer sur le son' },
     { id: 'push3', icon: '🥁', title: 'Push 3 — pads', keys: 'push ableton pads sample échantillon import wav mp3 ogg flac retrigger drum machine loop boucle couleur dégradé palette peinture peindre tempo bpm métronome quantifié synchronisé stop lecture navigateur serveur ffplay déclencher' },
-    { id: 'controles', icon: '🎛️', title: 'Barre de contrôle', keys: 'analyser jouer stop effacer tempo extract wav' },
+    { id: 'controles', icon: '🎛️', title: 'Barre de contrôle', keys: 'analyser jouer stop effacer tempo extract wav pdf' },
+    { id: 'pdf', icon: '📄', title: 'PDF de présentation', keys: 'pdf imprimer export document morceau titre tempo style type binaire ternaire structure notes lyrics' },
     { id: 'clic', icon: '🥁', title: 'Clic & sortie dédiée', keys: 'clic métronome metronome sortie device casque hub usb latence accent synchro' },
     { id: 'pistes', icon: '🎚️', title: 'Pistes & réglages', keys: 'piste canal instrument mute volume 432hz navig loop walking pattern mesure reggae' },
     { id: 'pianoroll', icon: '🎹', title: 'Piano Roll', keys: 'note édition sélection créer déplacer redimensionner snap libre quantiser vélocité durée grouper zoom' },
@@ -270,6 +271,23 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               <b className="text-white">Édition :</b> cliquez sur un accord de la grille → modal détail
               (notes, intervalles, clavier visuel) ; cliquez sur le chiffrage pour le modifier.
               Glissez les lignes de la grille (↕) pour <b>réordonner</b> les accords (désactivé pendant la lecture).
+            </p>
+            <p className="pt-2">
+              <b className="text-white">Commentaires (lyrics) :</b> toute ligne commençant par <code>**</code> est
+              ignorée par le parseur — aucune erreur. Pratique pour garder les paroles sous les accords.
+            </p>
+            <p>
+              <b className="text-white">Balises de structure :</b> <code>&lt;Titre&gt;</code>, <code>&lt;Lyrics&gt;</code>,
+              <code>&lt;Intro&gt;</code>, <code>&lt;Couplet&gt;</code>, <code>&lt;Refrain&gt;</code>, <code>&lt;Pont&gt;</code>
+              et leurs fermetures <code>&lt;/…&gt;</code> — jamais parsées comme des accords. Tapez <code>&lt;</code> pour les
+              proposer en complétion ; valider une ouvrante (sauf <code>&lt;Titre&gt;</code>) insère la <b>fermeture
+              automatiquement</b> avec une ligne intérieure indentée de 4 espaces, curseur posé dedans. Les balises
+              peuvent se répéter ; leur contenu alimente le <b>PDF de présentation</b> (rubrique 📄).
+            </p>
+            <p>
+              <b className="text-white">Insertion au curseur :</b> les accords insérés depuis le <b>LivePiano</b> ou le
+              <b> GraphChord</b> se placent à la position du curseur dans le champ (respecte l'indentation des balises),
+              pas en fin de contenu.
             </p>
           </Section>
 
@@ -441,7 +459,33 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="🗑 Effacer" v="Arrête et vide la grille." />
             <Row k="💾 Save / 📂 Load" v="Sauvegarde / charge une grille sur le serveur (fichier JSON)." />
             <Row k="📤 / 📥" v="Exporte la grille en fichier JSON / importe un fichier JSON." />
+            <Row k="📄 PDF" v="Génère le PDF de présentation du morceau (lyrics + accords + structure) — voir la rubrique PDF." />
             <Row k="Tempo" v="Slider 40–260 BPM + champ numérique éditable (rangée de réglages sous la barre de contrôle, à droite de la Mesure)." />
+          </Section>
+
+          {/* ── PDF de présentation ── */}
+          <Section id="pdf" icon="📄" title="PDF de présentation" onSpeak={speakSection} speaking={speakingId === 'pdf'}>
+            <p>
+              Le bouton <b className="text-white">PDF</b> de la barre de contrôle génère un document A4
+              téléchargeable (<code className="text-yellow-300 bg-gray-800 px-1.5 py-0.5 rounded text-xs">&lt;nom-du-morceau&gt;.pdf</code>)
+              à partir du champ d'édition — design fluide et lisible, grosses polices aux traits fins.
+            </p>
+            <p className="pt-2">
+              <b className="text-white">Contenu :</b>
+            </p>
+            <div className="bg-gray-800/60 rounded-lg px-3 py-2 text-xs space-y-1 text-gray-300">
+              <div>• <b className="text-white">Titre</b> (balise <code>&lt;Titre&gt;</code>, sinon nom du projet) en gros, trait fin souligné</div>
+              <div>• <b className="text-white">Métadonnées</b> : tempo · signature · <b>style musical</b> (reggae, jazz… ) · <b>type</b> binaire/ternaire · nombre d'accords</div>
+              <div>• <b className="text-white">Structure</b> : rubriques colorées par type — <span className="text-blue-400">Intro</span>,
+                <span className="text-green-600"> Couplet</span>, <span className="text-purple-400">Refrain</span>,
+                <span className="text-orange-500"> Pont</span> — avec paroles en vert sapin et <b>accords assortis à la rubrique</b></div>
+              <div>• <b className="text-white">Notes</b> : les commentaires hors balises en fin de document</div>
+              <div>• Sans balises : la grille d'accords s'affiche en 2 colonnes</div>
+            </div>
+            <p className="pt-2">
+              Astuce : écrivez la structure avec les balises (<code>&lt;Couplet&gt;</code>… ) et les paroles en
+              <code> **</code> dans le champ d'édition — le PDF les met en page automatiquement.
+            </p>
           </Section>
 
           {/* ── Clic & sortie dédiée ── */}
