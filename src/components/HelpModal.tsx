@@ -161,6 +161,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
     { id: 'demarrage', icon: '🚀', title: 'Démarrage rapide', keys: 'démarrer jouer premier accord grille' },
     { id: 'accords', icon: '🎼', title: 'Saisie des accords', keys: 'format durée qualité basse silence autocomplétion éditer' },
     { id: 'livepiano', icon: '🎹', title: 'LivePiano', keys: 'piano live accord détecté illumination insertion grille piste roland midi timer program sustain son' },
+    { id: 'graphchord', icon: '🕸️', title: 'GraphChord', keys: 'graph graphe accords 24 triades variantes molette zoom inserer insertion clic souris Cm7 Cm6 Cm9 Cm11 graphchord' },
     { id: 'mpe', icon: '🎛', title: 'MPE — expression', keys: 'mpe bend pitch aftertouch pression timbre brillance cc74 lfo vibrato seaboard roli osmose enregistrement rec expression jouer sur le son' },
     { id: 'push3', icon: '🥁', title: 'Push 3 — pads', keys: 'push ableton pads sample échantillon import wav mp3 ogg flac retrigger drum machine loop boucle couleur dégradé palette peinture peindre tempo bpm métronome quantifié synchronisé stop lecture navigateur serveur ffplay déclencher' },
     { id: 'controles', icon: '🎛️', title: 'Barre de contrôle', keys: 'analyser jouer stop effacer tempo extract wav' },
@@ -333,6 +334,21 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="Program change" v="Avec une piste sélectionnée et ✨ ON, le Roland reçoit le program change de la piste : tes notes sont renvoyées au clavier sur son canal → tu entends l'instrument de la piste en jouant. La pédale de sustain est relayée (les notes renvoyées durent avec la pédale)." />
             <p className="font-bold text-white mt-3">🔀 Boutons charnières</p>
             <Row k="📱 Navig. / 🖥 Live" v="En haut du cadre (alignés à la mention « Accord détecté ») : bascule entre les deux modes." />
+          </Section>
+
+          {/* ── GraphChord ── */}
+          <Section id="graphchord" icon="🕸️" title="GraphChord" onSpeak={speakSection} speaking={speakingId === 'graphchord'}>
+            <p>
+              Le bouton <b className="text-white">🕸️ GraphChord</b> (bandeau du LivePiano, mode <b className="text-white">Live</b>)
+              ouvre un <b className="text-white">graphe interactif animé</b> (adapté du « Modèle de Monde
+              Interactif ») : insère des accords <b className="text-white">au clic de la souris</b>, sans clavier.
+            </p>
+            <p className="font-bold text-white mt-3">🕸️ Le graphe</p>
+            <Row k="24 triades" v="Au premier plan : les 24 accords triades (12 fondamentales × majeur/mineur : C, C#, D, Eb… à B). Liens primaires bien visibles (notes communes, particules de flux animées) + liens à 1 note commune en filigrane. Le réseau est animé en permanence (simulation de forces — il « respire »)." />
+            <Row k="⬆️ Roll UP (molette ↑ sur une triade)" v="Le graphe zoome sur l'accord et révèle ses VARIANTES secondaires (ex. Cm → Cm7, Cm6, Cm9, Cm11, Cm7b5… ; C → Cmaj7, C7, C6, C9, Csus4…), reliées au parent en filigrane. Elles ARRIVENT par interpolation de mouvement (position + transparence progressives)." />
+            <Row k="⬇️ Roll DOWN (molette ↓)" v="Les variantes disparaissent de la même façon (retour vers le parent) et le zoom revient à la vue normale." />
+            <Row k="🖱️ Clic = insertion" v="Un clic sur un accord (triade ou variante) l'insère dans la grille (1 ronde, comme un accord détecté) : halo vert + badge « ✓ inséré »." />
+            <Row k="🔍 Zoom / ✋ déplacement" v="Molette sur le vide = zoom global · glisser un nœud = le déplacer (il reste où tu le poses) · glisser le fond = panorama. Le survol affiche les notes de l'accord." />
           </Section>
 
           {/* ── MPE — expression ── */}
