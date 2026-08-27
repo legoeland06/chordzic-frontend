@@ -161,13 +161,13 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
     { id: 'demarrage', icon: '🚀', title: 'Démarrage rapide', keys: 'démarrer jouer premier accord grille' },
     { id: 'accords', icon: '🎼', title: 'Saisie des accords', keys: 'format durée qualité basse silence autocomplétion éditer balises commentaires lyrics paroles structure titre intro couplet refrain pont complétion curseur insertion' },
     { id: 'livepiano', icon: '🎹', title: 'LivePiano', keys: 'piano live accord détecté illumination insertion grille piste roland midi timer program sustain son' },
-    { id: 'graphchord', icon: '🕸️', title: 'GraphChord', keys: 'graph graphe accords 24 triades variantes molette zoom inserer insertion clic souris Cm7 Cm6 Cm9 Cm11 graphchord' },
+    { id: 'graphchord', icon: '🕸️', title: 'GraphChord', keys: 'graph graphe accords 24 triades variantes molette zoom inserer insertion clic souris Cm7 Cm6 Cm9 Cm11 graphchord survol pré-écoute écouter boucle rollup rolldown' },
     { id: 'mpe', icon: '🎛', title: 'MPE — expression', keys: 'mpe bend pitch aftertouch pression timbre brillance cc74 lfo vibrato seaboard roli osmose enregistrement rec expression jouer sur le son' },
     { id: 'push3', icon: '🥁', title: 'Push 3 — pads', keys: 'push ableton pads sample échantillon import wav mp3 ogg flac retrigger drum machine loop boucle couleur dégradé palette peinture peindre tempo bpm métronome quantifié synchronisé stop lecture navigateur serveur ffplay déclencher' },
     { id: 'controles', icon: '🎛️', title: 'Barre de contrôle', keys: 'analyser jouer stop effacer tempo extract wav pdf' },
     { id: 'pdf', icon: '📄', title: 'PDF de présentation', keys: 'pdf imprimer export document morceau titre tempo style type binaire ternaire structure notes lyrics' },
     { id: 'clic', icon: '🥁', title: 'Clic & sortie dédiée', keys: 'clic métronome metronome sortie device casque hub usb latence accent synchro' },
-    { id: 'pistes', icon: '🎚️', title: 'Pistes & réglages', keys: 'piste canal instrument mute volume 432hz navig loop walking pattern mesure reggae' },
+    { id: 'pistes', icon: '🎚️', title: 'Pistes & réglages', keys: 'piste canal instrument mute volume 432hz navig loop walking pattern mesure reggae groove binaire ternaire percus clavier liaison midi disconnect' },
     { id: 'pianoroll', icon: '🎹', title: 'Piano Roll', keys: 'note édition sélection créer déplacer redimensionner snap libre quantiser vélocité durée grouper zoom' },
     { id: 'raccourcis', icon: '⌨️', title: 'Raccourcis clavier', keys: 'ctrl z y c x v a suppr espace escape annuler copier coller' },
     { id: 'sauvegarde', icon: '💾', title: 'Sauvegarde & fichiers', keys: 'save load export import json grilles auto restauration actualisation perte' },
@@ -289,6 +289,11 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               <b> GraphChord</b> se placent à la position du curseur dans le champ (respecte l'indentation des balises),
               pas en fin de contenu.
             </p>
+            <p>
+              Le panneau « 📝 Accords & structure » est <b className="text-white">rétractable</b> (chevron, comme le
+              LivePiano) et le champ est <b className="text-white">redimensionnable verticalement</b> (tirez le coin
+              inférieur droit — 9 lignes par défaut).
+            </p>
           </Section>
 
           {/* ── LivePiano ── */}
@@ -362,10 +367,11 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               Interactif ») : insère des accords <b className="text-white">au clic de la souris</b>, sans clavier.
             </p>
             <p className="font-bold text-white mt-3">🕸️ Le graphe</p>
-            <Row k="24 triades" v="Au premier plan : les 24 accords triades (12 fondamentales × majeur/mineur : C, C#, D, Eb… à B). Liens primaires bien visibles (notes communes, particules de flux animées) + liens à 1 note commune en filigrane. Le réseau est animé en permanence (simulation de forces — il « respire »)." />
-            <Row k="⬆️ Roll UP (molette ↑ sur une triade)" v="Le graphe zoome sur l'accord et révèle ses VARIANTES secondaires (ex. Cm → Cm7, Cm6, Cm9, Cm11, Cm7b5… ; C → Cmaj7, C7, C6, C9, Csus4…), reliées au parent en filigrane. Elles ARRIVENT par interpolation de mouvement (position + transparence progressives)." />
-            <Row k="⬇️ Roll DOWN (molette ↓)" v="Les variantes disparaissent de la même façon (retour vers le parent) et le zoom revient à la vue normale." />
-            <Row k="🖱️ Clic = insertion" v="Un clic sur un accord (triade ou variante) l'insère dans la grille (1 ronde, comme un accord détecté) : halo vert + badge « ✓ inséré »." />
+            <Row k="24 triades" v="Au premier plan : les 24 accords triades (12 fondamentales × majeur/mineur : C, C#, D, Eb… à B). Liens primaires bien visibles (notes communes, courbes de Bézier avec particules de flux animées) + liens à 1 note commune en filigrane. Le réseau est animé en permanence (simulation de forces — il « respire »). Les cercles sont ajustés au contenu (le chiffrage tient entièrement dedans, police réduite pour les labels longs)." />
+            <Row k="⬆️ Roll UP (molette ↑ sur une triade)" v="Le graphe zoome sur l'accord et révèle ses VARIANTES secondaires — familles ENRICHIES : 16 pour les majeures (C → Cmaj7, C7, C6, C9, C69, C13, Csus4, Csus2, C7b9, C7#9, C7#11…), 12 pour les mineures (Cm → Cm7, Cm6, Cm9, Cm11, Cm7b5, Cm7add11, Cdim7, Cm13…). Les variantes passent AU PREMIER PLAN en couleur ambre vive pendant que le reste du graphe s'estompe en arrière-plan nuancé (le parent focalisé reste en pleine lumière)." />
+            <Row k="⬇️ Roll DOWN (molette ↓)" v="Les variantes disparaissent de la même façon (retour vers le parent) et le zoom revient à la vue normale. Coupe aussi la pré-écoute en cours (ce survol ne redéclenche pas)." />
+            <Row k="🖱️ Clic = insertion" v="Un clic sur un accord (triade ou variante) l'insère dans la grille (1 ronde, comme un accord détecté) : halo vert + badge « ✓ inséré ». L'accord se place à la POSITION DU CURSEUR du champ d'édition (respecte l'indentation des balises)." />
+            <Row k="⏱️ Pré-écoute (survol > 4 s)" v="Survol MAINTENU 4 secondes sur un accord : il est joué EN BOUCLE (4 mesures du même accord) avec TOUTE l'instrumentation dans le style contextuel courant (groove, signature, walking, pistes, volume) — par le moteur MIDI du serveur. Un anneau de progression se remplit autour du nœud ; la boucle s'arrête dès qu'on quitte le nœud, sort du canvas, ferme le graphe ou rollDown." />
             <Row k="🔍 Zoom / ✋ déplacement" v="Molette sur le vide = zoom global · glisser un nœud = le déplacer (il reste où tu le poses) · glisser le fond = panorama. Le survol affiche les notes de l'accord." />
           </Section>
 
@@ -581,6 +587,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
                 ['🎻 Nappes', 'Canal 3', 'String Ensemble 2 (48)', '#c084fc', "tenues d'accords"],
                 ['🥁 Drums', 'Canal 9', 'Kit standard (fixe)', '#f87171', 'batterie (pattern)'],
                 ['🎹 Accent', 'Canal 4', 'Electric Grand Piano (2)', '#34d399', 'backbeat 2&4'],
+                ['🥁 Percus', 'Canal 1', 'Kit drums (générée)', '#fca5a5', 'percus AUTO (reggae/jazz)'],
               ].map(([label, ch, inst, color, role]) => (
                 <div key={ch as string} className="flex items-center gap-2 px-3 py-1.5 border-b border-gray-800 last:border-0">
                   <span className="w-20 font-bold" style={{ color: color as string }}>{label}</span>
@@ -594,8 +601,15 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               💡 Une piste ajoutée n'a pas de rôle automatique : remplissez-la dans son
               <b> Piano Roll</b> (les notes personnalisées jouent en mode 📱 Navig.).
             </p>
+            <p className="text-xs text-gray-500">
+              💡 La piste 🥁 <b>Percus</b> (canal 1) est générée <b>automatiquement</b> en style reggae/jazz :
+              cycle de 8 mesures (bongos, congas, cabasa, cowbell, vibraslap, agogo — ternaire ou binaire,
+              humanisé par le seed) et sonne par le kit drums (canal 9).
+            </p>
             <p>Les pistes se règlent dans le <b className="text-white">mixeur</b> (mode 📱 Navig., onglet 🎚 Mixer) : nom, <b>MUTE</b>, instrument, volume, effets (reverb/chorus/delay/drive).</p>
             <Row k="Vol:" v="Volume master (10–127)." />
+            <Row k="Groove:" v={<><b>♪/♫ Type rythmique</b> : <b className="text-white">Binaire</b> (croches — skank sur le contretemps) ou <b className="text-white">Ternaire</b> (triolets de croches — le reggae classique, défaut). Toujours respecté, quel que soit le tempo.</>} />
+            <Row k="🔌 Clavier" v={<>Bouton de liaison MIDI (ControlBar Live : <b className="text-white">Clavier</b>/<b className="text-white">Coupé</b> · transport Navig : 🔌/⛔) : coupe la communication MIDI avec le Roland comme un <b className="text-white">débranchement physique</b> — le pianiste s'entraîne avec ses propres sons (local control on) sans envoyer de données au PC ; le rebranchement relance la reconnaissance d'accords et l'écho.</>} />
             <Row k="432Hz" v="Accordage A=432 Hz (au lieu de 440 Hz). Désactivé par défaut." />
             <Row k="🎯 Accord en lecture" v={<><b>Modal circulaire translucide</b> (mode Live) : pendant la lecture, l'accord joué par la séquence s'affiche en <b>très gros</b> au centre de l'écran, avec l'accord suivant en petit en dessous (un tiret <code>—</code> pour un silence). Ne bloque pas les clics (transparent aux événements).</>} />
             <Row k="📱 Navig." v={<><b>Vue DAW</b> : le bouton <b>📱 Navig.</b> (en haut du panneau piano, mode Live) bascule vers le mixeur/piano + les pistes horizontales (voir plus bas) ; en mode Navig, le panneau piano porte le bouton <b>🖥 Live</b> pour revenir. Rendu WAV du PC, permet « Extract Wav » et le travail sur les notes de chaque piste. Le bouton <b className="text-amber-400">🔌 MIDI</b> de la barre de transport joue <b>toutes les pistes</b> sur le port MIDI choisi (ex. Roland), comme le mode Live — <b>tête de lecture synchronisée</b>, arrêt par re-clic (⏹) ou Stop, clic sur une piste pour relancer depuis là. Réglage des ports via <b className="text-amber-400">⚙</b>.</>} />
