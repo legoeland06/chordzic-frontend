@@ -11,6 +11,7 @@ import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { Sparkles, Music } from 'lucide-react';
 
 import { parseChord, parseGrille, ChordData } from '../types/chord';
+import { downloadGrillePdf } from '../lib/grillePdf';
 import { insertTokenAt } from '../lib/autocomplete';
 import { hasPlayableContent, hasSaveableContent } from '../lib/playGuard';
 import type { PianoNote } from '../lib/pianoRollTypes';
@@ -1558,6 +1559,19 @@ export default function ChordApp() {
 
   // ─── Rendu JSX ─────────────────────────────────────────────────────
 
+  /** Génère le PDF de présentation du morceau (lyrics + accords + structure)
+   *  depuis le champ d'édition — téléchargé via jsPDF. */
+  const handlePdf = useCallback(() => {
+    try {
+      downloadGrillePdf(input, { titre: projectName, tempo, sig });
+      setStatus(`📄 PDF généré`);
+      setStatusColor('text-green-400');
+    } catch (e: any) {
+      setStatus(`❌ PDF : ${e.message}`);
+      setStatusColor('text-red-400');
+    }
+  }, [input, projectName, tempo, sig]);
+
   return (
     <div className="min-h-screen bg-gray-950 flex items-start justify-center px-4 sm:px-6 py-4">
       {/* Pleine largeur (option A — 21:37) : l'app occupe tout l'écran,
@@ -1709,6 +1723,7 @@ export default function ChordApp() {
             onLoad={() => setShowLoadModal(true)}
             onExport={handleExport} onImport={() => fileInputRef.current?.click()}
             onNewProject={requestNewProject}
+            onPdf={handlePdf}
             onExtractWav={handleExtractWav} hasWav={hasWav}
             rightSlot={
               <div className="flex items-center gap-1.5">

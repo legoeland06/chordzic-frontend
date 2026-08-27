@@ -11,7 +11,7 @@
  * la bascule 📱 Navig. vivent dans la LiveSettingsBar (rangée de réglages).
  */
 import { memo } from 'react';
-import { Play, Square, Trash2, Save, FolderOpen, Download, FilePlus2 } from 'lucide-react';
+import { Play, Square, Trash2, Save, FolderOpen, Download, FilePlus2, FileText } from 'lucide-react';
 
 interface ControlBarProps {
   /** Contenu optionnel affiché à l'extrême droite de la barre (ex. bascule
@@ -27,6 +27,8 @@ interface ControlBarProps {
   onLoad: () => void;
   onExport: () => void;
   onImport: () => void;
+  /** Génère le PDF de présentation du morceau (lyrics + accords + structure). */
+  onPdf: () => void;
   /** Réinitialise le projet courant (Nouveau projet). */
   onNewProject: () => void;
   /** Extrait le dernier rendu WAV (mode Navig) en fichier téléchargeable. */
@@ -42,7 +44,7 @@ function ControlBar({
   chords, playing,
   onPlay, onStop, onClear,
   onSave, onLoad, onExport, onImport, onNewProject,
-  onExtractWav, hasWav,
+  onExtractWav, hasWav, onPdf,
   rightSlot,
 }: ControlBarProps) {
   return (
@@ -123,6 +125,15 @@ function ControlBar({
           title="Importer"
         >
           📥
+        </button>
+
+        {/* PDF de présentation du morceau */}
+        <button
+          onClick={onPdf}
+          className={`${btn} bg-[#141a24] border-[#242c3a] text-[#9aa3b2] hover:text-white hover:bg-[#1a2230]`}
+          title="Générer le PDF du morceau (lyrics + accords + structure)"
+        >
+          <FileText className="w-3 h-3" /> PDF
         </button>
         {rightSlot && (
           <div className="ml-auto flex items-center gap-1.5 shrink-0">

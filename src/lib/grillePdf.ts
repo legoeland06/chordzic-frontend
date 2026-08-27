@@ -1,0 +1,214 @@
+/**
+ * grillePdf — génération du PDF de présentation du morceau.
+ *
+ * Le champ d'édition est riche (demande Eric) : commentaires `**` (lyrics),
+ * balises de structure (<Titre>, <Intro>, <Couplet>, <Refrain>, <Pont>…).
+ * Le PDF les met en page : TITRE en gros (traits fins), métadonnées
+ * (tempo/signature), STRUCTURE section par section (accords en monospace,
+ * paroles en texte), et la grille complète en fin (2 colonnes, compacte).
+ *
+ * Design : A4, marges généreuses, grosses polices légères (Helvetica
+ * normale, jamais de gras lourd), hairlines pour les séparateurs.
+ */
+import { jsPDF } from 'jspdf';
+import { parseGrille, sectionContent } from '../types/chord';
+
+export interface GrillePdfMeta {
+  /** Nom du projet (repli si pas de balise <Titre>). */
+  titre?: string | null;
+  tempo: number;
+  sig: string;
+}
+
+/** Ligne typée du PDF : accords (monospace) ou texte libre (lyrics). */
+export interface PdfLine {
+  kind: 'chords' | 'text';
+  content: string;
+}
+
+/** Section prête pour la mise en page. */
+export interface PdfSection {
+  tag: string;
+  lines: PdfLine[];
+}
+
+/** Classe une ligne : le format « durée:accord » (4:Cm7) = accords, sinon
+ *  du texte libre (paroles). Pur, testable. */
+export function classifyLine(line: string): PdfLine {
+  const trimmed = line.trim();
+  return /^(\d+):/.test(trimmed)
+    ? { kind: 'chords', content: trimmed }
+    : { kind: 'text', content: trimmed };
+}
+
+/** Extrait le contenu du PDF depuis le champ d'édition : titre (<Titre>),
+ *  sections structurées (accords/paroles typés) et grille complète. */
+export function buildPdfSections(input: string): {
+  titre: string;
+  sections: PdfSection[];
+  chords: { time: number; chiffrage: string }[];
+} {
+  const grille = parseGrille(input, 120);
+  const titre = sectionContent(grille.sections, 'Titre');
+  const sections: PdfSection[] = (grille.sections ?? [])
+    .filter(s => s.tag !== 'Titre')
+    .map(s => ({ tag: s.tag, lines: s.lines.map(classifyLine) }));
+  const chords = grille.chords.map(c => ({ time: c.time, chiffrage: c.chiffrage }));
+  return { titre, sections, chords };
+}
+
+/** Nom de fichier sûr (accents retirés, espaces → tirets). */
+export function pdfFileName(titre: string): string {
+  const base = titre
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'morceau';
+  return `${base}.pdf`;
+}
+
+/** Constantes de mise en page (A4). */
+const PAGE_W = 210;
+const PAGE_H = 297;
+const MARGIN = 20;
+
+/** Génère le PDF (jsPDF) du morceau construit dans le champ d'édition. */
+export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
+  const { titre, sections, chords } = buildPdfSections(input);
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const W = PAGE_W;
+  const H = PAGE_H;
+  const M = MARGIN;
+  const maxY = H - M;
+  let y = M;
+
+  // Palette : encre principale, gris doux, bleu nuit (accents discrets)
+  const INK: [number, number, number] = [15, 23, 42];
+  const GRAY: [number, number, number] = [100, 116, 139];
+  const BLUE: [number, number, number] = [37, 63, 140];
+
+  // ── Titre (gros, léger — traits fins) ──
+  const title = (titre || meta.titre || 'Sans titre').trim();
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(30);
+  doc.setTextColor(...INK);
+  doc.text(title, W / 2, y, { align: 'center' });
+  y += 4;
+  doc.setDrawColor(...GRAY);
+  doc.setLineWidth(0.25);
+  doc.line(M, y, W - M, y);
+  y += 9;
+
+  // ── Métadonnées ──
+  doc.setFontSize(10.5);
+  doc.setTextColor(...GRAY);
+  doc.text(`Tempo ${meta.tempo} BPM  ·  Signature ${meta.sig}  ·  ${chords.length} accord${chords.length > 1 ? 's' : ''}`, W / 2, y, { align: 'center' });
+  y += 12;
+
+  const newPageIfNeeded = (needed: number) => {
+    if (y + needed > maxY) { doc.addPage(); y = M; }
+  };
+
+  // ── Structure : sections (lyrics + accords) ──
+  const displaySections = sections.filter(s => s.lines.length > 0 || true);
+  if (displaySections.length > 0) {
+    doc.setFontSize(11);
+    doc.setTextColor(...GRAY);
+    doc.text('STRUCTURE', M, y);
+    y += 2;
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.2);
+    doc.line(M, y, W - M, y);
+    y += 6;
+
+    for (const sec of displaySections) {
+      newPageIfNeeded(18);
+      // Titre de section : capitales, léger, trait fin souligné court
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(14);
+      doc.setTextColor(...BLUE);
+      doc.text(sec.tag.toUpperCase(), M, y);
+      y += 2.5;
+      doc.setDrawColor(191, 205, 240);
+      doc.setLineWidth(0.2);
+      doc.line(M, y, M + 55, y);
+      y += 6;
+
+      for (const line of sec.lines) {
+        if (!line.content) continue;
+        newPageIfNeeded(7);
+        if (line.kind === 'chords') {
+          doc.setFont('courier', 'normal');
+          doc.setFontSize(12.5);
+          doc.setTextColor(...INK);
+        } else {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(12);
+          doc.setTextColor(71, 85, 105);
+        }
+        doc.text(line.content, M, y);
+        y += 6.5;
+      }
+      y += 4;
+    }
+  } else if (chords.length > 0) {
+    // Pas de balises : la grille elle-même est le contenu (section unique)
+    newPageIfNeeded(18);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(14);
+    doc.setTextColor(...BLUE);
+    doc.text('GRILLE', M, y);
+    y += 6;
+  }
+
+  // ── Grille complète (compacte, 2 colonnes, monospace fin) ──
+  if (chords.length > 0) {
+    newPageIfNeeded(20);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(11);
+    doc.setTextColor(...GRAY);
+    doc.text('GRILLE COMPLÈTE', M, y);
+    y += 2;
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.2);
+    doc.line(M, y, W - M, y);
+    y += 6;
+
+    const colW = (W - 2 * M - 12) / 2;
+    const labels = chords.map(c => `${c.time}:${c.chiffrage}`);
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(10.5);
+    doc.setTextColor(...INK);
+    let col = 0;
+    let rowY = y;
+    for (const label of labels) {
+      const x = M + col * (colW + 12);
+      if (rowY > maxY - 5) {
+        doc.addPage();
+        rowY = M;
+      }
+      doc.text(label, x, rowY);
+      col++;
+      if (col >= 2) { col = 0; rowY += 6; }
+    }
+  }
+
+  // ── Pied de page : page X/Y + génération ──
+  const pages = doc.getNumberOfPages();
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...GRAY);
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p);
+    doc.text(`chordZIC  ·  ${p} / ${pages}`, W / 2, H - 8, { align: 'center' });
+  }
+
+  return doc;
+}
+
+/** Génère et TÉLÉCHARGE le PDF du morceau. */
+export function downloadGrillePdf(input: string, meta: GrillePdfMeta): void {
+  const doc = buildGrillePdf(input, meta);
+  const { titre } = buildPdfSections(input);
+  doc.save(pdfFileName(titre || meta.titre || 'morceau'));
+}

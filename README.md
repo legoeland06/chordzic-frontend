@@ -72,6 +72,23 @@ accepte, en plus des accords (`4:Cm7 2:FM7 4:G7 4:C`) :
   reste une erreur signalée) ; une ligne AVEC balise = contenu texte de la
   section (jamais parsé comme accord).
 
+### 📄 PDF de présentation du morceau
+
+Bouton **PDF** dans la barre de contrôle : génère un PDF A4 téléchargeable
+(`<nom-du-morceau>.pdf`) depuis le champ d'édition — design fluide et
+lisible, grosses polices aux traits fins :
+
+- **Titre** (balise `<Titre>`, sinon nom du projet) en gros, trait fin
+  souligné, métadonnées (tempo, signature, nombre d'accords) ;
+- **Structure** : chaque section (`<Intro>`, `<Couplet>`, `<Refrain>`,
+  `<Pont>`…) avec ses **paroles** (lignes `**`) en texte et ses **accords**
+  (monospace) ; les sections répétées restent distinctes ;
+- **Grille complète** en fin (2 colonnes, monospace fin) ;
+- Pagination automatique, pied de page `page X / Y`.
+
+Génération vectorielle **jsPDF** (`src/lib/grillePdf.ts` — `classifyLine`,
+`buildPdfSections` purs et testés).
+
 ### 🕸️ GraphChord — graphe d'accords interactif (mode Live)
 
 Bouton **🕸️** dans le bandeau du PianoLivePanel (mode Live uniquement) : un
@@ -416,9 +433,14 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*506 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*522 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
+
+- **v2.9.1 (27/08/2026)** — 📄 **Bouton PDF** : génère le PDF de
+  présentation du morceau (jsPDF vectoriel) — titre, métadonnées, structure
+  complète (paroles + accords par section), grille en 2 colonnes, grosses
+  polices aux traits fins, pagination auto.
 
 - **v2.9.0 (27/08/2026)** — 📝 **Champ d'édition enrichi** : parseur LIGNE
   PAR LIGNE — commentaires `**` (lyrics) ignorés sans erreur, balises de

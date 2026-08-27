@@ -1,0 +1,91 @@
+/**
+ * Tests de grillePdf — contenu du PDF (pur) + génération jsPDF.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  buildGrillePdf,
+  buildPdfSections,
+  classifyLine,
+  pdfFileName,
+} from './grillePdf';
+
+describe('classifyLine — accords vs texte', () => {
+  it('le format durée:accord → accords (monospace)', () => {
+    expect(classifyLine('4:Cm7 2:F')).toEqual({ kind: 'chords', content: '4:Cm7 2:F' });
+    expect(classifyLine('  4:C')).toEqual({ kind: 'chords', content: '4:C' });
+  });
+
+  it('le texte libre → paroles', () => {
+    expect(classifyLine('Quand le jour se lève')).toEqual({ kind: 'text', content: 'Quand le jour se lève' });
+  });
+});
+
+describe('buildPdfSections — extraction du morceau (demande Eric : PDF)', () => {
+  it('extrait le titre (<Titre>), les sections typées et la grille', () => {
+    const input = [
+      '<Titre>Ma chanson</Titre>',
+      '<Intro>',
+      '4:Cm7 2:FM7',
+      '</Intro>',
+      '<Couplet>',
+      '** Quand le jour se lève',
+      '4:C 4:F',
+      '</Couplet>',
+      '<Refrain>',
+      '** Et le refrain monte',
+      '4:G 4:C',
+      '</Refrain>',
+    ].join('\n');
+    const pdf = buildPdfSections(input);
+    expect(pdf.titre).toBe('Ma chanson');
+    expect(pdf.sections.map(s => s.tag)).toEqual(['Intro', 'Couplet', 'Refrain']);
+    expect(pdf.sections[1].lines).toEqual([
+      { kind: 'text', content: 'Quand le jour se lève' },
+      { kind: 'chords', content: '4:C 4:F' },
+    ]);
+    expect(pdf.chords.map(c => c.chiffrage)).toEqual(['Cm7', 'FM7', 'C', 'F', 'G', 'C']);
+  });
+
+  it('sans balises : sections vides, grille complète quand même', () => {
+    const pdf = buildPdfSections('4:Cm7 2:F 4:G7 4:C');
+    expect(pdf.titre).toBe('');
+    expect(pdf.sections).toEqual([]);
+    expect(pdf.chords.length).toBe(4);
+  });
+
+  it('les lyrics seuls ne créent pas d\'accords parasites (hors balise = non structurés)', () => {
+    const pdf = buildPdfSections('** Paroles sans accords\n<Couplet>\n** Deuxième ligne\n</Couplet>');
+    expect(pdf.chords).toEqual([]);
+    // Seule la ligne DANS la section est structurée (l\'autre est hors balise)
+    expect(pdf.sections[0].lines).toEqual([
+      { kind: 'text', content: 'Deuxième ligne' },
+    ]);
+  });
+});
+
+describe('pdfFileName — nom de fichier sûr', () => {
+  it('normalise le titre (accents, espaces)', () => {
+    expect(pdfFileName('Ma chanson')).toBe('ma-chanson.pdf');
+    expect(pdfFileName('Été 2026 — Rêves')).toBe('ete-2026-reves.pdf');
+    expect(pdfFileName('   ')).toBe('morceau.pdf');
+  });
+});
+
+describe('buildGrillePdf — génération jsPDF', () => {
+  it('produit un PDF valide (magic %PDF) avec le contenu attendu', () => {
+    const doc = buildGrillePdf('<Titre>Test</Titre>\n<Couplet>\n** Paroles\n4:Cm7\n</Couplet>', {
+      titre: null, tempo: 120, sig: '4/4',
+    });
+    const out = doc.output('arraybuffer');
+    const head = new TextDecoder().decode(new Uint8Array(out).slice(0, 8));
+    expect(head.startsWith('%PDF-')).toBe(true);
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(1);
+  });
+
+  it('pagine quand le contenu est long (plusieurs pages)', () => {
+    // 240 mesures en 2 colonnes → dépasse largement une page A4
+    const grille = Array.from({ length: 240 }, (_, i) => `4:${['C', 'F', 'G', 'Am'][i % 4]}`).join(' ');
+    const doc = buildGrillePdf(grille, { titre: null, tempo: 90, sig: '4/4' });
+    expect(doc.getNumberOfPages()).toBeGreaterThan(1);
+  });
+});
