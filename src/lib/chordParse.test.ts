@@ -188,6 +188,13 @@ describe('commentaires ** — lignes ignorées (demande Eric)', () => {
     const g = parseGrille('4:Cm7\n** Paroles du refrain\n2:F 2:G\n** Fin');
     expect(g.chords.map(c => c.chiffrage)).toEqual(['Cm7', 'F', 'G']);
   });
+
+  it('les commentaires HORS balises sont collectés dans grille.comments', () => {
+    const g = parseGrille('** Paroles libres\n4:Cm7\n** Autre note\n<Couplet>\n** Dans la section\n4:F\n</Couplet>');
+    expect(g.comments).toEqual(['Paroles libres', 'Autre note']);
+    // Le commentaire DANS la section reste dans la section
+    expect(g.sections?.[0].lines).toEqual(['Dans la section', '4:F']);
+  });
 });
 
 describe('balises de structure <...> — ignorées + sections (demande Eric)', () => {

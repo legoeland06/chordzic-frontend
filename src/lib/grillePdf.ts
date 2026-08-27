@@ -46,10 +46,12 @@ export function classifyLine(line: string): PdfLine {
 }
 
 /** Extrait le contenu du PDF depuis le champ d'édition : titre (<Titre>),
- *  sections structurées (accords/paroles typés) et grille complète. */
+ *  sections structurées (accords/paroles typés), commentaires hors balises
+ *  et grille complète. */
 export function buildPdfSections(input: string): {
   titre: string;
   sections: PdfSection[];
+  comments: string[];
   chords: { time: number; chiffrage: string }[];
 } {
   const grille = parseGrille(input, 120);
@@ -57,8 +59,9 @@ export function buildPdfSections(input: string): {
   const sections: PdfSection[] = (grille.sections ?? [])
     .filter(s => s.tag !== 'Titre')
     .map(s => ({ tag: s.tag, lines: s.lines.map(classifyLine) }));
+  const comments = grille.comments ?? [];
   const chords = grille.chords.map(c => ({ time: c.time, chiffrage: c.chiffrage }));
-  return { titre, sections, chords };
+  return { titre, sections, comments, chords };
 }
 
 /** Nom de fichier sûr (accents retirés, espaces → tirets). */
@@ -78,7 +81,7 @@ const MARGIN = 20;
 
 /** Génère le PDF (jsPDF) du morceau construit dans le champ d'édition. */
 export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
-  const { titre, sections, chords } = buildPdfSections(input);
+  const { titre, sections, comments, chords } = buildPdfSections(input);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = PAGE_W;
   const H = PAGE_H;
@@ -190,6 +193,32 @@ export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
       doc.text(label, x, rowY);
       col++;
       if (col >= 2) { col = 0; rowY += 6; }
+    }
+  }
+
+  // ── Commentaires HORS balises (lyrics libres, notes…) — rubrique
+  // « NOTES » : les commentaires doivent apparaître dans le PDF aussi,
+  // où qu'ils soient placés dans le champ d'édition. ──
+  if (comments.length > 0) {
+    newPageIfNeeded(18);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(14);
+    doc.setTextColor(...BLUE);
+    doc.text('NOTES', M, y);
+    y += 2.5;
+    doc.setDrawColor(191, 205, 240);
+    doc.setLineWidth(0.2);
+    doc.line(M, y, M + 55, y);
+    y += 6;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(12);
+    doc.setTextColor(...LYRICS);
+    for (const comment of comments) {
+      if (!comment) continue;
+      newPageIfNeeded(7);
+      doc.text(comment, M, y);
+      y += 6.5;
     }
   }
 

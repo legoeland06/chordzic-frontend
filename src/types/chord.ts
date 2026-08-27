@@ -35,6 +35,9 @@ export interface GrilleData {
   /** Structure du morceau (balises <Intro>, <Couplet>… du champ d'édition) —
    *  utilisée pour le PDF détaillé (lyrics + accords + structure). */
   sections?: GrilleSection[];
+  /** Commentaires `**` HORS de toute balise (lyrics libres, notes…) —
+   *  nettoyés du préfixe, dans l'ordre ; affichés dans le PDF aussi. */
+  comments?: string[];
 }
 
 // ─── Balises de structure du champ d'édition ────────────────────────────
@@ -343,16 +346,21 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
   if (!input.trim()) throw new Error('Grille vide');
   const chords: ChordData[] = [];
   const sections: GrilleSection[] = [];
+  const comments: string[] = [];
   let current: GrilleSection | null = null;
 
   for (const rawLine of input.split('\n')) {
     const line = rawLine.trim();
     if (!line) continue;
 
-    // Commentaire (lyrics…) : ignoré par le parseur d'accords, conservé
-    // dans la section courante (le futur PDF l'affiche sous les accords).
+    // Commentaire (lyrics…) : ignoré par le parseur d'accords ; conservé
+    // dans la section courante si elle existe (le PDF l'affiche sous les
+    // accords), sinon dans `comments` (hors balises — le PDF les montre
+    // aussi).
     if (isCommentLine(line)) {
-      if (current) current.lines.push(line.replace(/^\s*\*\*\s*/, ''));
+      const text = line.replace(/^\s*\*\*\s*/, '');
+      if (current) current.lines.push(text);
+      else comments.push(text);
       continue;
     }
 
@@ -394,7 +402,7 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
     }
   }
   if (current) sections.push(current);
-  return { titre: 'Session', tempo, chords, sections };
+  return { titre: 'Session', tempo, chords, sections, comments };
 }
 
 /**

@@ -53,13 +53,19 @@ describe('buildPdfSections — extraction du morceau (demande Eric : PDF)', () =
     expect(pdf.chords.length).toBe(4);
   });
 
-  it('les lyrics seuls ne créent pas d\'accords parasites (hors balise = non structurés)', () => {
+  it('les lyrics seuls ne créent pas d\'accords parasites ; hors balise → comments', () => {
     const pdf = buildPdfSections('** Paroles sans accords\n<Couplet>\n** Deuxième ligne\n</Couplet>');
     expect(pdf.chords).toEqual([]);
-    // Seule la ligne DANS la section est structurée (l\'autre est hors balise)
+    expect(pdf.comments).toEqual(['Paroles sans accords']);
     expect(pdf.sections[0].lines).toEqual([
       { kind: 'text', content: 'Deuxième ligne' },
     ]);
+  });
+
+  it('sans balises du tout : tout passe en comments', () => {
+    const pdf = buildPdfSections('** Paroles libres\n4:Cm7\n** Fin');
+    expect(pdf.comments).toEqual(['Paroles libres', 'Fin']);
+    expect(pdf.sections).toEqual([]);
   });
 });
 

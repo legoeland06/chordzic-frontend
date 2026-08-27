@@ -84,7 +84,9 @@ lisible, grosses polices aux traits fins :
 - **Structure** : chaque section (`<Intro>`, `<Couplet>`, `<Refrain>`,
   `<Pont>`…) avec ses **paroles** (lignes `**`) en **vert sapin** et ses
   **accords** (monospace encre) — **titres de rubrique en bleu nuit** ;
-  les sections répétées restent distinctes ;
+  les sections répétées restent distinctes ; les **commentaires hors
+  balises** (lyrics libres, notes) apparaissent dans une rubrique
+  **NOTES** en fin de document ;
 - Sans balises : la **grille d'accords** s'affiche en 2 colonnes ;
 - Pagination automatique, pied de page `page X / Y`.
 
@@ -435,7 +437,7 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*523 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*525 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
 
