@@ -1563,14 +1563,14 @@ export default function ChordApp() {
    *  depuis le champ d'édition — téléchargé via jsPDF. */
   const handlePdf = useCallback(() => {
     try {
-      downloadGrillePdf(input, { titre: projectName, tempo, sig, style: groove });
+      downloadGrillePdf(input, { titre: projectName, tempo, sig, pattern: drumPattern, groove });
       setStatus(`📄 PDF généré`);
       setStatusColor('text-green-400');
     } catch (e: any) {
       setStatus(`❌ PDF : ${e.message}`);
       setStatusColor('text-red-400');
     }
-  }, [input, projectName, tempo, sig, groove]);
+  }, [input, projectName, tempo, sig, groove, drumPattern]);
 
   return (
     <div className="min-h-screen bg-gray-950 flex items-start justify-center px-4 sm:px-6 py-4">

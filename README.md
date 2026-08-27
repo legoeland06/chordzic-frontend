@@ -79,8 +79,8 @@ Bouton **PDF** dans la barre de contrôle : génère un PDF A4 téléchargeable
 lisible, grosses polices aux traits fins :
 
 - **Titre** (balise `<Titre>`, sinon nom du projet) en gros, trait fin
-  souligné, métadonnées (tempo, signature, **style binaire/ternaire**,
-  nombre d'accords) ;
+  souligné, métadonnées (tempo, signature, **style musical** reggae/jazz/
+  pop/rock…, **type binaire/ternaire**, nombre d'accords) ;
 - **Structure** : chaque section (`<Intro>`, `<Couplet>`, `<Refrain>`,
   `<Pont>`…) avec ses **paroles** (lignes `**`) en **vert sapin** et ses
   **accords** (monospace encre) — **titres de rubrique en bleu nuit** ;
@@ -443,9 +443,10 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 - **v2.9.1 (27/08/2026)** — 📄 **Bouton PDF** : génère le PDF de
   présentation du morceau (jsPDF vectoriel) — titre, métadonnées (tempo,
-  signature, **style binaire/ternaire**), structure complète (paroles en
-  vert sapin, accords monospace, rubriques en bleu nuit), grille seule si
-  pas de balises, grosses polices aux traits fins, pagination auto.
+  signature, **style musical** + **type binaire/ternaire**), structure
+  complète (paroles en vert sapin, accords monospace, rubriques en bleu
+  nuit), grille seule si pas de balises, commentaires hors balises en
+  rubrique NOTES, grosses polices aux traits fins, pagination auto.
 
 - **v2.9.0 (27/08/2026)** — 📝 **Champ d'édition enrichi** : parseur LIGNE
   PAR LIGNE — commentaires `**` (lyrics) ignorés sans erreur, balises de

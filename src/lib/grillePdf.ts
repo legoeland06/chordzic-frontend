@@ -20,8 +20,10 @@ export interface GrillePdfMeta {
   titre?: string | null;
   tempo: number;
   sig: string;
-  /** Style rythmique : "ternaire" (triolets) ou "binaire" (croches). */
-  style?: string;
+  /** Style musical (pattern drums) : "reggae", "jazz", "pop", "rock"… */
+  pattern?: string;
+  /** Type rythmique : "ternaire" (triolets) ou "binaire" (croches). */
+  groove?: string;
 }
 
 /** Ligne typée du PDF : accords (monospace) ou texte libre (lyrics). */
@@ -110,10 +112,11 @@ export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
   y += 9;
 
   // ── Métadonnées ──
-  const styleLabel = (meta.style || 'ternaire').toLowerCase() === 'binaire' ? 'binaire' : 'ternaire';
+  const typeLabel = (meta.groove || 'ternaire').toLowerCase() === 'binaire' ? 'binaire' : 'ternaire';
+  const stylePart = meta.pattern ? `Style ${meta.pattern}  ·  ` : '';
   doc.setFontSize(10.5);
   doc.setTextColor(...GRAY);
-  doc.text(`Tempo ${meta.tempo} BPM  ·  Signature ${meta.sig}  ·  Style ${styleLabel}  ·  ${chords.length} accord${chords.length > 1 ? 's' : ''}`, W / 2, y, { align: 'center' });
+  doc.text(`Tempo ${meta.tempo} BPM  ·  Signature ${meta.sig}  ·  ${stylePart}Type ${typeLabel}  ·  ${chords.length} accord${chords.length > 1 ? 's' : ''}`, W / 2, y, { align: 'center' });
   y += 12;
 
   const newPageIfNeeded = (needed: number) => {
