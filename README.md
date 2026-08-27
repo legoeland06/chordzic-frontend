@@ -60,14 +60,22 @@ accepte, en plus des accords (`4:Cm7 2:FM7 4:G7 4:C`) :
 
 - **Commentaires** : toute ligne commençant par `**` (ex: les lyrics) est
   ignorée par le parseur — aucune erreur, pratique pour garder les paroles
-  sous les accords ;
+  sous les accords ; ceux hors balises sont collectés dans `grille.comments`
+  et affichés dans le PDF (rubrique NOTES) ;
 - **Balises de structure** : `<Titre>`, `<Lyrics>`, `<Intro>`, `<Couplet>`,
   `<Refrain>`, `<Pont>` et leurs fermetures `</…>` — elles ne sont pas
   parsées comme des accords, peuvent se répéter, et leur contenu est
   collecté dans `grille.sections` (concaténable via `sectionContent`) pour
-  le futur PDF détaillé (lyrics + accords + structure) ;
+  le PDF détaillé (lyrics + accords + structure) ;
 - **Complétion** : taper `<` dans l'éditeur propose les balises ouvrantes ET
-  fermantes (Tab/Entrée pour valider, ↑↓ pour naviguer) ;
+  fermantes (Tab/Entrée pour valider, ↑↓ pour naviguer) ; valider une
+  ouvrante (sauf `<Titre>`) insère automatiquement la fermeture avec une
+  ligne intérieure indentée de 4 espaces, curseur posé dedans ;
+- **Insertion au curseur** : les accords insérés depuis le LivePiano ou le
+  GraphChord se placent À LA POSITION DU CURSEUR (respecte l'indentation des
+  balises), pas en fin de champ ;
+- **Panneau** : le champ est rétractable (chevron) et redimensionnable
+  verticalement (9 lignes par défaut, resize) ;
 - **Règles** : une ligne SANS balise = ligne d'accords (une ligne invalide
   reste une erreur signalée) ; une ligne AVEC balise = contenu texte de la
   section (jamais parsé comme accord).
@@ -442,22 +450,31 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.9.2 (27/08/2026)** — 🎯 **Règle GLOBALE locators/repeat** : quel que
+  soit le mode (Live MIDI, Navig MIDI, Navig WAV, séparé), le repeat se
+  réfère UNIQUEMENT à la position exacte des locators [L, R[ — fix du Play
+  Live qui bouclait le morceau complet (locators envoyés au `/play`).
+
 - **v2.9.1 (27/08/2026)** — 📄 **Bouton PDF** : génère le PDF de
   présentation du morceau (jsPDF vectoriel) — titre, métadonnées (tempo,
-  signature, **style musical** + **type binaire/ternaire**), structure
-  complète (paroles en vert sapin, accords monospace, rubriques en bleu
-  nuit), grille seule si pas de balises, commentaires hors balises en
-  rubrique NOTES, grosses polices aux traits fins, pagination auto.
+  signature, **style musical** + **type binaire/ternaire**), **rubriques
+  colorées par type de section** (Intro bleu nuit, Couplet vert forêt,
+  Refrain violet prune, Pont orange, Lyrics bleu pétrole) avec **accords
+  assortis à leur rubrique** et paroles en vert sapin, commentaires hors
+  balises en rubrique NOTES, grille seule si pas de balises, grosses
+  polices aux traits fins, pagination auto.
 
 - **v2.9.0 (27/08/2026)** — 📝 **Champ d'édition enrichi** : parseur LIGNE
   PAR LIGNE — commentaires `**` (lyrics) ignorés sans erreur, balises de
   structure `<Titre>`/`<Lyrics>`/`<Intro>`/`<Couplet>`/`<Refrain>`/`<Pont>`
   (+ fermetures `</…>`) non parsées en accords et collectées dans
-  `grille.sections` (concaténation via `sectionContent`, prêt pour le futur
-  PDF détaillé) ; complétion des balises (taper `<`) avec **insertion auto de
+  `grille.sections` (concaténation via `sectionContent`, prêt pour le PDF
+  détaillé) ; complétion des balises (taper `<`) avec **insertion auto de
   la balise fermante** (sauf `<Titre>`) : ligne intérieure indentée de 4
-  espaces, curseur positionné dedans ; panneau rétractable (chevron) +
-  textarea redimensionnable (9 lignes, resize vertical).
+  espaces, curseur positionné dedans ; **insertion des accords
+  LivePiano/GraphChord à la position du curseur** (respecte l'indentation
+  des balises) ; panneau rétractable (chevron) + textarea redimensionnable
+  (9 lignes, resize vertical).
 
 - **v2.8.7 (27/08/2026)** — 🕸️ **GraphChord** : graphe des 24 triades
   insérables au clic (mode Live) — rollUp = variantes au premier plan en
