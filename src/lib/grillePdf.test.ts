@@ -74,12 +74,18 @@ describe('pdfFileName — nom de fichier sûr', () => {
 describe('buildGrillePdf — génération jsPDF', () => {
   it('produit un PDF valide (magic %PDF) avec le contenu attendu', () => {
     const doc = buildGrillePdf('<Titre>Test</Titre>\n<Couplet>\n** Paroles\n4:Cm7\n</Couplet>', {
-      titre: null, tempo: 120, sig: '4/4',
+      titre: null, tempo: 120, sig: '4/4', style: 'binaire',
     });
     const out = doc.output('arraybuffer');
     const head = new TextDecoder().decode(new Uint8Array(out).slice(0, 8));
     expect(head.startsWith('%PDF-')).toBe(true);
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(1);
+  });
+
+  it('accepte un style ternaire/binaire ou absent (défaut ternaire)', () => {
+    expect(() => buildGrillePdf('4:Cm7', { titre: null, tempo: 100, sig: '3/4', style: 'ternaire' })).not.toThrow();
+    expect(() => buildGrillePdf('4:Cm7', { titre: null, tempo: 100, sig: '4/4', style: 'BINAIRE' })).not.toThrow();
+    expect(() => buildGrillePdf('4:Cm7', { titre: null, tempo: 100, sig: '4/4' })).not.toThrow();
   });
 
   it('pagine quand le contenu est long (plusieurs pages)', () => {

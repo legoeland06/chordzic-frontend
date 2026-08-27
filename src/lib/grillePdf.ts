@@ -4,11 +4,13 @@
  * Le champ d'édition est riche (demande Eric) : commentaires `**` (lyrics),
  * balises de structure (<Titre>, <Intro>, <Couplet>, <Refrain>, <Pont>…).
  * Le PDF les met en page : TITRE en gros (traits fins), métadonnées
- * (tempo/signature), STRUCTURE section par section (accords en monospace,
- * paroles en texte), et la grille complète en fin (2 colonnes, compacte).
+ * (tempo/signature/style), STRUCTURE section par section — accords en
+ * monospace (encre), paroles en couleur (vert sapin), titres de rubrique
+ * en bleu nuit. Sans balises, la grille d'accords s'affiche en 2 colonnes.
  *
  * Design : A4, marges généreuses, grosses polices légères (Helvetica
- * normale, jamais de gras lourd), hairlines pour les séparateurs.
+ * normale, jamais de gras lourd), hairlines pour les séparateurs,
+ * couleurs douces et lisibles sur fond blanc.
  */
 import { jsPDF } from 'jspdf';
 import { parseGrille, sectionContent } from '../types/chord';
@@ -18,6 +20,8 @@ export interface GrillePdfMeta {
   titre?: string | null;
   tempo: number;
   sig: string;
+  /** Style rythmique : "ternaire" (triolets) ou "binaire" (croches). */
+  style?: string;
 }
 
 /** Ligne typée du PDF : accords (monospace) ou texte libre (lyrics). */
@@ -82,10 +86,13 @@ export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
   const maxY = H - M;
   let y = M;
 
-  // Palette : encre principale, gris doux, bleu nuit (accents discrets)
+  // Palette : encre principale, gris doux, bleu nuit (rubriques), vert
+  // sapin (paroles/commentaires) — des couleurs distinctes, lisibles sur
+  // fond blanc, sans agressivité.
   const INK: [number, number, number] = [15, 23, 42];
   const GRAY: [number, number, number] = [100, 116, 139];
   const BLUE: [number, number, number] = [37, 63, 140];
+  const LYRICS: [number, number, number] = [22, 101, 52];
 
   // ── Titre (gros, léger — traits fins) ──
   const title = (titre || meta.titre || 'Sans titre').trim();
@@ -100,9 +107,10 @@ export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
   y += 9;
 
   // ── Métadonnées ──
+  const styleLabel = (meta.style || 'ternaire').toLowerCase() === 'binaire' ? 'binaire' : 'ternaire';
   doc.setFontSize(10.5);
   doc.setTextColor(...GRAY);
-  doc.text(`Tempo ${meta.tempo} BPM  ·  Signature ${meta.sig}  ·  ${chords.length} accord${chords.length > 1 ? 's' : ''}`, W / 2, y, { align: 'center' });
+  doc.text(`Tempo ${meta.tempo} BPM  ·  Signature ${meta.sig}  ·  Style ${styleLabel}  ·  ${chords.length} accord${chords.length > 1 ? 's' : ''}`, W / 2, y, { align: 'center' });
   y += 12;
 
   const newPageIfNeeded = (needed: number) => {
@@ -142,9 +150,10 @@ export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
           doc.setFontSize(12.5);
           doc.setTextColor(...INK);
         } else {
+          // Paroles / commentaires : couleur dédiée (vert sapin)
           doc.setFont('helvetica', 'normal');
           doc.setFontSize(12);
-          doc.setTextColor(71, 85, 105);
+          doc.setTextColor(...LYRICS);
         }
         doc.text(line.content, M, y);
         y += 6.5;
@@ -152,26 +161,17 @@ export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
       y += 4;
     }
   } else if (chords.length > 0) {
-    // Pas de balises : la grille elle-même est le contenu (section unique)
+    // Pas de balises : la grille d'accords EST le contenu — rubrique
+    // « GRILLE » + accords en 2 colonnes (monospace fin).
     newPageIfNeeded(18);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(14);
     doc.setTextColor(...BLUE);
     doc.text('GRILLE', M, y);
-    y += 6;
-  }
-
-  // ── Grille complète (compacte, 2 colonnes, monospace fin) ──
-  if (chords.length > 0) {
-    newPageIfNeeded(20);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(11);
-    doc.setTextColor(...GRAY);
-    doc.text('GRILLE COMPLÈTE', M, y);
-    y += 2;
-    doc.setDrawColor(203, 213, 225);
+    y += 2.5;
+    doc.setDrawColor(191, 205, 240);
     doc.setLineWidth(0.2);
-    doc.line(M, y, W - M, y);
+    doc.line(M, y, M + 55, y);
     y += 6;
 
     const colW = (W - 2 * M - 12) / 2;
