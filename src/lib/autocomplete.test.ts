@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getCurrentToken, getSuggestions, replaceToken } from './autocomplete';
+import { expandTagSuggestion, getCurrentToken, getSuggestions, isAutoClosedTag, replaceToken } from './autocomplete';
 
 describe('autocomplete — token courant', () => {
   it('extrait le token à la position du curseur (début/milieu/fin)', () => {
@@ -16,6 +16,17 @@ describe('autocomplete — token courant', () => {
     expect(getCurrentToken('C  G', 1)).toEqual({ start: 0, end: 1, token: 'C' });
     // Curseur au début du token suivant
     expect(getCurrentToken('C  G', 3)).toEqual({ start: 3, end: 4, token: 'G' });
+  });
+
+  it('les RETOURS À LA LIGNE séparent les tokens (bug complétion balises)', () => {
+    // « <Intro>\n< » avec le curseur après le dernier < : le token doit être
+    // « < » seul (pas « <Intro>\n< ») → la complétion des balises marche en
+    // début de ligne, le cas d'usage naturel des balises.
+    expect(getCurrentToken('<Intro>\n<', 9)).toEqual({ start: 8, end: 9, token: '<' });
+    expect(getSuggestions(getCurrentToken('<Intro>\n<', 9).token, '')).toContain('<Couplet>');
+    expect(getCurrentToken('<Intro>\n<Couplet', 17)).toEqual({ start: 8, end: 17, token: '<Couplet' });
+    // Les accords restent découpés par les espaces comme avant
+    expect(getCurrentToken('4:Cm7 2:F', 5)).toEqual({ start: 0, end: 5, token: '4:Cm7' });
   });
 
   it('replaceToken remplace exactement [start, end[', () => {
@@ -86,5 +97,31 @@ describe('autocomplete — balises de structure (<Intro>…, demande Eric)', () 
   it('taper « <Couplet » insensible à la casse → <Couplet> et </Couplet>', () => {
     const s = getSuggestions('<couplet', '');
     expect(s).toEqual(['<Couplet>', '</Couplet>']);
+  });
+});
+
+describe('autocomplete — insertion auto des balises fermantes (demande Eric)', () => {
+  it('isAutoClosedTag : toutes les ouvrantes sauf <Titre>', () => {
+    expect(isAutoClosedTag('<Couplet>')).toBe(true);
+    expect(isAutoClosedTag('<Intro>')).toBe(true);
+    expect(isAutoClosedTag('<Refrain>')).toBe(true);
+    expect(isAutoClosedTag('<Titre>')).toBe(false);
+    expect(isAutoClosedTag('</Couplet>')).toBe(false);
+    expect(isAutoClosedTag('Cm7')).toBe(false);
+  });
+
+  it('<Couplet> insère la fermeture + ligne intérieure indentée, curseur après 4 espaces', () => {
+    const { text, cursorOffset } = expandTagSuggestion('<Couplet>');
+    expect(text).toBe('<Couplet>\n    \n</Couplet>');
+    expect(cursorOffset).toBe(14); // « <Couplet>\n    » = 9 + 1 + 4
+  });
+
+  it('<Titre> reste une insertion simple (contenu sur la même ligne)', () => {
+    expect(expandTagSuggestion('<Titre>')).toEqual({ text: '<Titre>', cursorOffset: 7 });
+  });
+
+  it('les fermantes et les accords sont insérés tels quels', () => {
+    expect(expandTagSuggestion('</Couplet>')).toEqual({ text: '</Couplet>', cursorOffset: 10 });
+    expect(expandTagSuggestion('Cm7')).toEqual({ text: 'Cm7', cursorOffset: 3 });
   });
 });

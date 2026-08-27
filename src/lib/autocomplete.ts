@@ -22,19 +22,44 @@ export const SECTION_TAG_SUGGESTIONS: string[] = CHORD_SECTION_TAGS.flatMap(
   tag => [`<${tag}>`, `</${tag}>`],
 );
 
+/** Balise ouvrante à FERMETURE AUTOMATIQUE ? Toutes sauf `<Titre>` (qui
+ *  reste une insertion simple — son contenu est sur la même ligne). */
+export function isAutoClosedTag(suggestion: string): boolean {
+  return /^<[A-Za-z][A-Za-z0-9]*>$/.test(suggestion) && suggestion !== '<Titre>';
+}
+
+/** Texte inséré pour une suggestion de balise :
+ *  - ouvrante non-Titre → `<Couplet>\n    \n</Couplet>` (fermeture auto,
+ *    ligne intérieure indentée de 4 espaces, curseur après l'indentation) ;
+ *  - sinon (Titre, fermante, accord…) → la suggestion telle quelle.
+ *  Retourne le texte + l'offset du curseur dans ce texte. */
+export function expandTagSuggestion(suggestion: string): { text: string; cursorOffset: number } {
+  if (!isAutoClosedTag(suggestion)) {
+    return { text: suggestion, cursorOffset: suggestion.length };
+  }
+  const closing = suggestion.replace('<', '</');
+  const text = `${suggestion}\n    \n${closing}`;
+  // Curseur après « <Couplet>\n    » (longueur balise + \n + 4 espaces).
+  return { text, cursorOffset: suggestion.length + 5 };
+}
+
 // ─── Helpers ────────────────────────────────────────────────────────────
 
 /**
  * Récupère le token (mot) en cours d'édition à la position du curseur.
- * Les espaces sont les séparateurs de mots.
+ * Les WHITESPACES sont les séparateurs de mots : espace, mais aussi les
+ * retours à la ligne (\n/\r) et tabulations — indispensable pour les
+ * balises de structure écrites une par ligne (`<Intro>` puis `<` sur la
+ * ligne suivante : le token doit être `<` seul, pas `<Intro>\n<`).
  */
 export function getCurrentToken(text: string, cursor: number): {
   start: number; end: number; token: string;
 } {
+  const isSep = (ch: string) => ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t';
   let start = cursor;
-  while (start > 0 && text[start - 1] !== ' ') start--;
+  while (start > 0 && !isSep(text[start - 1])) start--;
   let end = cursor;
-  while (end < text.length && text[end] !== ' ') end++;
+  while (end < text.length && !isSep(text[end])) end++;
   return { start, end, token: text.slice(start, end) };
 }
 

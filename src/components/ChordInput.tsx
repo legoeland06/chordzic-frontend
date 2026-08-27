@@ -12,7 +12,7 @@
  * pour éviter la duplication avec ChordApp.tsx et ChordDetailModal.tsx.
  */
 import React, { useState, useRef, useCallback } from 'react';
-import { getCurrentToken, getSuggestions, replaceToken } from '../lib/autocomplete';
+import { expandTagSuggestion, getCurrentToken, getSuggestions, replaceToken } from '../lib/autocomplete';
 
 interface ChordInputProps {
   input: string;
@@ -26,14 +26,17 @@ export default function ChordInput({ input, onChange }: ChordInputProps) {
   const [suggestIdx, setSuggestIdx] = useState(0);
   const [suggestToken, setSuggestToken] = useState<{start:number;end:number} | null>(null);
 
-  /** Applique la suggestion sélectionnée : remplace le token + repositionne le curseur. */
+  /** Applique la suggestion sélectionnée : remplace le token + repositionne
+   *  le curseur. Les balises ouvrantes (sauf <Titre>) insèrent aussi leur
+   *  fermeture avec une ligne intérieure indentée de 4 espaces. */
   const applySuggestion = useCallback((suggestion: string) => {
     if (!suggestToken) return;
-    const newInput = replaceToken(input, suggestToken.start, suggestToken.end, suggestion);
+    const { text, cursorOffset } = expandTagSuggestion(suggestion);
+    const newInput = replaceToken(input, suggestToken.start, suggestToken.end, text);
     onChange(newInput);
     setSuggestions([]);
     setSuggestToken(null);
-    const newCursor = suggestToken.start + suggestion.length;
+    const newCursor = suggestToken.start + cursorOffset;
     requestAnimationFrame(() => {
       if (inputRef.current) {
         inputRef.current.focus();
@@ -100,8 +103,8 @@ export default function ChordInput({ input, onChange }: ChordInputProps) {
         onBlur={() => {
           setTimeout(() => { setSuggestions([]); setSuggestToken(null); }, 200);
         }}
-        rows={5}
-        className="w-full bg-gray-800 text-white text-sm font-mono px-4 py-3 rounded-lg border border-gray-700 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-none"
+        rows={9}
+        className="w-full bg-gray-800 text-white text-sm font-mono px-4 py-3 rounded-lg border border-gray-700 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-y min-h-[150px] max-h-[60vh]"
         placeholder={'<Titre>Ma chanson</Titre>\n<Intro>\n4:Cm7 2:FM7 4:G7 4:C\n</Intro>\n** Paroles du couplet'}
       />
 

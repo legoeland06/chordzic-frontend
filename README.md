@@ -412,7 +412,7 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*501 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*506 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
 
@@ -421,7 +421,10 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   structure `<Titre>`/`<Lyrics>`/`<Intro>`/`<Couplet>`/`<Refrain>`/`<Pont>`
   (+ fermetures `</…>`) non parsées en accords et collectées dans
   `grille.sections` (concaténation via `sectionContent`, prêt pour le futur
-  PDF détaillé) ; complétion des balises dans l'éditeur (taper `<`).
+  PDF détaillé) ; complétion des balises (taper `<`) avec **insertion auto de
+  la balise fermante** (sauf `<Titre>`) : ligne intérieure indentée de 4
+  espaces, curseur positionné dedans ; panneau rétractable (chevron) +
+  textarea redimensionnable (9 lignes, resize vertical).
 
 - **v2.8.7 (27/08/2026)** — 🕸️ **GraphChord** : graphe des 24 triades
   insérables au clic (mode Live) — rollUp = variantes au premier plan en

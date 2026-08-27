@@ -94,6 +94,9 @@ export default function ChordApp() {
   /** Panneau LivePiano rétractable en mode Live (comme le panneau Navig) —
    * le contenu reste monté : la reco d'accords continue même replié. */
   const [livePanelOpen, setLivePanelOpen] = useState(true);
+  /** Panneau « Accords & structure » (champ texte) déployé ? — rétractable
+   *  comme le LivePiano ; le contenu reste monté quand replié. */
+  const [chordPanelOpen, setChordPanelOpen] = useState(true);
   /** Mode Live : sélecteur d'instruments (moteur live) ouvert ? */
   const [livePickerOpen, setLivePickerOpen] = useState(false);
   /** Vrai dès qu'un WAV a été rendu en mode Navig (bouton Extract actif). */
@@ -1651,8 +1654,16 @@ export default function ChordApp() {
           />
         ) : (
           <>
-            {/* Saisie des accords */}
-            <ChordInput input={input} onChange={setInput} />
+            {/* Saisie des accords — rétractable (chevron) comme le LivePiano,
+                redimensionnable verticalement ; le parseur ligne par ligne
+                accepte les commentaires ** et les balises de structure. */}
+            <CollapsiblePanel
+              title="📝 Accords & structure"
+              open={chordPanelOpen}
+              onToggle={() => setChordPanelOpen(v => !v)}
+            >
+              <ChordInput input={input} onChange={setInput} />
+            </CollapsiblePanel>
 
             {/* 🎹 Reconnaissance d'accords (mode Live) : piano + badge temps réel + clic = insertion grille.
                 Rétractable (chevron) comme le panneau Navig — le contenu reste
