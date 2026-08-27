@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expandTagSuggestion, getCurrentToken, getSuggestions, isAutoClosedTag, replaceToken } from './autocomplete';
+import { expandTagSuggestion, getCurrentToken, getSuggestions, insertTokenAt, isAutoClosedTag, replaceToken } from './autocomplete';
 
 describe('autocomplete — token courant', () => {
   it('extrait le token à la position du curseur (début/milieu/fin)', () => {
@@ -123,5 +123,36 @@ describe('autocomplete — insertion auto des balises fermantes (demande Eric)',
   it('les fermantes et les accords sont insérés tels quels', () => {
     expect(expandTagSuggestion('</Couplet>')).toEqual({ text: '</Couplet>', cursorOffset: 10 });
     expect(expandTagSuggestion('Cm7')).toEqual({ text: 'Cm7', cursorOffset: 3 });
+  });
+});
+
+describe('autocomplete — insertion AU CURSEUR (LivePiano / GraphChord, demande Eric)', () => {
+  it('curseur dans l\'indentation d\'une balise → le token suit l\'indentation', () => {
+    const text = '<Couplet>\n    \n</Couplet>';
+    // Curseur après les 4 espaces de la ligne intérieure
+    const pos = '<Couplet>\n    '.length;
+    expect(insertTokenAt(text, pos, '1:Cm7')).toBe('<Couplet>\n    1:Cm7\n</Couplet>');
+  });
+
+  it('curseur en fin de chaîne sans espace → séparateur ajouté', () => {
+    expect(insertTokenAt('4:Cm7', 5, '1:F')).toBe('4:Cm7 1:F');
+  });
+
+  it('curseur après un espace → pas de double espace', () => {
+    expect(insertTokenAt('4:Cm7 ', 6, '1:F')).toBe('4:Cm7 1:F');
+  });
+
+  it('curseur au milieu de tokens → espaces des deux côtés', () => {
+    expect(insertTokenAt('4:Cm72:F', 5, '1:F')).toBe('4:Cm7 1:F 2:F');
+  });
+
+  it('curseur en début de chaîne vide ou bornes hors limites → clampé', () => {
+    expect(insertTokenAt('', 0, '1:F')).toBe('1:F');
+    expect(insertTokenAt('4:Cm7', 99, '1:F')).toBe('4:Cm7 1:F');
+    expect(insertTokenAt('4:Cm7', -3, '1:F')).toBe('1:F 4:Cm7');
+  });
+
+  it('curseur après une balise fermante (fin de ligne) → token séparé par espace', () => {
+    expect(insertTokenAt('</Couplet>', 10, '1:C')).toBe('</Couplet> 1:C');
   });
 });

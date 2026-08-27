@@ -11,6 +11,7 @@ import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { Sparkles, Music } from 'lucide-react';
 
 import { parseChord, parseGrille, ChordData } from '../types/chord';
+import { insertTokenAt } from '../lib/autocomplete';
 import { hasPlayableContent, hasSaveableContent } from '../lib/playGuard';
 import type { PianoNote } from '../lib/pianoRollTypes';
 import { AudioEngine, TrackConfig, createTrack } from '../lib/audioEngine';
@@ -1523,14 +1524,26 @@ export default function ChordApp() {
     } catch { /* token invalide : on ignore */ }
   }, [chords]);
 
-  /** Insère l'accord détecté par le ChordDetector à la fin de la grille
-   * (durée par défaut : 1 temps = ronde — une grille construite en jouant
-   * s'écrit en rondes ; éditable ensuite dans la grille).
-   * Fonction stable (aucune dépendance) : le parse debounce existant
-   * (300 ms sur `input`) met à jour la grille automatiquement. */
+  /** Position du curseur du champ d'édition (sync par ChordInput) — les
+   *  insertions LivePiano/GraphChord s'y font au lieu de la fin du champ. */
+  const inputCursorRef = useRef({ start: -1, end: -1 });
+
+  /** Insère l'accord détecté par le ChordDetector À LA POSITION DU CURSEUR
+   *  du champ d'édition (durée par défaut : 1 temps = ronde — une grille
+   *  construite en jouant s'écrit en rondes ; éditable ensuite dans la
+   *  grille). Si le curseur n'a jamais été mesuré (aucune interaction),
+   *  repli : fin de la grille. Fonction stable (aucune dépendance) : le
+   *  parse debounce existant (300 ms sur `input`) met à jour la grille
+   *  automatiquement. */
   const insertDetectedChord = useCallback((label: string) => {
     const token = `1:${label}`;
+    const pos = inputCursorRef.current.start;
     setInput(prev => {
+      // Curseur connu et dans le texte → insertion à cet endroit précis
+      // (respecte l'indentation des balises, ajoute les espaces utiles).
+      if (pos >= 0 && pos <= prev.length) {
+        return insertTokenAt(prev, pos, token);
+      }
       const cur = prev.trim();
       return cur ? `${cur} ${token}` : token;
     });
@@ -1662,7 +1675,7 @@ export default function ChordApp() {
               open={chordPanelOpen}
               onToggle={() => setChordPanelOpen(v => !v)}
             >
-              <ChordInput input={input} onChange={setInput} />
+              <ChordInput input={input} onChange={setInput} cursorRef={inputCursorRef} />
             </CollapsiblePanel>
 
             {/* 🎹 Reconnaissance d'accords (mode Live) : piano + badge temps réel + clic = insertion grille.

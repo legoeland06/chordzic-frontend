@@ -142,3 +142,19 @@ export function replaceToken(
 ): string {
   return text.slice(0, start) + replacement + text.slice(end);
 }
+
+/**
+ * Insère un token (ex: "1:Cm7") à la position du CURSEUR — pas en fin de
+ * chaîne. Gère les espaces autour : ajoute un séparateur avant/après si le
+ * caractère voisin n'en a pas (deux tokens ne se collent jamais), et
+ * respecte l'indentation des balises (curseur après «    » → le token suit
+ * l'indentation, pas d'espace parasite).
+ */
+export function insertTokenAt(text: string, pos: number, token: string): string {
+  const p = Math.max(0, Math.min(pos, text.length));
+  const before = text.slice(0, p);
+  const after = text.slice(p);
+  const needSpaceBefore = before.length > 0 && !/\s$/.test(before);
+  const needSpaceAfter = after.length > 0 && !/^\s/.test(after);
+  return before + (needSpaceBefore ? ' ' : '') + token + (needSpaceAfter ? ' ' : '') + after;
+}

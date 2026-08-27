@@ -17,10 +17,22 @@ import { expandTagSuggestion, getCurrentToken, getSuggestions, replaceToken } fr
 interface ChordInputProps {
   input: string;
   onChange: (val: string) => void;
+  /** Ref partagée vers la position du curseur ({start, end}) — mise à jour à
+   * chaque déplacement/clic/saisie. Permet au parent (insertion LivePiano /
+   * GraphChord) d'insérer AU CURSEUR au lieu de la fin du champ. */
+  cursorRef?: React.MutableRefObject<{ start: number; end: number }>;
 }
 
-export default function ChordInput({ input, onChange }: ChordInputProps) {
+export default function ChordInput({ input, onChange, cursorRef }: ChordInputProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  /** Synchronise la ref partagée avec la sélection courante du textarea. */
+  const syncCursor = useCallback(() => {
+    if (!cursorRef || !inputRef.current) return;
+    cursorRef.current = {
+      start: inputRef.current.selectionStart,
+      end: inputRef.current.selectionEnd,
+    };
+  }, [cursorRef]);
   const [lastChiffrage] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [suggestIdx, setSuggestIdx] = useState(0);
@@ -41,6 +53,7 @@ export default function ChordInput({ input, onChange }: ChordInputProps) {
       if (inputRef.current) {
         inputRef.current.focus();
         inputRef.current.setSelectionRange(newCursor, newCursor);
+        if (cursorRef) cursorRef.current = { start: newCursor, end: newCursor };
       }
     });
   }, [input, suggestToken, onChange]);
@@ -49,6 +62,7 @@ export default function ChordInput({ input, onChange }: ChordInputProps) {
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     onChange(val);
+    syncCursor();
 
     const cursor = e.target.selectionStart ?? val.length;
     const { start, end, token } = getCurrentToken(val, cursor);
@@ -99,6 +113,9 @@ export default function ChordInput({ input, onChange }: ChordInputProps) {
         ref={inputRef}
         value={input}
         onChange={handleInputChange}
+        onSelect={syncCursor}
+        onClick={syncCursor}
+        onKeyUp={syncCursor}
         onKeyDown={handleInputKeyDown}
         onBlur={() => {
           setTimeout(() => { setSuggestions([]); setSuggestToken(null); }, 200);
