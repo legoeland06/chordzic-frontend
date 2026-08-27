@@ -83,10 +83,11 @@ lisible, grosses polices aux traits fins :
   pop/rock…, **type binaire/ternaire**, nombre d'accords) ;
 - **Structure** : chaque section avec son **titre de rubrique COLORÉ par
   type** (Intro bleu nuit, Couplet vert forêt, Refrain violet prune, Pont
-  orange brûlé, Lyrics bleu pétrole — fine ligne assortie) ; **paroles**
-  (lignes `**`) en **vert sapin**, **accords** en monospace encre ; les
-  sections répétées restent distinctes ; les **commentaires hors balises**
-  apparaissent dans une rubrique **NOTES** en fin de document ;
+  orange brûlé, Lyrics bleu pétrole — fine ligne assortie) ; les **accords
+  adoptent la couleur de leur rubrique**, les **paroles** (lignes `**`)
+  restent en **vert sapin** ; les sections répétées restent distinctes ;
+  les **commentaires hors balises** apparaissent dans une rubrique
+  **NOTES** en fin de document ;
 - Sans balises : la **grille d'accords** s'affiche en 2 colonnes ;
 - Pagination automatique, pied de page `page X / Y`.
 

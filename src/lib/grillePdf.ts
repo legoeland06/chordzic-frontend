@@ -175,9 +175,10 @@ export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
         if (!line.content) continue;
         newPageIfNeeded(7);
         if (line.kind === 'chords') {
+          // Les ACCORDS adoptent la couleur de leur rubrique (demande Eric)
           doc.setFont('courier', 'normal');
           doc.setFontSize(12.5);
-          doc.setTextColor(...INK);
+          doc.setTextColor(...color);
         } else {
           // Paroles / commentaires : couleur dédiée (vert sapin)
           doc.setFont('helvetica', 'normal');
