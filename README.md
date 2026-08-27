@@ -53,6 +53,37 @@ sélecteur pour réessayer.
   Mesure, Tempo
 - Mode serveur (MIDI → FluidSynth) ; la sortie du synthé se fait via **▶ MIDI**
 
+### 🕸️ GraphChord — graphe d'accords interactif (mode Live)
+
+Bouton **🕸️** dans le bandeau du PianoLivePanel (mode Live uniquement) : un
+réseau animé de **24 triades** (12 fondamentales × majeur/mineur) reliées par
+leurs notes communes, pour insérer des accords **au clic souris**.
+
+- **RollUp** (molette ↑ sur une triade) : zoom + la famille de **variantes**
+  arrive au **premier plan en couleur ambre vive** (majeur : 16 variantes —
+  maj7, 7, 6, 9, maj9, add9, 69, 13, sus4, sus2, 7sus4, aug, dim, 7b9, 7#9,
+  7#11 ; mineur : 12 — m7, m6, m9, m11, m7b5, madd9, mM7, m69, m7add11,
+  madd4, dim7, m13) pendant que le reste du graphe **s'estompe en
+  arrière-plan** (le parent focalisé reste en pleine lumière). **RollDown**
+  (molette ↓) = retour.
+- **Pré-écoute** : survol maintenu **> 4 s** sur un accord → il est joué
+  **EN BOUCLE** (ronde de 4 temps répétée) avec **toute l'instrumentation**
+  dans le **style contextuel** courant (groove, signature, walking, pistes,
+  volume) — par le moteur MIDI du serveur (`POST /play` avec `seq` →
+  `generate_notes`, le même moteur que le Navig). Un anneau de progression
+  entoure le nœud pendant le chrono ; la boucle s'arrête dès qu'on quitte le
+  nœud (ou qu'on ferme le graphe).
+- **Clic** sur un accord = insertion dans la grille (1 ronde).
+- Molette sur le vide = zoom global · glisser un nœud = le déplacer ·
+  glisser le fond = panorama.
+- Les cercles sont **ajustés au contenu** (`fittedRadius`) : le chiffrage
+  tient entièrement dedans, police réduite pour les labels longs.
+
+Données pures : `src/lib/graphChordData.ts` (24 triades, familles,
+`GRAPH_QUINT_CYCLE` en bémols, `fittedRadius`/`secondaryFontSize`) ; rendu +
+simulation : `src/components/GraphChord.tsx` (forces maison zéro-dépendance,
+liens en courbes de Bézier, zoom/pan interpolés).
+
 ### 📱 Mode Navig. (vue DAW)
 - Panneau supérieur **🎹 Piano / 🎚 Mixer** (rétractable) : le même LivePiano y insère l'accord
   reconnu en **notes** dans la piste cible (celle dont le Piano Roll intégré est ouvert),
@@ -292,7 +323,8 @@ src/
 ├── components/   # ChordApp, ChordGrid, PianoRoll, DawView, PianoLivePanel,
 │                 # LivePiano, LiveSettingsBar, ControlBar, ChordNowModal,
 │                 # LoopControl, ClickControl, PostProdView, PlayheadLine,
-│                 # TransportReadout, HelpModal…
+│                 # TransportReadout, HelpModal, GraphChord (graphe
+│                 # d'accords interactif mode Live)…
 │                 # mpe/         # MPE Modules : MpeMenu (menu du bouton 🎛),
 │                 #              # registry (modules), SeaboardModal, MpeStrip,
 │                 #              # PushPadGrid (module Push 3 — pads)
@@ -300,7 +332,9 @@ src/
 │                 # chordRecognition, pianoRollEngine, playGuard, navPosition,
 │                 # sampleLoop, projectClipboard, postProdEngine, playhead,
 │                 # grilleDoc (sérialisation v3 : buildGrilleDoc, planMigration,
-│                 #              legacyToV3, sanitizeGrilleName)…
+│                 #              legacyToV3, sanitizeGrilleName),
+│                 # graphChordData (24 triades, familles de variantes,
+│                 #              fittedRadius, cycle des quintes)…
 │                 # mpe/         # types, api (/mpe*), gestures (mapping pur)
 └── types/
 ```
@@ -357,9 +391,16 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*457 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*486 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
+
+- **v2.8.7 (27/08/2026)** — 🕸️ **GraphChord** : graphe des 24 triades
+  insérables au clic (mode Live) — rollUp = variantes au premier plan en
+  ambre vif (16 maj / 12 min), arrière-plan estompé, liens en courbes de
+  Bézier, cercles ajustés au contenu (police adaptative), **pré-écoute au
+  survol > 4 s** : l'accord joué **en boucle** avec toute l'instrumentation
+  dans le style contextuel (moteur MIDI serveur).
 
 - **v2.8.6 (27/08/2026)** — 🥁 Piste **Percus** automatique (nouvelle piste
   par défaut, canal 1, kit drums) : générée comme la drums reggae — cycle

@@ -289,15 +289,16 @@ export class AudioEngine {
   }
 
   /**
-   * Joue un accord UNE SEULE FOIS, comme une RONDE (4 temps), avec TOUTE
+   * Joue un accord EN BOUCLE, comme une RONDE (4 temps) répétée, avec TOUTE
    * l'instrumentation et dans la configuration de style CONTEXTUELLE
    * (groove, signature, walking, pistes, volume) — par le moteur MIDI du
    * serveur (`seq` → generate_notes, le même moteur que le Navig).
-   * Utilisé par le GraphChord (survol > 4 s sur un accord).
+   * Utilisé par le GraphChord (survol > 4 s sur un accord) ; la boucle
+   * s'arrête via `stop()` quand le survol se termine.
    */
-  async playChordOnce(chord: ChordData): Promise<void> {
+  async playChordLoop(chord: ChordData): Promise<void> {
     if (this._browserAudio) {
-      // Mode navigateur : aperçu du synthétiseur local, coupé après 1 ronde.
+      // Mode navigateur : aperçu du synthétiseur local en boucle (jusqu'au stop).
       await this.stop();
       await this.browserSynth.playChordPreview(chord, this.tempo, {
         tempo: this.tempo,
@@ -309,9 +310,6 @@ export class AudioEngine {
           drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
         })),
       });
-      const msPerChord = (60000.0 / this.tempo) * 4;
-      await new Promise(r => setTimeout(r, msPerChord));
-      await this.stop();
       return;
     }
     const noteNames = chordToNoteNames(chord);
@@ -322,11 +320,11 @@ export class AudioEngine {
         body: JSON.stringify({
           // `seq` (ChordEv) → le serveur passe par generate_notes : TOUTE
           // l'instrumentation (lead, basse, nappes, drums, accent, percus)
-          // dans le style courant. Une ronde = 4 temps.
+          // dans le style courant. Une ronde = 4 temps, bouclée [0, 4[.
           seq: [{ notes: noteNames, beats: 4.0 }],
           tempo: this.tempo, sig: this.sig,
           pattern: this.drumPattern, groove: this.groove, walking: this.walking,
-          loop_enabled: false,
+          loop_enabled: true,
           master_vol: this.masterVol,
           tracks: this.tracks.map(t => ({
             channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,

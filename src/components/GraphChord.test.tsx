@@ -28,12 +28,13 @@ function renderGraph(
   onPick: (label: string) => void,
   onClose: () => void,
   onPreview?: (label: string) => void,
+  onPreviewStop?: () => void,
 ) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   act(() => {
-    root.render(<GraphChord onPick={onPick} onClose={onClose} onPreview={onPreview} />);
+    root.render(<GraphChord onPick={onPick} onClose={onClose} onPreview={onPreview} onPreviewStop={onPreviewStop} />);
   });
   return { container, root };
 }
@@ -106,6 +107,31 @@ describe('<GraphChord />', () => {
       expect(onPreview).toHaveBeenCalledTimes(1);
       expect(onPreview).toHaveBeenCalledWith('C');
       // Le survol continue : pas de re-déclenchement
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect(onPreview).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('quitter le nœud après le déclenchement → onPreviewStop (coupe la boucle)', () => {
+    vi.useFakeTimers();
+    try {
+      const onPreview = vi.fn();
+      const onPreviewStop = vi.fn();
+      ({ root, container } = renderGraph(() => {}, () => {}, onPreview, onPreviewStop));
+      // Survol stable sur C → la boucle démarre après 4 s
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: -215 }));
+      });
+      act(() => { vi.advanceTimersByTime(4500); });
+      expect(onPreview).toHaveBeenCalledTimes(1);
+      // On quitte le nœud (centre = vide) → la boucle s'arrête
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: 0 }));
+      });
+      expect(onPreviewStop).toHaveBeenCalledTimes(1);
+      // Pas de re-déclenchement sans survol
       act(() => { vi.advanceTimersByTime(5000); });
       expect(onPreview).toHaveBeenCalledTimes(1);
     } finally {

@@ -69,9 +69,11 @@ interface PianoLivePanelProps {
    * compose pas) et le timer repart de zéro à l'arrêt — le dernier accord
    * entendu ne s'injecte jamais tout seul dans la grille après un Stop. */
   playing?: boolean;
-  /** GraphChord : survol > 4 s sur un accord → pré-écoute (ronde, toute
-   * l'instrumentation, style contextuel — moteur MIDI côté parent). */
+  /** GraphChord : survol > 4 s sur un accord → pré-écoute EN BOUCLE (ronde,
+   * toute l'instrumentation, style contextuel — moteur MIDI côté parent). */
   onPreviewChord?: (label: string) => void;
+  /** GraphChord : le survol s'est terminé → coupe la pré-écoute en boucle. */
+  onPreviewStopChord?: () => void;
 }
 
 /** Vrai si deux listes de pitchs sont identiques (évite les re-renders). */
@@ -123,6 +125,7 @@ function PianoLivePanel({
   liveError = null,
   playing = false,
   onPreviewChord,
+  onPreviewStopChord,
 }: PianoLivePanelProps) {
   const [device, setDevice] = useState<string | null>(null);
   const [detected, setDetected] = useState<RecognizedChord | null>(null);
@@ -389,7 +392,7 @@ function PianoLivePanel({
 
       {/* ── GraphChord (mode Live) : graphe interactif — clic = insertion ── */}
       {graphOpen && (
-        <GraphChord onPick={handleGraphPick} onClose={() => setGraphOpen(false)} onPreview={onPreviewChord} />
+        <GraphChord onPick={handleGraphPick} onClose={() => setGraphOpen(false)} onPreview={onPreviewChord} onPreviewStop={onPreviewStopChord} />
       )}
     </div>
   );

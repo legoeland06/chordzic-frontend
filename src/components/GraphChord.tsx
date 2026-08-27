@@ -14,11 +14,11 @@
  *   tandis que le reste du graphe (triades + liens) s'estompe en arrière-plan
  *   nuancé — seul le parent focalisé reste en pleine lumière ;
  * - CLIC sur un accord (triade ou variante) → insertion dans la grille ;
- * - SURVOL MAINTENU > 4 s sur un accord → pré-écoute : l'accord est joué
- *   comme une RONDE avec toute l'instrumentation, dans la configuration de
- *   style contextuelle (groove, signature, walking, pistes) par le moteur
- *   MIDI du serveur — un anneau de progression entoure le nœud pendant le
- *   chrono ;
+ * - SURVOL MAINTENU > 4 s sur un accord → pré-écoute EN BOUCLE : l'accord
+ *   est joué comme une RONDE répétée avec toute l'instrumentation, dans la
+ *   configuration de style contextuelle (groove, signature, walking, pistes)
+ *   par le moteur MIDI du serveur — un anneau de progression entoure le
+ *   nœud pendant le chrono ; la boucle s'arrête dès qu'on quitte le nœud ;
  * - molette sur le vide = zoom global · glisser un nœud = le déplacer ·
  *   glisser le fond = panorama.
  *
@@ -40,9 +40,11 @@ import {
 interface GraphChordProps {
   /** Insère l'accord (chiffrage, ex: "Cm7") dans la grille. */
   onPick: (label: string) => void;
-  /** Survol > 4 s sur un accord → le jouer en ronde (toute l'instrumentation,
+  /** Survol > 4 s sur un accord → le jouer EN BOUCLE (toute l'instrumentation,
    *  style contextuel — câblé au moteur MIDI par le parent). */
   onPreview?: (label: string) => void;
+  /** Arrête la pré-écoute en cours (survol terminé / changement de cible). */
+  onPreviewStop?: () => void;
   /** Ferme le graphe. */
   onClose: () => void;
 }
@@ -165,13 +167,15 @@ function bezierPoint(
 
 // ─── Composant ─────────────────────────────────────────────────────────
 
-function GraphChord({ onPick, onClose, onPreview }: GraphChordProps) {
+function GraphChord({ onPick, onClose, onPreview, onPreviewStop }: GraphChordProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const simRef = useRef<SimState | null>(null);
   const rafRef = useRef<number>(0);
-  /** Callback de pré-écoute via ref (l'effet principal est monté une fois). */
+  /** Callbacks de pré-écoute via refs (l'effet principal est monté une fois). */
   const onPreviewRef = useRef(onPreview);
   useEffect(() => { onPreviewRef.current = onPreview; }, [onPreview]);
+  const onPreviewStopRef = useRef(onPreviewStop);
+  useEffect(() => { onPreviewStopRef.current = onPreviewStop; }, [onPreviewStop]);
   /** Dernier accord inséré (feedback « ✓ » dans le bandeau). */
   const [lastInserted, setLastInserted] = useState<string | null>(null);
   /** Infobulle de survol (label + notes + action). */
@@ -371,7 +375,9 @@ function GraphChord({ onPick, onClose, onPreview }: GraphChordProps) {
         const hit = nodeAt(w.x, w.y);
         const newId = hit ? hit.id : null;
         if (newId !== sim.hoverId) {
-          // Changement de cible (ou sortie) : le chrono de pré-écoute repart.
+          // Changement de cible (ou sortie) : une pré-écoute en boucle sur
+          // l'ancien nœud s'arrête, le chrono du nouveau repart à zéro.
+          if (sim.previewFired) onPreviewStopRef.current?.();
           sim.hoverId = newId;
           sim.hoverSince = newId ? performance.now() : null;
           sim.previewFired = false;
@@ -394,6 +400,7 @@ function GraphChord({ onPick, onClose, onPreview }: GraphChordProps) {
       sim.pan = null;
     };
     const onMouseLeave = () => {
+      if (sim.previewFired) onPreviewStopRef.current?.();
       sim.hoverId = null;
       sim.hoverSince = null;
       sim.previewFired = false;
@@ -752,6 +759,7 @@ function GraphChord({ onPick, onClose, onPreview }: GraphChordProps) {
 
     return () => {
       cancelAnimationFrame(rafRef.current);
+      if (simRef.current?.previewFired) onPreviewStopRef.current?.();
       window.removeEventListener('resize', resize);
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('mousedown', onMouseDown);
@@ -805,7 +813,7 @@ function GraphChord({ onPick, onClose, onPreview }: GraphChordProps) {
       {/* Instructions */}
       <div className="px-4 py-2 bg-gray-900/90 border-t border-gray-800 text-[10px] text-gray-500 shrink-0 flex flex-wrap items-center gap-x-4 gap-y-1">
         <span>🖱️ <b className="text-gray-300">Clic</b> sur un accord = l'insérer (1 ronde)</span>
-        <span>⏱️ <b className="text-gray-300">Survol 4 s</b> = pré-écoute (ronde, toute l'instrumentation)</span>
+        <span>⏱️ <b className="text-gray-300">Survol 4 s</b> = pré-écoute en boucle (toute l'instrumentation)</span>
         <span>⬆️ <b className="text-gray-300">Molette ↑</b> sur une triade = zoom + variantes (Cm7, Cm6…)</span>
         <span>⬇️ <b className="text-gray-300">Molette ↓</b> = revenir</span>
         <span>✋ <b className="text-gray-300">Glisser</b> un nœud = le déplacer · le fond = panorama</span>

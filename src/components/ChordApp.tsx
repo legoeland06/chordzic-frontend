@@ -866,10 +866,10 @@ export default function ChordApp() {
     });
   }, [tempo, volume, tracks, use432, drumPattern, sig, getEngine, walkingBass]);
 
-  /** Pré-écoute GraphChord : survol > 4 s sur un accord → joué en RONDE avec
-   *  toute l'instrumentation, dans le style contextuel (moteur MIDI). Ne
-   *  touche ni à l'état de lecture ni au highlight — c'est une écoute
-   *  ponctuelle. */
+  /** Pré-écoute GraphChord : survol > 4 s sur un accord → joué EN BOUCLE
+   *  avec toute l'instrumentation, dans le style contextuel (moteur MIDI).
+   *  Ne touche ni à l'état de lecture ni au highlight — c'est une écoute
+   *  ponctuelle ; `stopGraphPreview` coupe la boucle quand le survol cesse. */
   const previewGraphChord = useCallback(async (label: string) => {
     const engine = await getEngine();
     if (!engine) return;
@@ -886,11 +886,17 @@ export default function ChordApp() {
     engine.setPattern(drumPattern); engine.setSig(sig);
     try {
       const c = parseChord(label);
-      await engine.playChordOnce(c);
+      await engine.playChordLoop(c);
     } catch (e) {
       console.warn('Pré-écoute GraphChord :', e);
     }
   }, [tempo, volume, tracks, use432, drumPattern, sig, getEngine, walkingBass]);
+
+  /** Coupe la pré-écoute GraphChord (le survol s'est terminé). */
+  const stopGraphPreview = useCallback(async () => {
+    const engine = await getEngine();
+    engine?.stop();
+  }, [getEngine]);
 
   const play = useCallback(async (startAtBeats = 0, renderer?: Renderer) => {
     const engine = await getEngine();
@@ -1666,6 +1672,7 @@ export default function ChordApp() {
                 liveError={liveError}
                 playing={playing}
                 onPreviewChord={previewGraphChord}
+                onPreviewStopChord={stopGraphPreview}
               />
             </CollapsiblePanel>
 
