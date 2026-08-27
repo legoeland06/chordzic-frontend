@@ -4,7 +4,7 @@
  *
  * Évite la triple duplication de cette logique dans 3 fichiers.
  */
-import { QUALITY_INTERVALS } from '../types/chord';
+import { CHORD_SECTION_TAGS, QUALITY_INTERVALS } from '../types/chord';
 
 // Regex pour extraire fondamentale + qualité d'un nom d'accord
 const NOTE_PATTERN = /^([A-G][#b]?)(.*)/;
@@ -15,6 +15,12 @@ const NOTE_PATTERN = /^([A-G][#b]?)(.*)/;
 export const QUALITY_NAMES = Object.keys(QUALITY_INTERVALS)
   .filter(k => k && k !== 'M' && k !== '')
   .sort((a, b) => a.length - b.length || a.localeCompare(b));
+
+/** Balises de structure proposées par l'éditeur : ouvrantes ET fermantes
+ *  (`<Intro>` / `</Intro>`…) — la complétion évite les fautes de frappe. */
+export const SECTION_TAG_SUGGESTIONS: string[] = CHORD_SECTION_TAGS.flatMap(
+  tag => [`<${tag}>`, `</${tag}>`],
+);
 
 // ─── Helpers ────────────────────────────────────────────────────────────
 
@@ -43,6 +49,21 @@ export function getCurrentToken(text: string, cursor: number): {
 export function getSuggestions(token: string, lastChordChiffrage: string): string[] {
   if (!token || token === ' ') return [];
   const trimmed = token.trim();
+
+  // Cas 0 : balise de structure — l'utilisateur tape « < » → proposer
+  // <Titre>, </Titre>, <Intro>, </Intro>… (ouvrantes + fermantes) ; « </Re »
+  // ne propose que les fermantes ; « <Int » propose <Intro> ET </Intro>.
+  if (trimmed.startsWith('<')) {
+    const closing = trimmed.startsWith('</');
+    const partial = (closing ? trimmed.slice(2) : trimmed.slice(1)).toLowerCase();
+    return SECTION_TAG_SUGGESTIONS
+      .filter(s => {
+        // « </… » ne propose que les fermantes ; « <… » propose les deux formes.
+        if (closing && !s.startsWith('</')) return false;
+        return s.slice(1, -1).replace(/^\//, '').toLowerCase().startsWith(partial);
+      })
+      .slice(0, 12);
+  }
 
   // Cas 1 : "4:Cm" → proposer les complétions de qualité
   if (trimmed.includes(':')) {

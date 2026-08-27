@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { durationLabel, parseChord, parseGrille, parseRepeat } from '../types/chord';
+import {
+  CHORD_SECTION_TAGS,
+  durationLabel,
+  isCommentLine,
+  parseChord,
+  parseGrille,
+  parseRepeat,
+  sectionContent,
+  stripSectionTags,
+} from '../types/chord';
 
 describe('parseChord — chiffrage d’affichage propre', () => {
   it('plus de « / » quand aucune basse alternative n’est spécifiée', () => {
@@ -158,5 +167,69 @@ describe('durationLabel — figures rythmiques des mentions discrètes', () => {
   it('valeurs sans figure standard → « N par mesure »', () => {
     expect(durationLabel(5)).toBe('5 par mesure');
     expect(durationLabel(7)).toBe('7 par mesure');
+  });
+});
+
+describe('commentaires ** — lignes ignorées (demande Eric)', () => {
+  it('isCommentLine : commence par ** (avec ou sans espaces avant)', () => {
+    expect(isCommentLine('** Couplet 1 : paroles...')).toBe(true);
+    expect(isCommentLine('**Paroles sans espace')).toBe(true);
+    expect(isCommentLine('   ** indentation')).toBe(true);
+    expect(isCommentLine('4:Cm7')).toBe(false);
+    expect(isCommentLine('* simple étoile')).toBe(false);
+  });
+
+  it('une grille avec des lignes ** ne produit AUCUNE erreur ni accord', () => {
+    const g = parseGrille('** Couplet 1\n** Quand le jour se lève\n4:Cm7');
+    expect(g.chords.map(c => c.chiffrage)).toEqual(['Cm7']);
+  });
+
+  it('les lyrics ** ne perturbent pas les accords autour', () => {
+    const g = parseGrille('4:Cm7\n** Paroles du refrain\n2:F 2:G\n** Fin');
+    expect(g.chords.map(c => c.chiffrage)).toEqual(['Cm7', 'F', 'G']);
+  });
+});
+
+describe('balises de structure <...> — ignorées + sections (demande Eric)', () => {
+  it('les balises seules sur une ligne sont ignorées (aucune erreur)', () => {
+    const g = parseGrille('<Intro>\n4:C\n</Intro>\n<Couplet>\n4:F 4:G\n</Couplet>');
+    expect(g.chords.map(c => c.chiffrage)).toEqual(['C', 'F', 'G']);
+  });
+
+  it('les 6 balises connues sont reconnues (ouvrantes + fermantes)', () => {
+    expect(CHORD_SECTION_TAGS).toEqual(['Titre', 'Lyrics', 'Intro', 'Couplet', 'Refrain', 'Pont']);
+    const g = parseGrille('<Titre>Ma chanson</Titre>\n<Lyrics>paroles</Lyrics>\n<Intro>4:C</Intro>\n<Couplet>4:F</Couplet>\n<Refrain>4:G</Refrain>\n<Pont>4:Am</Pont>');
+    expect(g.sections?.map(s => s.tag)).toEqual(['Titre', 'Lyrics', 'Intro', 'Couplet', 'Refrain', 'Pont']);
+    // Le contenu entre balises est du TEXTE (structure), jamais des accords
+    expect(g.chords.length).toBe(0);
+    expect(sectionContent(g.sections, 'Titre')).toBe('Ma chanson');
+  });
+
+  it('une ligne AVEC balise = contenu texte de la section (pas d\'accords)', () => {
+    const g = parseGrille('<Intro> 4:Cm7 2:F\n4:G7 4:C </Intro>');
+    expect(g.chords.length).toBe(0); // la ligne balisée n\'est pas parsée en accords
+    expect(g.sections).toEqual([
+      { tag: 'Intro', lines: ['4:Cm7 2:F', '4:G7 4:C'] },
+    ]);
+  });
+
+  it('les sections sont répétables et sectionContent CONCATÈNE', () => {
+    const g = parseGrille(
+      '<Couplet>\n** Quand le jour se lève\n4:C 4:F\n</Couplet>\n' +
+      '<Couplet>\n** Et la nuit retombe\n4:G 4:C\n</Couplet>',
+    );
+    expect(g.sections?.filter(s => s.tag === 'Couplet')).toHaveLength(2);
+    expect(sectionContent(g.sections, 'Couplet')).toBe(
+      'Quand le jour se lève\n4:C 4:F\nEt la nuit retombe\n4:G 4:C',
+    );
+  });
+
+  it('une balise sans fermeture est close en fin de texte', () => {
+    const g = parseGrille('<Intro>\n4:C');
+    expect(g.sections).toEqual([{ tag: 'Intro', lines: ['4:C'] }]);
+  });
+
+  it('stripSectionTags retire les balises (mélangées aux accords)', () => {
+    expect(stripSectionTags('<Intro> 4:Cm7 </Intro>').trim()).toBe('4:Cm7');
   });
 });

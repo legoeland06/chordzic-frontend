@@ -53,6 +53,25 @@ sélecteur pour réessayer.
   Mesure, Tempo
 - Mode serveur (MIDI → FluidSynth) ; la sortie du synthé se fait via **▶ MIDI**
 
+### 📝 Champ d'édition des accords — commentaires, balises & complétion
+
+Le champ texte des accords (mode Live) est parsé **ligne par ligne** et
+accepte, en plus des accords (`4:Cm7 2:FM7 4:G7 4:C`) :
+
+- **Commentaires** : toute ligne commençant par `**` (ex: les lyrics) est
+  ignorée par le parseur — aucune erreur, pratique pour garder les paroles
+  sous les accords ;
+- **Balises de structure** : `<Titre>`, `<Lyrics>`, `<Intro>`, `<Couplet>`,
+  `<Refrain>`, `<Pont>` et leurs fermetures `</…>` — elles ne sont pas
+  parsées comme des accords, peuvent se répéter, et leur contenu est
+  collecté dans `grille.sections` (concaténable via `sectionContent`) pour
+  le futur PDF détaillé (lyrics + accords + structure) ;
+- **Complétion** : taper `<` dans l'éditeur propose les balises ouvrantes ET
+  fermantes (Tab/Entrée pour valider, ↑↓ pour naviguer) ;
+- **Règles** : une ligne SANS balise = ligne d'accords (une ligne invalide
+  reste une erreur signalée) ; une ligne AVEC balise = contenu texte de la
+  section (jamais parsé comme accord).
+
 ### 🕸️ GraphChord — graphe d'accords interactif (mode Live)
 
 Bouton **🕸️** dans le bandeau du PianoLivePanel (mode Live uniquement) : un
@@ -393,9 +412,16 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*488 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*501 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
+
+- **v2.9.0 (27/08/2026)** — 📝 **Champ d'édition enrichi** : parseur LIGNE
+  PAR LIGNE — commentaires `**` (lyrics) ignorés sans erreur, balises de
+  structure `<Titre>`/`<Lyrics>`/`<Intro>`/`<Couplet>`/`<Refrain>`/`<Pont>`
+  (+ fermetures `</…>`) non parsées en accords et collectées dans
+  `grille.sections` (concaténation via `sectionContent`, prêt pour le futur
+  PDF détaillé) ; complétion des balises dans l'éditeur (taper `<`).
 
 - **v2.8.7 (27/08/2026)** — 🕸️ **GraphChord** : graphe des 24 triades
   insérables au clic (mode Live) — rollUp = variantes au premier plan en

@@ -32,6 +32,49 @@ export interface GrilleData {
   chords: ChordData[];
   /** Notes de piano personnalisées par canal MIDI (clé = numéro de canal). */
   pianoNotes?: Record<number, PianoNote[]>;
+  /** Structure du morceau (balises <Intro>, <Couplet>… du champ d'édition) —
+   *  utilisée pour le PDF détaillé (lyrics + accords + structure). */
+  sections?: GrilleSection[];
+}
+
+// ─── Balises de structure du champ d'édition ────────────────────────────
+
+/** Balises de structure reconnues dans le champ d'édition : ouvrantes
+ *  `<Titre>`, `<Lyrics>`, `<Intro>`, `<Couplet>`, `<Refrain>`, `<Pont>` et
+ *  leurs fermetures `</…>`. Elles ne sont PAS parsées comme des accords ;
+ *  l'éditeur les propose en complétion (voir lib/autocomplete.ts).
+ *  Une balise peut se répéter : son contenu sera concaténé si besoin
+ *  (sectionContent). */
+export const CHORD_SECTION_TAGS = ['Titre', 'Lyrics', 'Intro', 'Couplet', 'Refrain', 'Pont'] as const;
+
+/** Une section de structure : le tag (sans < >) + ses lignes de contenu
+ *  (accords et/ou lyrics — les lignes `**` sont conservées telles quelles). */
+export interface GrilleSection {
+  tag: string;
+  lines: string[];
+}
+
+/** Vrai si la ligne est un COMMENTAIRE (commence par `**` après les espaces) :
+ *  elle n'est pas traitée par le parseur d'accords (aucune erreur) — pratique
+ *  pour les lyrics. */
+export function isCommentLine(line: string): boolean {
+  return /^\s*\*\*/.test(line);
+}
+
+/** Retire les balises `<…>` / `</…>` d'une ligne (gardée pour le contenu des
+ *  sections ; le parseur d'accords, lui, ne voit que les tokens restants). */
+export function stripSectionTags(line: string): string {
+  return line.replace(/<\/?[A-Za-z][A-Za-z0-9]*>/g, ' ');
+}
+
+/** Contenu CONCATÉNÉ d'un tag (toutes les occurrences, ex: tous les
+ *  <Couplet> du morceau) — prêt pour le PDF détaillé. */
+export function sectionContent(sections: GrilleSection[] | undefined, tag: string): string {
+  return (sections ?? [])
+    .filter(s => s.tag === tag)
+    .flatMap(s => s.lines)
+    .filter(l => l.trim() !== '')
+    .join('\n');
 }
 
 // ─── Mapping notes → MIDI ──────────────────────────────────────────────
@@ -286,22 +329,72 @@ function resolveQuality(q: string): number[] {
  * Parse une grille complète (espacement des accords).
  * Format : "4:Cm7 4:F7 2:G7 4:C".
  *
+ * Traitement LIGNE PAR LIGNE (demande Eric 27/08) :
+ * - les lignes de COMMENTAIRE (commençant par `**`, ex: lyrics) sont ignorées
+ *   par le parseur — aucune erreur ;
+ * - les BALISES de structure (`<Intro>`, `</Couplet>`…) sont ignorées comme
+ *   accords et collectées dans `sections` (répétables, contenu concaténable) ;
+ * - le reste est parsé comme avant (accords + répétitions xN + silences).
+ *
  * La notation de répétition « xN » est supportée : "2:Cm7x3" est
  * équivalent à "2:Cm7 2:Cm7 2:Cm7" (N ≥ 1 ; x0 est clampé à 1).
  */
 export function parseGrille(input: string, tempo: number = 120): GrilleData {
-  const parts = input.trim().split(/\s+/);
+  if (!input.trim()) throw new Error('Grille vide');
   const chords: ChordData[] = [];
-  for (const p of parts) {
-    const { base, repeat } = parseRepeat(p);
-    const c = parseChord(base);
-    for (let i = 0; i < repeat; i++) {
-      // Copie profonde : chaque occurrence est indépendante (notes et
-      // midiValues ne sont jamais mutés, mais autant être propre).
-      chords.push({ ...c, notes: [...c.notes], midiValues: [...c.midiValues] });
+  const sections: GrilleSection[] = [];
+  let current: GrilleSection | null = null;
+
+  for (const rawLine of input.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    // Commentaire (lyrics…) : ignoré par le parseur d'accords, conservé
+    // dans la section courante (le futur PDF l'affiche sous les accords).
+    if (isCommentLine(line)) {
+      if (current) current.lines.push(line.replace(/^\s*\*\*\s*/, ''));
+      continue;
+    }
+
+    // Ligne avec balise(s) = ligne de STRUCTURE : les balises ouvrent/ferment
+    // les sections dans l'ordre, le texte entre elles est le contenu de la
+    // section (ex: <Titre>Ma chanson</Titre> ou « 4:G7 4:C </Intro> ») —
+    // JAMAIS parsé comme accord. Les lignes sans balise sont des lignes
+    // d'ACCORDS (ou une erreur).
+    if (/<\/?[A-Za-z][A-Za-z0-9]*>/.test(line)) {
+      const segRe = /<(\/?)([A-Za-z][A-Za-z0-9]*)>|([^<]+)/g;
+      let m: RegExpExecArray | null;
+      while ((m = segRe.exec(line)) !== null) {
+        if (m[0].startsWith('<')) {
+          if (m[1] === '/') {
+            if (current) { sections.push(current); current = null; }
+          } else {
+            if (current) sections.push(current);
+            current = { tag: m[2], lines: [] };
+          }
+        } else {
+          const text = m[3].trim();
+          if (text && current) current.lines.push(text);
+        }
+      }
+      continue;
+    }
+
+    // Ligne d'accords : contenu ajouté à la section courante + tokens.
+    if (current) current.lines.push(line);
+    for (const p of line.split(/\s+/)) {
+      if (!p) continue;
+      const { base, repeat } = parseRepeat(p);
+      const c = parseChord(base);
+      for (let i = 0; i < repeat; i++) {
+        // Copie profonde : chaque occurrence est indépendante (notes et
+        // midiValues ne sont jamais mutés, autant être propre).
+        chords.push({ ...c, notes: [...c.notes], midiValues: [...c.midiValues] });
+      }
     }
   }
-  return { titre: 'Session', tempo, chords };
+  if (current) sections.push(current);
+  return { titre: 'Session', tempo, chords, sections };
 }
 
 /**

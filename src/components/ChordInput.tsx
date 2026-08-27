@@ -86,7 +86,9 @@ export default function ChordInput({ input, onChange }: ChordInputProps) {
       {/* Label descriptif */}
       <label className="text-xs text-gray-500 mb-2 block font-mono">
         Accords (ex: 4:Cm7 2:FM7 4:G7 4:C) —{' '}
-        <span className="text-blue-400">Tab</span> pour compléter
+        <span className="text-blue-400">Tab</span> pour compléter ·{' '}
+        <span className="text-emerald-400">**</span> = commentaire ·{' '}
+        <span className="text-amber-400">&lt;Intro&gt; &lt;Couplet&gt;…</span> = structure
       </label>
 
       {/* Zone de texte */}
@@ -100,7 +102,7 @@ export default function ChordInput({ input, onChange }: ChordInputProps) {
         }}
         rows={5}
         className="w-full bg-gray-800 text-white text-sm font-mono px-4 py-3 rounded-lg border border-gray-700 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-none"
-        placeholder="4:Cm7 2:FM7 4:G7 4:C"
+        placeholder={'<Titre>Ma chanson</Titre>\n<Intro>\n4:Cm7 2:FM7 4:G7 4:C\n</Intro>\n** Paroles du couplet'}
       />
 
       {/* Dropdown de suggestions */}

@@ -55,3 +55,36 @@ describe('autocomplete — suggestions', () => {
     expect(getSuggestions('zzz', 'Cm7')).toEqual([]);
   });
 });
+
+describe('autocomplete — balises de structure (<Intro>…, demande Eric)', () => {
+  it('taper « < » propose les 6 ouvrantes + 6 fermantes', () => {
+    const s = getSuggestions('<', '');
+    expect(s).toContain('<Titre>');
+    expect(s).toContain('</Titre>');
+    expect(s).toContain('<Intro>');
+    expect(s).toContain('</Intro>');
+    expect(s).toContain('<Couplet>');
+    expect(s).toContain('</Couplet>');
+    expect(s).toContain('<Refrain>');
+    expect(s).toContain('</Refrain>');
+    expect(s).toContain('<Pont>');
+    expect(s).toContain('</Pont>');
+    expect(s).toContain('<Lyrics>');
+    expect(s).toContain('</Lyrics>');
+  });
+
+  it('taper « <Int » propose <Intro> et </Intro>', () => {
+    const s = getSuggestions('<Int', '');
+    expect(s).toEqual(['<Intro>', '</Intro>']);
+  });
+
+  it('taper « </Re » propose la fermeture </Refrain>', () => {
+    const s = getSuggestions('</Re', '');
+    expect(s).toEqual(['</Refrain>']);
+  });
+
+  it('taper « <Couplet » insensible à la casse → <Couplet> et </Couplet>', () => {
+    const s = getSuggestions('<couplet', '');
+    expect(s).toEqual(['<Couplet>', '</Couplet>']);
+  });
+});
