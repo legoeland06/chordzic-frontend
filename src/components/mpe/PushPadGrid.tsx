@@ -216,6 +216,25 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
     }
   }, []);
 
+  /** Arme un pad pour le prochain battement côté SERVEUR : la commande part
+   * ANTICIPÉE (SERVER_PLAY_LEAD_S) pour arriver pile au beat. */
+  const armServerPad = useCallback((index: number) => {
+    const player = playerRef.current;
+    const slot = slots[index];
+    if (!player || !slot?.file) return;
+    setArmed(prev => {
+      const n = new Set(prev);
+      n.add(index);
+      return n;
+    });
+    const delayMs = Math.max(0, (player.nextBeatTime() - player.currentTime() - SERVER_PLAY_LEAD_S) * 1000);
+    const timer = window.setTimeout(() => {
+      serverTimersRef.current.delete(index);
+      void triggerPadServer(slot.file!, volume * 100, loop);
+    }, delayMs);
+    serverTimersRef.current.set(index, timer);
+  }, [slots, volume, loop]);
+
   /**
    * Déclenche un pad selon le chemin de lecture :
    * - navigateur : Web Audio local (métronome + quantification exacte) ;
@@ -233,17 +252,7 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
         void triggerPadServer(slot.file, volume * 100, loop); // coup d'ancre
         return;
       }
-      setArmed(prev => {
-        const n = new Set(prev);
-        n.add(index);
-        return n;
-      });
-      const delayMs = Math.max(0, (player.nextBeatTime() - player.currentTime() - SERVER_PLAY_LEAD_S) * 1000);
-      const timer = window.setTimeout(() => {
-        serverTimersRef.current.delete(index);
-        void triggerPadServer(slot.file!, volume * 100, loop);
-      }, delayMs);
-      serverTimersRef.current.set(index, timer);
+      armServerPad(index);
       return;
     }
     const res = player.playQuantized(index, tempo, loop);
@@ -254,19 +263,45 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
         return n;
       });
     }
-  }, [playMode, slots, volume, loop]);
+  }, [playMode, slots, volume, loop, armServerPad]);
 
-  /** Déclenche un GROUPE de pads simultanément (Mixture : en plus des pads
-   * déjà lancés · Single : le groupe coupe tout le reste et se lance seul). */
+  /** Déclenche un GROUPE de pads SIMULTANÉMENT (comme un seul pad) :
+   * - Mix : le groupe se MIXE avec ceux déjà lancés (polyphonique) ;
+   * - Single : le groupe coupe tout le reste et se lance seul ;
+   * - au PREMIER lancement (métronome à l'arrêt), TOUS les pads du groupe
+   *   jouent au même instant (pas seulement le premier) ;
+   * - métronome en route → le groupe entier est armé pour le même beat. */
   const playPadGroup = useCallback((indices: number[]) => {
-    if (indices.length === 0) return;
+    const player = playerRef.current;
+    const valid = indices.filter(i => slots[i]?.file);
+    if (valid.length === 0 || !player) return;
     if (gameMode === 'single') {
       // Single : le groupe est un pad UNIQUE — il coupe tous les autres
-      playerRef.current?.stopAll();
+      player.stopAll();
       void stopPadServer();
     }
-    for (const idx of indices) playPad(idx);
-  }, [gameMode, playPad]);
+    if (playMode === 'server') {
+      if (!player.isMetronomeRunning()) {
+        // Départ simultané : le métronome démarre au tempo du groupe et
+        // TOUS les pads jouent immédiatement (coup d'ancre groupé).
+        player.startMetronome(slots[valid[0]]!.tempo ?? 120);
+        for (const idx of valid) void triggerPadServer(slots[idx]!.file!, volume * 100, loop);
+        return;
+      }
+      for (const idx of valid) armServerPad(idx);
+      return;
+    }
+    // Navigateur : tous les pads du groupe démarrent ensemble (immédiat
+    // ou au même prochain battement selon l'état du métronome).
+    const res = player.playGroup(valid, slots[valid[0]]!.tempo ?? 120, loop);
+    if (res === 'armed') {
+      setArmed(prev => {
+        const n = new Set(prev);
+        for (const idx of valid) n.add(idx);
+        return n;
+      });
+    }
+  }, [gameMode, playMode, slots, volume, loop, armServerPad]);
 
   // ── Clic sur un pad : peinture, groupage, groupe ou déclenchement ──
   const onPadClick = useCallback((index: number) => {

@@ -554,6 +554,35 @@ export class PadPlayer {
     return 'armed';
   }
 
+  /**
+   * Déclenche un GROUPE de pads SIMULTANÉMENT (comme un seul pad) :
+   * - métronome à l'arrêt → il démarre au tempo donné et TOUS les pads du
+   *   groupe jouent IMMÉDIATEMENT, au même instant (départ zéro décalage) ;
+   * - métronome en route → TOUS les pads sont ARMÉS et joueront au MÊME
+   *   prochain battement (quantification groupée — un seul beat déclenche
+   *   tout le groupe).
+   * Retourne 'immediate' (départ immédiat) ou 'armed' (prochain beat).
+   */
+  playGroup(indices: number[], tempo: number, loop = true): 'immediate' | 'armed' {
+    const valid = indices.filter(i => this.buffers[i]);
+    if (valid.length === 0) return 'armed';
+    if (!this.running) {
+      this.startMetronome(tempo);
+      for (const i of valid) this.playAt(i, 0, loop);
+      return 'immediate';
+    }
+    for (const i of valid) {
+      this.armed.add(i);
+      // Pré-chauffe des buffers de boucle alignés (aucune copie au beat).
+      if (loop) {
+        const buf = this.buffers[i];
+        if (buf) this.loopBufferFor(i, buf, this.bpm);
+      }
+    }
+    this.armedLoop = loop;
+    return 'armed';
+  }
+
   /** Programme le prochain beat : clic métronome + pads armés. */
   private scheduleBeat(): void {
     const when = this.nextBeat;

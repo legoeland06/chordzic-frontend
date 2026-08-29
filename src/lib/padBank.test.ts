@@ -245,6 +245,58 @@ describe('PadPlayer — métronome & quantification', () => {
     player.stopMetronome();
   });
 
+  it('playGroup : premier lancement → TOUS les pads du groupe jouent au MÊME instant', () => {
+    vi.useFakeTimers();
+    const { ctx, sources } = makeCtx();
+    const player = new PadPlayer(ctx);
+    player.buffers[0] = {} as AudioBuffer;
+    player.buffers[2] = {} as AudioBuffer;
+    const res = player.playGroup([0, 2], 132);
+    expect(res).toBe('immediate');
+    expect(player.isMetronomeRunning()).toBe(true);
+    expect(player.bpm).toBe(132); // tempo du groupe (premier pad)
+    // Deux sources créées, calées au MÊME instant (0 = maintenant) : aucun
+    // pad du groupe n'attend le battement suivant.
+    expect(sources).toHaveLength(2);
+    expect(sources[0].start).toHaveBeenCalledWith(0);
+    expect(sources[1].start).toHaveBeenCalledWith(0);
+    player.stopMetronome();
+  });
+
+  it('playGroup : métronome en route → tout le groupe ARMÉ, joué au MÊME battement', () => {
+    vi.useFakeTimers();
+    const { ctx, sources } = makeCtx();
+    const player = new PadPlayer(ctx);
+    player.buffers[0] = {} as AudioBuffer;
+    player.buffers[1] = {} as AudioBuffer;
+    player.buffers[3] = {} as AudioBuffer;
+    player.playQuantized(0, 120); // ancre, métronome démarré (nextBeat = 0.04)
+    const res = player.playGroup([1, 3], 120);
+    expect(res).toBe('armed');
+    expect(player.isArmed(1)).toBe(true);
+    expect(player.isArmed(3)).toBe(true);
+    ctx.currentTime = 0.6;
+    vi.advanceTimersByTime(30); // un tick du scheduler
+    expect(player.isArmed(1)).toBe(false);
+    expect(player.isArmed(3)).toBe(false);
+    // Les 2 pads du groupe ont joué au MÊME battement (0.54), pas l'un
+    // après l'autre.
+    const groupStarts = sources.filter(s => (s.start.mock.calls[0] ?? [])[0] === 0.54);
+    expect(groupStarts).toHaveLength(2);
+    player.stopMetronome();
+  });
+
+  it('playGroup : aucun buffer chargé → rien ne démarre (armed, métronome intact)', () => {
+    vi.useFakeTimers();
+    const { ctx, sources } = makeCtx();
+    const player = new PadPlayer(ctx);
+    const res = player.playGroup([0, 1], 120);
+    expect(res).toBe('armed');
+    expect(player.isMetronomeRunning()).toBe(false);
+    expect(sources).toHaveLength(0);
+    player.stopMetronome();
+  });
+
   it('métronome audible : un clic est programmé à chaque battement (accent au temps 1)', () => {
     vi.useFakeTimers();
     const { ctx, sources } = makeCtx();
