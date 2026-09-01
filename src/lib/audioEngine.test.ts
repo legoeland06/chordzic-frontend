@@ -83,3 +83,108 @@ describe('AudioEngine.playGrille — RÈGLE LOCATORS (repeat = [L, R[ uniquement
     vi.unstubAllGlobals();
   });
 });
+
+describe('AudioEngine — config & pistes (sendConfig → POST /config)', () => {
+  const fetchMock = vi.fn();
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  const lastConfigBody = () => {
+    const calls = fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/config'));
+    expect(calls.length).toBeGreaterThan(0);
+    const call = calls[calls.length - 1];
+    return JSON.parse(String((call as [string, RequestInit])[1].body));
+  };
+
+  it('setTempo envoie le tempo au backend (le rendu suit)', () => {
+    fetchMock.mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const engine = new AudioEngine();
+    engine.setTempo(133);
+    expect(lastConfigBody().tempo).toBe(133);
+  });
+
+  it('setGroove/setPattern/setSig propagent la config musicale', () => {
+    fetchMock.mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const engine = new AudioEngine();
+    engine.setGroove('binaire');
+    engine.setPattern('reggae');
+    engine.setSig('7/8');
+    const b = lastConfigBody();
+    expect(b.groove).toBe('binaire');
+    expect(b.pattern).toBe('reggae');
+    expect(b.sig).toBe('7/8');
+  });
+
+  it('setTrack mute envoie la piste mutée (le backend coupe le son)', () => {
+    fetchMock.mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const engine = new AudioEngine();
+    engine.setTrack(1, { channel: 1, label: 'Percus', program: 0, volume: 80, mute: true, drums: true });
+    const b = lastConfigBody();
+    const percus = b.tracks.find((t: { channel: number }) => t.channel === 1);
+    expect(percus).toBeDefined();
+    expect(percus.mute).toBe(true);
+    expect(percus.drums).toBe(true);
+  });
+
+  it('addTrack/removeTrack : la liste envoyée suit le DAW', () => {
+    fetchMock.mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const engine = new AudioEngine();
+    engine.addTrack({ channel: 5, label: 'Piste 5', program: 80, volume: 60, mute: false });
+    const added = lastConfigBody();
+    expect(added.tracks.some((t: { channel: number }) => t.channel === 5)).toBe(true);
+    engine.removeTrack(5);
+    const removed = lastConfigBody();
+    expect(removed.tracks.some((t: { channel: number }) => t.channel === 5)).toBe(false);
+    // Les canaux par défaut sont toujours là (jamais de piste perdue).
+    expect(removed.tracks.map((t: { channel: number }) => t.channel).sort((a: number, b: number) => a - b))
+      .toEqual([0, 2, 3, 4, 9]);
+  });
+});
+
+describe('AudioEngine.playGrille — TOUTES LES PISTES JOUENT (règle Eric 01/09)', () => {
+  it('envoie la liste EXACTE des pistes du DAW (dont la PERCUS canal 1 drums) au /play', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const engine = new AudioEngine();
+    // Même liste que DEFAULT_TRACKS (ChordApp) : 6 pistes dont la PERCUS.
+    engine.tracks = [
+      { channel: 0, label: 'Lead',    program: 51, volume: 60, mute: false },
+      { channel: 1, label: 'Percus',  program: 0,  volume: 80, mute: false, drums: true },
+      { channel: 2, label: 'Bass',    program: 33, volume: 70, mute: false },
+      { channel: 3, label: 'Nappes',  program: 48, volume: 60, mute: false },
+      { channel: 4, label: 'Accent',  program: 2,  volume: 50, mute: false },
+      { channel: 9, label: 'Drums',   program: 1,  volume: 90, mute: false, drums: true },
+    ];
+    const grille = { titre: 'T', tempo: 120, chords: [parseChord('4:Cm7'), parseChord('4:F')] };
+
+    const p = engine.playGrille(grille);
+    await new Promise(r => setTimeout(r, 10));
+    const playCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play'));
+    expect(playCall).toBeDefined();
+    const body = JSON.parse(String((playCall as [string, RequestInit])[1].body));
+
+    // Les 6 canaux partent en lecture, aucun n'est filtré.
+    expect(body.tracks).toHaveLength(6);
+    expect(body.tracks.map((t: { channel: number }) => t.channel).sort((a: number, b: number) => a - b))
+      .toEqual([0, 1, 2, 3, 4, 9]);
+    // PERCUS : présente, drums, NON mutée → elle sera jouée.
+    const percus = body.tracks.find((t: { channel: number }) => t.channel === 1);
+    expect(percus).toBeDefined();
+    expect(percus.drums).toBe(true);
+    expect(percus.mute).toBe(false);
+    expect(percus.volume).toBe(80);
+    // Aucune piste mutée par défaut : tout le DAW joue.
+    expect(body.tracks.every((t: { mute: boolean }) => t.mute === false)).toBe(true);
+
+    await engine.stop();
+    await p.catch(() => {});
+    vi.unstubAllGlobals();
+  });
+});
