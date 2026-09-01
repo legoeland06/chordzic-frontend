@@ -49,6 +49,7 @@ import {
   normalizeSampleLoop,
   beatsPerBarOf,
   fileNameOf,
+  isLightEntry,
   GrilleEntry,
   GrilleDoc,
 } from '../lib/grilleDoc';
@@ -1043,15 +1044,18 @@ export default function ChordApp() {
   };
 
   const handleLoad = async (entry: GrilleEntry) => {
-    // La liste des grilles est LÉGÈRE (métadonnées, sans le contenu) : le
-    // document complet est chargé au clic via GET /grilles/<nom>. En repli
-    // local (serveur injoignable), l'entrée porte déjà le contenu complet.
+    // La liste des grilles est LÉGÈRE (métadonnées + aperçu tronqué, SANS le
+    // contenu) : le document complet est chargé au clic via GET /grilles/<nom>.
+    // ⚠️ Ne PAS se fier à `doc.input` : la liste renvoie `inputPreview`
+    // (tronqué + « … ») — le charger ferait atterrir l'aperçu dans le champ
+    // texte (bug). Une entrée COMPLÈTE (repli local / autosave) porte
+    // pianoNotes ou tracks → utilisée telle quelle.
     let doc: GrilleEntry = entry;
-    if (doc.input === undefined && entry.file) {
+    if (isLightEntry(doc) && entry.file) {
       try {
         const res = await fetch(`${API_BASE}/grilles/${encodeURIComponent(fileNameOf(entry))}`);
         if (res.ok) doc = await res.json();
-      } catch { /* repli : on garde l'entrée légère */ }
+      } catch { /* repli : on garde l'entrée (aperçu) */ }
     }
     // Même application que la restauration autosave (tous les champs :
     // grille, tempo, mesure, pistes, notes, réglages, volume, locators…).

@@ -13,6 +13,7 @@ import {
   legacyToV3,
   sanitizeGrilleName,
   fileNameOf,
+  isLightEntry,
   GrilleState,
 } from './grilleDoc';
 
@@ -208,5 +209,23 @@ describe('fileNameOf', () => {
   it('retire l’extension .json', () => {
     expect(fileNameOf({ file: 'Demo.json', name: 'Demo' })).toBe('Demo');
     expect(fileNameOf({ name: 'x' })).toBe('');
+  });
+});
+
+describe('isLightEntry — entrée de la liste LÉGÈRE du serveur', () => {
+  it('vrai pour une entrée de la liste (métadonnées + inputPreview seulement)', () => {
+    expect(isLightEntry({ name: 'Demo', file: 'Demo.json', inputPreview: 'Cm7 F…' })).toBe(true);
+  });
+
+  it('faux pour une entrée COMPLÈTE (pianoNotes ou tracks présents)', () => {
+    expect(isLightEntry({ name: 'Demo', file: 'Demo.json', tracks: [{ channel: 0 }] })).toBe(false);
+    expect(isLightEntry({ name: 'Demo', file: 'Demo.json', pianoNotes: { 0: [] } })).toBe(false);
+  });
+
+  it('⚠️ l’inputPreview n’est PAS un input complet — un champ input seul reste léger', () => {
+    // Régression « Load charge … dans le champ texte » : même si une entrée
+    // légère exposait un champ input (ancien serveur), elle doit être
+    // détectée comme légère → le document complet est chargé.
+    expect(isLightEntry({ name: 'Demo', file: 'Demo.json', input: 'Cm7 F G…' })).toBe(true);
   });
 });

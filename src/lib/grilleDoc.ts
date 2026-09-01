@@ -70,6 +70,10 @@ export interface GrilleEntry {
   name: string;
   date?: number | string;     // timestamp UNIX (serveur) ou date locale (ancien format)
   input?: string;
+  /** Aperçu tronqué (120 chars + « … ») renvoyé par la liste LÉGÈRE du
+   * serveur — JAMAIS le contenu réel : le document complet se charge via
+   * GET /grilles/<nom> (bug « Load charge … dans le champ texte »). */
+  inputPreview?: string;
   tempo?: number;
   sig?: string;
   pianoNotes?: Record<number, PianoNote[]>;
@@ -133,6 +137,18 @@ export function sanitizeGrilleName(name: string): string {
 export function fileNameOf(g: GrilleEntry): string {
   const f = g.file ?? '';
   return f.replace(/\.json$/i, '');
+}
+
+/**
+ * Une entrée de la liste LÉGÈRE du serveur (métadonnées + inputPreview
+ * tronqué) ? Les entrées COMPLÈTES (repli local, autosave, import) portent
+ * `pianoNotes` ou `tracks`. ⚠️ Le champ `input` d'une entrée légère n'existe
+ * PAS (serveur corrigé) — ne jamais l'utiliser comme contenu réel : charger
+ * le document complet via GET /grilles/<nom> (bug « Load charge … dans le
+ * champ texte », fix 01/09).
+ */
+export function isLightEntry(g: GrilleEntry): boolean {
+  return g.pianoNotes === undefined && g.tracks === undefined;
 }
 
 /** Normalise une config de boucle sample chargée (autosave/Load/Import) :

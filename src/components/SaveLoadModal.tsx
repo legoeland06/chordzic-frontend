@@ -201,8 +201,8 @@ export function LoadModal({ show, onClose, grilles, onLoad, onDelete }: LoadModa
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-bold text-cyan-400 truncate">{g.name}</div>
                   <div className="text-[10px] text-gray-500 truncate">
-                    {g.input && g.input.trim() ? (
-                      <>{g.input} · {g.tempo ?? ''}bpm</>
+                    {(g.inputPreview ?? g.input)?.trim() ? (
+                      <>{g.inputPreview ?? g.input} · {g.tempo ?? ''}bpm</>
                     ) : (
                       <>🎹 projet Navig (notes piano roll) · {g.tempo ?? ''}bpm</>
                     )}
