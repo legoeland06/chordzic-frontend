@@ -147,6 +147,52 @@ export function encodeWavPcm(
   return new Blob([ab], { type: 'audio/wav' });
 }
 
+
+/** Chaîne de gain APPLIQUÉE À L'ENREGISTREMENT (mode Navig, règle Eric
+ * 04/09 : « +6/+12 dB numériques sans risque, ou normalisation au choix »).
+ * Les canaux sont modifiés EN PLACE (les tableaux appartiennent à la prise).
+ *
+ * 1. gainDb : gain numérique pur (facteur 10^(db/20)) — la capture reste
+ *    brute, le gain est appliqué après, SANS toucher à la dynamique du 24 bits.
+ * 2. normalize : ramène la crête à `targetPeak` (défaut −1 dBFS ≈ 0,8913),
+ *    dans les DEUX sens (réduit une prise chaude, gonfle une prise faible),
+ *    avec un boost plafonné (ne jamais amplifier du silence/bruit en bouillie).
+ * L'encodeur WAV clampe de toute façon à ±1 : aucun risque de wrap.
+ */
+export const REC_GAIN_DEFAULT_DB = 0;
+export const REC_GAIN_MAX_DB = 24;
+export const REC_NORM_TARGET = 0.8913; // −1 dBFS
+
+export function gainFactorDb(db: number): number {
+  return Math.pow(10, Math.max(-60, Math.min(60, db)) / 20);
+}
+
+/** Applique gain puis normalisation sur des canaux Float32 (en place). */
+export function applyRecordGain(
+  channels: F32[],
+  opts: { gainDb?: number; normalize?: boolean },
+): void {
+  const gain = gainFactorDb(opts.gainDb ?? 0);
+  const norm = !!opts.normalize;
+  if (gain === 1 && !norm) return;
+  let peak = 0;
+  for (const ch of channels) {
+    for (let i = 0; i < ch.length; i++) {
+      const v = gain === 1 ? ch[i] : ch[i] * gain;
+      ch[i] = v;
+      const a = Math.abs(v);
+      if (a > peak) peak = a;
+    }
+  }
+  if (norm && peak > 0) {
+    const factor = Math.min(8, REC_NORM_TARGET / peak);
+    if (factor !== 1) {
+      for (const ch of channels) {
+        for (let i = 0; i < ch.length; i++) ch[i] *= factor;
+      }
+    }
+  }
+}
 /** Pics de waveform depuis des canaux Float32 (affichage de la lane audio).
  * Réutilise le calcul de peaks.ts (même rendu que le mode PostProd). */
 export function peaksFromChannels(

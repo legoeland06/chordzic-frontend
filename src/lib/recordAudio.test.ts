@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ChunkAccumulator,
+  applyRecordGain,
   encodeWavPcm,
   floatToPcm,
   peaksFromChannels,
@@ -173,5 +174,48 @@ describe('peaksFromChannels — waveform réutilisable', () => {
     for (let i = 0; i < peaks.buckets; i++) mx = Math.max(mx, peaks.max[i]);
     expect(mx).toBeGreaterThan(0.5);
     expect(mx).toBeLessThanOrEqual(0.81); // tolérance arrondi Float32 (0.8 → 0.80000001)
+  });
+});
+
+describe('applyRecordGain — gain d enregistrement / normalisation', () => {
+  const mk = (vals: number[]) => Float32Array.from(vals);
+
+  it('gain 0 dB sans normalisation → aucun changement', () => {
+    const a = mk([0.5, -0.25]);
+    applyRecordGain([a], { gainDb: 0, normalize: false });
+    expect(Array.from(a)).toEqual([0.5, -0.25]);
+  });
+
+  it('+6 dB ≈ ×1,995 ; +12 dB ≈ ×3,98', () => {
+    const a = mk([0.25]);
+    applyRecordGain([a], { gainDb: 6 });
+    expect(a[0]).toBeCloseTo(0.25 * 1.995, 3);
+    const b = mk([0.25]);
+    applyRecordGain([b], { gainDb: 12 });
+    expect(b[0]).toBeCloseTo(0.25 * 3.981, 3);
+  });
+
+  it('normalisation : crête ramenée à −1 dBFS (boost d une prise faible)', () => {
+    const a = mk([0.5, -0.2]);
+    applyRecordGain([a], { normalize: true });
+    expect(Math.max(...Array.from(a).map(Math.abs))).toBeCloseTo(0.8913, 4);
+  });
+
+  it('normalisation RÉDUIT une prise trop chaude (pas de saturation)', () => {
+    const a = mk([1.0, -0.9]);
+    applyRecordGain([a], { normalize: true });
+    expect(Math.max(...Array.from(a).map(Math.abs))).toBeCloseTo(0.8913, 4);
+  });
+
+  it('gain puis normalisation : la crête finale reste à −1 dBFS', () => {
+    const a = mk([0.2, -0.3]);
+    applyRecordGain([a], { gainDb: 12, normalize: true });
+    expect(Math.max(...Array.from(a).map(Math.abs))).toBeCloseTo(0.8913, 4);
+  });
+
+  it('silence total : normalisation sans NaN (facteur plafonné)', () => {
+    const a = mk([0, 0, 0]);
+    applyRecordGain([a], { gainDb: 24, normalize: true });
+    expect(Array.from(a)).toEqual([0, 0, 0]);
   });
 });

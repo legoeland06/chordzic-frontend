@@ -44,9 +44,12 @@ import { tempoMicrosPerBeat } from '../lib/sampleLoop';
 import { makeAudioTrackId, takeClip, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
 import {
   ChunkAccumulator,
+  applyRecordGain,
   encodeWavPcm,
   rmsOf,
   samplesToDurationSec,
+  REC_GAIN_DEFAULT_DB,
+  REC_GAIN_MAX_DB,
 } from '../lib/recordAudio';
 
 // ─── Constantes d'affichage ────────────────────────────────────────────
@@ -1086,6 +1089,26 @@ export default function DawView({
   const [livePeaksVersion, setLivePeaksVersion] = useState(0);
   /** Vumètres de lecture RÉELS par piste audio (0..1) — poll ~8×/s. */
   const [audioLevels, setAudioLevels] = useState<Record<string, number>>({});
+  /** Gain d'enregistrement (dB, 0..24) + normalisation −1 dBFS — appliqués
+   * numériquement à l'ARRÊT de la prise (fichier + lecture + waveform). */
+  const [recGainDb, setRecGainDb] = useState(() => {
+    try { return Math.min(REC_GAIN_MAX_DB, Math.max(0, Number(localStorage.getItem('chordzic_rec_gain_db')) || REC_GAIN_DEFAULT_DB)); } catch { return REC_GAIN_DEFAULT_DB; }
+  });
+  const [recNormalize, setRecNormalize] = useState(() => {
+    try { return localStorage.getItem('chordzic_rec_norm') === '1'; } catch { return false; }
+  });
+  const changeRecGain = (db: number) => {
+    const next = Math.max(0, Math.min(REC_GAIN_MAX_DB, db));
+    setRecGainDb(next);
+    try { localStorage.setItem('chordzic_rec_gain_db', String(next)); } catch { /* ignore */ }
+  };
+  const toggleRecNormalize = () => {
+    setRecNormalize(v => {
+      const nv = !v;
+      try { localStorage.setItem('chordzic_rec_norm', nv ? '1' : '0'); } catch { /* ignore */ }
+      return nv;
+    });
+  };
   const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
   const [audioInDevice, setAudioInDevice] = useState(() => {
     try { return localStorage.getItem('chordzic_audio_in') ?? 'default'; } catch { return 'default'; }
@@ -1264,6 +1287,10 @@ export default function DawView({
           const srcL = lead > 0 ? chL.subarray(lead) : chL;
           const srcR = lead > 0 ? chR.subarray(lead) : chR;
           if (srcL.length > 0) {
+            // Gain d'enregistrement + normalisation (numériques, à l'arrêt) :
+            // la capture reste brute, le traitement est appliqué ICI (fichier,
+            // lecture et waveform cohérents). Crête cible −1 dBFS.
+            applyRecordGain([srcL, srcR], { gainDb: recGainDb, normalize: recNormalize });
             // Compensation de latence matérielle : le clip est posé PLUS TÔT
             // de `audioLatencyMs` (le signal arrive en retard au navigateur).
             const latencyBeats = ((audioLatencyMs || 0) / 1000) * (tempo / 60);
@@ -2192,6 +2219,16 @@ const REC_COUNTDOWN_BEATS = 4;
             <button onClick={() => changeAudioLatency(-5)} className="px-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-300" title="−5 ms">−</button>
             <span className="w-8 text-center font-mono text-gray-300">{audioLatencyMs} ms</span>
             <button onClick={() => changeAudioLatency(5)} className="px-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-300" title="+5 ms">+</button>
+          </span>
+          <span className="flex items-center gap-1 text-[10px] text-gray-500" title="Gain numérique appliqué à la prise à l'ARRÊT (la capture reste brute — pas de saturation) ; la normalisation ramène la crête à −1 dBFS.">
+            Gain
+            <button onClick={() => changeRecGain(recGainDb - 6)} className="px-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-300" title="−6 dB">−</button>
+            <span className="w-8 text-center font-mono text-gray-300">{recGainDb > 0 ? `+${recGainDb}` : '0'} dB</span>
+            <button onClick={() => changeRecGain(recGainDb + 6)} className="px-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-300" title="+6 dB">+</button>
+            <label className="flex items-center gap-1 cursor-pointer" title="Normaliser la prise (crête −1 dBFS)">
+              <input type="checkbox" checked={recNormalize} onChange={toggleRecNormalize} className="accent-cyan-400" />
+              Norm.
+            </label>
           </span>
           <span className="text-[9px] text-gray-600">
             ● REC : en lecture = à la volée · à l'arrêt = 4 clics + play-along · AGC off · WAV 24 bits
