@@ -150,6 +150,7 @@ export class BrowserSynth {
   private _audioClips: {
     id: string;
     trackId: string;
+    compressor?: import('./audioClip').AudioCompressorCfg;
     buffer: AudioBuffer;
     startSec: number;
     /** Début de la fenêtre dans le buffer (secondes) — clip édité (trim). */
@@ -222,6 +223,7 @@ export class BrowserSynth {
     this._audioClips = clips.map(c => ({
       id: c.id,
       trackId: c.trackId,
+      compressor: c.compressor,
       buffer: c.buffer,
       startSec: c.startSec,
       srcStartSec: c.srcStartSec,
@@ -328,7 +330,22 @@ export class BrowserSynth {
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 512;
         analyser.smoothingTimeConstant = 0.4;
-        gain.connect(analyser);
+        // Compresseur/limiteur de piste (insert du mixeur) : gain → comp →
+        // analyseur → sortie. Le premier clip de la piste porte la config.
+        const first = this._audioClips.find(c => c.trackId === trackId);
+        const comp = first?.compressor;
+        if (comp && comp.enabled) {
+          const dc = ctx.createDynamicsCompressor();
+          dc.threshold.value = comp.threshold;
+          dc.knee.value = 0;
+          dc.ratio.value = comp.ratio;
+          dc.attack.value = 0.003;
+          dc.release.value = 0.25;
+          gain.connect(dc);
+          dc.connect(analyser);
+        } else {
+          gain.connect(analyser);
+        }
         analyser.connect(ctx.destination);
         g = { gain, analyser };
         groups.set(trackId, g);

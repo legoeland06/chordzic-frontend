@@ -9,6 +9,7 @@ import {
   audioTracksFromDoc,
   beatsFromSec,
   clipDurationBeats,
+  normalizeCompressor,
   clipDurationSec,
   clipsForEngine,
   cutClipAt,
@@ -261,5 +262,33 @@ describe('moveClipSnap — déplacement aimanté / libre', () => {
     const a = c();
     const out = moveClipSnap([a], a.id, -0.4, 1);
     expect(out[0].startBeat).toBe(0);
+  });
+});
+
+describe('compresseur/limiteur (mixeur audio)', () => {
+  it('normalizeCompressor : défauts + clamps', () => {
+    expect(normalizeCompressor(undefined)).toEqual({ enabled: false, threshold: -24, ratio: 4 });
+    expect(normalizeCompressor({ enabled: true, threshold: -100, ratio: 99 })).toEqual({ enabled: true, threshold: -60, ratio: 20 });
+    expect(normalizeCompressor({ enabled: true, threshold: 5, ratio: 0 })).toEqual({ enabled: true, threshold: 0, ratio: 1 });
+  });
+  it('survit au round-trip doc (audioTrackToDoc/audioTracksFromDoc)', () => {
+    const doc = audioTracksFromDoc({
+      type: 'chordJAVA-grille', version: 3, input: '', tempo: 120, sig: '4/4',
+      audioTracks: [{
+        id: 'x', name: 'A', volume: 100, mute: false,
+        compressor: { enabled: true, threshold: -18, ratio: 8 },
+        clips: [{ id: 'c1', file: 'f.wav', startBeat: 0, srcStartSec: 0, srcEndSec: 2 }],
+      }],
+    } as never);
+    expect(doc[0].compressor).toEqual({ enabled: true, threshold: -18, ratio: 8 });
+  });
+  it('clipsForEngine transporte la config de la piste', () => {
+    const t: AudioTrackState = {
+      id: 'a1', name: 'A', volume: 100, mute: false,
+      compressor: { enabled: true, threshold: -30, ratio: 12 },
+      clips: [withClipBuffer({ id: 'c1', file: 'f.wav', startBeat: 0, srcStartSec: 0, srcEndSec: 2 }, BUF)],
+    };
+    const clips = clipsForEngine([t], T);
+    expect(clips[0].compressor).toEqual({ enabled: true, threshold: -30, ratio: 12 });
   });
 });

@@ -2248,17 +2248,57 @@ const REC_COUNTDOWN_BEATS = 4;
                       : clips.some(c => c.file && !c.buffer) ? '🎙️ chargement…' : '🎙️ vierge — ● REC'}
                   </span>
                 </div>
-                {/* Fader (volume 0-100, converti pour l'affichage 0-127) */}
-                <div className="flex-1 min-h-0 flex items-center justify-center py-2 bg-black/10">
+                {/* Fader (volume 0-100) + compresseur/limiteur (seuil/ratio) */}
+                <div className="flex-1 min-h-0 flex items-center justify-center gap-1 py-2 bg-black/10">
+                  {t.compressor?.enabled && (
+                    <div className="flex flex-col items-center gap-0.5 shrink-0">
+                      <Knob
+                        label="Seuil"
+                        value={Math.round(((t.compressor?.threshold ?? -24) + 60) * (100 / 60))}
+                        onChange={(v) => onUpdateAudioTrack(t.id, {
+                          compressor: {
+                            enabled: true,
+                            threshold: Math.round((-60 + v * 0.6) * 10) / 10,
+                            ratio: t.compressor?.ratio ?? 4,
+                          },
+                        })}
+                      />
+                    </div>
+                  )}
                   <FaderVU
                     volume={vol127}
                     level={isRec ? (audioRecLevel || 0) / 100 : (audioLevels[t.id] ?? 0)}
                     onVolume={(v) => onUpdateAudioTrack(t.id, { volume: Math.max(0, Math.min(100, Math.round(v * 100 / 127))) })}
                   />
+                  {t.compressor?.enabled && (
+                    <div className="flex flex-col items-center gap-0.5 shrink-0">
+                      <Knob
+                        label="Ratio"
+                        value={Math.round((((t.compressor?.ratio ?? 4) - 1) / 19) * 100)}
+                        onChange={(v) => onUpdateAudioTrack(t.id, {
+                          compressor: {
+                            enabled: true,
+                            threshold: t.compressor?.threshold ?? -24,
+                            ratio: Math.round((1 + (v / 100) * 19) * 10) / 10,
+                          },
+                        })}
+                      />
+                    </div>
+                  )}
                 </div>
                 {/* Bas : mute / supprimer */}
                 <div className="px-2 pb-2 pt-1.5 border-t border-gray-800/80 bg-black/20 flex flex-col gap-1.5">
                   <div className="flex items-center justify-center gap-1">
+                    <button
+                      onClick={() => {
+                        const cur = t.compressor ?? { enabled: false, threshold: -24, ratio: 4 };
+                        onUpdateAudioTrack(t.id, { compressor: { ...cur, enabled: !cur.enabled } });
+                      }}
+                      className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${t.compressor?.enabled ? 'bg-cyan-900/50 text-cyan-300 border border-cyan-700/60' : 'bg-gray-800 text-gray-500 hover:bg-gray-700'}`}
+                      title={t.compressor?.enabled ? 'Compresseur/limiteur ACTIF — cliquer pour couper' : 'Activer le compresseur/limiteur de la piste (seuil −24 dB, ratio 4)'}
+                    >
+                      🧴
+                    </button>
                     <button
                       onClick={() => onUpdateAudioTrack(t.id, { mute: !t.mute })}
                       className={`text-[10px] px-2 py-0.5 rounded font-bold ${t.mute ? 'bg-red-900/40 text-red-400' : 'bg-gray-700 text-gray-400'}`}

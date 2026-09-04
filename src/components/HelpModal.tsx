@@ -1017,7 +1017,11 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               <b className="text-gray-400">Overdub propre :</b> l'audio que le PC envoie au piano (rendu WAV, clic) n'est{' '}
               <b>pas</b> ré-enregistré (pas de boucle USB) ; en revanche un playback sonorisé par le moteur interne du
               Roland (thru/écho MIDI) SERAIT capté — pour un overdub net, écouter le rendu WAV (enceintes) ou le moteur
-              live audio-USB. Le mixeur affiche la colonne audio (fader + vumètre réel pendant la lecture).
+              live audio-USB. Le mixeur affiche la colonne audio (fader + vumètre réel pendant la
+              lecture) et un <b className="text-white">compresseur/limiteur 🧴</b> par piste : clic pour
+              activer (seuil −24 dB, ratio 4), puis <b className="text-white">Seuil</b> (−60…0 dB) et{' '}
+              <b className="text-white">Ratio</b> (1…20 — élevé = limiteur) au potard ; la config est
+              sauvegardée avec la grille.
             </p>
           </Section>
 

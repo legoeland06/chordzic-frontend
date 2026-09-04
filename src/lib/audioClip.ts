@@ -38,6 +38,8 @@ export interface AudioTrackDoc {
   mute: boolean;
   /** Blocs (prises/fenêtres). Piste vierge = clips vides. */
   clips: AudioClipDoc[];
+  /** Compresseur/limiteur (insert du mixeur) — absent = désactivé. */
+  compressor?: AudioCompressorCfg;
 }
 
 /** Clip en mémoire : le doc + son buffer décodé (non sérialisé). */
@@ -55,6 +57,8 @@ export interface EngineAudioClip {
   id: string;
   /** Piste porteuse (groupe de vumètre dans le graphe audio). */
   trackId: string;
+  /** Compresseur/limiteur de la piste (undefined = désactivé). */
+  compressor?: AudioCompressorCfg;
   buffer: AudioBuffer;
   /** Position de début du bloc (secondes dans le morceau). */
   startSec: number;
@@ -76,6 +80,19 @@ export interface ClipPlay {
 
 /** Durée minimum d'un clip (secondes). */
 export const AUDIO_CLIP_MIN_SEC = 0.05;
+
+/** Compresseur/limiteur de la piste audio (insert du mixeur, appliqué en
+ * lecture par un DynamicsCompressorNode dans le graphe Web Audio). */
+export interface AudioCompressorCfg {
+  enabled: boolean;
+  /** Seuil en dB (−60…0). */
+  threshold: number;
+  /** Ratio (1…20 ; élevé = limiteur). */
+  ratio: number;
+}
+
+/** Compresseur par défaut (désactivé). */
+export const DEFAULT_COMPRESSOR: AudioCompressorCfg = { enabled: false, threshold: -24, ratio: 4 };
 
 /** Id unique (clip ou piste). */
 export function makeAudioTrackId(): string {
@@ -356,6 +373,7 @@ export function clipsForEngine(
       out.push({
         id: c.id,
         trackId: t.id,
+        compressor: normalizeCompressor(t.compressor),
         buffer: c.buffer,
         startSec: startSecFromBeats(c.startBeat, tempo),
         srcStartSec: c.srcStartSec,
@@ -367,6 +385,15 @@ export function clipsForEngine(
   return out;
 }
 
+/** Normalise une config compresseur (défauts + clamps). */
+export function normalizeCompressor(c?: Partial<AudioCompressorCfg> | null): AudioCompressorCfg {
+  return {
+    enabled: !!c?.enabled,
+    threshold: typeof c?.threshold === 'number' ? Math.max(-60, Math.min(0, c.threshold)) : DEFAULT_COMPRESSOR.threshold,
+    ratio: typeof c?.ratio === 'number' ? Math.max(1, Math.min(20, c.ratio)) : DEFAULT_COMPRESSOR.ratio,
+  };
+}
+
 /** Piste audio → doc sérialisable v3 (sans buffers). */
 export function audioTrackToDoc(t: AudioTrackState): AudioTrackDoc {
   return {
@@ -374,6 +401,7 @@ export function audioTrackToDoc(t: AudioTrackState): AudioTrackDoc {
     name: t.name,
     volume: t.volume,
     mute: t.mute,
+    ...(t.compressor ? { compressor: normalizeCompressor(t.compressor) } : {}),
     clips: t.clips.map(c => ({
       id: c.id,
       file: c.file,
@@ -423,12 +451,16 @@ export function audioTracksFromDoc(doc: GrilleDoc): AudioTrackDoc[] {
         clips = [{ id: makeAudioTrackId(), file: trackFile, startBeat: beat, srcStartSec: 0, srcEndSec: dur }];
       }
     }
+    const rawComp = (d as { compressor?: unknown }).compressor;
     out.push({
       id: d.id,
       name: typeof d.name === 'string' && d.name.trim() ? d.name : 'Audio',
       volume: typeof d.volume === 'number' ? Math.max(0, Math.min(100, d.volume)) : 100,
       mute: !!d.mute,
       clips,
+      ...(rawComp && typeof rawComp === 'object'
+        ? { compressor: normalizeCompressor(rawComp as Partial<AudioCompressorCfg>) }
+        : {}),
     });
   }
   return out;
