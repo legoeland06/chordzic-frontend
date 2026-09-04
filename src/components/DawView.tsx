@@ -58,7 +58,7 @@ import {
 const API_BASE = backendUrl();
 
 // Tag unique de build — BUMPER À CHAQUE DÉPLOIEMENT pour vérifier le cache.
-const AUDIO_BUILD_TAG = 'dbg5-1932';
+const AUDIO_BUILD_TAG = 'dbg6-1935';
 
 // ── Mini-panneau de débogage audio (coin bas droit, hors React) ─────────
 // Journalise les transitions REC/STOP pour diagnostiquer à distance sans F12.
@@ -1285,6 +1285,8 @@ export default function DawView({
       audioAnchorBeatRef.current = getPlayheadPosition();
     }
     audioAnchorWallRef.current = performance.now();
+    // L'accumulateur repart de l'ancre → l'origine du pré-roll est l'ancre.
+    audioAccStartWallRef.current = performance.now();
     audioAccRef.current.reset();
     window.__audioDbg?.(`ancre posée beat=${audioAnchorBeatRef.current.toFixed(2)} (${mode})`);
     // Waveform live : repart de l'ancre (le pré-roll n'est pas dessiné).
@@ -1353,9 +1355,17 @@ export default function DawView({
           // Pré-roll : tout ce qui précède l'ANCRE (décompte / ouverture du
           // flux) est du silence — retiré pour que le clip commence pile à
           // l'ancre (sinon le clip démarre avec des secondes de vide).
-          const lead = Math.max(0, Math.min(chL.length, Math.round((audioAnchorWallRef.current - audioAccStartWallRef.current) * sr)));
+          // ⚠️ performance.now() est en MILLISECONDES : conversion en secondes
+          // avant × sr (bug 19:33 : ms×sr → pré-roll « infini » → clip vidé).
+          const leadMs = Math.max(0, audioAnchorWallRef.current - audioAccStartWallRef.current);
+          const lead = Math.max(0, Math.min(chL.length, Math.round((leadMs / 1000) * sr)));
           const srcL = lead > 0 ? chL.subarray(lead) : chL;
           const srcR = lead > 0 ? chR.subarray(lead) : chR;
+          if (lead > 0) window.__audioDbg?.(`pré-roll retiré : ${(leadMs / 1000).toFixed(2)} s (${lead} éch)`);
+          if (srcL.length === 0) {
+            window.__audioDbg?.('⚠️ rien après le pré-roll — prise ignorée');
+            setAudioLastStop('⚠️ Prise vide après pré-roll (réessaie)');
+          }
           if (srcL.length > 0) {
             // Gain d'enregistrement + normalisation (numériques, à l'arrêt) :
             // la capture reste brute, le traitement est appliqué ICI (fichier,
