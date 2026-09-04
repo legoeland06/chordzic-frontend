@@ -1276,6 +1276,12 @@ export default function DawView({
     }
     const ctx = audioCtxRef.current;
     audioCtxRef.current = null;
+    if (!wasRecording || !ctx) {
+      setAudioLastStop('⏹ Arrêt avant capture (rien à poser)');
+      if (ctx) { try { ctx.close(); } catch { /* ignore */ } }
+      if (mode === 'countdown') doStop();
+      return;
+    }
     // ⚠️ Le contexte n'est fermé qu'APRÈS l'assemblage (createBuffer sur un
     // contexte fermé peut lever InvalidStateError selon le navigateur).
     try {
@@ -1356,6 +1362,7 @@ export default function DawView({
       // à la volée, le morceau défilait déjà → on le laisse tourner.
       if (mode === 'countdown') doStop();
     }
+    return;
   };
 
   /** Bascule REC ↔ STOP d'une piste audio :
@@ -2259,6 +2266,7 @@ const REC_COUNTDOWN_BEATS = 4;
           <span className="text-[9px] text-gray-600">
             ● REC : en lecture = à la volée · à l'arrêt = 4 clics + play-along · AGC off · WAV 24 bits
           </span>
+          <span className="text-[8px] text-gray-700" title="Build audio (diagnostic)">v1904-dbg1</span>
           {audioRecError && <span className="text-[10px] text-red-400" title={audioRecError}>{audioRecError}</span>}
         </div>
         <div className="flex items-stretch">
