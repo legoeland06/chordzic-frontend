@@ -103,6 +103,8 @@ interface DawViewProps {
   onAudioTracksChange: (tracks: AudioTrackState[]) => void;
   onUpdateAudioTrack: (id: string, patch: Partial<AudioTrackDoc>) => void;
   onRemoveAudioTrack: (id: string) => void;
+  /** Crée directement une piste audio vierge (bouton ➕ rapide). */
+  onAddAudioTrack: () => void;
   playing: boolean;
   hasWav: boolean;
   tempo: number;
@@ -526,7 +528,7 @@ function LocatorHandle({ side, beat, contentW, totalBeats, color, onMove }: {
 
 export default function DawView({
   tracks, pianoNotes, audioTracks, onAudioTracksChange, onUpdateAudioTrack, onRemoveAudioTrack,
-  playing, hasWav, tempo, loopOn, locL, locR, onLocatorsChange, sig, input, engine,
+  onAddAudioTrack, playing, hasWav, tempo, loopOn, locL, locR, onLocatorsChange, sig, input, engine,
   volume, onSetVolume, use432, onSet432, walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
   groove, onSetGroove,
   onSetSig,
@@ -2026,6 +2028,13 @@ const REC_COUNTDOWN_BEATS = 4;
         {/* Entrée audio — source des pistes 🎙️ (Roland USB par défaut) */}
         <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md border border-gray-800/70 bg-[#0a0e13] px-2 py-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/90">🎙️ Entrée</span>
+          <button
+            onClick={onAddAudioTrack}
+            className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-950/70 text-cyan-300 border border-cyan-800/60 hover:bg-cyan-900/70"
+            title="Créer une piste audio vierge (puis ● REC sur sa lane)"
+          >
+            ➕ Piste audio
+          </button>
           <select
             value={audioInDevice}
             onChange={(e) => changeAudioInDevice(e.target.value)}
@@ -2161,7 +2170,7 @@ const REC_COUNTDOWN_BEATS = 4;
                   </button>
                   <div
                     className="flex-1 min-w-0 cursor-default"
-                    title={`${t.name}${t.file && t.clips.length > 0 ? ` — ${t.clips.length} bloc(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s au total` : t.file ? ' — prise chargée' : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper`}
+                    title={`${t.name}${t.file && (t.clips ?? []).length > 0 ? ` — ${t.clips.length} bloc(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s au total` : t.file ? ' — prise chargée' : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper`}
                   >
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-bold truncate flex-1" style={{ color: t.mute ? '#375061' : '#26d3ff' }}>
@@ -2169,8 +2178,8 @@ const REC_COUNTDOWN_BEATS = 4;
                       </span>
                     </div>
                     <span className="text-[8.5px] text-gray-600">
-                      {t.file && t.clips.length > 0
-                        ? `${t.clips.length} bloc${t.clips.length > 1 ? 's' : ''} · ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.mute ? ' · MUTE' : ''}`
+                      {t.file && (t.clips ?? []).length > 0
+                        ? `${(t.clips ?? []).length} bloc${(t.clips ?? []).length > 1 ? 's' : ''} · ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.mute ? ' · MUTE' : ''}`
                         : t.file
                           ? 'chargement…'
                           : 'vierge — ● REC'}
@@ -2193,6 +2202,16 @@ const REC_COUNTDOWN_BEATS = 4;
                 </div>
               );
             })}
+            {audioTracks.length === 0 && (
+              <button
+                onClick={onAddAudioTrack}
+                className="w-full flex items-center justify-center gap-1 border-b border-dashed border-cyan-900/50 text-cyan-700 hover:text-cyan-300 hover:bg-cyan-950/30 text-[9px] select-none"
+                style={{ height: AUDIO_LANE_H }}
+                title="Créer une piste audio vierge — enregistre le clavier (Roland)"
+              >
+                ➕ Piste audio
+              </button>
+            )}
           </div>
           {/* Panneau DROIT : contenu des pistes (seul le contenu est zoomé/défilé) */}
           <div className="relative flex-1 min-w-0">
@@ -2276,11 +2295,19 @@ const REC_COUNTDOWN_BEATS = 4;
                       onScrub={doScrub}
                       getPlayheadBeat={getPlayheadPosition}
                       onClipsChange={(clips) => onAudioTracksChange(
-                        audioTracksRef.current.map(x => (x.id === t.id ? { ...x, clips } : x)),
+                        audioTracksRef.current.map(x => (x.id === t.id ? { ...x, clips: clips ?? [] } : x)),
                       )}
                     />
                   </div>
                 ))}
+                {audioTracks.length === 0 && (
+                  <div
+                    className="flex items-center justify-center border-b border-dashed border-cyan-900/50 text-cyan-800 text-[9px]"
+                    style={{ height: AUDIO_LANE_H }}
+                  >
+                    Zone des pistes audio — « ➕ Piste audio » (barre ci-dessus) puis ● REC
+                  </div>
+                )}
               </div>
             </div>
             {/* Slot du CLAVIER de piano (rempli par portal depuis le PianoRoll

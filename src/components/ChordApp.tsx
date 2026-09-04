@@ -1729,6 +1729,7 @@ export default function ChordApp() {
             onAudioTracksChange={setAudioTracks}
             onUpdateAudioTrack={updateAudioTrack}
             onRemoveAudioTrack={removeAudioTrack}
+            onAddAudioTrack={() => addTrack('audio')}
             playing={playing}
             hasWav={hasWav}
             tempo={tempo}
