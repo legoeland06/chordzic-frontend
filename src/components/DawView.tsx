@@ -894,6 +894,12 @@ export default function DawView({
     setPlayState('idle');
     setPlayheadPosition(0);
     setLevels({});
+    // Si un enregistrement audio tourne (peu importe le bouton ■ utilisé :
+    // piste ou transport), on termine la prise proprement (commit du clip).
+    if (audioRecStateRef.current !== 'off') {
+      window.__audioDbg?.('■ transport pendant un REC audio → arrêt de la prise');
+      void stopAudioRecRef.current();
+    }
   }, [engine, stopMidi]);
 
   const doBegin = useCallback(() => {
@@ -1280,6 +1286,7 @@ export default function DawView({
   /** Arrête la session : retire le pré-roll (jusqu'à l'ancre), applique la
    * compensation de latence, assemble le WAV 24 bits, upload serveur et
    * écrit la prise dans la piste cible. */
+  const stopAudioRecRef = useRef<() => Promise<void>>(async () => {});
   const stopAudioRecSession = async () => {
     window.__audioDbg?.(`stopAudioRecSession : étatRef=${audioRecStateRef.current}, mode=${audioRecModeRef.current}`);
     if (audioRecStateRef.current === 'off') return;
@@ -1401,6 +1408,8 @@ export default function DawView({
    *  - transport en lecture → enregistrement À LA VOLÉE (aucun précompte) ;
    *  - à l'arrêt → décompte 4 clics puis play-along au 1er temps de la mesure.
    * Le bouton d'une piste alterne donc ● REC / ■ STOP (ergonomie Eric 04/09). */
+  stopAudioRecRef.current = stopAudioRecSession;
+
   const toggleAudioRecFor = async (trackId: string) => {
     window.__audioDbg?.(`●/■ cliqué piste ${trackId} (état=${audioRecState})`);
     if (audioRecState !== 'off') {
@@ -2308,6 +2317,13 @@ const REC_COUNTDOWN_BEATS = 4;
           <span className="text-[8px] text-gray-700" title="Build audio (diagnostic)">v1904-dbg1</span>
           {audioRecError && <span className="text-[10px] text-red-400" title={audioRecError}>{audioRecError}</span>}
         </div>
+        {(audioLastStop || audioRecError) && (
+          <div className="mb-1 flex flex-wrap items-center gap-x-2 rounded-md border border-gray-800/70 bg-[#0a0e13] px-2 py-0.5 font-mono text-[10px]">
+            {audioLastStop && <span className={audioLastStop.startsWith('✅') ? 'text-green-400' : 'text-amber-300'}>{audioLastStop}</span>}
+            {audioLastStop && audioRecError && <span className="text-gray-600">·</span>}
+            {audioRecError && <span className="text-red-400">{audioRecError}</span>}
+          </div>
+        )}
         <div className="flex items-stretch">
           {/* Panneau GAUCHE fixe : chevron + nom + mini-vumètre (jamais déplacé par le zoom) */}
           <div className="shrink-0 w-[168px] border-r border-gray-800/80">
