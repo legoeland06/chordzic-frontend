@@ -35,7 +35,7 @@ import { getClickSig } from '../lib/clickPrefs';
 import { beatsPerBarOf } from '../lib/grilleDoc';
 import { wrapLoopPositionSec, locBeatToMes, locMesToBeat, computeStartBeats, laneTop } from '../lib/navPosition';
 import { parseRepeat } from '../types/chord';
-import { PIANO_KEYBOARD_WIDTH, DEFAULT_SNAP_UNIT, snapToGrid } from '../lib/pianoRollTypes';
+import { PIANO_KEYBOARD_WIDTH, DEFAULT_SNAP_UNIT, SNAP_UNITS, snapToGrid } from '../lib/pianoRollTypes';
 import type { PianoNote } from '../lib/pianoRollTypes';
 import type { RecognizedChord } from '../lib/chordRecognition';
 import { pitchesToPianoNotes } from '../lib/pitchesToNotes';
@@ -2351,6 +2351,25 @@ const REC_COUNTDOWN_BEATS = 4;
             <span className="w-8 text-center font-mono text-gray-300">{audioLatencyMs} ms</span>
             <button onClick={() => changeAudioLatency(5)} className="px-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-300" title="+5 ms">+</button>
           </span>
+          <span className="flex items-center gap-1 text-[10px] text-gray-500" title="Aimant de grille des BLOCS AUDIO (déplacement + réduction/élargissement) — partagé avec les locators/notes ; décocher pour un placement libre.">
+            <label className="flex items-center gap-1 cursor-pointer">
+              <input type="checkbox" checked={locSnapEnabled} onChange={() => handleLocSnap(locSnapUnit, !locSnapEnabled)} className="accent-cyan-400" />
+              Snap
+            </label>
+            <select
+              value={locSnapUnit}
+              onChange={(e) => handleLocSnap(Number(e.target.value), locSnapEnabled)}
+              disabled={!locSnapEnabled}
+              className="bg-gray-900 text-[10px] rounded border border-gray-700 outline-none px-0.5 py-0 text-gray-300 disabled:opacity-40"
+              title="Unité d'aimant (1 = temps, 1/2 = noire…)"
+            >
+              {SNAP_UNITS.map(u => (
+                <option key={u} value={u}>
+                  {u >= 1 ? `${u} tps` : `1/${Math.round(1 / u)} tps`}
+                </option>
+              ))}
+            </select>
+          </span>
           <span className="flex items-center gap-1 text-[10px] text-gray-500" title="Gain numérique appliqué à la prise à l'ARRÊT (la capture reste brute — pas de saturation) ; la normalisation ramène la crête à −1 dBFS.">
             Gain
             <button onClick={() => changeRecGain(recGainDb - 6)} className="px-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-300" title="−6 dB">−</button>
@@ -2602,6 +2621,7 @@ const REC_COUNTDOWN_BEATS = 4;
                           ? { ...x, clips: rebindClipBuffers(clips ?? [], x.clips) }
                           : x)),
                       )}
+                      snapUnit={locSnapEnabled ? locSnapUnit : 0}
                       preview={audioRecState === 'on' && audioRecTarget === t.id
                         ? {
                             active: true,

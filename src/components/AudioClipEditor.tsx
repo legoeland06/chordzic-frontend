@@ -17,12 +17,14 @@ import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { computePeaksFromChannels } from '../lib/peaks';
 import {
   AUDIO_CLIP_MIN_SEC,
+  clipDurationBeats,
   clipDurationSec,
   cutClipAt,
   moveClip,
+  moveClipSnap,
   removeClip,
-  trimClipLeft,
-  trimClipRight,
+  trimClipLeftSnap,
+  trimClipRightSnap,
   type AudioClipDoc,
   type AudioTrackState,
 } from '../lib/audioClip';
@@ -47,7 +49,7 @@ export interface LivePreview {
 }
 
 export default memo(function AudioClipEditor({
-  track, tempo, totalBeats, contentWidthPx, height, onScrub, onClipsChange, getPlayheadBeat, preview,
+  track, tempo, totalBeats, contentWidthPx, height, onScrub, onClipsChange, getPlayheadBeat, preview, snapUnit,
 }: {
   track: AudioTrackState;
   tempo: number;
@@ -61,6 +63,8 @@ export default memo(function AudioClipEditor({
   getPlayheadBeat: () => number;
   /** Waveform live pendant un enregistrement sur cette piste (optionnel). */
   preview?: LivePreview | null;
+  /** Aimant de grille en beats (0 = désactivé — placement/trim libres). */
+  snapUnit?: number;
 }) {
   const sx = totalBeats > 0 ? contentWidthPx / totalBeats : 1;
   const beatToSec = 60 / Math.max(1, tempo);
@@ -80,7 +84,9 @@ export default memo(function AudioClipEditor({
     clipId: string;
     startX: number;
     origStartBeat: number;
+    origEndBeat: number;
     origSrc: [number, number];
+    unit: number;
     move: (ev: PointerEvent) => void;
     up: () => void;
   } | null>(null);
@@ -99,7 +105,9 @@ export default memo(function AudioClipEditor({
       clipId: string;
       startX: number;
       origStartBeat: number;
+      origEndBeat: number;
       origSrc: [number, number];
+      unit: number;
       move: (ev: PointerEvent) => void;
       up: () => void;
     } = {
@@ -107,21 +115,30 @@ export default memo(function AudioClipEditor({
       clipId: clip.id,
       startX: e.clientX,
       origStartBeat: clip.startBeat,
+      origEndBeat: clip.startBeat + clipDurationBeats(clip, tempo),
       origSrc: [clip.srcStartSec, clip.srcEndSec],
+      unit: snapUnit && snapUnit > 0 ? snapUnit : 0,
       move: () => {},
       up: () => {},
     };
     d.move = (ev: PointerEvent) => {
       const deltaBeats = (ev.clientX - d.startX) / Math.max(1, sx);
-      const deltaSec = deltaBeats * beatToSec;
       const current = track.clips.find(c => c.id === d.clipId);
       const bd = current ? bufferDurOf(current) : 0;
       if (d.mode === 'move') {
-        onClipsChange(moveClip(track.clips, d.clipId, d.origStartBeat + deltaBeats));
+        // Déplacement : le beat de DÉBUT est aimanté (ou libre si unit = 0)
+        const raw = d.origStartBeat + deltaBeats;
+        onClipsChange(d.unit > 0
+          ? moveClipSnap(track.clips, d.clipId, raw, d.unit)
+          : moveClip(track.clips, d.clipId, raw));
       } else if (d.mode === 'trimR') {
-        onClipsChange(trimClipRight(track.clips, d.clipId, deltaSec, bd));
+        // Réduire/élargir la fin : le beat de FIN est aimanté
+        const endRaw = d.origEndBeat + deltaBeats;
+        onClipsChange(trimClipRightSnap(track.clips, d.clipId, endRaw, d.unit, tempo, bd));
       } else {
-        onClipsChange(trimClipLeft(track.clips, d.clipId, deltaSec, bd, tempo));
+        // Réduire/élargir le début : le beat de DÉBUT est aimanté (contenu calé)
+        const startRaw = d.origStartBeat + deltaBeats;
+        onClipsChange(trimClipLeftSnap(track.clips, d.clipId, startRaw, d.unit, tempo, bd));
       }
     };
     d.up = () => {

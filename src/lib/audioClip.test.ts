@@ -14,13 +14,16 @@ import {
   cutClipAt,
   makeAudioTrackId,
   moveClip,
+  moveClipSnap,
   planClipPlay,
   planClips,
   removeClip,
   startSecFromBeats,
   takeClip,
   trimClipLeft,
+  trimClipLeftSnap,
   trimClipRight,
+  trimClipRightSnap,
   withClipBuffer,
   type AudioClipDoc,
   type AudioTrackState,
@@ -208,3 +211,55 @@ describe('sérialisation / migration doc', () => {
 });
 
 void (0 as unknown as AudioClipDoc);
+
+describe('snap des bords de bloc (snapToGrid)', () => {
+  const mk = () => takeClip('f.wav', 8, 4); // startBeat 8, [0,4[
+  it('trim droit : le beat de fin s aimante (unité 1 beat)', () => {
+    const c = mk();
+    const out = trimClipRightSnap([c], c.id, 8 + 4 + 0.4, 1, T, 10);
+    // fin brute 12,4 → aimant 12 → srcEnd = (12-8)/2 = 2 s
+    expect(out[0].srcEndSec).toBe(2);
+  });
+  it('trim droit : unit 0 → placement libre (aucun aimant)', () => {
+    const c = mk();
+    const out = trimClipRightSnap([c], c.id, 8 + 4 + 0.4, 0, T, 10);
+    expect(out[0].srcEndSec).toBeCloseTo(2.2, 5);
+  });
+  it('trim gauche : le beat de début s aimante, contenu calé', () => {
+    const c = mk(); // start 8, srcStart 0
+    const out = trimClipLeftSnap([c], c.id, 8 + 0.3, 1, T, 10);
+    expect(out[0].startBeat).toBe(8); // 8,3 → aimant 8 (rien ne bouge)
+    // décalé plus tôt possible seulement si srcStart > 0 (contenu à révéler)
+    const c2 = { ...takeClip('f.wav', 8, 4), srcStartSec: 1 };
+    const out2 = trimClipLeftSnap([c2], c2.id, 7.3, 1, T, 10); // 7,3 → 7
+    expect(out2[0].startBeat).toBe(7);
+    expect(out2[0].srcStartSec).toBeCloseTo(0.5, 5);
+  });
+  it('bornes conservées (buffer, durée min)', () => {
+    const c = mk();
+    const out = trimClipRightSnap([c], c.id, 8 + 4 + 200, 1, T, 10);
+    expect(out[0].srcEndSec).toBe(10); // clampé au buffer (6 s max depuis 0)
+  });
+});
+
+describe('moveClipSnap — déplacement aimanté / libre', () => {
+  const c = () => takeClip('f.wav', 8, 2);
+  it('aimante le début du bloc (unité 1 beat)', () => {
+    const a = c();
+    const out = moveClipSnap([a], a.id, 8.4, 1);
+    expect(out[0].startBeat).toBe(8);
+    const b = c();
+    const out2 = moveClipSnap([b], b.id, 8.6, 1);
+    expect(out2[0].startBeat).toBe(9);
+  });
+  it('unit 0 (snap désactivé) → placement libre', () => {
+    const a = c();
+    const out = moveClipSnap([a], a.id, 8.37, 0);
+    expect(out[0].startBeat).toBeCloseTo(8.37, 5);
+  });
+  it('clamp ≥ 0', () => {
+    const a = c();
+    const out = moveClipSnap([a], a.id, -0.4, 1);
+    expect(out[0].startBeat).toBe(0);
+  });
+});

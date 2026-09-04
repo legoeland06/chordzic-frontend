@@ -148,6 +148,19 @@ export function moveClip(
   );
 }
 
+/** Déplace un bloc avec SNAP : le nouveau beat de départ est aimanté sur
+ * la grille. unit ≤ 0 → placement libre. */
+export function moveClipSnap(
+  clips: AudioClipDoc[],
+  clipId: string,
+  startBeatRaw: number,
+  unit: number,
+): AudioClipDoc[] {
+  return clips.map(c =>
+    c.id === clipId ? { ...c, startBeat: Math.max(0, snapBeatToGrid(startBeatRaw, unit)) } : c,
+  );
+}
+
 /** Supprime un clip — les autres restent. */
 export function removeClip(clips: AudioClipDoc[], clipId: string): AudioClipDoc[] {
   return clips.filter(c => c.id !== clipId);
@@ -165,6 +178,60 @@ export function trimClipRight(
     const next = Math.min(bufferDurSec, c.srcEndSec + deltaSec);
     const end = Math.max(c.srcStartSec + AUDIO_CLIP_MIN_SEC, next);
     return { ...c, srcEndSec: roundSec(end) };
+  });
+}
+
+/** Aimante un beat sur la grille (unité en beats, ex. 1 = temps, 0,5 = croche).
+ * unit ≤ 0 → aucun aimant (placement libre). */
+export function snapBeatToGrid(beat: number, unit: number): number {
+  return unit > 0 ? Math.round(beat / unit) * unit : beat;
+}
+
+/** Trim du BORD DROIT avec SNAP : le beat de FIN est aimanté sur la grille
+ * (le début du bloc est fixe). `endBeatRaw` = beat brut sous le curseur. */
+export function trimClipRightSnap(
+  clips: AudioClipDoc[],
+  clipId: string,
+  endBeatRaw: number,
+  unit: number,
+  tempo: number,
+  bufferDurSec: number,
+): AudioClipDoc[] {
+  return clips.map(c => {
+    if (c.id !== clipId) return c;
+    const bps = Math.max(1, tempo) / 60;
+    const endBeat = snapBeatToGrid(endBeatRaw, unit);
+    const end = Math.max(
+      c.srcStartSec + AUDIO_CLIP_MIN_SEC,
+      Math.min(bufferDurSec, c.srcStartSec + (endBeat - c.startBeat) / bps),
+    );
+    return { ...c, srcEndSec: roundSec(end) };
+  });
+}
+
+/** Trim du BORD GAUCHE avec SNAP : le beat de DÉBUT du bloc est aimanté, le
+ * contenu reste calé (srcStart et startBeat bougent ensemble). */
+export function trimClipLeftSnap(
+  clips: AudioClipDoc[],
+  clipId: string,
+  startBeatRaw: number,
+  unit: number,
+  tempo: number,
+  bufferDurSec: number,
+): AudioClipDoc[] {
+  return clips.map(c => {
+    if (c.id !== clipId) return c;
+    const bps = Math.max(1, tempo) / 60;
+    const startBeat = snapBeatToGrid(startBeatRaw, unit);
+    const srcStart = Math.max(0, Math.min(bufferDurSec - AUDIO_CLIP_MIN_SEC, c.srcStartSec + (startBeat - c.startBeat) / bps));
+    const srcEnd = Math.max(srcStart + AUDIO_CLIP_MIN_SEC, c.srcEndSec);
+    const finalBeat = Math.max(0, c.startBeat + (srcStart - c.srcStartSec) * bps);
+    return {
+      ...c,
+      srcStartSec: roundSec(srcStart),
+      srcEndSec: roundSec(srcEnd),
+      startBeat: roundSec(finalBeat),
+    };
   });
 }
 
