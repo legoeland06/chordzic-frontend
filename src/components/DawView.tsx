@@ -1300,24 +1300,38 @@ export default function DawView({
             buffer.copyToChannel(srcR, 1);
             const blob = encodeWavPcm([srcL, srcR], sr, 24);
             const fname = `prise_${Date.now()}.wav`;
-            const resp = await fetch(`${API_BASE}/audio-upload`, {
-              method: 'POST',
-              headers: { 'x-filename': fname },
-              body: blob,
-            });
-            if (!resp.ok) throw new Error(`Upload refusé (${resp.status})`);
-            const j = await resp.json();
             const existing = audioTracksRef.current.find(t => t.id === targetId);
             if (existing) {
               const durationSec = samplesToDurationSec(srcL.length, sr);
-              const updated: AudioTrackState = {
+              const trackUpdate = (file: string): AudioTrackState => ({
                 ...existing,
-                file: typeof j.name === 'string' ? j.name : fname,
+                file,
                 volume: existing.volume ?? 100,
                 buffer,
                 clips: [takeClip(startBeat, durationSec)],
-              };
-              onAudioTracksChange(audioTracksRef.current.map(t => (t.id === targetId ? updated : t)));
+              });
+              // ✅ COMMIT OPTIMISTE : le bloc (avec sa waveform) apparaît
+              // IMMÉDIATEMENT à l'arrêt — l'upload suit en arrière-plan
+              // (sinon : trou visuel pendant l'upload, piste perdue si échec).
+              const target = audioRecTargetRef.current;
+              onAudioTracksChange(audioTracksRef.current.map(t => (t.id === targetId ? trackUpdate('') : t)));
+              void (async () => {
+                try {
+                  const resp2 = await fetch(`${API_BASE}/audio-upload`, {
+                    method: 'POST',
+                    headers: { 'x-filename': fname },
+                    body: blob,
+                  });
+                  if (!resp2.ok) throw new Error(`Upload refusé (${resp2.status})`);
+                  const j2 = await resp2.json();
+                  const name2 = typeof j2.name === 'string' ? j2.name : fname;
+                  onAudioTracksChange(audioTracksRef.current.map(t =>
+                    t.id === targetId ? { ...trackUpdate(name2) } : t,
+                  ));
+                } catch (e2) {
+                  setAudioRecError('⚠️ Prise conservée mais NON sauvegardée : ' + (e2 instanceof Error ? e2.message : String(e2)));
+                }
+              })();
             }
             refreshAudioInputs();
           }
@@ -2114,7 +2128,7 @@ const REC_COUNTDOWN_BEATS = 4;
                   <span className="text-center text-[9px] text-gray-500">
                     {t.file && clips.length > 0
                       ? `🎙️ ${clips.length} bloc${clips.length > 1 ? 's' : ''} · ${totalSec.toFixed(1)} s`
-                      : t.file ? '🎙️ chargement…' : '🎙️ vierge — ● REC'}
+                      : t.file && !t.buffer ? '🎙️ chargement…' : '🎙️ vierge — ● REC'}
                   </span>
                 </div>
                 {/* Fader (volume 0-100, converti pour l'affichage 0-127) */}
@@ -2332,7 +2346,7 @@ const REC_COUNTDOWN_BEATS = 4;
                   </button>
                   <div
                     className="flex-1 min-w-0 cursor-default"
-                    title={`${t.name}${t.file && (t.clips ?? []).length > 0 ? ` — ${t.clips.length} bloc(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s au total` : t.file ? ' — prise chargée' : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper`}
+                    title={`${t.name}${(t.clips ?? []).length > 0 ? ` — ${t.clips.length} bloc(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.file ? '' : ' (non sauvegardé)'}` : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper`}
                   >
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-bold truncate flex-1" style={{ color: t.mute ? '#375061' : '#26d3ff' }}>
@@ -2340,9 +2354,9 @@ const REC_COUNTDOWN_BEATS = 4;
                       </span>
                     </div>
                     <span className="text-[8.5px] text-gray-600">
-                      {t.file && (t.clips ?? []).length > 0
-                        ? `${(t.clips ?? []).length} bloc${(t.clips ?? []).length > 1 ? 's' : ''} · ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.mute ? ' · MUTE' : ''}`
-                        : t.file
+                      {(t.clips ?? []).length > 0
+                        ? `${(t.clips ?? []).length} bloc${(t.clips ?? []).length > 1 ? 's' : ''} · ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.file ? '' : ' ⚠️ non sauvegardé'}${t.mute ? ' · MUTE' : ''}`
+                        : t.file && !t.buffer
                           ? 'chargement…'
                           : 'vierge — ● REC'}
                     </span>
