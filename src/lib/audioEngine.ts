@@ -530,6 +530,13 @@ export class AudioEngine {
     this.browserSynth.setSampleLoop(cfg);
   }
 
+  /** Configure les clips des pistes AUDIO (enregistrements d'instrument) —
+   * joués par le navigateur en parallèle du WAV, synchronisés sur la position
+   * (même horloge que la boucle sample). Appliqués en direct en lecture. */
+  setAudioClips(clips: import('./audioClip').EngineAudioClip[]): void {
+    this.browserSynth.setAudioClips(clips);
+  }
+
   /** Dernier WAV rendu par le backend (mode Navig), pour extraction. */
   getLastWavBlob(): Blob | null { return this.browserSynth.getLastWavBlob(); }
 

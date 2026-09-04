@@ -14,6 +14,7 @@
 import type { PianoNote } from './pianoRollTypes';
 import type { SampleLoopCfg } from './browserSynth';
 import type { TrackFx } from './audioEngine';
+import type { AudioTrackDoc } from './audioClip';
 import { FX_ZERO } from './audioEngine';
 import { DEFAULT_SAMPLE_VOLUME } from './sampleLoop';
 
@@ -49,6 +50,10 @@ export interface GrilleDoc {
   locL?: number;
   locR?: number;
   pianoNotes?: Record<number, PianoNote[]>;
+  /** Pistes AUDIO (enregistrements d'instrument, mode Navig) — un clip par
+   * piste (v1) ; le fichier WAV vit dans ~/ChordZIC/audio/. Champ optionnel
+   * (v3, rétro-compatible : les grilles sans piste audio restent valides). */
+  audioTracks?: AudioTrackDoc[];
   name?: string;
   savedAt?: string;
   // Champs legacy v2 (drums/bass/arpeggios/nappes/instrument) — migrés.
@@ -77,6 +82,7 @@ export interface GrilleEntry {
   tempo?: number;
   sig?: string;
   pianoNotes?: Record<number, PianoNote[]>;
+  audioTracks?: AudioTrackDoc[];
   tracks?: GrilleTrackDoc[];
   pattern?: string;
   groove?: 'ternaire' | 'binaire';
@@ -107,6 +113,9 @@ export interface GrilleState {
   locL: number;
   locR: number;
   pianoNotes: Record<number, PianoNote[]>;
+  /** Pistes audio (doc sérialisable — buffers/peaks restent hors du state
+   * sérialisé, reconstruits au chargement). */
+  audioTracks: AudioTrackDoc[];
 }
 
 /**
@@ -199,6 +208,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
     locL: state.locL,
     locR: state.locR,
     ...(hasPianoNotes ? { pianoNotes: state.pianoNotes } : {}),
+    ...(state.audioTracks.length > 0 ? { audioTracks: state.audioTracks } : {}),
     ...extra,
   };
 }

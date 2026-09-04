@@ -12,6 +12,7 @@ import { backendUrl, chordToNoteNames } from './chordUtils';
 import { computeSamplePhase, fitSampleToGrid, measureDurationSec, tempoMicrosPerBeat } from './sampleLoop';
 import { estimatePositionSec, navStartAtBeats, wrapLoopPositionSec } from './navPosition';
 import { clickModeForRenderer, renderEndpoint, type Renderer } from './renderMode';
+import { planClips, type EngineAudioClip } from './audioClip';
 
 export interface TrackCfg {
   channel: number;
@@ -141,6 +142,18 @@ export class BrowserSynth {
    * Un _syncSampleLoop lancé avec une ancienne génération abandonne après
    * son await (fetch) — un changement de config plus récent a gagné. */
   private _sampleLoopGen = 0;
+  /** Clips des pistes AUDIO (enregistrements d'instrument) — joués par le
+   * navigateur en parallèle du rendu, sur la MÊME horloge Web Audio que la
+   * boucle sample (synchro échantillon-précise par construction). Chaque
+   * clip est positionné en SECONDES sur la timeline du morceau.
+   * Voir setAudioClips / _syncAudioClips / _watchClips. */
+  private _audioClips: { id: string; buffer: AudioBuffer; startSec: number; volume: number }[] = [];
+  /** Sources audio actives des clips (reconstruites à chaque synchronisation). */
+  private _clipSources: { id: string; src: AudioBufferSourceNode; gain: GainNode }[] = [];
+  /** Watchdog de resynchronisation des clips au WRAP de la boucle (la tête
+   * repart en arrière → nouvelle passe → les clips sont re-planifiés). */
+  private _clipWatch: ReturnType<typeof setInterval> | null = null;
+  private _clipLastPos = 0;
   /** Mode SÉPARÉ (lecture serveur, double canaux) : pas de buffer local —
    * la position de la tête de lecture est ESTIMÉE (horloge locale) car le
    * navigateur ne joue aucun son. start = performance.now() au lancement,
@@ -176,12 +189,134 @@ export class BrowserSynth {
     if (cfg && cfg.enabled && cfg.sample) {
       if (this._playing) {
         this._syncSampleLoop();
+        this._syncAudioClips();
       } else {
         this._preloadSample(cfg.sample);
       }
     } else {
       this._stopSampleLoop();
     }
+  }
+
+  /** Configure les clips des pistes audio (mode Navig). En lecture, le
+   * changement est appliqué IMMÉDIATEMENT (resynchronisation sur la position
+   * courante) ; à l'arrêt, les clips sont simplement mémorisés pour le
+   * prochain Play. Passer [] retire toutes les pistes audio. */
+  setAudioClips(clips: EngineAudioClip[]) {
+    this._audioClips = clips.map(c => ({
+      id: c.id,
+      buffer: c.buffer,
+      startSec: c.startSec,
+      volume: c.volume,
+    }));
+    if (this._playing) {
+      this._syncAudioClips();
+    } else {
+      this._stopAudioClips();
+    }
+  }
+
+  /** Fin de la passe de lecture courante (secondes) : locator R si le repeat
+   * [L, R[ est actif, sinon la durée du buffer de lecture (tronqué à R) ou
+   * la durée totale du mode séparé. 0 = pas de passe connue. */
+  private _passEndSec(): number {
+    if (this._loopEndSec > this._loopStartSec) return this._loopEndSec;
+    const dur = this.getDuration();
+    return dur > 0 ? dur : 0;
+  }
+
+  /** La lecture boucle-t-elle (wrap possible) ? Boucle complète du buffer ou
+   * repeat [L, R[ en mode local ; le mode séparé boucle toujours (position
+   * modulo durée totale). */
+  private _isLooping(): boolean {
+    return !!this.source?.loop || this._sepActive;
+  }
+
+  /** Arrête les sources des clips audio (sans toucher au WAV ni au sample). */
+  private _stopAudioClips() {
+    if (this._clipWatch) {
+      clearInterval(this._clipWatch);
+      this._clipWatch = null;
+    }
+    for (const { src, gain } of this._clipSources) {
+      try { src.stop(); } catch { /* déjà terminée */ }
+      try { src.disconnect(); } catch { /* ignore */ }
+      try { gain.disconnect(); } catch { /* ignore */ }
+    }
+    this._clipSources = [];
+  }
+
+  /** (Re)synchronise les clips audio sur la position courante — appelé à
+   * chaque (re)création de la source WAV (play, reprise, scrub) et à chaque
+   * changement de pistes en lecture. Planifie chaque clip audible dans la
+   * passe [position, fin de passe[ sur l'horloge Web Audio : un clip déjà
+   * commencé est rejoint (offset), un clip qui chevauche la fin de passe est
+   * tronqué (règle locators stricte). Quand la lecture boucle, un watchdog
+   * re-planifie les clips à chaque wrap (nouvelle passe). */
+  private _syncAudioClips() {
+    const ctx = this.audioCtx;
+    if (!this._playing || !ctx) {
+      this._stopAudioClips();
+      return;
+    }
+    const passEnd = this._passEndSec();
+    if (!(passEnd > 0) || this._audioClips.length === 0) {
+      this._stopAudioClips();
+      return;
+    }
+    this._stopAudioClips();
+    const pos = this.getPosition(); // position WRAPPÉE (comme la boucle sample)
+    const plays = planClips(
+      this._audioClips.map(c => ({ id: c.id, startSec: c.startSec, durationSec: c.buffer.duration })),
+      pos,
+      passEnd,
+    );
+    for (const p of plays) {
+      const clip = this._audioClips.find(c => c.id === p.id);
+      if (!clip) continue;
+      try {
+        const gain = ctx.createGain();
+        gain.gain.value = Math.max(0, Math.min(100, clip.volume)) / 100;
+        gain.connect(ctx.destination);
+        const src = ctx.createBufferSource();
+        src.buffer = clip.buffer;
+        src.connect(gain);
+        const startAt = ctx.currentTime + p.delaySec;
+        src.start(startAt, p.offsetSec);
+        // Durée audible bornée (troncature locators) : coupe la source.
+        const stopAt = startAt + p.durationSec;
+        if (stopAt > ctx.currentTime + 0.005) src.stop(stopAt);
+        this._clipSources.push({ id: clip.id, src, gain });
+      } catch { /* clip illisible → ignoré */ }
+    }
+    // Watchdog de wrap uniquement si la lecture boucle (sinon passe unique).
+    if (this._isLooping()) this._watchClips();
+  }
+
+  /** Watchdog (150 ms) : quand la position WRAPPÉE repart en arrière (wrap
+   * de boucle complète ou de repeat [L, R[), les clips sont re-planifiés
+   * pour la nouvelle passe — les pistes audio « bouclent avec l'arrangement ».
+   * Une passe linéaire (sans boucle) n'a pas besoin de watchdog. */
+  private _watchClips() {
+    if (this._clipWatch) return; // déjà actif
+    this._clipLastPos = this.getPosition();
+    this._clipWatch = setInterval(() => {
+      if (!this._playing || !this.audioCtx) {
+        this._stopAudioClips();
+        return;
+      }
+      if (!this._isLooping()) {
+        this._stopAudioClips();
+        return;
+      }
+      const pos = this.getPosition();
+      if (pos < this._clipLastPos - 0.5) {
+        // Wrap détecté → nouvelle passe : re-planifier les clips.
+        this._syncAudioClips();
+        return;
+      }
+      this._clipLastPos = pos;
+    }, 150);
   }
 
   /** Charge le sample en cache sans le jouer (premier Play sans latence). */
@@ -380,6 +515,7 @@ export class BrowserSynth {
     // période DIVISE toujours la durée de la boucle (wrap sans déphasage).
     if (this._sampleLoop && this._sampleLoop.enabled && this._sampleLoop.sample && this._playing) {
       this._syncSampleLoop();
+      this._syncAudioClips();
     }
   }
 
@@ -565,6 +701,7 @@ export class BrowserSynth {
       // Démarrer la boucle sample (navigateur) alignée sur la position
       // estimée — comme en mode mixé, le sample accompagne la lecture.
       this._syncSampleLoop();
+      this._syncAudioClips();
       await new Promise<void>((resolve) => {
         this._navPlayResolver = resolve;
       });
@@ -820,6 +957,7 @@ export class BrowserSynth {
     this.source = source;
     this._playing = true;
     this._syncSampleLoop();
+    this._syncAudioClips();
     source.onended = () => {
       if (this.source === source) {
         this._playing = false;
@@ -828,6 +966,7 @@ export class BrowserSynth {
         // elle continuait de boucler seule, décalée du métronome — le bug
         // « à la fin du morceau »).
         this._stopSampleLoop();
+        this._stopAudioClips();
       }
     };
   }
@@ -874,6 +1013,7 @@ export class BrowserSynth {
     this.source = source;
     this._playing = true;
     this._syncSampleLoop();
+    this._syncAudioClips();
     source.onended = () => {
       if (this.source === source) {
         this._playing = false;
@@ -882,6 +1022,7 @@ export class BrowserSynth {
         // elle continuait de boucler seule, décalée du métronome — le bug
         // « à la fin du morceau »).
         this._stopSampleLoop();
+        this._stopAudioClips();
       }
     };
   }
@@ -920,6 +1061,7 @@ export class BrowserSynth {
         }
         // Re-synchroniser la boucle sample sur la nouvelle position.
         this._syncSampleLoop();
+        this._syncAudioClips();
       } catch {
         if (gen === this._seekGen) this._moveSeparateHead(seconds);
       }
@@ -931,6 +1073,7 @@ export class BrowserSynth {
   private _moveSeparateHead(seconds: number) {
     this._sepStartMs = performance.now() - Math.max(0, seconds) * 1000;
     this._syncSampleLoop();
+    this._syncAudioClips();
   }
 
   /** Arrêt LOCAL des sources Web Audio (sans toucher au clic séparé serveur).
@@ -953,6 +1096,7 @@ export class BrowserSynth {
   stop() {
     this._playing = false;
     this._stopSampleLoop();
+    this._stopAudioClips();
     // Terminer la promesse du mode séparé (le serveur coupe le son)
     if (this._navPlayResolver) {
       const r = this._navPlayResolver;
@@ -996,6 +1140,7 @@ export class BrowserSynth {
     this.source = source;
     this._playing = true;
     this._syncSampleLoop();
+    this._syncAudioClips();
     source.onended = () => {
       if (this.source === source) {
         this._playing = false;
@@ -1004,6 +1149,7 @@ export class BrowserSynth {
         // elle continuait de boucler seule, décalée du métronome — le bug
         // « à la fin du morceau »).
         this._stopSampleLoop();
+        this._stopAudioClips();
       }
     };
   }

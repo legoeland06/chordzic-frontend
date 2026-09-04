@@ -57,6 +57,13 @@ import { moveChord, inputFromChords } from '../lib/grilleInput';
 import { nextChannel } from '../lib/trackChannels';
 import { tracksToApi } from '../lib/backendRequests';
 import {
+  audioTracksFromDoc,
+  audioTrackToDoc,
+  clipsForEngine,
+  type AudioTrackDoc,
+  type AudioTrackState,
+} from '../lib/audioClip';
+import {
   fetchLiveInstrument,
   loadSavedLiveInstrument,
   saveLiveInstrument,
@@ -465,6 +472,14 @@ export default function ChordApp() {
     setPianoNotes(prev => ({ ...prev, [channel]: notes }));
   }, []);
 
+  // ── Pistes AUDIO (enregistrements d'instrument, mode Navig) ──────────
+  const [audioTracks, setAudioTracks] = useState<AudioTrackState[]>([]);
+  /** Génération du chargement des buffers audio : seul le DERNIER Load gagne
+   * (un fetch lent ne doit pas écraser un chargement plus récent). */
+  const audioLoadGenRef = useRef(0);
+  /** Contexte de décodage des WAV serveur (créé paresseusement). */
+  const audioDecodeCtxRef = useRef<AudioContext | null>(null);
+
   // ── Dernier chiffrage tapé (pour l'autocomplétion de ChordInput) ──
   const [, setLastChiffrage] = useState('');
 
@@ -538,6 +553,60 @@ export default function ChordApp() {
     );
   };
 
+  // ── Pistes audio : synchronisation moteur + hydratation au chargement ──
+  /** Synchronise le moteur avec les pistes audio (positions recalculées au
+   * tempo courant). Appelé à chaque changement (pistes, tempo) — en lecture,
+   * le moteur resynchronise immédiatement les sources (setAudioClips). */
+  useEffect(() => {
+    engineRef.current?.setAudioClips(clipsForEngine(audioTracks, tempo));
+  }, [audioTracks, tempo]);
+
+  /** Met à jour une piste audio (volume, mute, nom…). */
+  const updateAudioTrack = (id: string, patch: Partial<AudioTrackDoc>) => {
+    setAudioTracks(prev => prev.map(t => (t.id === id ? { ...t, ...patch } : t)));
+  };
+
+  /** Supprime une piste audio (l'effet [audioTracks] retire le clip moteur). */
+  const removeAudioTrack = (id: string) => {
+    setAudioTracks(prev => prev.filter(t => t.id !== id));
+  };
+
+  /** Charge et décode un WAV du serveur (~/ChordZIC/audio/) en AudioBuffer.
+   * null si le fichier est introuvable ou illisible (piste affichée mais
+   * muette — l'utilisateur peut la supprimer). */
+  const decodeAudioFile = useCallback(async (file: string): Promise<AudioBuffer | null> => {
+    try {
+      const resp = await fetch(`${API_BASE}/audio-file/${encodeURIComponent(file)}`);
+      if (!resp.ok) return null;
+      const data = await resp.arrayBuffer();
+      if (!audioDecodeCtxRef.current) audioDecodeCtxRef.current = new AudioContext();
+      return await audioDecodeCtxRef.current.decodeAudioData(data);
+    } catch {
+      return null;
+    }
+  }, []);
+
+  /** Hydrate les pistes audio d'une grille chargée (Load / Import / autosave) :
+   * les lanes apparaissent immédiatement (buffer null), les buffers sont
+   * fetchés + décodés en arrière-plan (waveforms au fil de l'eau). */
+  const hydrateAudioTracks = useCallback((docs: AudioTrackDoc[]) => {
+    const gen = ++audioLoadGenRef.current;
+    if (docs.length === 0) {
+      setAudioTracks([]);
+      return;
+    }
+    setAudioTracks(docs.map(d => ({ ...d, buffer: null, peaks: null })));
+    void Promise.all(docs.map(async (d): Promise<AudioTrackState | null> => {
+      const buffer = await decodeAudioFile(d.file);
+      if (gen !== audioLoadGenRef.current) return null;
+      return { ...d, buffer, peaks: null };
+    })).then(list => {
+      if (gen !== audioLoadGenRef.current) return;
+      const loaded = list.filter((x): x is AudioTrackState => x !== null);
+      setAudioTracks(prev => prev.map(t => loaded.find(m => m.id === t.id) ?? t));
+    });
+  }, [decodeAudioFile]);
+
   /** Applique un document grille complet à l'état du projet — partagé par la
    * restauration autosave et le Load serveur (les deux doivent restaurer
    * EXACTEMENT les mêmes champs). Le nom du projet est fourni par l'appelant
@@ -557,6 +626,9 @@ export default function ChordApp() {
     setInput(doc.input ?? ''); setTempo(doc.tempo ?? 120); setSig(doc.sig ?? '4/4');
     setChords(parsedChords);
     setPianoNotes(doc.pianoNotes ?? {});
+    // Pistes audio : les lanes sont posées immédiatement, les buffers audio
+    // sont fetchés + décodés en arrière-plan (hydratation asynchrone).
+    hydrateAudioTracks(audioTracksFromDoc(doc as GrilleDoc));
     // Les pistes de la grille REMPLACENT celles du projet courant (les
     // pistes orphelines de la session précédente sont retirées).
     if (doc.tracks && doc.tracks.length > 0) applyLoadedTracks(doc.tracks);
@@ -616,6 +688,7 @@ export default function ChordApp() {
       {
         input, tempo, sig, tracks, pattern: drumPattern, groove, use432, loopOn,
         walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
+        audioTracks: audioTracks.map(audioTrackToDoc),
       },
       { savedAt: new Date().toISOString(), autosave: true },
     ));
@@ -628,7 +701,7 @@ export default function ChordApp() {
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [input, tempo, sig, tracks, pianoNotes, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR]);
+  }, [input, tempo, sig, tracks, pianoNotes, audioTracks, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR]);
 
   // ── FLUSH SYNCHRONE à la fermeture/actualisation : même si le debounce
   // n'a pas encore écrit, le dernier état connu est sauvegardé d'un coup. ──
@@ -1018,6 +1091,7 @@ export default function ChordApp() {
     {
       input, tempo, sig, tracks, pattern: drumPattern, groove, use432, loopOn,
       walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
+      audioTracks: audioTracks.map(audioTrackToDoc),
     },
     extra,
   );
@@ -1115,6 +1189,7 @@ export default function ChordApp() {
     applyLoadedTracks(DEFAULT_TRACKS);
     // Piano rolls & édition
     setPianoNotes({});
+    setAudioTracks([]); // pistes audio : tout est purgé avec le projet
     setDragIdx(null);
     // Options musicales
     setDrumPattern('rock');
@@ -1631,6 +1706,10 @@ export default function ChordApp() {
           <DawView
             tracks={tracks}
             pianoNotes={pianoNotes}
+            audioTracks={audioTracks}
+            onAudioTracksChange={setAudioTracks}
+            onUpdateAudioTrack={updateAudioTrack}
+            onRemoveAudioTrack={removeAudioTrack}
             playing={playing}
             hasWav={hasWav}
             tempo={tempo}

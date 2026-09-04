@@ -36,6 +36,7 @@ const baseState: GrilleState = {
   locL: 8,
   locR: 16,
   pianoNotes: {},
+  audioTracks: [],
 };
 
 describe('sanitizeGrilleName', () => {
@@ -227,5 +228,26 @@ describe('isLightEntry — entrée de la liste LÉGÈRE du serveur', () => {
     // légère exposait un champ input (ancien serveur), elle doit être
     // détectée comme légère → le document complet est chargé.
     expect(isLightEntry({ name: 'Demo', file: 'Demo.json', input: 'Cm7 F G…' })).toBe(true);
+  });
+});
+
+describe('audioTracks — champ v3 (pistes audio)', () => {
+  it('n’inclut audioTracks que s’il y a des pistes', () => {
+    expect(buildGrilleDoc(baseState).audioTracks).toBeUndefined();
+    const withAudio = buildGrilleDoc({
+      ...baseState,
+      audioTracks: [{ id: 'a1', name: 'Prise 1', file: 'audio_1.wav', startBeat: 4, volume: 80, mute: false, durationSec: 5 }],
+    });
+    expect(withAudio.audioTracks).toHaveLength(1);
+    expect(withAudio.audioTracks?.[0].file).toBe('audio_1.wav');
+  });
+
+  it('survit au round-trip JSON (autosave/load)', () => {
+    const state: GrilleState = {
+      ...baseState,
+      audioTracks: [{ id: 'a1', name: 'Prise 1', file: 'audio_1.wav', startBeat: 8, volume: 66, mute: true, durationSec: 12.5 }],
+    };
+    const doc = parseAutosave(JSON.stringify(buildGrilleDoc(state)));
+    expect(doc?.audioTracks).toEqual(state.audioTracks);
   });
 });
