@@ -64,26 +64,24 @@ export default memo(function AudioWaveLane({
       ctx.stroke();
     }
 
-    const drawClipBox = (fill: string) => {
+    if (!track.buffer || !data) {
+      // Pas de waveform : buffer en cours de chargement (grille sauvegardée)
+      // ou piste VIERGE (créée sans prise, file vide).
+      const empty = !track.file;
       ctx.save();
       ctx.beginPath();
       ctx.rect(x0, 0, Math.max(2, clipW), height);
       ctx.clip();
-      ctx.fillStyle = fill;
+      ctx.fillStyle = empty ? 'rgba(38,211,255,0.04)' : 'rgba(38,211,255,0.12)';
       ctx.fillRect(x0, 0, Math.max(2, clipW), height);
       ctx.restore();
-    };
-
-    if (!track.buffer || !data) {
-      // Buffer pas encore chargé (Load d'une grille sauvegardée)
-      drawClipBox(track.buffer ? 'rgba(38,211,255,0.06)' : 'rgba(38,211,255,0.12)');
       ctx.save();
       ctx.beginPath();
-      ctx.rect(x0, 0, Math.max(2, clipW), height);
+      ctx.rect(0, 0, contentWidthPx, height);
       ctx.clip();
-      ctx.fillStyle = '#3b6a7a';
+      ctx.fillStyle = empty ? '#3a4754' : '#3b6a7a';
       ctx.font = '9px monospace';
-      ctx.fillText('chargement…', x0 + 3, height - 5);
+      ctx.fillText(empty ? 'vierge — ● REC' : 'chargement…', 4, height - 5);
       ctx.restore();
       return;
     }

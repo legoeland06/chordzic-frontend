@@ -60,6 +60,8 @@ const LANE_ZOOM_MAX = LANE_PPB * 8;
 const PITCH_PX = 6;
 /** Hauteur d'une lane fine (défaut). */
 const LANE_COMPACT_H = 26;
+/** Hauteur d'une lane de piste AUDIO (waveform + boutons REC/STOP). */
+const AUDIO_LANE_H = 40;
 /** Hauteur d'une lane agrandie : accueille le PianoRoll intégré (éditable). */
 const LANE_PIANOROLL_H = 300;
 /** Durée minimale affichée (beats). */
@@ -1052,6 +1054,10 @@ export default function DawView({
   const [audioRecState, setAudioRecState] = useState<'off' | 'countdown' | 'on'>('off');
   const audioRecStateRef = useRef(audioRecState);
   audioRecStateRef.current = audioRecState;
+  /** Piste audio CIBLE (celle dont le bouton ● REC a été pressé). */
+  const [audioRecTarget, setAudioRecTarget] = useState<string | null>(null);
+  const audioRecTargetRef = useRef<string | null>(null);
+  audioRecTargetRef.current = audioRecTarget;
   /** Niveau du vu-mètre (0-100) et durée de la prise en cours. */
   const [audioRecLevel, setAudioRecLevel] = useState(0);
   const [audioRecSec, setAudioRecSec] = useState(0);
@@ -1063,7 +1069,7 @@ export default function DawView({
   const [audioInDevice, setAudioInDevice] = useState(() => {
     try { return localStorage.getItem('chordzic_audio_in') ?? 'default'; } catch { return 'default'; }
   });
-  /** Ref des pistes audio (dernière valeur) — ajout sans stale closure. */
+  /** Ref des pistes audio (dernière valeur) — écriture sans stale closure. */
   const audioTracksRef = useRef(audioTracks);
   audioTracksRef.current = audioTracks;
   // Refs de session (survivent aux setState asynchrones)
@@ -1086,7 +1092,7 @@ export default function DawView({
   }, []);
   useEffect(() => { refreshAudioInputs(); }, [refreshAudioInputs]);
 
-  /** Sélecteur d'entrée persisté. */
+  /** Sélecteur d'entrée persisté (le Roland est la source par défaut). */
   const changeAudioInDevice = (deviceId: string) => {
     setAudioInDevice(deviceId);
     try { localStorage.setItem('chordzic_audio_in', deviceId); } catch { /* ignore */ }
@@ -1130,12 +1136,15 @@ export default function DawView({
   };
 
   /** Arrête la session : assemble le WAV 24 bits (conserve les 24 bits
-   * natifs du Roland), upload serveur, crée la piste audio calée sur la
-   * grille (startBeat), resynchronise le moteur. */
+   * natifs du Roland), upload serveur, et écrit la prise DANS la piste audio
+   * cible (remplace la prise précédente de cette piste — re-record). */
   const stopAudioRecSession = async () => {
     if (audioRecStateRef.current === 'off') return;
+    const targetId = audioRecTargetRef.current;
     const wasRecording = audioRecStateRef.current === 'on';
     setAudioRecState('off');
+    setAudioRecTarget(null);
+    audioRecTargetRef.current = null;
     if (audioCountdownRef.current) { clearTimeout(audioCountdownRef.current); audioCountdownRef.current = null; }
     if (audioTimerRef.current) { clearInterval(audioTimerRef.current); audioTimerRef.current = null; }
     const node = audioWorkletRef.current; audioWorkletRef.current = null;
@@ -1165,87 +1174,94 @@ export default function DawView({
       });
       if (!resp.ok) throw new Error(`Upload refusé (${resp.status})`);
       const j = await resp.json();
+      const existing = audioTracksRef.current.find(t => t.id === targetId);
+      if (!existing) return;
       const durationSec = samplesToDurationSec(chL.length, sr);
-      const track: AudioTrackState = {
-        id: makeAudioTrackId(),
-        name: `Audio ${audioTracksRef.current.length + 1}`,
+      const updated: AudioTrackState = {
+        ...existing,
         file: typeof j.name === 'string' ? j.name : fname,
         startBeat: audioRecStartBeatRef.current,
-        volume: 80,
-        mute: false,
         durationSec,
+        volume: existing.volume || 80,
         buffer,
         peaks: peaksFromChannels(chL, chR, sr),
       };
-      onAudioTracksChange([...audioTracksRef.current, track]);
+      onAudioTracksChange(audioTracksRef.current.map(t => (t.id === targetId ? updated : t)));
       refreshAudioInputs(); // permission accordée → labels désormais visibles
     } catch (e) {
       setAudioRecError(e instanceof Error ? e.message : String(e));
     }
   };
 
-  /** Bascule Rec audio : off → décompte 4 clics puis capture ; sinon arrêt. */
-  const toggleAudioRec = async () => {
-    if (audioRecState === 'off') {
-      setAudioRecError(null);
-      setAudioRecState('countdown');
-      try {
-        const Ctor = window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        const ctx = new Ctor();
-        audioCtxRef.current = ctx;
-        const stream = await openAudioStream(audioInDevice);
-        audioStreamRef.current = stream;
-        await ctx.audioWorklet.addModule('recorder-worklet.js');
-        const src = ctx.createMediaStreamSource(stream);
-        const node = new AudioWorkletNode(ctx, 'chordzic-recorder');
-        node.port.onmessage = (ev: MessageEvent<{ ch0: Float32Array; ch1: Float32Array }>) => {
-          audioAccRef.current.push(ev.data.ch0, ev.data.ch1);
-          audioMeterLastRef.current = ev.data.ch0;
-        };
-        // Sortie sur gain 0 : le worklet est PROCESSÉ (un nœud non connecté
-        // à la destination ne reçoit aucun process()) sans monitorer le micro
-        // sur les enceintes (retour/écho). Le pianiste s'entend via le piano.
-        const mute = ctx.createGain();
-        mute.gain.value = 0;
-        src.connect(node);
-        node.connect(mute);
-        mute.connect(ctx.destination);
-        audioWorkletRef.current = node;
-        // Décompte 4 clics sur l'horloge Web Audio — la capture démarre
-        // juste après le 4e (comme le Rec MIDI en secours local).
-        const clicks = countdownClicks(tempo, 4);
-        clicks.forEach((ms, i) => {
-          const t = ctx.currentTime + ms / 1000;
-          const osc = ctx.createOscillator();
-          const g = ctx.createGain();
-          osc.frequency.value = i === 0 ? 1200 : 800;
-          g.gain.setValueAtTime(0.5, t);
-          g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-          osc.connect(g);
-          g.connect(ctx.destination);
-          osc.start(t);
-          osc.stop(t + 0.1);
-        });
-        const afterLast = clicks[clicks.length - 1] + tempoMicrosPerBeat(Math.max(40, tempo)) / 1000;
-        audioCountdownRef.current = setTimeout(startAudioRecSession, afterLast);
-        void ctx.resume();
-      } catch (e) {
-        // Nettoyage complet en cas d'échec (permission refusée, worklet…)
-        if (audioStreamRef.current) {
-          audioStreamRef.current.getTracks().forEach(t => t.stop());
-          audioStreamRef.current = null;
-        }
-        if (audioCtxRef.current) {
-          try { audioCtxRef.current.close(); } catch { /* ignore */ }
-          audioCtxRef.current = null;
-        }
-        audioWorkletRef.current = null;
-        setAudioRecState('off');
-        setAudioRecError(e instanceof Error ? e.message : String(e));
-      }
-    } else {
+  /** Bascule REC ↔ STOP d'une piste audio :
+   *  - off        → décompte 4 clics puis capture dans CETTE piste ;
+   *  - countdown/on → arrêt immédiat (STOP).
+   * Le bouton d'une piste alterne donc ● REC / ■ STOP (ergonomie Eric 04/09). */
+  const toggleAudioRecFor = async (trackId: string) => {
+    if (audioRecState !== 'off') {
       await stopAudioRecSession();
+      return;
+    }
+    setAudioRecError(null);
+    audioRecTargetRef.current = trackId;
+    setAudioRecTarget(trackId);
+    setAudioRecState('countdown');
+    try {
+      const Ctor = window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new Ctor();
+      audioCtxRef.current = ctx;
+      const stream = await openAudioStream(audioInDevice);
+      audioStreamRef.current = stream;
+      await ctx.audioWorklet.addModule('recorder-worklet.js');
+      const src = ctx.createMediaStreamSource(stream);
+      const node = new AudioWorkletNode(ctx, 'chordzic-recorder');
+      node.port.onmessage = (ev: MessageEvent<{ ch0: Float32Array; ch1: Float32Array }>) => {
+        audioAccRef.current.push(ev.data.ch0, ev.data.ch1);
+        audioMeterLastRef.current = ev.data.ch0;
+      };
+      // Sortie sur gain 0 : le worklet est PROCESSÉ (un nœud non connecté à
+      // la destination ne reçoit aucun process()) sans monitorer le micro sur
+      // les enceintes (retour/écho). Le pianiste s'entend via le piano.
+      const mute = ctx.createGain();
+      mute.gain.value = 0;
+      src.connect(node);
+      node.connect(mute);
+      mute.connect(ctx.destination);
+      audioWorkletRef.current = node;
+      // Décompte 4 clics sur l'horloge Web Audio — la capture démarre juste
+      // après le 4e (comme le Rec MIDI en secours local).
+      const clicks = countdownClicks(tempo, 4);
+      clicks.forEach((ms, i) => {
+        const t = ctx.currentTime + ms / 1000;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.frequency.value = i === 0 ? 1200 : 800;
+        g.gain.setValueAtTime(0.5, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.1);
+      });
+      const afterLast = clicks[clicks.length - 1] + tempoMicrosPerBeat(Math.max(40, tempo)) / 1000;
+      audioCountdownRef.current = setTimeout(startAudioRecSession, afterLast);
+      void ctx.resume();
+    } catch (e) {
+      // Nettoyage complet en cas d'échec (permission refusée, worklet…)
+      if (audioStreamRef.current) {
+        audioStreamRef.current.getTracks().forEach(t => t.stop());
+        audioStreamRef.current = null;
+      }
+      if (audioCtxRef.current) {
+        try { audioCtxRef.current.close(); } catch { /* ignore */ }
+        audioCtxRef.current = null;
+      }
+      audioWorkletRef.current = null;
+      setAudioRecState('off');
+      setAudioRecTarget(null);
+      audioRecTargetRef.current = null;
+      setAudioRecError(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -1906,6 +1922,38 @@ const REC_COUNTDOWN_BEATS = 4;
           <span>🎹 Pistes</span>
           <span className="text-gray-700 normal-case">— clic sur la piste : tête de lecture · clic sur le nom : Piano Roll intégré · chevron : hauteur · glisser le nom : réordonner</span>
         </div>
+        {/* Entrée audio — source des pistes 🎙️ (Roland USB par défaut) */}
+        <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md border border-gray-800/70 bg-[#0a0e13] px-2 py-1">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/90">🎙️ Entrée</span>
+          <select
+            value={audioInDevice}
+            onChange={(e) => changeAudioInDevice(e.target.value)}
+            className="max-w-[230px] bg-gray-900 text-[10px] rounded border border-gray-700 outline-none px-1 py-0.5 text-gray-300"
+            title="Source d'entrée — défaut : Roland Digital Piano (USB)"
+          >
+            {audioInputs.length === 0 && <option value="default">🎹 Défaut (Roland)</option>}
+            {audioInputs.map(d => (
+              <option key={d.deviceId} value={d.deviceId}>
+                {d.label && d.label.trim() ? d.label : 'Entrée (autorise le micro pour voir le nom)'}
+              </option>
+            ))}
+          </select>
+          {audioRecState !== 'off' && (
+            <span className={`font-mono text-[10px] ${audioRecState === 'on' ? 'text-red-400' : 'text-amber-400'}`}>
+              {audioRecState === 'countdown' ? 'décompte…' : `REC ${audioRecSec.toFixed(1)} s`}
+            </span>
+          )}
+          <div className="h-1.5 w-20 bg-black/60 rounded overflow-hidden border border-gray-800">
+            <div
+              className="h-full bg-gradient-to-r from-green-500 via-yellow-400 to-red-500 transition-[width] duration-100"
+              style={{ width: `${audioRecLevel}%` }}
+            />
+          </div>
+          <span className="text-[9px] text-gray-600">
+            zone cible : crêtes −18/−6 dBFS · AGC off · WAV 24 bits — le ● d'une piste 🎙️ alterne REC/STOP
+          </span>
+          {audioRecError && <span className="text-[10px] text-red-400" title={audioRecError}>{audioRecError}</span>}
+        </div>
         <div className="flex items-stretch">
           {/* Panneau GAUCHE fixe : chevron + nom + mini-vumètre (jamais déplacé par le zoom) */}
           <div className="shrink-0 w-[168px] border-r border-gray-800/80">
@@ -1974,6 +2022,65 @@ const REC_COUNTDOWN_BEATS = 4;
                 Aucune piste — utilisez « ➕ Piste » pour en créer une.
               </div>
             )}
+            {/* Pistes AUDIO — à la suite des pistes MIDI (mêmes lanes) */}
+            {audioTracks.map(t => {
+              const armed = audioRecTarget === t.id && audioRecState !== 'off';
+              const busyOther = audioRecState !== 'off' && !armed;
+              return (
+                <div
+                  key={t.id}
+                  className="flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[#0a1016] select-none group"
+                  style={{ height: AUDIO_LANE_H }}
+                >
+                  {/* REC ↔ STOP alterné (ergonomie : le même bouton) */}
+                  <button
+                    onClick={() => void toggleAudioRecFor(t.id)}
+                    disabled={busyOther}
+                    className={`w-5 h-5 shrink-0 rounded-full text-[10px] leading-none font-bold transition-colors ${armed
+                      ? 'bg-red-600 text-white animate-pulse'
+                      : busyOther
+                        ? 'bg-gray-800 text-gray-600 cursor-not-allowed'
+                        : 'bg-red-950 text-red-300 hover:bg-red-800'}`}
+                    title={armed
+                      ? 'Arrêter l’enregistrement (STOP)'
+                      : t.file
+                        ? 'Ré-enregistrer la prise de cette piste (remplace la précédente)'
+                        : 'Enregistrer une prise audio dans cette piste — décompte 4 temps'}
+                  >
+                    {armed ? '■' : '●'}
+                  </button>
+                  <div
+                    className="flex-1 min-w-0 cursor-default"
+                    title={`${t.name}${t.file ? ` — prise de ${t.durationSec.toFixed(1)} s (début mesure ${Math.floor(t.startBeat / 4) + 1}.${(t.startBeat % 4) + 1})` : ' — vierge : ● REC pour enregistrer'}`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold truncate flex-1" style={{ color: t.mute ? '#375061' : '#26d3ff' }}>
+                        🎙️ {t.name}
+                      </span>
+                    </div>
+                    <span className="text-[8.5px] text-gray-600">
+                      {t.file
+                        ? `${t.durationSec.toFixed(1)} s${t.mute ? ' · MUTE' : ''}`
+                        : 'vierge — ● REC'}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => onUpdateAudioTrack(t.id, { mute: !t.mute })}
+                    className={`w-4 h-4 shrink-0 rounded text-[8px] font-bold ${t.mute ? 'bg-red-900/60 text-red-300' : 'bg-gray-800 text-gray-500 hover:bg-gray-700'}`}
+                    title={t.mute ? 'Démuter la piste' : 'Muter la piste audio'}
+                  >
+                    M
+                  </button>
+                  <button
+                    onClick={() => onRemoveAudioTrack(t.id)}
+                    className="w-4 h-4 shrink-0 rounded text-[9px] bg-gray-800 text-gray-500 hover:bg-red-900/40 hover:text-red-400"
+                    title="Supprimer cette piste audio"
+                  >
+                    ✕
+                  </button>
+                </div>
+              );
+            })}
           </div>
           {/* Panneau DROIT : contenu des pistes (seul le contenu est zoomé/défilé) */}
           <div className="relative flex-1 min-w-0">
@@ -2044,6 +2151,20 @@ const REC_COUNTDOWN_BEATS = 4;
                     </div>
                   );
                 })}
+                {/* Pistes AUDIO — lanes à la suite des pistes MIDI (même
+                    échelle/zoom/scroll que les notes) */}
+                {audioTracks.map(t => (
+                  <div key={t.id} className="border-b border-cyan-950/60 bg-[#0a1016]" style={{ height: AUDIO_LANE_H }}>
+                    <AudioWaveLane
+                      track={t}
+                      tempo={tempo}
+                      totalBeats={totalBeats}
+                      contentWidthPx={locContentW}
+                      height={AUDIO_LANE_H}
+                      onScrub={doScrub}
+                    />
+                  </div>
+                ))}
               </div>
             </div>
             {/* Slot du CLAVIER de piano (rempli par portal depuis le PianoRoll
@@ -2073,118 +2194,6 @@ const REC_COUNTDOWN_BEATS = 4;
             )}
           </div>
         </div>
-      </div>
-
-      {/* ── Pistes AUDIO (enregistrements d'instrument) — mode Navig ── */}
-      <div className="mt-1.5 rounded-lg border border-gray-800 bg-[#0d1117]/70 overflow-hidden">
-        {/* Barre de contrôle : Rec / source / vu-mètre */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5 border-b border-gray-800/70 bg-[#0a0e13]">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/90">🎙️ Pistes audio</span>
-          <button
-            onClick={() => void toggleAudioRec()}
-            className={`text-[11px] px-2.5 py-1 rounded font-bold transition-colors ${audioRecState === 'off'
-              ? 'bg-red-900/70 text-red-200 hover:bg-red-800'
-              : 'bg-red-600 text-white animate-pulse'}`}
-            title={audioRecState === 'off'
-              ? 'Enregistrer une prise audio du clavier (Roland) — décompte 4 temps, le clip se cale sur la grille'
-              : 'Arrêter l’enregistrement et créer la piste audio'}
-          >
-            {audioRecState === 'off' ? '● Enregistrer' : '■ Arrêter'}
-          </button>
-          <select
-            value={audioInDevice}
-            onChange={(e) => changeAudioInDevice(e.target.value)}
-            className="max-w-[240px] bg-gray-900 text-[10px] rounded border border-gray-700 outline-none px-1 py-0.5 text-gray-300"
-            title="Source d'entrée — défaut : Roland Digital Piano (USB)"
-          >
-            {audioInputs.length === 0 && <option value="default">🎹 Défaut (Roland)</option>}
-            {audioInputs.map(d => (
-              <option key={d.deviceId} value={d.deviceId}>
-                {d.label && d.label.trim() ? d.label : 'Entrée (autorise le micro pour voir le nom)'}
-              </option>
-            ))}
-          </select>
-          {audioRecState !== 'off' && (
-            <span className={`font-mono text-[10px] ${audioRecState === 'on' ? 'text-red-400' : 'text-amber-400'}`}>
-              {audioRecState === 'countdown' ? 'décompte…' : `REC ${audioRecSec.toFixed(1)} s`}
-            </span>
-          )}
-          <div className="h-1.5 w-24 bg-black/60 rounded overflow-hidden border border-gray-800">
-            <div
-              className="h-full bg-gradient-to-r from-green-500 via-yellow-400 to-red-500 transition-[width] duration-100"
-              style={{ width: `${audioRecLevel}%` }}
-            />
-          </div>
-          {audioRecError && <span className="text-[10px] text-red-400" title={audioRecError}>{audioRecError}</span>}
-        </div>
-        {audioTracks.length === 0 ? (
-          <div className="px-2 py-2 text-[11px] text-gray-600">
-            Aucune piste audio — « ● Enregistrer » capture le clavier (décompte 4 temps, WAV 24 bits) ; le clip
-            apparaît calé sur la grille et se sauvegarde avec le projet.
-          </div>
-        ) : (
-          <div className="relative overflow-hidden">
-            <div
-              className="absolute inset-y-0 left-0"
-              style={{ width: locContentW, transform: `translateX(${-lanesScrollLeft}px)` }}
-            >
-              {audioTracks.map(t => {
-                const sxA = totalBeats > 0 ? locContentW / totalBeats : 1;
-                const chipLeft = Math.max(0, Math.min(4, locContentW - 200));
-                return (
-                  <div key={t.id} className="relative border-b border-gray-800/40 bg-[#0d1117]" style={{ height: LANE_COMPACT_H + 4 }}>
-                    <AudioWaveLane
-                      track={t}
-                      tempo={tempo}
-                      totalBeats={totalBeats}
-                      contentWidthPx={locContentW}
-                      height={LANE_COMPACT_H + 4}
-                      onScrub={doScrub}
-                    />
-                    {/* Pastille de piste (nom, volume, mute, suppression) */}
-                    <div
-                      className="absolute top-0.5 z-10 flex items-center gap-1 rounded-md border border-cyan-900/50 bg-black/75 px-1 py-0.5"
-                      style={{ left: chipLeft }}
-                    >
-                      <span className="max-w-[64px] truncate text-[9px] font-bold text-cyan-200" title={t.name}>
-                        🎙️ {t.name}
-                      </span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={t.volume}
-                        onChange={(e) => onUpdateAudioTrack(t.id, { volume: Number(e.target.value) })}
-                        className="w-12 h-2 accent-cyan-400"
-                        title={`Volume ${t.volume}`}
-                      />
-                      <button
-                        onClick={() => onUpdateAudioTrack(t.id, { mute: !t.mute })}
-                        className={`text-[8px] px-1 py-0.5 rounded font-bold ${t.mute ? 'bg-red-900/60 text-red-300' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}
-                        title={t.mute ? 'Démuter' : 'Muter la piste audio'}
-                      >
-                        M
-                      </button>
-                      <button
-                        onClick={() => onRemoveAudioTrack(t.id)}
-                        className="text-[8px] px-1 py-0.5 rounded font-bold bg-gray-800 text-gray-500 hover:bg-red-900/40 hover:text-red-400"
-                        title="Supprimer cette piste audio"
-                      >
-                        ✕
-                      </button>
-                      {/* Position de début (mesure.temps) si le clip ne part pas de 0 */}
-                      {t.startBeat > 0 && (
-                        <span className="text-[8px] text-cyan-400/80 font-mono" title="Début du clip (mesure.temps)">
-                          {t.startBeat * sxA > 0 && t.startBeat * sxA < 120 ? `↦ ${Math.floor(t.startBeat / 4) + 1}.${(t.startBeat % 4) + 1}` : `@${Math.floor(t.startBeat / 4) + 1}.${(t.startBeat % 4) + 1}`}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* ── Modal réglages : ports MIDI & Audio ── */}

@@ -60,6 +60,7 @@ import {
   audioTracksFromDoc,
   audioTrackToDoc,
   clipsForEngine,
+  makeAudioTrackId,
   type AudioTrackDoc,
   type AudioTrackState,
 } from '../lib/audioClip';
@@ -302,8 +303,28 @@ export default function ChordApp() {
   /** Ajoute une nouvelle piste — l'utilisateur choisit le type :
    * 'inst'  = instrument mélodique (canaux 1, 5-8, 10-15)
    * 'drums' = percussion / kit drums (canal 9 s'il est libre, sinon canaux
-   *           libres — le backend programme la banque percussion GM2). */
-  const addTrack = (kind: 'inst' | 'drums') => {
+   *           libres — le backend programme la banque percussion GM2).
+   * 'audio' = piste AUDIO (vierge) : on y enregistre l'instrument (Roland)
+   *           via le ● REC de sa lane (décompte 4 temps, WAV 24 bits). */
+  const addTrack = (kind: 'inst' | 'drums' | 'audio') => {
+    if (kind === 'audio') {
+      const empty: AudioTrackState = {
+        id: makeAudioTrackId(),
+        name: `Audio ${audioTracks.length + 1}`,
+        file: '',
+        startBeat: 0,
+        volume: 80,
+        mute: false,
+        durationSec: 0,
+        buffer: null,
+        peaks: null,
+      };
+      setAudioTracks(prev => [...prev, empty]);
+      setShowAddTrack(false);
+      setStatus('🎙️ Piste audio créée — clique ● REC sur sa lane pour enregistrer une prise');
+      setStatusColor('text-cyan-400');
+      return;
+    }
     // Canal drums GM (9) prioritaire s'il est libre, sinon canal libre
     const ch = nextChannel(tracks.map(t => t.channel), kind);
     if (ch === undefined) {
@@ -1923,6 +1944,16 @@ export default function ChordApp() {
                   <span>
                     <span className="block text-white text-sm font-bold">Piste drums / percussion</span>
                     <span className="block text-xs text-gray-500">Kit de percussion GM — canal 9 s'il est libre, sinon canal libre (banque percussion)</span>
+                  </span>
+                </button>
+                <button
+                  onClick={() => addTrack('audio')}
+                  className="flex items-center gap-3 px-4 py-3 rounded-lg bg-gray-800 border border-gray-700 hover:border-cyan-400 hover:bg-gray-750 text-left transition-colors"
+                >
+                  <span className="text-2xl">🎙️</span>
+                  <span>
+                    <span className="block text-white text-sm font-bold">Piste audio</span>
+                    <span className="block text-xs text-gray-500">Enregistre l'instrument branché (Roland USB) — piste vierge, ● REC sur sa lane, WAV 24 bits, calée sur la grille</span>
                   </span>
                 </button>
               </div>
