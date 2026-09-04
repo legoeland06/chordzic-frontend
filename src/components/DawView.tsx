@@ -57,6 +57,9 @@ import {
 /** Pixels par beat dans les lanes (zoom lecture compact, notes en pixels). */
 const API_BASE = backendUrl();
 
+// Tag unique de build — BUMPER À CHAQUE DÉPLOIEMENT pour vérifier le cache.
+const AUDIO_BUILD_TAG = 'dbg5-1932';
+
 // ── Mini-panneau de débogage audio (coin bas droit, hors React) ─────────
 // Journalise les transitions REC/STOP pour diagnostiquer à distance sans F12.
 declare global {
@@ -74,7 +77,14 @@ function audioDbgInit() {
     if (lines.length > 14) lines.shift();
     el.textContent = lines.join('\n');
   };
-  window.__audioDbg(`build dbg2 · v1904-dbg2`);
+  window.__audioDbg(`build ${AUDIO_BUILD_TAG}`);
+  // Capture les erreurs globales (crash muet = ligne dans le badge)
+  window.addEventListener('error', (ev) => {
+    window.__audioDbg?.('⚠️ window.onerror : ' + (ev.message || String(ev.error)));
+  });
+  window.addEventListener('unhandledrejection', (ev) => {
+    window.__audioDbg?.('⚠️ rejet non géré : ' + (ev.reason instanceof Error ? ev.reason.message : String(ev.reason)));
+  });
 }
 if (typeof document !== 'undefined') audioDbgInit();
 const LANE_PPB = 24;
@@ -1337,6 +1347,7 @@ export default function DawView({
     try {
       {
         const { chL, chR } = audioAccRef.current.toChannels();
+        window.__audioDbg?.(`éch capturés : ${chL.length}`);
         if (chL.length > 0) {
           const sr = ctx ? ctx.sampleRate : audioRecSrRef.current;
           // Pré-roll : tout ce qui précède l'ANCRE (décompte / ouverture du
@@ -1365,6 +1376,7 @@ export default function DawView({
             buffer.copyToChannel(srcL, 0);
             buffer.copyToChannel(srcR, 1);
             if (!ctx) { try { bufCtx.close(); } catch { /* ignore */ } }
+            window.__audioDbg?.(`buffer créé (${srcL.length} éch) — encodage…`);
             const blob = encodeWavPcm([srcL, srcR], sr, 24);
             const fname = `prise_${Date.now()}.wav`;
             const existing = audioTracksRef.current.find(t => t.id === targetId);
@@ -2337,7 +2349,7 @@ const REC_COUNTDOWN_BEATS = 4;
           <span className="text-[9px] text-gray-600">
             ● REC : en lecture = à la volée · à l'arrêt = 4 clics + play-along · AGC off · WAV 24 bits
           </span>
-          <span className="text-[8px] text-gray-700" title="Build audio (diagnostic)">v1904-dbg1</span>
+          <span className="text-[8px] text-gray-700" title="Build audio (diagnostic)">{AUDIO_BUILD_TAG}</span>
           {audioRecError && <span className="text-[10px] text-red-400" title={audioRecError}>{audioRecError}</span>}
         </div>
         {(audioLastStop || audioRecError) && (
