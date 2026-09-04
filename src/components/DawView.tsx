@@ -1075,6 +1075,15 @@ export default function DawView({
   const [audioRecLevel, setAudioRecLevel] = useState(0);
   const [audioRecSec, setAudioRecSec] = useState(0);
   const [audioRecError, setAudioRecError] = useState<string | null>(null);
+  /** Vrai entre la fin du décompte et le démarrage EFFECTIF du play-along
+   * (rendu du morceau) — l'UI affiche « ⏳ play-along… ». */
+  const [audioRecStarting, setAudioRecStarting] = useState(false);
+  /** Waveform EN DIRECT pendant l'enregistrement : min/max par chunk + cumul
+   * d'échantillons (l'éditeur de la piste cible dessine le bloc qui grandit). */
+  const livePeaksMinRef = useRef<number[]>([]);
+  const livePeaksMaxRef = useRef<number[]>([]);
+  const livePeaksCumRef = useRef<number[]>([]);
+  const [livePeaksVersion, setLivePeaksVersion] = useState(0);
   const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
   const [audioInDevice, setAudioInDevice] = useState(() => {
     try { return localStorage.getItem('chordzic_audio_in') ?? 'default'; } catch { return 'default'; }
@@ -1086,6 +1095,8 @@ export default function DawView({
   const audioStreamRef = useRef<MediaStream | null>(null);
   const audioWorkletRef = useRef<AudioWorkletNode | null>(null);
   const audioAccRef = useRef(new ChunkAccumulator());
+  /** Fréquence d'échantillonnage de la session en cours (pour l'aperçu live). */
+  const audioRecSrRef = useRef(48000);
   const audioAccStartWallRef = useRef(0);
   /** Beat de l'ANCRE : position du morceau quand la capture « compte » —
    * à la volée : beat au 1er chunk ; play-along : 1er temps de la mesure. */
@@ -1154,8 +1165,13 @@ export default function DawView({
    * chemin que le bouton Play — buffer en cache = départ instantané, sinon
    * rendu puis lecture). Résout quand la lecture a EFFECTIVEMENT démarré. */
   const startPlaybackAt = useCallback(async (beats: number): Promise<boolean> => {
-    setPlayheadPosition(beats);
-    doPlay();
+    try {
+      setPlayheadPosition(beats);
+      doPlay();
+    } catch (e) {
+      setAudioRecError('Play-along impossible : ' + (e instanceof Error ? e.message : String(e)));
+      return false;
+    }
     if (engine.pianoRollActive) return true; // départ instantané (cache)
     // Rendu en cours (ou lecture serveur) : attendre que la musique démarre.
     return new Promise<boolean>(resolve => {
@@ -1182,17 +1198,24 @@ export default function DawView({
       const head = getPlayheadPosition();
       const barStart = head % bpb === 0 ? head : Math.ceil(head / bpb) * bpb;
       audioAnchorBeatRef.current = barStart;
+      setAudioRecStarting(true);
       const ok = await startPlaybackAt(barStart);
+      setAudioRecStarting(false);
       if (!ok) {
-        setAudioRecError('Lecture impossible — le play-along n a pas démarré.');
-        await stopAudioRecSession();
-        return;
+        // Play-along indisponible : on enregistre QUAND MÊME (décompte seul)
+        // avec un avertissement visible — jamais de prise perdue en silence.
+        setAudioRecError('⚠️ Play-along non démarré — enregistrement sur le décompte seul.');
       }
     } else {
       audioAnchorBeatRef.current = getPlayheadPosition();
     }
     audioAnchorWallRef.current = performance.now();
     audioAccRef.current.reset();
+    // Waveform live : repart de l'ancre (le pré-roll n'est pas dessiné).
+    livePeaksMinRef.current = [];
+    livePeaksMaxRef.current = [];
+    livePeaksCumRef.current = [];
+    setLivePeaksVersion(v => v + 1);
     audioMeterLastRef.current = null;
     setAudioRecLevel(0);
     setAudioRecSec(0);
@@ -1201,6 +1224,7 @@ export default function DawView({
       const last = audioMeterLastRef.current;
       if (last) setAudioRecLevel(Math.min(100, Math.round(rmsOf(last) * 400)));
       setAudioRecSec((performance.now() - audioAnchorWallRef.current) / 1000);
+      setLivePeaksVersion(v => v + 1); // waveform live (100 ms)
     }, 100);
   };
 
@@ -1299,26 +1323,46 @@ export default function DawView({
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new Ctor();
       audioCtxRef.current = ctx;
+      audioRecSrRef.current = ctx.sampleRate || 48000;
       const stream = await openAudioStream(audioInDevice);
       audioStreamRef.current = stream;
       await ctx.audioWorklet.addModule('recorder-worklet.js');
       const src = ctx.createMediaStreamSource(stream);
       const node = new AudioWorkletNode(ctx, 'chordzic-recorder');
       node.port.onmessage = (ev: MessageEvent<{ ch0: Float32Array; ch1: Float32Array }>) => {
+        // À LA VOLÉE : dès le 1er chunk on pose l'ancre et on démarre la
+        // session (reset de l'accumulateur) AVANT de pousser ce chunk — le
+        // 1er bloc n'est pas perdu et la waveform live part de l'ancre.
+        if (liveMode && audioRecStateRef.current === 'countdown') {
+          audioAccStartWallRef.current = performance.now();
+          audioAnchorBeatRef.current = getPlayheadPosition();
+          void startAudioRecSession('live');
+        }
         if (audioAccStartWallRef.current === 0) {
-          // 1er chunk : l'accumulation commence ICI (l'ouverture du flux a
-          // pris quelques centaines de ms — inutile de les garder).
+          // 1er chunk (mode play-along) : l'accumulation commence ICI
+          // (l'ouverture du flux a pris quelques centaines de ms).
           audioAccStartWallRef.current = performance.now();
           audioAccRef.current.reset();
         }
         audioAccRef.current.push(ev.data.ch0, ev.data.ch1);
-        audioMeterLastRef.current = ev.data.ch0;
-        // À LA VOLÉE : l'ancre est posée dès le 1er chunk (aucun précompte) —
-        // la capture démarre au plus tôt, calée sur la tête de lecture.
-        if (liveMode && audioRecStateRef.current === 'countdown') {
-          audioAnchorBeatRef.current = getPlayheadPosition();
-          void startAudioRecSession('live');
+        // Waveform LIVE (min/max par chunk + cumul d'échantillons) — seuls
+        // les chunks APRÈS l'ancre sont gardés (reset dans la session).
+        if (audioRecStateRef.current === 'on') {
+          const d = ev.data.ch0;
+          let mn = 1, mx = -1;
+          for (let i = 0; i < d.length; i++) {
+            const v = d[i];
+            if (v < mn) mn = v;
+            if (v > mx) mx = v;
+          }
+          const prev = livePeaksCumRef.current.length > 0
+            ? livePeaksCumRef.current[livePeaksCumRef.current.length - 1]
+            : 0;
+          livePeaksMinRef.current.push(mn);
+          livePeaksMaxRef.current.push(mx);
+          livePeaksCumRef.current.push(prev + d.length);
         }
+        audioMeterLastRef.current = ev.data.ch0;
       };
       // Sortie sur gain 0 : le worklet est PROCESSÉ sans monitorer le micro
       // sur les enceintes (retour/écho). Le pianiste s'entend via le piano.
@@ -1328,7 +1372,10 @@ export default function DawView({
       node.connect(mute);
       mute.connect(ctx.destination);
       audioWorkletRef.current = node;
-      void ctx.resume();
+      // ⚠️ resume() AVANT de planifier les clics : sur un contexte suspendu,
+      // currentTime est GELÉ → tous les clics partiraient en même temps
+      // (bug « le décompte ne fonctionne pas »). On l'attend explicitement.
+      await ctx.resume().catch(() => {});
       if (liveMode) {
         // À la volée : pas de précompte (déclenché au 1er chunk ci-dessus).
         return;
@@ -2049,8 +2096,12 @@ const REC_COUNTDOWN_BEATS = 4;
             ))}
           </select>
           {audioRecState !== 'off' && (
-            <span className={`font-mono text-[10px] ${audioRecState === 'on' ? 'text-red-400' : 'text-amber-400'}`}>
-              {audioRecState === 'countdown' ? 'décompte…' : `REC ${audioRecSec.toFixed(1)} s`}
+            <span className={`font-mono text-[10px] ${audioRecStarting ? 'text-amber-300' : audioRecState === 'on' ? 'text-red-400' : 'text-amber-400'}`}>
+              {audioRecStarting
+                ? '⏳ play-along…'
+                : audioRecState === 'countdown'
+                  ? 'décompte…'
+                  : `REC ${audioRecSec.toFixed(1)} s`}
             </span>
           )}
           <div className="h-1.5 w-20 bg-black/60 rounded overflow-hidden border border-gray-800">
@@ -2297,6 +2348,17 @@ const REC_COUNTDOWN_BEATS = 4;
                       onClipsChange={(clips) => onAudioTracksChange(
                         audioTracksRef.current.map(x => (x.id === t.id ? { ...x, clips: clips ?? [] } : x)),
                       )}
+                      preview={audioRecState === 'on' && audioRecTarget === t.id
+                        ? {
+                            active: true,
+                            version: livePeaksVersion,
+                            startBeat: audioAnchorBeatRef.current,
+                            min: livePeaksMinRef.current,
+                            max: livePeaksMaxRef.current,
+                            cum: livePeaksCumRef.current,
+                            sampleRate: audioRecSrRef.current,
+                          }
+                        : null}
                     />
                   </div>
                 ))}
