@@ -14,6 +14,7 @@ import {
   makeAudioTrackId,
   moveClip,
   planClipPlay,
+  removeClip,
   planClips,
   startSecFromBeats,
   takeClip,
@@ -234,3 +235,17 @@ describe('sérialisation / migration doc v3', () => {
 
 // garde le type doc utilisé (pistes sérialisables) visible des tests
 void (0 as unknown as AudioTrackDoc);
+
+describe('removeClip — supprimer un bloc', () => {
+  it('retire le clip ciblé et garde les autres', () => {
+    const a = takeClip(0, 1);
+    const b = takeClip(4, 2);
+    const out = removeClip([a, b], a.id);
+    expect(out.map(c => c.id)).toEqual([b.id]);
+  });
+  it('id inconnu → liste inchangée ; dernier clip retiré → []', () => {
+    const a = takeClip(0, 1);
+    expect(removeClip([a], 'inconnu')).toHaveLength(1);
+    expect(removeClip([a], a.id)).toEqual([]);
+  });
+});

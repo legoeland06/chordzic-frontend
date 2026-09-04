@@ -19,6 +19,7 @@ import {
   clipDurationSec,
   cutClipAt,
   moveClip,
+  removeClip,
   trimClipLeft,
   trimClipRight,
   type AudioClipDoc,
@@ -186,14 +187,29 @@ export default memo(function AudioClipEditor({
                 muted={muted}
               />
               {selected && (
-                <button
-                  className="absolute top-0.5 left-0.5 z-20 rounded bg-black/85 border border-cyan-500/60 px-1 py-0.5 text-[9px] text-cyan-200 hover:bg-cyan-900"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.stopPropagation(); cutSelected(); }}
-                  title="Couper le bloc au playhead (ou au centre)"
-                >
-                  ✂️ Couper
-                </button>
+                <span className="absolute top-0.5 left-0.5 z-20 flex items-center gap-1 rounded bg-black/85 border border-cyan-500/60 px-1 py-0.5 text-[9px]">
+                  <button
+                    className="text-cyan-200 hover:bg-cyan-900 rounded px-0.5"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => { e.stopPropagation(); cutSelected(); }}
+                    title="Couper le bloc au playhead (ou au centre)"
+                  >
+                    ✂️ Couper
+                  </button>
+                  <button
+                    className="text-red-300 hover:bg-red-900/60 rounded px-0.5"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const next = removeClip(track.clips, clip.id);
+                      onClipsChange(next);
+                      setSelectedId(null);
+                    }}
+                    title="Supprimer ce bloc (la piste reste, vierge s'il était seul)"
+                  >
+                    🗑
+                  </button>
+                </span>
               )}
             </div>
             {/* Poignées de bord : réduire / élargir (événements isolés) */}

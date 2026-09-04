@@ -1084,6 +1084,8 @@ export default function DawView({
   const livePeaksMaxRef = useRef<number[]>([]);
   const livePeaksCumRef = useRef<number[]>([]);
   const [livePeaksVersion, setLivePeaksVersion] = useState(0);
+  /** Vumètres de lecture RÉELS par piste audio (0..1) — poll ~8×/s. */
+  const [audioLevels, setAudioLevels] = useState<Record<string, number>>({});
   const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
   const [audioInDevice, setAudioInDevice] = useState(() => {
     try { return localStorage.getItem('chordzic_audio_in') ?? 'default'; } catch { return 'default'; }
@@ -1284,7 +1286,7 @@ export default function DawView({
               const updated: AudioTrackState = {
                 ...existing,
                 file: typeof j.name === 'string' ? j.name : fname,
-                volume: existing.volume || 80,
+                volume: existing.volume ?? 100,
                 buffer,
                 clips: [takeClip(startBeat, durationSec)],
               };
@@ -1414,6 +1416,22 @@ export default function DawView({
       setAudioRecError(e instanceof Error ? e.message : String(e));
     }
   };
+
+  /** Polling des vumètres audio (lecture réelle via l'analyseur du moteur).
+   * Décroissance ~0,85/tick comme les vumètres MIDI (notes actives). */
+  useEffect(() => {
+    const id = setInterval(() => {
+      const cur = engine.getAudioTrackLevels();
+      setAudioLevels(prev => {
+        if (Object.keys(cur).length === 0 && Object.keys(prev).length === 0) return prev;
+        const keys = new Set([...Object.keys(prev), ...Object.keys(cur)]);
+        const out: Record<string, number> = {};
+        for (const k of keys) out[k] = Math.max(cur[k] ?? 0, (prev[k] ?? 0) * 0.85);
+        return out;
+      });
+    }, 120);
+    return () => clearInterval(id);
+  }, [engine]);
 
   /** Sécurité au démontage : coupe tout (stream, worklet, timers). */
   useEffect(() => () => {
@@ -2076,7 +2094,7 @@ const REC_COUNTDOWN_BEATS = 4;
                 <div className="flex-1 min-h-0 flex items-center justify-center py-2 bg-black/10">
                   <FaderVU
                     volume={vol127}
-                    level={isRec ? Math.round((audioRecLevel || 0) * 127 / 100) : 0}
+                    level={isRec ? (audioRecLevel || 0) / 100 : (audioLevels[t.id] ?? 0)}
                     onVolume={(v) => onUpdateAudioTrack(t.id, { volume: Math.max(0, Math.min(100, Math.round(v * 100 / 127))) })}
                   />
                 </div>

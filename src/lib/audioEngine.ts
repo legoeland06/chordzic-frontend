@@ -537,6 +537,11 @@ export class AudioEngine {
     this.browserSynth.setAudioClips(clips);
   }
 
+  /** Niveaux de lecture RÉELS par piste audio (0..1) — vumètres du mixeur. */
+  getAudioTrackLevels(): Record<string, number> {
+    return this.browserSynth.getClipLevels();
+  }
+
   /** Dernier WAV rendu par le backend (mode Navig), pour extraction. */
   getLastWavBlob(): Blob | null { return this.browserSynth.getLastWavBlob(); }
 

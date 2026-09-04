@@ -149,6 +149,7 @@ export class BrowserSynth {
    * Voir setAudioClips / _syncAudioClips / _watchClips. */
   private _audioClips: {
     id: string;
+    trackId: string;
     buffer: AudioBuffer;
     startSec: number;
     /** Début de la fenêtre dans le buffer (secondes) — clip édité (trim). */
@@ -157,8 +158,14 @@ export class BrowserSynth {
     durationSec: number;
     volume: number;
   }[] = [];
-  /** Sources audio actives des clips (reconstruites à chaque synchronisation). */
-  private _clipSources: { id: string; src: AudioBufferSourceNode; gain: GainNode }[] = [];
+  /** Groupes audio actifs par PISTE (reconstruits à chaque synchronisation) :
+   * un gain (volume piste) + un analyseur (vumètre de lecture réel). */
+  private _clipTracks: {
+    trackId: string;
+    gain: GainNode;
+    analyser: AnalyserNode;
+    srcs: AudioBufferSourceNode[];
+  }[] = [];
   /** Watchdog de resynchronisation des clips au WRAP de la boucle (la tête
    * repart en arrière → nouvelle passe → les clips sont re-planifiés). */
   private _clipWatch: ReturnType<typeof setInterval> | null = null;
@@ -214,6 +221,7 @@ export class BrowserSynth {
   setAudioClips(clips: EngineAudioClip[]) {
     this._audioClips = clips.map(c => ({
       id: c.id,
+      trackId: c.trackId,
       buffer: c.buffer,
       startSec: c.startSec,
       srcStartSec: c.srcStartSec,
@@ -249,12 +257,36 @@ export class BrowserSynth {
       clearInterval(this._clipWatch);
       this._clipWatch = null;
     }
-    for (const { src, gain } of this._clipSources) {
-      try { src.stop(); } catch { /* déjà terminée */ }
-      try { src.disconnect(); } catch { /* ignore */ }
-      try { gain.disconnect(); } catch { /* ignore */ }
+    for (const g of this._clipTracks) {
+      for (const src of g.srcs) {
+        try { src.stop(); } catch { /* déjà terminée */ }
+        try { src.disconnect(); } catch { /* ignore */ }
+      }
+      try { g.analyser.disconnect(); } catch { /* ignore */ }
+      try { g.gain.disconnect(); } catch { /* ignore */ }
     }
-    this._clipSources = [];
+    this._clipTracks = [];
+  }
+
+  /** Niveaux de lecture RÉELS par piste audio (0..1, RMS de l'analyseur) —
+   * lu par l'UI ~10×/s pour les vumètres du mixeur/lanes. Vide si aucune
+   * piste audio ne joue. */
+  getClipLevels(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const g of this._clipTracks) {
+      try {
+        const buf = new Uint8Array(g.analyser.fftSize);
+        g.analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) {
+          const v = (buf[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / Math.max(1, buf.length));
+        out[g.trackId] = Math.min(1, rms * 4);
+      } catch { /* analyseur indisponible */ }
+    }
+    return out;
   }
 
   /** (Re)synchronise les clips audio sur la position courante — appelé à
@@ -286,23 +318,44 @@ export class BrowserSynth {
       pos,
       passEnd,
     );
+    // Groupes par piste : gain (volume piste) + analyseur (vumètre réel).
+    const groups = new Map<string, { gain: GainNode; analyser: AnalyserNode }>();
+    const getGroup = (trackId: string) => {
+      let g = groups.get(trackId);
+      if (!g) {
+        const gain = ctx.createGain();
+        gain.gain.value = 1;
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        analyser.smoothingTimeConstant = 0.4;
+        gain.connect(analyser);
+        analyser.connect(ctx.destination);
+        g = { gain, analyser };
+        groups.set(trackId, g);
+      }
+      return g;
+    };
     for (const p of plays) {
       const clip = this._audioClips.find(c => c.id === p.id);
       if (!clip) continue;
       try {
-        const gain = ctx.createGain();
-        gain.gain.value = Math.max(0, Math.min(100, clip.volume)) / 100;
-        gain.connect(ctx.destination);
+        const group = getGroup(clip.trackId);
+        group.gain.gain.value = Math.max(0, Math.min(100, clip.volume)) / 100;
         const src = ctx.createBufferSource();
         src.buffer = clip.buffer;
-        src.connect(gain);
+        src.connect(group.gain);
         const startAt = ctx.currentTime + p.delaySec;
         // Fenêtre du clip (trim) + offset de reprise dans la passe.
         src.start(startAt, clip.srcStartSec + p.offsetSec);
         // Durée audible bornée (fenêtre + troncature locators) : coupe.
         const stopAt = startAt + p.durationSec;
         if (stopAt > ctx.currentTime + 0.005) src.stop(stopAt);
-        this._clipSources.push({ id: clip.id, src, gain });
+        const track = this._clipTracks.find(t => t.trackId === clip.trackId);
+        if (track) {
+          track.srcs.push(src);
+        } else {
+          this._clipTracks.push({ trackId: clip.trackId, gain: group.gain, analyser: group.analyser, srcs: [src] });
+        }
       } catch { /* clip illisible → ignoré */ }
     }
     // Watchdog de wrap uniquement si la lecture boucle (sinon passe unique).

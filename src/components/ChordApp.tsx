@@ -312,7 +312,7 @@ export default function ChordApp() {
         id: makeAudioTrackId(),
         name: `Audio ${audioTracks.length + 1}`,
         file: '',
-        volume: 80,
+        volume: 100,
         mute: false,
         clips: [],
         buffer: null,

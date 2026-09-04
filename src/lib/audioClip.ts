@@ -54,6 +54,8 @@ export interface AudioTrackState extends AudioTrackDoc {
 /** Clip prêt pour le moteur de lecture (BrowserSynth). */
 export interface EngineAudioClip {
   id: string;
+  /** Piste porteuse (groupe de vumètre dans le graphe audio). */
+  trackId: string;
   buffer: AudioBuffer;
   /** Position de début du bloc (secondes dans le morceau). */
   startSec: number;
@@ -275,6 +277,7 @@ export function clipsForEngine(
       if (dur <= 0) continue;
       out.push({
         id: c.id,
+        trackId: t.id,
         buffer: t.buffer,
         startSec: startSecFromBeats(c.startBeat, tempo),
         srcStartSec: c.srcStartSec,
@@ -284,6 +287,11 @@ export function clipsForEngine(
     }
   }
   return out;
+}
+
+/** Supprime un clip (bloc) d'une piste — les autres blocs sont conservés. */
+export function removeClip(clips: AudioClipDoc[], clipId: string): AudioClipDoc[] {
+  return clips.filter(c => c.id !== clipId);
 }
 
 /** Piste audio → doc sérialisable v3 (sans buffer). */
@@ -341,7 +349,7 @@ export function audioTracksFromDoc(doc: GrilleDoc): AudioTrackDoc[] {
       id: d.id,
       name: typeof d.name === 'string' && d.name.trim() ? d.name : 'Audio',
       file: d.file,
-      volume: typeof d.volume === 'number' ? Math.max(0, Math.min(100, d.volume)) : 80,
+      volume: typeof d.volume === 'number' ? Math.max(0, Math.min(100, d.volume)) : 100,
       mute: !!d.mute,
       clips,
     });
