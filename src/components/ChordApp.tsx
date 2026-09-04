@@ -312,12 +312,10 @@ export default function ChordApp() {
         id: makeAudioTrackId(),
         name: `Audio ${audioTracks.length + 1}`,
         file: '',
-        startBeat: 0,
         volume: 80,
         mute: false,
-        durationSec: 0,
+        clips: [],
         buffer: null,
-        peaks: null,
       };
       setAudioTracks(prev => [...prev, empty]);
       setShowAddTrack(false);
@@ -616,11 +614,11 @@ export default function ChordApp() {
       setAudioTracks([]);
       return;
     }
-    setAudioTracks(docs.map(d => ({ ...d, buffer: null, peaks: null })));
+    setAudioTracks(docs.map(d => ({ ...d, buffer: null })));
     void Promise.all(docs.map(async (d): Promise<AudioTrackState | null> => {
       const buffer = await decodeAudioFile(d.file);
       if (gen !== audioLoadGenRef.current) return null;
-      return { ...d, buffer, peaks: null };
+      return { ...d, buffer };
     })).then(list => {
       if (gen !== audioLoadGenRef.current) return;
       const loaded = list.filter((x): x is AudioTrackState => x !== null);

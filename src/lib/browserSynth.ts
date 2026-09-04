@@ -147,7 +147,16 @@ export class BrowserSynth {
    * boucle sample (synchro échantillon-précise par construction). Chaque
    * clip est positionné en SECONDES sur la timeline du morceau.
    * Voir setAudioClips / _syncAudioClips / _watchClips. */
-  private _audioClips: { id: string; buffer: AudioBuffer; startSec: number; volume: number }[] = [];
+  private _audioClips: {
+    id: string;
+    buffer: AudioBuffer;
+    startSec: number;
+    /** Début de la fenêtre dans le buffer (secondes) — clip édité (trim). */
+    srcStartSec: number;
+    /** Durée audible du bloc (secondes). */
+    durationSec: number;
+    volume: number;
+  }[] = [];
   /** Sources audio actives des clips (reconstruites à chaque synchronisation). */
   private _clipSources: { id: string; src: AudioBufferSourceNode; gain: GainNode }[] = [];
   /** Watchdog de resynchronisation des clips au WRAP de la boucle (la tête
@@ -207,6 +216,8 @@ export class BrowserSynth {
       id: c.id,
       buffer: c.buffer,
       startSec: c.startSec,
+      srcStartSec: c.srcStartSec,
+      durationSec: c.durationSec,
       volume: c.volume,
     }));
     if (this._playing) {
@@ -267,7 +278,11 @@ export class BrowserSynth {
     this._stopAudioClips();
     const pos = this.getPosition(); // position WRAPPÉE (comme la boucle sample)
     const plays = planClips(
-      this._audioClips.map(c => ({ id: c.id, startSec: c.startSec, durationSec: c.buffer.duration })),
+      this._audioClips.map(c => ({
+        id: c.id,
+        startSec: c.startSec,
+        durationSec: c.durationSec,
+      })),
       pos,
       passEnd,
     );
@@ -282,8 +297,9 @@ export class BrowserSynth {
         src.buffer = clip.buffer;
         src.connect(gain);
         const startAt = ctx.currentTime + p.delaySec;
-        src.start(startAt, p.offsetSec);
-        // Durée audible bornée (troncature locators) : coupe la source.
+        // Fenêtre du clip (trim) + offset de reprise dans la passe.
+        src.start(startAt, clip.srcStartSec + p.offsetSec);
+        // Durée audible bornée (fenêtre + troncature locators) : coupe.
         const stopAt = startAt + p.durationSec;
         if (stopAt > ctx.currentTime + 0.005) src.stop(stopAt);
         this._clipSources.push({ id: clip.id, src, gain });

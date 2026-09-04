@@ -21,7 +21,7 @@ import ClickControl from './ClickControl';
 import LoopControl from './LoopControl';
 import PianoRoll from './PianoRoll';
 import PianoLivePanel from './PianoLivePanel';
-import AudioWaveLane from './AudioWaveLane';
+import AudioClipEditor from './AudioClipEditor';
 import { sendPianoNote } from '../lib/pianoNote';
 import { fetchDrumMap } from '../lib/drumNames';
 import LiveSettingsBar from './LiveSettingsBar';
@@ -41,11 +41,10 @@ import type { RecognizedChord } from '../lib/chordRecognition';
 import { pitchesToPianoNotes } from '../lib/pitchesToNotes';
 import { RecMidiEvent, countdownClicks, recEventsToNotes } from '../lib/recMidi';
 import { tempoMicrosPerBeat } from '../lib/sampleLoop';
-import { makeAudioTrackId, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
+import { makeAudioTrackId, takeClip, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
 import {
   ChunkAccumulator,
   encodeWavPcm,
-  peaksFromChannels,
   rmsOf,
   samplesToDurationSec,
 } from '../lib/recordAudio';
@@ -1259,11 +1258,9 @@ export default function DawView({
               const updated: AudioTrackState = {
                 ...existing,
                 file: typeof j.name === 'string' ? j.name : fname,
-                startBeat,
-                durationSec,
                 volume: existing.volume || 80,
                 buffer,
-                peaks: peaksFromChannels(srcL, srcR, sr),
+                clips: [takeClip(startBeat, durationSec)],
               };
               onAudioTracksChange(audioTracksRef.current.map(t => (t.id === targetId ? updated : t)));
             }
@@ -2164,7 +2161,7 @@ const REC_COUNTDOWN_BEATS = 4;
                   </button>
                   <div
                     className="flex-1 min-w-0 cursor-default"
-                    title={`${t.name}${t.file ? ` — prise de ${t.durationSec.toFixed(1)} s (début mesure ${Math.floor(t.startBeat / 4) + 1}.${(t.startBeat % 4) + 1})` : ' — vierge : ● REC pour enregistrer'}`}
+                    title={`${t.name}${t.file && t.clips.length > 0 ? ` — ${t.clips.length} bloc(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s au total` : t.file ? ' — prise chargée' : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper`}
                   >
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-bold truncate flex-1" style={{ color: t.mute ? '#375061' : '#26d3ff' }}>
@@ -2172,9 +2169,11 @@ const REC_COUNTDOWN_BEATS = 4;
                       </span>
                     </div>
                     <span className="text-[8.5px] text-gray-600">
-                      {t.file
-                        ? `${t.durationSec.toFixed(1)} s${t.mute ? ' · MUTE' : ''}`
-                        : 'vierge — ● REC'}
+                      {t.file && t.clips.length > 0
+                        ? `${t.clips.length} bloc${t.clips.length > 1 ? 's' : ''} · ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.mute ? ' · MUTE' : ''}`
+                        : t.file
+                          ? 'chargement…'
+                          : 'vierge — ● REC'}
                     </span>
                   </div>
                   <button
@@ -2268,13 +2267,17 @@ const REC_COUNTDOWN_BEATS = 4;
                     échelle/zoom/scroll que les notes) */}
                 {audioTracks.map(t => (
                   <div key={t.id} className="border-b border-cyan-950/60 bg-[#0a1016]" style={{ height: AUDIO_LANE_H }}>
-                    <AudioWaveLane
+                    <AudioClipEditor
                       track={t}
                       tempo={tempo}
                       totalBeats={totalBeats}
                       contentWidthPx={locContentW}
                       height={AUDIO_LANE_H}
                       onScrub={doScrub}
+                      getPlayheadBeat={getPlayheadPosition}
+                      onClipsChange={(clips) => onAudioTracksChange(
+                        audioTracksRef.current.map(x => (x.id === t.id ? { ...x, clips } : x)),
+                      )}
                     />
                   </div>
                 ))}
