@@ -86,7 +86,9 @@ function audioDbgInit() {
     window.__audioDbg?.('⚠️ rejet non géré : ' + (ev.reason instanceof Error ? ev.reason.message : String(ev.reason)));
   });
 }
-if (typeof document !== 'undefined') audioDbgInit();
+// ⚠️ Badge de logs = OUTIL DE DEV (Vite :5176) — jamais en prod (:4000),
+// où il n'y a ni badge ni capture d'erreurs (règle Eric 20:14).
+if (import.meta.env.DEV && typeof document !== 'undefined') audioDbgInit();
 const LANE_PPB = 24;
 /** Zoom horizontal des lanes : plage 0.25× – 8× (6 à 192 px/beat). */
 const LANE_ZOOM_MAX = LANE_PPB * 8;
@@ -2362,7 +2364,9 @@ const REC_COUNTDOWN_BEATS = 4;
           <span className="text-[9px] text-gray-600">
             ● REC : en lecture = à la volée · à l'arrêt = 4 clics + play-along · AGC off · WAV 24 bits
           </span>
-          <span className="text-[8px] text-gray-700" title="Build audio (diagnostic)">{AUDIO_BUILD_TAG}</span>
+          {import.meta.env.DEV && (
+            <span className="text-[8px] text-gray-700" title="Build audio (diagnostic, dev uniquement)">{AUDIO_BUILD_TAG}</span>
+          )}
           {audioRecError && <span className="text-[10px] text-red-400" title={audioRecError}>{audioRecError}</span>}
         </div>
         {(audioLastStop || audioRecError) && (
