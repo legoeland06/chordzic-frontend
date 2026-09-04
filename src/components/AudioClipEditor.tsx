@@ -16,6 +16,7 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { computePeaksFromChannels } from '../lib/peaks';
 import {
+  AUDIO_CLIP_MIN_SEC,
   clipDurationSec,
   cutClipAt,
   moveClip,
@@ -63,18 +64,14 @@ export default memo(function AudioClipEditor({
 }) {
   const sx = totalBeats > 0 ? contentWidthPx / totalBeats : 1;
   const beatToSec = 60 / Math.max(1, tempo);
-  const bufferDur = track.buffer?.duration ?? 0;
   const muted = track.mute;
 
-  /** Pics du buffer COMPLET (une fois par buffer) — chaque bloc n'affiche
-   * que sa fenêtre. */
-  const bufferPeaks = useMemo(() => {
-    const b = track.buffer;
-    if (!b) return null;
-    const chans = [b.getChannelData(0)];
-    if (b.numberOfChannels > 1) chans.push(b.getChannelData(1));
-    return computePeaksFromChannels(chans, b.length, b.duration, 60);
-  }, [track.buffer]);
+  /** Durée du buffer d'un clip (pour borner les trims) — sans buffer chargé,
+   * on borne à la fenêtre actuelle (on peut réduire, pas étendre). */
+  const bufferDurOf = (c: AudioClipDoc): number => {
+    const b = (c as AudioClipDoc & { buffer?: AudioBuffer | null }).buffer;
+    return b?.duration ?? Math.max(c.srcEndSec, c.srcStartSec + AUDIO_CLIP_MIN_SEC);
+  };
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -117,12 +114,14 @@ export default memo(function AudioClipEditor({
     d.move = (ev: PointerEvent) => {
       const deltaBeats = (ev.clientX - d.startX) / Math.max(1, sx);
       const deltaSec = deltaBeats * beatToSec;
+      const current = track.clips.find(c => c.id === d.clipId);
+      const bd = current ? bufferDurOf(current) : 0;
       if (d.mode === 'move') {
         onClipsChange(moveClip(track.clips, d.clipId, d.origStartBeat + deltaBeats));
       } else if (d.mode === 'trimR') {
-        onClipsChange(trimClipRight(track.clips, d.clipId, deltaSec, bufferDur));
+        onClipsChange(trimClipRight(track.clips, d.clipId, deltaSec, bd));
       } else {
-        onClipsChange(trimClipLeft(track.clips, d.clipId, deltaSec, bufferDur, tempo));
+        onClipsChange(trimClipLeft(track.clips, d.clipId, deltaSec, bd, tempo));
       }
     };
     d.up = () => {
@@ -178,13 +177,13 @@ export default memo(function AudioClipEditor({
               style={{ border: `1px solid ${muted ? '#2b4a55' : selected ? '#a8ecff' : '#4a8fa8'}` }}
             >
               <ClipWaveform
-                buffer={track.buffer}
-                bufferPeaks={bufferPeaks}
+                buffer={(clip as AudioClipDoc & { buffer?: AudioBuffer | null }).buffer ?? null}
                 srcStartSec={clip.srcStartSec}
                 srcEndSec={clip.srcEndSec}
                 widthPx={Math.max(2, Math.floor(w))}
                 heightPx={height}
                 muted={muted}
+                loading={!!clip.file && !(clip as AudioClipDoc & { buffer?: AudioBuffer | null }).buffer}
               />
               {selected && (
                 <span className="absolute top-0.5 left-0.5 z-20 flex items-center gap-1 rounded bg-black/85 border border-cyan-500/60 px-1 py-0.5 text-[9px]">
@@ -275,18 +274,26 @@ const LaneBackground = memo(function LaneBackground({
 
 /** Waveform d'une FENÊTRE du buffer dans le bloc. */
 const ClipWaveform = memo(function ClipWaveform({
-  buffer, bufferPeaks, srcStartSec, srcEndSec, widthPx, heightPx, muted,
+  buffer, srcStartSec, srcEndSec, widthPx, heightPx, muted, loading,
 }: {
   buffer: AudioBuffer | null;
-  bufferPeaks: ReturnType<typeof computePeaksFromChannels> | null;
   srcStartSec: number;
   srcEndSec: number;
   widthPx: number;
   heightPx: number;
   muted: boolean;
+  /** Vrai si le fichier est référencé mais pas encore chargé. */
+  loading: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const winDur = Math.max(0, srcEndSec - srcStartSec);
+  /** Pics du buffer complet (une fois par buffer) — la fenêtre est lue dedans. */
+  const bufferPeaks = useMemo(() => {
+    if (!buffer) return null;
+    const chans = [buffer.getChannelData(0)];
+    if (buffer.numberOfChannels > 1) chans.push(buffer.getChannelData(1));
+    return computePeaksFromChannels(chans, buffer.length, buffer.duration, 60);
+  }, [buffer]);
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || widthPx <= 0) return;
@@ -299,7 +306,7 @@ const ClipWaveform = memo(function ClipWaveform({
     ctx.fillStyle = muted ? 'rgba(38,211,255,0.03)' : 'rgba(38,211,255,0.10)';
     ctx.fillRect(0, 0, widthPx, heightPx);
     if (!buffer || !bufferPeaks || winDur <= 0) {
-      if (!buffer) {
+      if (loading || !buffer) {
         ctx.fillStyle = '#3a4754';
         ctx.font = '8px monospace';
         ctx.fillText('chargement…', 2, heightPx - 3);
@@ -326,7 +333,7 @@ const ClipWaveform = memo(function ClipWaveform({
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-  }, [buffer, bufferPeaks, srcStartSec, srcEndSec, winDur, widthPx, heightPx, muted]);
+  }, [buffer, bufferPeaks, srcStartSec, srcEndSec, winDur, widthPx, heightPx, muted, loading]);
   return <canvas ref={ref} style={{ width: widthPx, height: heightPx, display: 'block' }} />;
 });
 

@@ -1,54 +1,53 @@
 /**
  * audioClip — pistes AUDIO du mode Navig : modèle, persistance et lecture.
  *
- * Une piste audio porte un fichier enregistré (UNE prise par piste, WAV
- * 24 bits dans ~/ChordZIC/audio/) + un ou plusieurs CLIPS : des fenêtres
- * éditable sur le buffer (bloc waveform dans la lane). Chaque clip est un
- * bloc que l'on peut :
- *  - DÉPLACER (drag) → `startBeat` change, la fenêtre reste identique ;
- *  - RÉDUIRE / ÉLARGIR (drag des bords) → la fenêtre [srcStartSec,
- *    srcEndSec[ est ajustée sur le buffer COMPLET (le contenu coupé reste
- *    disponible : élargir le restaure) ;
- *  - COUPER (✂️) → le clip est scindé en deux blocs au point de coupe
- *    (deux clips sur la même piste, même fichier).
+ * Une piste audio contient UN OU PLUSIEURS CLIPS (blocs waveform). Chaque
+ * clip est une PRISE enregistrée (son propre fichier WAV 24 bits dans
+ * ~/ChordZIC/audio/) et une FENÊTRE éditable sur son buffer :
+ *  - DÉPLACER (drag) → startBeat ;
+ *  - RÉDUIRE / ÉLARGIR (bords) → srcStartSec/srcEndSec (le contenu coupé
+ *    reste disponible) ;
+ *  - COUPER (✂️) → deux clips (même fichier) ;
+ *  - chaque « ● REC » AJOUTE une nouvelle prise (bloc) — les précédentes
+ *    restent (règle Eric 19:40 : plus de remplacement silencieux).
  *
- * Fonctions PURES (testables) : conversions beats↔secondes, fenêtres,
- * déplacement/trim/coupe, planification des lectures par passe, migration
- * des grilles sauvegardées avant les clips (v1 du jour).
+ * Fonctions PURES (testables) : fenêtres, déplacement/trim/coupe, ajout de
+ * prise, planification des lectures, migration des anciens formats.
  */
 import type { GrilleDoc } from './grilleDoc';
 
-/** Clip sérialisé (doc v3). Fenêtre exprimée en SECONDES sur le buffer de
- * la piste (la fréquence d'échantillonnage n'est connue qu'au chargement). */
+/** Clip sérialisé (doc v3). Fenêtre en SECONDES sur le buffer du clip. */
 export interface AudioClipDoc {
   id: string;
+  /** Fichier WAV de la prise (~/ChordZIC/audio/). Vide = prise non uploadée. */
+  file: string;
   /** Position du début du bloc sur la timeline (beats). */
   startBeat: number;
-  /** Début de la fenêtre dans le buffer de la piste (secondes). */
+  /** Début de la fenêtre dans le buffer (secondes). */
   srcStartSec: number;
   /** Fin de la fenêtre (secondes) — durée = srcEndSec − srcStartSec. */
   srcEndSec: number;
 }
 
-/** Piste audio sérialisée dans le document v3 (snake_case backend-like). */
+/** Piste audio sérialisée dans le document v3. */
 export interface AudioTrackDoc {
   id: string;
   name: string;
-  /** Nom du fichier WAV côté serveur (~/ChordZIC/audio/) — la prise. */
-  file: string;
   /** Volume 0-100. */
   volume: number;
   mute: boolean;
-  /** Blocs (fenêtres) sur la prise — un enregistrement crée 1 clip, la
-   * coupe en crée d'autres. Piste vierge = clips vides. */
+  /** Blocs (prises/fenêtres). Piste vierge = clips vides. */
   clips: AudioClipDoc[];
 }
 
-/** Piste audio en mémoire (état projet) : le doc + le buffer décodé. */
-export interface AudioTrackState extends AudioTrackDoc {
-  /** Buffer de la prise (décodé) — null tant que le fichier n'est pas
-   * chargé (Load d'une grille sauvegardée). */
+/** Clip en mémoire : le doc + son buffer décodé (non sérialisé). */
+export interface AudioClipState extends AudioClipDoc {
   buffer: AudioBuffer | null;
+}
+
+/** Piste audio en mémoire (état projet). */
+export interface AudioTrackState extends AudioTrackDoc {
+  clips: AudioClipState[];
 }
 
 /** Clip prêt pour le moteur de lecture (BrowserSynth). */
@@ -70,19 +69,15 @@ export interface EngineAudioClip {
 /** Lecture planifiée d'un clip dans la passe courante. */
 export interface ClipPlay {
   id: string;
-  /** Décalage dans le clip au démarrage (secondes) — > 0 si on rejoint le
-   * bloc en cours de lecture. */
   offsetSec: number;
-  /** Délai avant le démarrage (secondes, depuis maintenant). */
   delaySec: number;
-  /** Durée audible (secondes) — tronquée à la fin de passe (locator R). */
   durationSec: number;
 }
 
-/** Durée minimum d'un clip (secondes) — évite les blocs de taille nulle. */
+/** Durée minimum d'un clip (secondes). */
 export const AUDIO_CLIP_MIN_SEC = 0.05;
 
-/** Id unique (clip ou piste) — même style que les notes de piano roll. */
+/** Id unique (clip ou piste). */
 export function makeAudioTrackId(): string {
   return `aud-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -97,7 +92,7 @@ export function beatsFromSec(sec: number, tempo: number): number {
   return (Math.max(0, sec) * Math.max(1, tempo)) / 60;
 }
 
-/** Secondes → beats SANS clamp (pour les DELTAS signés — trim, coupe). */
+/** Secondes → beats SANS clamp (deltas signés — trim, coupe). */
 export function deltaBeatsFromSec(sec: number, tempo: number): number {
   return (sec * Math.max(1, tempo)) / 60;
 }
@@ -112,17 +107,37 @@ export function clipDurationBeats(c: Pick<AudioClipDoc, 'srcStartSec' | 'srcEndS
   return beatsFromSec(clipDurationSec(c), tempo);
 }
 
-/** Clip unique couvrant TOUTE la prise (pose d'un enregistrement). */
-export function takeClip(startBeat: number, durationSec: number): AudioClipDoc {
+/** Nouvelle PRISE (bloc plein sur son fichier) — chaque REC ajoute un bloc. */
+export function takeClip(file: string, startBeat: number, durationSec: number): AudioClipDoc {
   return {
     id: makeAudioTrackId(),
+    file,
     startBeat: Math.max(0, startBeat),
     srcStartSec: 0,
     srcEndSec: Math.max(AUDIO_CLIP_MIN_SEC, durationSec),
   };
 }
 
-/** Déplace un bloc (startBeat) — la fenêtre est inchangée. */
+/** Ajoute une prise (ou n'importe quel clip) à une piste — les autres restent. */
+export function addClip(clips: AudioClipDoc[], clip: AudioClipDoc): AudioClipDoc[] {
+  return [...clips, clip];
+}
+
+/** Attache un buffer décodé à un clip (état mémoire, non sérialisé). */
+export function withClipBuffer(c: AudioClipDoc, buffer: AudioBuffer | null): AudioClipState {
+  return { ...c, buffer };
+}
+
+/** Ré-attache les buffers après une opération d'édition (move/trim/coupe/
+ * suppression) : les clips conservent le buffer de leur FICHIER (une coupe
+ * crée deux clips du même fichier → même buffer). */
+export function rebindClipBuffers(clips: AudioClipDoc[], prev: AudioClipState[]): AudioClipState[] {
+  const byFile = new Map<string, AudioBuffer | null>();
+  for (const c of prev) if (!byFile.has(c.file)) byFile.set(c.file, c.buffer);
+  return clips.map(c => ({ ...c, buffer: byFile.get(c.file) ?? null }));
+}
+
+/** Déplace un bloc (startBeat) — fenêtre inchangée. */
 export function moveClip(
   clips: AudioClipDoc[],
   clipId: string,
@@ -133,9 +148,12 @@ export function moveClip(
   );
 }
 
-/** Redimensionne le BORD DROIT d'un clip (réduire/élargir la fin).
- * `deltaSec` : > 0 élargit (jusqu'à la fin du buffer), < 0 réduit (durée
- * minimum AUDIO_CLIP_MIN_SEC). Le début (startBeat + srcStart) est fixe. */
+/** Supprime un clip — les autres restent. */
+export function removeClip(clips: AudioClipDoc[], clipId: string): AudioClipDoc[] {
+  return clips.filter(c => c.id !== clipId);
+}
+
+/** Redimensionne le BORD DROIT d'un clip (réduire/élargir la fin). */
 export function trimClipRight(
   clips: AudioClipDoc[],
   clipId: string,
@@ -150,10 +168,8 @@ export function trimClipRight(
   });
 }
 
-/** Redimensionne le BORD GAUCHE d'un clip (réduire/élargir le début) : le
- * contenu à droite du curseur reste calé sur la grille — srcStart ET
- * startBeat bougent ensemble. `deltaSec` > 0 coupe le début (la tête du
- * bloc glisse vers la droite), < 0 le restaure (si la fenêtre le permet). */
+/** Redimensionne le BORD GAUCHE d'un clip : srcStart ET startBeat bougent
+ * ensemble (le contenu à droite du curseur reste calé sur la grille). */
 export function trimClipLeft(
   clips: AudioClipDoc[],
   clipId: string,
@@ -176,9 +192,7 @@ export function trimClipLeft(
   });
 }
 
-/** Coupe un clip en deux au beat `cutBeat` (doit être STRICTEMENT à
- * l'intérieur du bloc). Retourne la nouvelle liste (le clip d'origine est
- * remplacé par deux clips gauche/droite). */
+/** Coupe un clip en deux au beat `cutBeat` (strictement à l'intérieur). */
 export function cutClipAt(
   clips: AudioClipDoc[],
   clipId: string,
@@ -190,17 +204,19 @@ export function cutClipAt(
   const durBeats = clipDurationBeats(clip, tempo);
   const minBeat = beatsFromSec(AUDIO_CLIP_MIN_SEC, tempo);
   if (cutBeat <= clip.startBeat + minBeat || cutBeat >= clip.startBeat + durBeats - minBeat) {
-    return clips; // coupe trop près d'un bord (ou hors bloc) → refus
+    return clips;
   }
   const cutSec = clip.srcStartSec + (cutBeat - clip.startBeat) / beatsFromSec(1, tempo);
   const left: AudioClipDoc = {
     id: makeAudioTrackId(),
+    file: clip.file,
     startBeat: clip.startBeat,
     srcStartSec: clip.srcStartSec,
     srcEndSec: roundSec(cutSec),
   };
   const right: AudioClipDoc = {
     id: makeAudioTrackId(),
+    file: clip.file,
     startBeat: roundSec(cutBeat),
     srcStartSec: roundSec(cutSec),
     srcEndSec: clip.srcEndSec,
@@ -222,10 +238,6 @@ function roundSec(x: number): number {
 
 /**
  * Planifie la lecture d'un clip dans la passe courante [posSec, passEndSec[.
- * - clip déjà entièrement passé (`posSec >= end`) → null ;
- * - clip entièrement APRÈS la fin de passe → null (sonnera au tour suivant) ;
- * - reprise en cours de clip → partie restante (offset) ;
- * - troncature par la fin de passe (locator R) → règle locators stricte.
  */
 export function planClipPlay(
   id: string,
@@ -236,8 +248,8 @@ export function planClipPlay(
 ): ClipPlay | null {
   if (!(durationSec > 0)) return null;
   const end = startSec + durationSec;
-  if (posSec >= end || posSec >= passEndSec) return null; // déjà passé
-  if (startSec >= passEndSec) return null; // pas audible dans cette passe
+  if (posSec >= end || posSec >= passEndSec) return null;
+  if (startSec >= passEndSec) return null;
   const from = Math.max(posSec, startSec);
   const audibleEnd = Math.min(end, passEndSec);
   if (audibleEnd <= from) return null;
@@ -263,22 +275,21 @@ export function planClips(
   return out.sort((a, b) => a.delaySec - b.delaySec || a.offsetSec - b.offsetSec);
 }
 
-/** Construit les clips du moteur depuis l'état projet (tempo courant).
- * Une piste mute est ignorée ; sans buffer → ignorée. */
+/** Clips du moteur : chaque clip joue SON buffer (fenêtre). */
 export function clipsForEngine(
   audioTracks: AudioTrackState[],
   tempo: number,
 ): EngineAudioClip[] {
   const out: EngineAudioClip[] = [];
   for (const t of audioTracks) {
-    if (!t.buffer || t.mute) continue;
+    if (t.mute) continue;
     for (const c of t.clips) {
       const dur = clipDurationSec(c);
-      if (dur <= 0) continue;
+      if (!c.buffer || dur <= 0) continue;
       out.push({
         id: c.id,
         trackId: t.id,
-        buffer: t.buffer,
+        buffer: c.buffer,
         startSec: startSecFromBeats(c.startBeat, tempo),
         srcStartSec: c.srcStartSec,
         durationSec: dur,
@@ -289,26 +300,28 @@ export function clipsForEngine(
   return out;
 }
 
-/** Supprime un clip (bloc) d'une piste — les autres blocs sont conservés. */
-export function removeClip(clips: AudioClipDoc[], clipId: string): AudioClipDoc[] {
-  return clips.filter(c => c.id !== clipId);
-}
-
-/** Piste audio → doc sérialisable v3 (sans buffer). */
+/** Piste audio → doc sérialisable v3 (sans buffers). */
 export function audioTrackToDoc(t: AudioTrackState): AudioTrackDoc {
   return {
     id: t.id,
     name: t.name,
-    file: t.file,
     volume: t.volume,
     mute: t.mute,
-    clips: t.clips.map(c => ({ ...c })),
+    clips: t.clips.map(c => ({
+      id: c.id,
+      file: c.file,
+      startBeat: c.startBeat,
+      srcStartSec: c.srcStartSec,
+      srcEndSec: c.srcEndSec,
+    })),
   };
 }
 
-/** Doc v3 → liste de pistes audio (avec défauts sûrs + MIGRATION des
- * grilles sauvegardées avant les clips — v1 du 04/09 : les champs
- * file/startBeat/durationSec étaient portés par la piste). */
+/** Doc v3 → pistes audio (défauts sûrs + MIGRATION des anciens formats :
+ *  - v3 « clips » récents : chaque clip a son `file` ;
+ *  - v2 du jour (piste.file + clips sans file) : le fichier de piste est
+ *    recopié sur chaque clip ;
+ *  - v1 (piste = clip plein : file/startBeat/durationSec au niveau piste). */
 export function audioTracksFromDoc(doc: GrilleDoc): AudioTrackDoc[] {
   const raw = doc.audioTracks;
   if (!Array.isArray(raw)) return [];
@@ -316,9 +329,12 @@ export function audioTracksFromDoc(doc: GrilleDoc): AudioTrackDoc[] {
   for (const t of raw) {
     if (!t || typeof t !== 'object') continue;
     const d = t as Partial<AudioTrackDoc> & {
-      startBeat?: unknown; durationSec?: unknown; file?: unknown; clips?: unknown;
+      file?: unknown;
+      startBeat?: unknown;
+      durationSec?: unknown;
     };
-    if (typeof d.id !== 'string' || typeof d.file !== 'string') continue;
+    if (typeof d.id !== 'string') continue;
+    const trackFile = typeof d.file === 'string' ? d.file : '';
     let clips: AudioClipDoc[] = [];
     if (Array.isArray(d.clips)) {
       for (const c of d.clips) {
@@ -327,28 +343,22 @@ export function audioTracksFromDoc(doc: GrilleDoc): AudioTrackDoc[] {
         if (typeof cc.id !== 'string') continue;
         clips.push({
           id: cc.id,
+          file: typeof cc.file === 'string' ? cc.file : trackFile,
           startBeat: typeof cc.startBeat === 'number' ? cc.startBeat : 0,
           srcStartSec: typeof cc.srcStartSec === 'number' ? Math.max(0, cc.srcStartSec) : 0,
           srcEndSec: typeof cc.srcEndSec === 'number' ? Math.max(0, cc.srcEndSec) : 0,
         });
       }
     } else if (typeof d.startBeat === 'number' || typeof d.durationSec === 'number') {
-      // MIGRATION v1 : piste = un clip plein sur la prise.
       const dur = typeof d.durationSec === 'number' ? d.durationSec : 0;
       const beat = typeof d.startBeat === 'number' ? d.startBeat : 0;
-      if (dur > 0) {
-        clips = [{
-          id: makeAudioTrackId(),
-          startBeat: beat,
-          srcStartSec: 0,
-          srcEndSec: dur,
-        }];
+      if (dur > 0 && trackFile) {
+        clips = [{ id: makeAudioTrackId(), file: trackFile, startBeat: beat, srcStartSec: 0, srcEndSec: dur }];
       }
     }
     out.push({
       id: d.id,
       name: typeof d.name === 'string' && d.name.trim() ? d.name : 'Audio',
-      file: d.file,
       volume: typeof d.volume === 'number' ? Math.max(0, Math.min(100, d.volume)) : 100,
       mute: !!d.mute,
       clips,

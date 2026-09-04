@@ -41,7 +41,7 @@ import type { RecognizedChord } from '../lib/chordRecognition';
 import { pitchesToPianoNotes } from '../lib/pitchesToNotes';
 import { RecMidiEvent, countdownClicks, recEventsToNotes } from '../lib/recMidi';
 import { tempoMicrosPerBeat } from '../lib/sampleLoop';
-import { makeAudioTrackId, takeClip, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
+import { makeAudioTrackId, rebindClipBuffers, takeClip, withClipBuffer, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
 import {
   ChunkAccumulator,
   applyRecordGain,
@@ -58,7 +58,7 @@ import {
 const API_BASE = backendUrl();
 
 // Tag unique de build — BUMPER À CHAQUE DÉPLOIEMENT pour vérifier le cache.
-const AUDIO_BUILD_TAG = 'dbg6-1935';
+const AUDIO_BUILD_TAG = 'dbg7-1945';
 
 // ── Mini-panneau de débogage audio (coin bas droit, hors React) ─────────
 // Journalise les transitions REC/STOP pour diagnostiquer à distance sans F12.
@@ -1392,21 +1392,22 @@ export default function DawView({
             const existing = audioTracksRef.current.find(t => t.id === targetId);
             if (existing) {
               const durationSec = samplesToDurationSec(srcL.length, sr);
-              const trackUpdate = (file: string): AudioTrackState => ({
+              // ✅ NOUVELLE PRISE = un bloc AJOUTÉ (règle Eric 19:40 : les
+              // prises précédentes RESTENT — plus de remplacement).
+              const clip = withClipBuffer(takeClip('', startBeat, durationSec), buffer);
+              const clipId = clip.id;
+              const updated: AudioTrackState = {
                 ...existing,
-                file,
                 volume: existing.volume ?? 100,
-                buffer,
-                clips: [takeClip(startBeat, durationSec)],
-              });
-              // ✅ COMMIT OPTIMISTE : le bloc (avec sa waveform) apparaît
-              // IMMÉDIATEMENT à l'arrêt — l'upload suit en arrière-plan
-              // (sinon : trou visuel pendant l'upload, piste perdue si échec).
-              window.__audioDbg?.(`commit clip : dur=${durationSec.toFixed(2)} s, startBeat=${startBeat.toFixed(2)}, éch=${srcL.length}`);
-              onAudioTracksChange(audioTracksRef.current.map(t => (t.id === targetId ? trackUpdate('') : t)));
+                clips: [...existing.clips, clip],
+              };
+              // COMMIT OPTIMISTE : le bloc apparaît IMMÉDIATEMENT — l'upload
+              // suit en arrière-plan et renseigne le fichier du clip.
+              window.__audioDbg?.(`commit prise : dur=${durationSec.toFixed(2)} s, startBeat=${startBeat.toFixed(2)}, clips=${updated.clips.length}`);
+              onAudioTracksChange(audioTracksRef.current.map(t => (t.id === targetId ? updated : t)));
               const mes = Math.floor(startBeat / 4) + 1;
-              setAudioLastStop(`✅ Bloc posé : ${durationSec.toFixed(1)} s @ mesure ${mes} (upload en cours…)`);
-              window.__audioDbg?.('✅ clip commité — statut posé');
+              setAudioLastStop(`✅ Prise posée : ${durationSec.toFixed(1)} s @ mesure ${mes} (upload en cours…)`);
+              window.__audioDbg?.('✅ prise commitée — statut posé');
               void (async () => {
                 try {
                   const resp2 = await fetch(`${API_BASE}/audio-upload`, {
@@ -1418,7 +1419,9 @@ export default function DawView({
                   const j2 = await resp2.json();
                   const name2 = typeof j2.name === 'string' ? j2.name : fname;
                   onAudioTracksChange(audioTracksRef.current.map(t =>
-                    t.id === targetId ? { ...trackUpdate(name2) } : t,
+                    t.id === targetId
+                      ? { ...t, clips: t.clips.map(c => (c.id === clipId ? { ...c, file: name2 } : c)) }
+                      : t,
                   ));
                   setAudioLastStop(prev => prev ? prev.replace('(upload en cours…)', `(fichier ${name2})`) : prev);
                 } catch (e2) {
@@ -2238,9 +2241,9 @@ const REC_COUNTDOWN_BEATS = 4;
                     spellCheck={false}
                   />
                   <span className="text-center text-[9px] text-gray-500">
-                    {t.file && clips.length > 0
-                      ? `🎙️ ${clips.length} bloc${clips.length > 1 ? 's' : ''} · ${totalSec.toFixed(1)} s`
-                      : t.file && !t.buffer ? '🎙️ chargement…' : '🎙️ vierge — ● REC'}
+                    {clips.length > 0
+                      ? `🎙️ ${clips.length} prise${clips.length > 1 ? 's' : ''} · ${totalSec.toFixed(1)} s${clips.some(c => !c.file) ? ' ⚠️' : ''}`
+                      : clips.some(c => c.file && !c.buffer) ? '🎙️ chargement…' : '🎙️ vierge — ● REC'}
                   </span>
                 </div>
                 {/* Fader (volume 0-100, converti pour l'affichage 0-127) */}
@@ -2458,15 +2461,15 @@ const REC_COUNTDOWN_BEATS = 4;
                         : 'bg-red-950 text-red-300 hover:bg-red-800'}`}
                     title={armed
                       ? 'Arrêter l’enregistrement (STOP)'
-                      : t.file
-                        ? 'Ré-enregistrer la prise de cette piste (remplace la précédente)'
+                      : (t.clips ?? []).length > 0
+                        ? 'Ajouter une NOUVELLE prise à cette piste (les blocs précédents restent)'
                         : 'Enregistrer une prise audio dans cette piste — décompte 4 temps'}
                   >
                     {armed ? '■' : '●'}
                   </button>
                   <div
                     className="flex-1 min-w-0 cursor-default"
-                    title={`${t.name}${(t.clips ?? []).length > 0 ? ` — ${t.clips.length} bloc(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.file ? '' : ' (non sauvegardé)'}` : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper`}
+                    title={`${t.name}${(t.clips ?? []).length > 0 ? ` — ${t.clips.length} prise(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' (non sauvegardé)' : ''}` : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper · chaque REC ajoute une prise`}
                   >
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-bold truncate flex-1" style={{ color: t.mute ? '#375061' : '#26d3ff' }}>
@@ -2475,8 +2478,8 @@ const REC_COUNTDOWN_BEATS = 4;
                     </div>
                     <span className="text-[8.5px] text-gray-600">
                       {(t.clips ?? []).length > 0
-                        ? `${(t.clips ?? []).length} bloc${(t.clips ?? []).length > 1 ? 's' : ''} · ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.file ? '' : ' ⚠️ non sauvegardé'}${t.mute ? ' · MUTE' : ''}`
-                        : t.file && !t.buffer
+                        ? `${(t.clips ?? []).length} prise${(t.clips ?? []).length > 1 ? 's' : ''} · ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' ⚠️ non sauvegardé' : ''}${t.mute ? ' · MUTE' : ''}`
+                        : (t.clips ?? []).some(c => c.file && !c.buffer)
                           ? 'chargement…'
                           : 'vierge — ● REC'}
                     </span>
@@ -2591,7 +2594,9 @@ const REC_COUNTDOWN_BEATS = 4;
                       onScrub={doScrub}
                       getPlayheadBeat={getPlayheadPosition}
                       onClipsChange={(clips) => onAudioTracksChange(
-                        audioTracksRef.current.map(x => (x.id === t.id ? { ...x, clips: clips ?? [] } : x)),
+                        audioTracksRef.current.map(x => (x.id === t.id
+                          ? { ...x, clips: rebindClipBuffers(clips ?? [], x.clips) }
+                          : x)),
                       )}
                       preview={audioRecState === 'on' && audioRecTarget === t.id
                         ? {

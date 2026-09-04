@@ -236,16 +236,16 @@ describe('audioTracks — champ v3 (pistes audio)', () => {
     expect(buildGrilleDoc(baseState).audioTracks).toBeUndefined();
     const withAudio = buildGrilleDoc({
       ...baseState,
-      audioTracks: [{ id: 'a1', name: 'Prise 1', file: 'audio_1.wav', volume: 80, mute: false, clips: [{ id: 'c1', startBeat: 4, srcStartSec: 0, srcEndSec: 5 }] }],
+      audioTracks: [{ id: 'a1', name: 'Prise 1', volume: 80, mute: false, clips: [{ id: 'c1', file: 'audio_1.wav', startBeat: 4, srcStartSec: 0, srcEndSec: 5 }] }],
     });
     expect(withAudio.audioTracks).toHaveLength(1);
-    expect(withAudio.audioTracks?.[0].file).toBe('audio_1.wav');
+    expect(withAudio.audioTracks?.[0].clips[0].file).toBe('audio_1.wav');
   });
 
   it('survit au round-trip JSON (autosave/load)', () => {
     const state: GrilleState = {
       ...baseState,
-      audioTracks: [{ id: 'a1', name: 'Prise 1', file: 'audio_1.wav', volume: 66, mute: true, clips: [{ id: 'c1', startBeat: 8, srcStartSec: 0, srcEndSec: 12.5 }] }],
+      audioTracks: [{ id: 'a1', name: 'Prise 1', volume: 66, mute: true, clips: [{ id: 'c1', file: 'audio_1.wav', startBeat: 8, srcStartSec: 0, srcEndSec: 12.5 }] }],
     };
     const doc = parseAutosave(JSON.stringify(buildGrilleDoc(state)));
     expect(doc?.audioTracks).toEqual(state.audioTracks);

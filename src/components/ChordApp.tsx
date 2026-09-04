@@ -61,6 +61,8 @@ import {
   audioTrackToDoc,
   clipsForEngine,
   makeAudioTrackId,
+  withClipBuffer,
+  type AudioClipState,
   type AudioTrackDoc,
   type AudioTrackState,
 } from '../lib/audioClip';
@@ -311,11 +313,9 @@ export default function ChordApp() {
       const empty: AudioTrackState = {
         id: makeAudioTrackId(),
         name: `Audio ${audioTracks.length + 1}`,
-        file: '',
         volume: 100,
         mute: false,
         clips: [],
-        buffer: null,
       };
       setAudioTracks(prev => [...prev, empty]);
       setShowAddTrack(false);
@@ -580,8 +580,9 @@ export default function ChordApp() {
     engineRef.current?.setAudioClips(clipsForEngine(audioTracks, tempo));
   }, [audioTracks, tempo]);
 
-  /** Met à jour une piste audio (volume, mute, nom…). */
-  const updateAudioTrack = (id: string, patch: Partial<AudioTrackDoc>) => {
+  /** Met à jour une piste audio (volume, mute, nom… — JAMAIS les clips :
+   * ils sont gérés par les opérations d'édition des blocs). */
+  const updateAudioTrack = (id: string, patch: Partial<Omit<AudioTrackDoc, 'clips'>>) => {
     setAudioTracks(prev => prev.map(t => (t.id === id ? { ...t, ...patch } : t)));
   };
 
@@ -614,15 +615,24 @@ export default function ChordApp() {
       setAudioTracks([]);
       return;
     }
-    setAudioTracks(docs.map(d => ({ ...d, buffer: null })));
-    void Promise.all(docs.map(async (d): Promise<AudioTrackState | null> => {
-      const buffer = await decodeAudioFile(d.file);
-      if (gen !== audioLoadGenRef.current) return null;
-      return { ...d, buffer };
-    })).then(list => {
+    // Chaque CLIP porte son fichier (une prise = un bloc). Les buffers sont
+    // fetchés par fichier UNIQUE puis rattachés aux clips correspondants.
+    const tracks: AudioTrackState[] = docs.map(d => ({
+      ...d,
+      clips: d.clips.map(c => withClipBuffer(c, null)),
+    }));
+    setAudioTracks(tracks);
+    const files = [...new Set(tracks.flatMap(t => t.clips.map(c => c.file).filter(f => f)))];
+    void Promise.all(files.map(async (f): Promise<[string, AudioBuffer | null]> => {
+      const buffer = await decodeAudioFile(f);
+      return [f, buffer];
+    })).then(entries => {
       if (gen !== audioLoadGenRef.current) return;
-      const loaded = list.filter((x): x is AudioTrackState => x !== null);
-      setAudioTracks(prev => prev.map(t => loaded.find(m => m.id === t.id) ?? t));
+      const byFile = new Map(entries);
+      setAudioTracks(prev => prev.map(t => ({
+        ...t,
+        clips: t.clips.map((c: AudioClipState) => ({ ...c, buffer: byFile.get(c.file) ?? null })),
+      })));
     });
   }, [decodeAudioFile]);
 
