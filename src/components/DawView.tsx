@@ -32,6 +32,7 @@ import { AudioEngine, TrackConfig, FX_ZERO } from '../lib/audioEngine';
 import type { SampleLoopCfg } from '../lib/browserSynth';
 import { backendUrl } from '../lib/chordUtils';
 import { getClickSig } from '../lib/clickPrefs';
+import { beatsPerBarOf } from '../lib/grilleDoc';
 import { wrapLoopPositionSec, locBeatToMes, locMesToBeat, computeStartBeats, laneTop } from '../lib/navPosition';
 import { parseRepeat } from '../types/chord';
 import { PIANO_KEYBOARD_WIDTH, DEFAULT_SNAP_UNIT, snapToGrid } from '../lib/pianoRollTypes';
@@ -1050,40 +1051,73 @@ export default function DawView({
   // présent dans la barre de transport Navig ET dans le mode Live.
 
   // ── Enregistrement AUDIO (piste audio 🎙️ — mode Navig) ─────────────
-  /** État : off / décompte 4 temps / enregistrement en cours. */
+  /** Deux modes (règle Eric 04/09) :
+   *  - TRANSPORT EN LECTURE → « à la volée » : capture immédiate, AUCUN
+   *    précompte, le morceau continue de défiler ;
+   *  - À L'ARRÊT → décompte 4 clics puis le morceau démarre au 1er temps de
+   *    la mesure en cours (play-along) en même temps que l'enregistrement.
+   * La pose du clip applique la compensation de latence matérielle
+   * (`audioLatencyMs`, variable serveur /audio-in-latency) : le signal du
+   * piano arrive au navigateur avec quelques ms de délai (USB/PipeWire) —
+   * le clip est décalé PLUS TÔT pour rester calé sur la grille au zoom. */
   const [audioRecState, setAudioRecState] = useState<'off' | 'countdown' | 'on'>('off');
   const audioRecStateRef = useRef(audioRecState);
   audioRecStateRef.current = audioRecState;
+  /** Mode de la session en cours : 'live' (volée) ou 'countdown' (play-along). */
+  const audioRecModeRef = useRef<'live' | 'countdown'>('live');
   /** Piste audio CIBLE (celle dont le bouton ● REC a été pressé). */
   const [audioRecTarget, setAudioRecTarget] = useState<string | null>(null);
   const audioRecTargetRef = useRef<string | null>(null);
   audioRecTargetRef.current = audioRecTarget;
-  /** Niveau du vu-mètre (0-100) et durée de la prise en cours. */
+  /** Compensation de latence d'entrée (ms) — variable SERVEUR (0-500). */
+  const [audioLatencyMs, setAudioLatencyMs] = useState(0);
   const [audioRecLevel, setAudioRecLevel] = useState(0);
   const [audioRecSec, setAudioRecSec] = useState(0);
-  /** Erreur d'enregistrement (permission micro, worklet…) — affichée. */
   const [audioRecError, setAudioRecError] = useState<string | null>(null);
-  /** Entrées audio détectées (sélecteur de source). */
   const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
-  /** Source d'entrée persistée (défaut : le Roland, source PipeWire n°1). */
   const [audioInDevice, setAudioInDevice] = useState(() => {
     try { return localStorage.getItem('chordzic_audio_in') ?? 'default'; } catch { return 'default'; }
   });
-  /** Ref des pistes audio (dernière valeur) — écriture sans stale closure. */
   const audioTracksRef = useRef(audioTracks);
   audioTracksRef.current = audioTracks;
-  // Refs de session (survivent aux setState asynchrones)
+  // Refs de session
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioStreamRef = useRef<MediaStream | null>(null);
   const audioWorkletRef = useRef<AudioWorkletNode | null>(null);
   const audioAccRef = useRef(new ChunkAccumulator());
-  const audioRecStartBeatRef = useRef(0);
-  const audioRecWallRef = useRef(0);
+  const audioAccStartWallRef = useRef(0);
+  /** Beat de l'ANCRE : position du morceau quand la capture « compte » —
+   * à la volée : beat au 1er chunk ; play-along : 1er temps de la mesure. */
+  const audioAnchorBeatRef = useRef(0);
+  /** Murale de l'ancre (performance.now) — le pré-roll avant l'ancre est
+   * retiré à l'arrêt (silence de décompte/ouverture). */
+  const audioAnchorWallRef = useRef(0);
   const audioTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const audioCountdownRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const audioMeterLastRef = useRef<Float32Array | null>(null);
 
-  /** Liste les entrées audio (labels visibles seulement après autorisation). */
+  /** Charge la compensation de latence serveur (défaut 0). */
+  const refreshAudioLatency = useCallback(async () => {
+    try {
+      const r = await fetch(`${API_BASE}/audio-in-latency`);
+      const j = await r.json();
+      if (typeof j.ms === 'number') setAudioLatencyMs(j.ms);
+    } catch { /* serveur injoignable — on garde la valeur courante */ }
+  }, []);
+  useEffect(() => { refreshAudioLatency(); }, [refreshAudioLatency]);
+
+  /** Règle la compensation (boutons ±5 ms) — persistée côté serveur. */
+  const changeAudioLatency = (delta: number) => {
+    setAudioLatencyMs(prev => {
+      const next = Math.max(0, Math.min(500, prev + delta));
+      fetch(`${API_BASE}/audio-in-latency`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ms: next }),
+      }).catch(() => { /* serveur injoignable */ });
+      return next;
+    });
+  };
+
   const refreshAudioInputs = useCallback(async () => {
     try {
       const all = await navigator.mediaDevices.enumerateDevices();
@@ -1092,7 +1126,6 @@ export default function DawView({
   }, []);
   useEffect(() => { refreshAudioInputs(); }, [refreshAudioInputs]);
 
-  /** Sélecteur d'entrée persisté (le Roland est la source par défaut). */
   const changeAudioInDevice = (deviceId: string) => {
     setAudioInDevice(deviceId);
     try { localStorage.setItem('chordzic_audio_in', deviceId); } catch { /* ignore */ }
@@ -1116,30 +1149,66 @@ export default function DawView({
     throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
   };
 
-  /** Démarre RÉELLEMENT l'enregistrement (juste après le 4e clic) : la
-   * position de la tête de lecture À CE MOMENT fixe le début du clip — le
-   * clip est calé sur la grille, même si le transport tourne. */
-  const startAudioRecSession = () => {
-    if (audioRecStateRef.current !== 'countdown') return;
+  /** Met la tête de lecture à `beats` puis démarre le transport (même
+   * chemin que le bouton Play — buffer en cache = départ instantané, sinon
+   * rendu puis lecture). Résout quand la lecture a EFFECTIVEMENT démarré. */
+  const startPlaybackAt = useCallback(async (beats: number): Promise<boolean> => {
+    setPlayheadPosition(beats);
+    doPlay();
+    if (engine.pianoRollActive) return true; // départ instantané (cache)
+    // Rendu en cours (ou lecture serveur) : attendre que la musique démarre.
+    return new Promise<boolean>(resolve => {
+      const id = setInterval(() => {
+        if (engine.pianoRollActive) {
+          clearInterval(id);
+          resolve(true);
+        }
+      }, 25);
+      setTimeout(() => { clearInterval(id); resolve(engine.pianoRollActive); }, 15000);
+    });
+  }, [engine, doPlay]);
+
+  /** Démarre la session d'enregistrement réelle (ancre posée) :
+   * - live      : ancre = 1er chunk audio (beat = tête de lecture) ;
+   * - countdown : ancre = 1er temps de la mesure en cours (play-along). */
+  const startAudioRecSession = async (mode: 'live' | 'countdown') => {
+    if (audioRecStateRef.current === 'off') return;
+    audioRecModeRef.current = mode;
+    if (mode === 'countdown') {
+      // 1er temps de la mesure EN COURS (prochaine barre si on est en
+      // milieu de mesure) — le morceau démarre à cet endroit.
+      const bpb = beatsPerBarOf(sig);
+      const head = getPlayheadPosition();
+      const barStart = head % bpb === 0 ? head : Math.ceil(head / bpb) * bpb;
+      audioAnchorBeatRef.current = barStart;
+      const ok = await startPlaybackAt(barStart);
+      if (!ok) {
+        setAudioRecError('Lecture impossible — le play-along n a pas démarré.');
+        await stopAudioRecSession();
+        return;
+      }
+    } else {
+      audioAnchorBeatRef.current = getPlayheadPosition();
+    }
+    audioAnchorWallRef.current = performance.now();
     audioAccRef.current.reset();
     audioMeterLastRef.current = null;
-    audioRecStartBeatRef.current = getPlayheadPosition();
-    audioRecWallRef.current = performance.now();
     setAudioRecLevel(0);
     setAudioRecSec(0);
     setAudioRecState('on');
     audioTimerRef.current = setInterval(() => {
       const last = audioMeterLastRef.current;
       if (last) setAudioRecLevel(Math.min(100, Math.round(rmsOf(last) * 400)));
-      setAudioRecSec((performance.now() - audioRecWallRef.current) / 1000);
+      setAudioRecSec((performance.now() - audioAnchorWallRef.current) / 1000);
     }, 100);
   };
 
-  /** Arrête la session : assemble le WAV 24 bits (conserve les 24 bits
-   * natifs du Roland), upload serveur, et écrit la prise DANS la piste audio
-   * cible (remplace la prise précédente de cette piste — re-record). */
+  /** Arrête la session : retire le pré-roll (jusqu'à l'ancre), applique la
+   * compensation de latence, assemble le WAV 24 bits, upload serveur et
+   * écrit la prise dans la piste cible. */
   const stopAudioRecSession = async () => {
     if (audioRecStateRef.current === 'off') return;
+    const mode = audioRecModeRef.current;
     const targetId = audioRecTargetRef.current;
     const wasRecording = audioRecStateRef.current === 'on';
     setAudioRecState('off');
@@ -1156,46 +1225,64 @@ export default function DawView({
     const ctx = audioCtxRef.current;
     audioCtxRef.current = null;
     if (ctx) { try { ctx.close(); } catch { /* ignore */ } }
-    if (!wasRecording || !ctx) return;
     try {
-      const { chL, chR } = audioAccRef.current.toChannels();
-      if (chL.length === 0) throw new Error('Aucun échantillon capturé — vérifie la source (Roland allumé ?).');
-      const sr = ctx.sampleRate;
-      // Buffer de lecture (Float32) + WAV 24 bits pour la persistance
-      const buffer = ctx.createBuffer(2, chL.length, sr);
-      buffer.copyToChannel(chL, 0);
-      buffer.copyToChannel(chR, 1);
-      const blob = encodeWavPcm([chL, chR], sr, 24);
-      const fname = `prise_${Date.now()}.wav`;
-      const resp = await fetch(`${API_BASE}/audio-upload`, {
-        method: 'POST',
-        headers: { 'x-filename': fname },
-        body: blob,
-      });
-      if (!resp.ok) throw new Error(`Upload refusé (${resp.status})`);
-      const j = await resp.json();
-      const existing = audioTracksRef.current.find(t => t.id === targetId);
-      if (!existing) return;
-      const durationSec = samplesToDurationSec(chL.length, sr);
-      const updated: AudioTrackState = {
-        ...existing,
-        file: typeof j.name === 'string' ? j.name : fname,
-        startBeat: audioRecStartBeatRef.current,
-        durationSec,
-        volume: existing.volume || 80,
-        buffer,
-        peaks: peaksFromChannels(chL, chR, sr),
-      };
-      onAudioTracksChange(audioTracksRef.current.map(t => (t.id === targetId ? updated : t)));
-      refreshAudioInputs(); // permission accordée → labels désormais visibles
+      if (wasRecording && ctx) {
+        const { chL, chR } = audioAccRef.current.toChannels();
+        if (chL.length > 0) {
+          const sr = ctx.sampleRate;
+          // Pré-roll : tout ce qui précède l'ANCRE (décompte / ouverture du
+          // flux) est du silence — retiré pour que le clip commence pile à
+          // l'ancre (sinon le clip démarre avec des secondes de vide).
+          const lead = Math.max(0, Math.min(chL.length, Math.round((audioAnchorWallRef.current - audioAccStartWallRef.current) * sr)));
+          const srcL = lead > 0 ? chL.subarray(lead) : chL;
+          const srcR = lead > 0 ? chR.subarray(lead) : chR;
+          if (srcL.length > 0) {
+            // Compensation de latence matérielle : le clip est posé PLUS TÔT
+            // de `audioLatencyMs` (le signal arrive en retard au navigateur).
+            const latencyBeats = ((audioLatencyMs || 0) / 1000) * (tempo / 60);
+            const startBeat = Math.max(0, audioAnchorBeatRef.current - latencyBeats);
+            const buffer = ctx.createBuffer(2, srcL.length, sr);
+            buffer.copyToChannel(srcL, 0);
+            buffer.copyToChannel(srcR, 1);
+            const blob = encodeWavPcm([srcL, srcR], sr, 24);
+            const fname = `prise_${Date.now()}.wav`;
+            const resp = await fetch(`${API_BASE}/audio-upload`, {
+              method: 'POST',
+              headers: { 'x-filename': fname },
+              body: blob,
+            });
+            if (!resp.ok) throw new Error(`Upload refusé (${resp.status})`);
+            const j = await resp.json();
+            const existing = audioTracksRef.current.find(t => t.id === targetId);
+            if (existing) {
+              const durationSec = samplesToDurationSec(srcL.length, sr);
+              const updated: AudioTrackState = {
+                ...existing,
+                file: typeof j.name === 'string' ? j.name : fname,
+                startBeat,
+                durationSec,
+                volume: existing.volume || 80,
+                buffer,
+                peaks: peaksFromChannels(srcL, srcR, sr),
+              };
+              onAudioTracksChange(audioTracksRef.current.map(t => (t.id === targetId ? updated : t)));
+            }
+            refreshAudioInputs();
+          }
+        }
+      }
     } catch (e) {
       setAudioRecError(e instanceof Error ? e.message : String(e));
+    } finally {
+      // Play-along lancé par le Rec (à l'arrêt) → on coupe la lecture ;
+      // à la volée, le morceau défilait déjà → on le laisse tourner.
+      if (mode === 'countdown') doStop();
     }
   };
 
   /** Bascule REC ↔ STOP d'une piste audio :
-   *  - off        → décompte 4 clics puis capture dans CETTE piste ;
-   *  - countdown/on → arrêt immédiat (STOP).
+   *  - transport en lecture → enregistrement À LA VOLÉE (aucun précompte) ;
+   *  - à l'arrêt → décompte 4 clics puis play-along au 1er temps de la mesure.
    * Le bouton d'une piste alterne donc ● REC / ■ STOP (ergonomie Eric 04/09). */
   const toggleAudioRecFor = async (trackId: string) => {
     if (audioRecState !== 'off') {
@@ -1205,7 +1292,9 @@ export default function DawView({
     setAudioRecError(null);
     audioRecTargetRef.current = trackId;
     setAudioRecTarget(trackId);
-    setAudioRecState('countdown');
+    const liveMode = playState === 'playing';
+    audioRecModeRef.current = liveMode ? 'live' : 'countdown';
+    setAudioRecState('countdown'); // transitoire : devient 'on' à l'ancre
     try {
       const Ctor = window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -1217,20 +1306,36 @@ export default function DawView({
       const src = ctx.createMediaStreamSource(stream);
       const node = new AudioWorkletNode(ctx, 'chordzic-recorder');
       node.port.onmessage = (ev: MessageEvent<{ ch0: Float32Array; ch1: Float32Array }>) => {
+        if (audioAccStartWallRef.current === 0) {
+          // 1er chunk : l'accumulation commence ICI (l'ouverture du flux a
+          // pris quelques centaines de ms — inutile de les garder).
+          audioAccStartWallRef.current = performance.now();
+          audioAccRef.current.reset();
+        }
         audioAccRef.current.push(ev.data.ch0, ev.data.ch1);
         audioMeterLastRef.current = ev.data.ch0;
+        // À LA VOLÉE : l'ancre est posée dès le 1er chunk (aucun précompte) —
+        // la capture démarre au plus tôt, calée sur la tête de lecture.
+        if (liveMode && audioRecStateRef.current === 'countdown') {
+          audioAnchorBeatRef.current = getPlayheadPosition();
+          void startAudioRecSession('live');
+        }
       };
-      // Sortie sur gain 0 : le worklet est PROCESSÉ (un nœud non connecté à
-      // la destination ne reçoit aucun process()) sans monitorer le micro sur
-      // les enceintes (retour/écho). Le pianiste s'entend via le piano.
+      // Sortie sur gain 0 : le worklet est PROCESSÉ sans monitorer le micro
+      // sur les enceintes (retour/écho). Le pianiste s'entend via le piano.
       const mute = ctx.createGain();
       mute.gain.value = 0;
       src.connect(node);
       node.connect(mute);
       mute.connect(ctx.destination);
       audioWorkletRef.current = node;
-      // Décompte 4 clics sur l'horloge Web Audio — la capture démarre juste
-      // après le 4e (comme le Rec MIDI en secours local).
+      void ctx.resume();
+      if (liveMode) {
+        // À la volée : pas de précompte (déclenché au 1er chunk ci-dessus).
+        return;
+      }
+      // À l'arrêt : décompte 4 clics, puis play-along au 1er temps de la
+      // mesure en cours (startAudioRecSession('countdown') à la fin).
       const clicks = countdownClicks(tempo, 4);
       clicks.forEach((ms, i) => {
         const t = ctx.currentTime + ms / 1000;
@@ -1245,10 +1350,8 @@ export default function DawView({
         osc.stop(t + 0.1);
       });
       const afterLast = clicks[clicks.length - 1] + tempoMicrosPerBeat(Math.max(40, tempo)) / 1000;
-      audioCountdownRef.current = setTimeout(startAudioRecSession, afterLast);
-      void ctx.resume();
+      audioCountdownRef.current = setTimeout(() => { void startAudioRecSession('countdown'); }, afterLast);
     } catch (e) {
-      // Nettoyage complet en cas d'échec (permission refusée, worklet…)
       if (audioStreamRef.current) {
         audioStreamRef.current.getTracks().forEach(t => t.stop());
         audioStreamRef.current = null;
@@ -1258,6 +1361,7 @@ export default function DawView({
         audioCtxRef.current = null;
       }
       audioWorkletRef.current = null;
+      audioAccStartWallRef.current = 0;
       setAudioRecState('off');
       setAudioRecTarget(null);
       audioRecTargetRef.current = null;
@@ -1949,8 +2053,17 @@ const REC_COUNTDOWN_BEATS = 4;
               style={{ width: `${audioRecLevel}%` }}
             />
           </div>
+          {/* Compensation de latence d'entrée (variable serveur) — le ● REC
+              en lecture = à la volée (sans précompte) ; à l'arrêt = 4 clics
+              puis play-along au 1er temps de la mesure. */}
+          <span className="flex items-center gap-1 text-[10px] text-gray-500" title="Compensation de latence matérielle : le signal du piano arrive au navigateur avec quelques ms de retard (USB/PipeWire). Ajuste jusqu'à ce que la waveform soit calée sur la grille (visible en zoomant).">
+            Latence
+            <button onClick={() => changeAudioLatency(-5)} className="px-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-300" title="−5 ms">−</button>
+            <span className="w-8 text-center font-mono text-gray-300">{audioLatencyMs} ms</span>
+            <button onClick={() => changeAudioLatency(5)} className="px-1 rounded bg-gray-800 hover:bg-gray-700 text-gray-300" title="+5 ms">+</button>
+          </span>
           <span className="text-[9px] text-gray-600">
-            zone cible : crêtes −18/−6 dBFS · AGC off · WAV 24 bits — le ● d'une piste 🎙️ alterne REC/STOP
+            ● REC : en lecture = à la volée · à l'arrêt = 4 clics + play-along · AGC off · WAV 24 bits
           </span>
           {audioRecError && <span className="text-[10px] text-red-400" title={audioRecError}>{audioRecError}</span>}
         </div>
