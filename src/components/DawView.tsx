@@ -56,6 +56,27 @@ import {
 
 /** Pixels par beat dans les lanes (zoom lecture compact, notes en pixels). */
 const API_BASE = backendUrl();
+
+// ── Mini-panneau de débogage audio (coin bas droit, hors React) ─────────
+// Journalise les transitions REC/STOP pour diagnostiquer à distance sans F12.
+declare global {
+  interface Window { __audioDbg?: (msg: string) => void }
+}
+function audioDbgInit() {
+  if (window.__audioDbg) return;
+  const el = document.createElement('div');
+  el.id = 'audio-dbg';
+  el.style.cssText = 'position:fixed;right:6px;bottom:6px;z-index:9999;max-width:44vw;font:9px/1.35 monospace;color:#9fe8ff;background:rgba(0,0,0,.82);border:1px solid #2b4a55;border-radius:6px;padding:4px 6px;white-space:pre-wrap;pointer-events:none;';
+  document.body.appendChild(el);
+  const lines: string[] = [];
+  window.__audioDbg = (msg: string) => {
+    lines.push(`${new Date().toLocaleTimeString('fr-FR', { hour12: false })} ${msg}`);
+    if (lines.length > 14) lines.shift();
+    el.textContent = lines.join('\n');
+  };
+  window.__audioDbg(`build dbg2 · v1904-dbg2`);
+}
+if (typeof document !== 'undefined') audioDbgInit();
 const LANE_PPB = 24;
 /** Zoom horizontal des lanes : plage 0.25× – 8× (6 à 192 px/beat). */
 const LANE_ZOOM_MAX = LANE_PPB * 8;
@@ -1238,6 +1259,7 @@ export default function DawView({
     }
     audioAnchorWallRef.current = performance.now();
     audioAccRef.current.reset();
+    window.__audioDbg?.(`ancre posée beat=${audioAnchorBeatRef.current.toFixed(2)} (${mode})`);
     // Waveform live : repart de l'ancre (le pré-roll n'est pas dessiné).
     livePeaksMinRef.current = [];
     livePeaksMaxRef.current = [];
@@ -1259,6 +1281,7 @@ export default function DawView({
    * compensation de latence, assemble le WAV 24 bits, upload serveur et
    * écrit la prise dans la piste cible. */
   const stopAudioRecSession = async () => {
+    window.__audioDbg?.(`stopAudioRecSession : étatRef=${audioRecStateRef.current}, mode=${audioRecModeRef.current}`);
     if (audioRecStateRef.current === 'off') return;
     const mode = audioRecModeRef.current;
     const targetId = audioRecTargetRef.current;
@@ -1277,6 +1300,7 @@ export default function DawView({
     const ctx = audioCtxRef.current;
     audioCtxRef.current = null;
     if (!wasRecording || !ctx) {
+      window.__audioDbg?.(`arrêt avant capture (wasRecording=${wasRecording}, ctx=${!!ctx})`);
       setAudioLastStop('⏹ Arrêt avant capture (rien à poser)');
       if (ctx) { try { ctx.close(); } catch { /* ignore */ } }
       if (mode === 'countdown') doStop();
@@ -1354,6 +1378,7 @@ export default function DawView({
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error('[🎙️ stop] erreur assemblage :', e);
+      window.__audioDbg?.('❌ assemblage : ' + msg);
       setAudioRecError(msg);
       setAudioLastStop('❌ ' + msg);
     } finally {
@@ -1370,7 +1395,9 @@ export default function DawView({
    *  - à l'arrêt → décompte 4 clics puis play-along au 1er temps de la mesure.
    * Le bouton d'une piste alterne donc ● REC / ■ STOP (ergonomie Eric 04/09). */
   const toggleAudioRecFor = async (trackId: string) => {
+    window.__audioDbg?.(`●/■ cliqué piste ${trackId} (état=${audioRecState})`);
     if (audioRecState !== 'off') {
+      window.__audioDbg?.('→ STOP : stopAudioRecSession');
       await stopAudioRecSession();
       return;
     }
@@ -1379,6 +1406,7 @@ export default function DawView({
     setAudioRecTarget(trackId);
     const liveMode = playState === 'playing';
     audioRecModeRef.current = liveMode ? 'live' : 'countdown';
+    window.__audioDbg?.(`→ REC démarré (mode ${liveMode ? 'volée' : 'play-along'})`);
     setAudioRecState('countdown'); // transitoire : devient 'on' à l'ancre
     try {
       const Ctor = window.AudioContext ||
