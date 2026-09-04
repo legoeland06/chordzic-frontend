@@ -1289,14 +1289,19 @@ export default function DawView({
     setAudioRecState('off');
     setAudioRecTarget(null);
     audioRecTargetRef.current = null;
-    if (audioCountdownRef.current) { clearTimeout(audioCountdownRef.current); audioCountdownRef.current = null; }
-    if (audioTimerRef.current) { clearInterval(audioTimerRef.current); audioTimerRef.current = null; }
-    const node = audioWorkletRef.current; audioWorkletRef.current = null;
-    if (node) { try { node.disconnect(); } catch { /* ignore */ } }
-    if (audioStreamRef.current) {
-      audioStreamRef.current.getTracks().forEach(t => t.stop());
-      audioStreamRef.current = null;
-    }
+    try {
+      if (audioCountdownRef.current) { clearTimeout(audioCountdownRef.current); audioCountdownRef.current = null; }
+      if (audioTimerRef.current) { clearInterval(audioTimerRef.current); audioTimerRef.current = null; }
+      const node = audioWorkletRef.current; audioWorkletRef.current = null;
+      if (node) { try { node.disconnect(); } catch (e) { window.__audioDbg?.('⚠️ disconnect : ' + String(e)); } }
+      if (audioStreamRef.current) {
+        try {
+          audioStreamRef.current.getTracks().forEach(t => t.stop());
+        } catch (e) { window.__audioDbg?.('⚠️ stop tracks : ' + String(e)); }
+        audioStreamRef.current = null;
+      }
+    } catch (e) { window.__audioDbg?.('⚠️ cleanup : ' + String(e)); }
+    window.__audioDbg?.('nettoyage ok — assemblage…');
     const ctx = audioCtxRef.current;
     audioCtxRef.current = null;
     if (!wasRecording || !ctx) {
@@ -1346,9 +1351,11 @@ export default function DawView({
               // ✅ COMMIT OPTIMISTE : le bloc (avec sa waveform) apparaît
               // IMMÉDIATEMENT à l'arrêt — l'upload suit en arrière-plan
               // (sinon : trou visuel pendant l'upload, piste perdue si échec).
+              window.__audioDbg?.(`commit clip : dur=${durationSec.toFixed(2)} s, startBeat=${startBeat.toFixed(2)}, éch=${srcL.length}`);
               onAudioTracksChange(audioTracksRef.current.map(t => (t.id === targetId ? trackUpdate('') : t)));
               const mes = Math.floor(startBeat / 4) + 1;
               setAudioLastStop(`✅ Bloc posé : ${durationSec.toFixed(1)} s @ mesure ${mes} (upload en cours…)`);
+              window.__audioDbg?.('✅ clip commité — statut posé');
               void (async () => {
                 try {
                   const resp2 = await fetch(`${API_BASE}/audio-upload`, {
@@ -1398,7 +1405,11 @@ export default function DawView({
     window.__audioDbg?.(`●/■ cliqué piste ${trackId} (état=${audioRecState})`);
     if (audioRecState !== 'off') {
       window.__audioDbg?.('→ STOP : stopAudioRecSession');
-      await stopAudioRecSession();
+      try {
+        await stopAudioRecSession();
+      } catch (e) {
+        window.__audioDbg?.('❌ stop a levé : ' + (e instanceof Error ? e.message : String(e)));
+      }
       return;
     }
     setAudioRecError(null);
