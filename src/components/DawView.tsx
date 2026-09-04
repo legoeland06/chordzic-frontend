@@ -1078,6 +1078,8 @@ export default function DawView({
   const [audioRecLevel, setAudioRecLevel] = useState(0);
   const [audioRecSec, setAudioRecSec] = useState(0);
   const [audioRecError, setAudioRecError] = useState<string | null>(null);
+  /** Statut du DERNIER arrêt (diagnostic visible : bloc posé ou erreur). */
+  const [audioLastStop, setAudioLastStop] = useState<string | null>(null);
   /** Vrai entre la fin du décompte et le démarrage EFFECTIF du play-along
    * (rendu du morceau) — l'UI affiche « ⏳ play-along… ». */
   const [audioRecStarting, setAudioRecStarting] = useState(false);
@@ -1274,7 +1276,8 @@ export default function DawView({
     }
     const ctx = audioCtxRef.current;
     audioCtxRef.current = null;
-    if (ctx) { try { ctx.close(); } catch { /* ignore */ } }
+    // ⚠️ Le contexte n'est fermé qu'APRÈS l'assemblage (createBuffer sur un
+    // contexte fermé peut lever InvalidStateError selon le navigateur).
     try {
       if (wasRecording && ctx) {
         const { chL, chR } = audioAccRef.current.toChannels();
@@ -1313,8 +1316,9 @@ export default function DawView({
               // ✅ COMMIT OPTIMISTE : le bloc (avec sa waveform) apparaît
               // IMMÉDIATEMENT à l'arrêt — l'upload suit en arrière-plan
               // (sinon : trou visuel pendant l'upload, piste perdue si échec).
-              const target = audioRecTargetRef.current;
               onAudioTracksChange(audioTracksRef.current.map(t => (t.id === targetId ? trackUpdate('') : t)));
+              const mes = Math.floor(startBeat / 4) + 1;
+              setAudioLastStop(`✅ Bloc posé : ${durationSec.toFixed(1)} s @ mesure ${mes} (upload en cours…)`);
               void (async () => {
                 try {
                   const resp2 = await fetch(`${API_BASE}/audio-upload`, {
@@ -1328,8 +1332,12 @@ export default function DawView({
                   onAudioTracksChange(audioTracksRef.current.map(t =>
                     t.id === targetId ? { ...trackUpdate(name2) } : t,
                   ));
+                  setAudioLastStop(prev => prev ? prev.replace('(upload en cours…)', `(fichier ${name2})`) : prev);
                 } catch (e2) {
-                  setAudioRecError('⚠️ Prise conservée mais NON sauvegardée : ' + (e2 instanceof Error ? e2.message : String(e2)));
+                  const msg = e2 instanceof Error ? e2.message : String(e2);
+                  console.error('[🎙️ stop] upload :', e2);
+                  setAudioRecError('⚠️ Prise conservée mais NON sauvegardée : ' + msg);
+                  setAudioLastStop('⚠️ Bloc posé (non sauvegardé : ' + msg + ')');
                 }
               })();
             }
@@ -1338,8 +1346,12 @@ export default function DawView({
         }
       }
     } catch (e) {
-      setAudioRecError(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error('[🎙️ stop] erreur assemblage :', e);
+      setAudioRecError(msg);
+      setAudioLastStop('❌ ' + msg);
     } finally {
+      if (ctx) { try { ctx.close(); } catch { /* ignore */ } }
       // Play-along lancé par le Rec (à l'arrêt) → on coupe la lecture ;
       // à la volée, le morceau défilait déjà → on le laisse tourner.
       if (mode === 'countdown') doStop();
@@ -2526,6 +2538,14 @@ const REC_COUNTDOWN_BEATS = 4;
         </div>
       </div>
 
+      {/* Statut du dernier enregistrement audio (diagnostic visible) */}
+      {(audioLastStop || audioRecError) && (
+        <div className="mt-1 px-2 py-1 rounded-md border text-[10px] font-mono bg-[#0a0e13] border-gray-800">
+          {audioLastStop && <span className={audioLastStop.startsWith('✅') ? 'text-green-400' : 'text-amber-300'}>{audioLastStop}</span>}
+          {audioLastStop && audioRecError && <span className="text-gray-600"> · </span>}
+          {audioRecError && <span className="text-red-400">{audioRecError}</span>}
+        </div>
+      )}
       {/* ── Modal réglages : ports MIDI & Audio ── */}
       {showPorts && (
         <div
