@@ -2045,6 +2045,62 @@ const REC_COUNTDOWN_BEATS = 4;
               </div>
             </div>
           ))}
+          {/* Pistes AUDIO — colonnes du mixeur (fader, mute, suppression) */}
+          {audioTracks.map(t => {
+            const clips = t.clips ?? [];
+            const totalSec = clips.reduce((a, c) => a + Math.max(0, c.srcEndSec - c.srcStartSec), 0);
+            const vol127 = Math.round((t.volume ?? 80) * 127 / 100);
+            const isRec = audioRecTarget === t.id && audioRecState === 'on';
+            return (
+              <div
+                key={t.id}
+                className={`shrink-0 w-40 h-[320px] rounded-xl border flex flex-col overflow-hidden ${t.mute ? 'border-gray-800 bg-gray-900/40 opacity-60' : 'border-cyan-900/60 bg-gradient-to-b from-gray-800/70 to-gray-900/80'}`}
+              >
+                {/* En-tête : nom + résumé */}
+                <div className="px-2 pt-2 pb-1.5 border-b border-gray-800/80 flex flex-col gap-1 bg-black/20">
+                  <input
+                    value={t.name}
+                    onChange={(e) => onUpdateAudioTrack(t.id, { name: e.target.value })}
+                    className="w-full bg-transparent text-center text-xs font-bold outline-none border-b border-transparent focus:border-gray-500 truncate"
+                    style={{ color: t.mute ? '#375061' : '#26d3ff' }}
+                    title="Renommer la piste audio"
+                    spellCheck={false}
+                  />
+                  <span className="text-center text-[9px] text-gray-500">
+                    {t.file && clips.length > 0
+                      ? `🎙️ ${clips.length} bloc${clips.length > 1 ? 's' : ''} · ${totalSec.toFixed(1)} s`
+                      : t.file ? '🎙️ chargement…' : '🎙️ vierge — ● REC'}
+                  </span>
+                </div>
+                {/* Fader (volume 0-100, converti pour l'affichage 0-127) */}
+                <div className="flex-1 min-h-0 flex items-center justify-center py-2 bg-black/10">
+                  <FaderVU
+                    volume={vol127}
+                    level={isRec ? Math.round((audioRecLevel || 0) * 127 / 100) : 0}
+                    onVolume={(v) => onUpdateAudioTrack(t.id, { volume: Math.max(0, Math.min(100, Math.round(v * 100 / 127))) })}
+                  />
+                </div>
+                {/* Bas : mute / supprimer */}
+                <div className="px-2 pb-2 pt-1.5 border-t border-gray-800/80 bg-black/20 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-center gap-1">
+                    <button
+                      onClick={() => onUpdateAudioTrack(t.id, { mute: !t.mute })}
+                      className={`text-[10px] px-2 py-0.5 rounded font-bold ${t.mute ? 'bg-red-900/40 text-red-400' : 'bg-gray-700 text-gray-400'}`}
+                    >
+                      {t.mute ? 'MUTE' : 'On'}
+                    </button>
+                    <button
+                      onClick={() => onRemoveAudioTrack(t.id)}
+                      className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-gray-800 text-gray-500 hover:bg-red-900/30 hover:text-red-400"
+                      title="Supprimer cette piste audio"
+                    >
+                      🗑
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
           {/* Ajouter une piste */}
           <button
             onClick={onAddTrack}
