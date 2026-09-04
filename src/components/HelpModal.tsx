@@ -173,6 +173,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
     { id: 'sauvegarde', icon: '💾', title: 'Sauvegarde & fichiers', keys: 'save load export import json grilles auto restauration actualisation perte' },
     { id: 'copiercoller', icon: '📋', title: 'Copier / coller entre pistes', keys: 'copier coller piste presse-papiers miroir emplacements valeurs' },
     { id: 'boucles', icon: '🎵', title: 'Boucle sample (Navig)', keys: 'boucle échantillon sample offset drums navig' },
+    { id: 'pistesaudio', icon: '🎙️', title: 'Pistes audio (enregistrement)', keys: 'audio enregistrer rec stop prise bloc waveform wave déplacer réduire élargir couper supprimer roland micro gain normalisation latence vumètre play-along volée entrée source wav 24' },
     { id: 'depannage', icon: '🛠️', title: 'Dépannage', keys: 'pas de son fluidsynth midi muet erreur' },
   ];
 
@@ -970,6 +971,53 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <p className="text-xs text-gray-500">
               Fichiers attendus : <code className="text-gray-400">&lt;nom&gt;_&lt;tempo&gt;.wav</code> dans{' '}
               <code className="text-gray-400">~/samples/drums/</code> (ex. snap5_160.wav pour 160 BPM).
+            </p>
+          </Section>
+
+          {/* ── Pistes audio (enregistrement) ── */}
+          <Section id="pistesaudio" icon="🎙️" title="Pistes audio (enregistrement)" onSpeak={speakSection} speaking={speakingId === 'pistesaudio'}>
+            <p>
+              Les <b className="text-purple-400">📱 Navig</b> pistes <b className="text-cyan-300">🎙️ audio</b>{' '}
+              enregistrent ce que vous jouez sur le clavier branché — ex. <b className="text-white">Roland FP-60X en USB</b>,
+              qui est aussi une interface audio (le son du piano arrive au PC par le même câble, 24 bits / 44,1 kHz).
+            </p>
+            <p className="mt-2">
+              <b className="text-white">Créer une piste :</b> onglet Mixer → <b className="text-emerald-400">➕ Piste</b> →{' '}
+              <b className="text-cyan-300">🎙️ Piste audio</b> (ou le bouton « ➕ Piste audio » de la barre{' '}
+              <b className="text-cyan-300">🎙️ Entrée</b>). La piste apparaît <b className="text-white">vierge</b> sous les
+              pistes MIDI (lane + colonne mixeur).
+            </p>
+            <p className="mt-2">
+              <b className="text-white">Enregistrer</b> (le <b className="text-red-400">●</b> de la lane alterne avec{' '}
+              <b className="text-red-400">■</b>) :
+            </p>
+            <ul className="list-disc list-inside space-y-1 text-gray-300">
+              <li><b className="text-white">Pendant la lecture</b> : capture <b className="text-emerald-400">à la volée</b>, sans précompte, le morceau continue ;</li>
+              <li><b className="text-white">À l'arrêt</b> : 4 clics de décompte puis le morceau démarre au <b className="text-white">1er temps de la mesure en cours</b> (play-along) pendant que vous jouez ;</li>
+              <li>la <b className="text-amber-300">waveform se dessine en direct</b> (bloc ambre qui grandit) ;</li>
+              <li>à l'arrêt, la prise est <b className="text-white">AJOUTÉE en bloc</b> (les prises précédentes restent), encodée en{' '}
+                <b className="text-white">WAV 24 bits</b> et sauvegardée avec la grille (<code className="text-gray-400">~/ChordZIC/audio/</code>).</li>
+            </ul>
+            <p className="mt-2">
+              <b className="text-white">Éditer un bloc :</b> <b className="text-emerald-400">glisser</b> = déplacer ·{' '}
+              <b className="text-emerald-400">bords</b> = réduire/élargir (le contenu coupé reste disponible : élargir le
+              restaure) · <b className="text-white">clic</b> = sélectionner puis <b className="text-red-400">✂️ Couper</b> au
+              playhead (ou au centre) ou <b className="text-red-400">🗑 Supprimer</b> le bloc. Couper scinde le bloc en deux
+              (même fichier). Le bloc supprimé, la piste reste (vierge s'il était seul).
+            </p>
+            <p className="mt-2">
+              <b className="text-white">Barre « 🎙️ Entrée » :</b> source (Roland par défaut, mémorisée) ; vu-mètre — zone
+              cible des crêtes <b className="text-amber-300">−18/−6 dBFS</b>, saturation rouge ; <b className="text-white">AGC coupé</b>{' '}
+              (le niveau capté = niveau réel du piano). <b className="text-white">Latence ±5 ms</b> : compensation du délai
+              matériel (USB/PipeWire), régler jusqu'à ce que la waveform soit calée sur la grille (zoom).{' '}
+              <b className="text-white">Gain 0-24 dB</b> + case <b className="text-white">Norm.</b> (crête −1 dBFS) : appliqués à
+              l'arrêt de la prise — la capture reste brute (pas de saturation). Volume de piste par défaut : 100.
+            </p>
+            <p className="mt-2 text-xs text-gray-500">
+              <b className="text-gray-400">Overdub propre :</b> l'audio que le PC envoie au piano (rendu WAV, clic) n'est{' '}
+              <b>pas</b> ré-enregistré (pas de boucle USB) ; en revanche un playback sonorisé par le moteur interne du
+              Roland (thru/écho MIDI) SERAIT capté — pour un overdub net, écouter le rendu WAV (enceintes) ou le moteur
+              live audio-USB. Le mixeur affiche la colonne audio (fader + vumètre réel pendant la lecture).
             </p>
           </Section>
 

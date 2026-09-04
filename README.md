@@ -350,6 +350,34 @@ de lecture (🖥 navigateur et 🖧 serveur).
 
 - Vue PostProd : bounce des pistes MIDI en audio (WAV, avec effets) puis édition multipiste
 
+## 🎙️ Pistes audio (enregistrement d'instrument)
+
+Le mode **Navig** sait enregistrer l'instrument branché (ex. **Roland FP-60X
+en USB** — interface audio : le son du piano arrive par le même câble, 24
+bits) sur de vraies **pistes audio**, à la suite des pistes MIDI.
+
+- **Créer** : Mixer → ➕ Piste → 🎙️ Piste audio (vierge) — lane + colonne mixeur.
+- **REC** (● alterne ■ STOP) : en lecture = **à la volée** (sans précompte) ;
+  à l'arrêt = 4 clics puis **play-along** au 1er temps de la mesure. Waveform
+  **live** pendant la prise (bloc ambre). À l'arrêt, la prise est **ajoutée**
+  (les précédentes restent), WAV **24 bits**, uploadée sur le serveur
+  (`~/ChordZIC/audio/`) et sauvegardée avec la grille (doc v3 `audioTracks`).
+- **Blocs éditables** : glisser (déplacer), bords (réduire/élargir — fenêtre
+  sur le buffer complet), ✂️ couper au playhead, 🗑 supprimer.
+- **Barre « 🎙️ Entrée »** : source persistée, vu-mètre (cible −18/−6 dBFS),
+  **latence** ±5 ms (compensation matérielle, variable serveur
+  `/audio-in-latency`), **gain** 0-24 dB + **Norm.** −1 dBFS (appliqués à
+  l'arrêt, capture brute). Volume de piste par défaut 100.
+- **Vumètres réels** pendant la lecture (AnalyserNode par piste).
+
+Architecture : capture 100 % navigateur (`src/lib/recordAudio.ts` —
+AudioWorklet → PCM → encodeur WAV 16/24 bits) ; modèle clips/prises
+(`src/lib/audioClip.ts`, pur + testé) ; lecture multi-sources synchronisée
+(`browserSynth.setAudioClips`, même horloge que la boucle sample) ; édition
+UI `src/components/AudioClipEditor.tsx` ; worklet servi :
+`public/recorder-worklet.js`. Backend : `POST /audio-upload` (256 Mo),
+`GET /audio-files`, `GET /audio-file/:name`, `GET/POST /audio-in-latency`.
+
 ## Aide intégrée
 
 - Bouton ❓ → **HelpModal** : documentation utilisateur complète (recherchable), **lecture
