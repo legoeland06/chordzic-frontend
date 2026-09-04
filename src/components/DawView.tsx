@@ -1094,6 +1094,10 @@ export default function DawView({
   const [audioRecState, setAudioRecState] = useState<'off' | 'countdown' | 'on'>('off');
   const audioRecStateRef = useRef(audioRecState);
   audioRecStateRef.current = audioRecState;
+  /** Génération de session : un STOP incrémente → toute startAudioRecSession
+   * en attente (play-along async) ABANDONNE au réveil (course STOP/start qui
+   * ré-activait l'enregistrement sur un AudioContext fermé — bug 19:19). */
+  const audioRecGenRef = useRef(0);
   /** Mode de la session en cours : 'live' (volée) ou 'countdown' (play-along). */
   const audioRecModeRef = useRef<'live' | 'countdown'>('live');
   /** Piste audio CIBLE (celle dont le bouton ● REC a été pressé). */
@@ -1244,6 +1248,7 @@ export default function DawView({
    * - countdown : ancre = 1er temps de la mesure en cours (play-along). */
   const startAudioRecSession = async (mode: 'live' | 'countdown') => {
     if (audioRecStateRef.current === 'off') return;
+    const gen = audioRecGenRef.current;
     audioRecModeRef.current = mode;
     if (mode === 'countdown') {
       // 1er temps de la mesure EN COURS (prochaine barre si on est en
@@ -1255,6 +1260,12 @@ export default function DawView({
       setAudioRecStarting(true);
       const ok = await startPlaybackAt(barStart);
       setAudioRecStarting(false);
+      // STOP pendant le démarrage du play-along (rendu ~1-3 s) ? → abandon :
+      // le contexte a été fermé par le stop, ne pas ré-activer la session.
+      if (gen !== audioRecGenRef.current || audioRecStateRef.current === ('off' as 'off' | 'countdown' | 'on')) {
+        window.__audioDbg?.('start annulé : STOP pendant l attente du play-along');
+        return;
+      }
       if (!ok) {
         // Play-along indisponible : on enregistre QUAND MÊME (décompte seul)
         // avec un avertissement visible — jamais de prise perdue en silence.
@@ -1293,6 +1304,8 @@ export default function DawView({
     const mode = audioRecModeRef.current;
     const targetId = audioRecTargetRef.current;
     const wasRecording = audioRecStateRef.current === 'on';
+    audioRecGenRef.current++; // invalide toute startAudioRecSession en attente
+    audioRecStateRef.current = 'off'; // synchrone (pas d'attente de render)
     setAudioRecState('off');
     setAudioRecTarget(null);
     audioRecTargetRef.current = null;
@@ -1311,20 +1324,21 @@ export default function DawView({
     window.__audioDbg?.('nettoyage ok — assemblage…');
     const ctx = audioCtxRef.current;
     audioCtxRef.current = null;
-    if (!wasRecording || !ctx) {
-      window.__audioDbg?.(`arrêt avant capture (wasRecording=${wasRecording}, ctx=${!!ctx})`);
+    if (!wasRecording) {
+      window.__audioDbg?.(`arrêt avant capture (wasRecording=${wasRecording})`);
       setAudioLastStop('⏹ Arrêt avant capture (rien à poser)');
       if (ctx) { try { ctx.close(); } catch { /* ignore */ } }
       if (mode === 'countdown') doStop();
       return;
     }
-    // ⚠️ Le contexte n'est fermé qu'APRÈS l'assemblage (createBuffer sur un
-    // contexte fermé peut lever InvalidStateError selon le navigateur).
+    // ⚠️ Le contexte n'est fermé qu'APRÈS l'assemblage. S'il a déjà été fermé
+    // (course STOP/start), un contexte JETABLE sert à créer le buffer : la
+    // prise n'est JAMAIS perdue.
     try {
-      if (wasRecording && ctx) {
+      {
         const { chL, chR } = audioAccRef.current.toChannels();
         if (chL.length > 0) {
-          const sr = ctx.sampleRate;
+          const sr = ctx ? ctx.sampleRate : audioRecSrRef.current;
           // Pré-roll : tout ce qui précède l'ANCRE (décompte / ouverture du
           // flux) est du silence — retiré pour que le clip commence pile à
           // l'ancre (sinon le clip démarre avec des secondes de vide).
@@ -1340,9 +1354,17 @@ export default function DawView({
             // de `audioLatencyMs` (le signal arrive en retard au navigateur).
             const latencyBeats = ((audioLatencyMs || 0) / 1000) * (tempo / 60);
             const startBeat = Math.max(0, audioAnchorBeatRef.current - latencyBeats);
-            const buffer = ctx.createBuffer(2, srcL.length, sr);
+            const bufCtx = ctx ?? (() => {
+              const Ctor = window.AudioContext ||
+                (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+              const t = new Ctor();
+              void t.resume().catch(() => {});
+              return t;
+            })();
+            const buffer = bufCtx.createBuffer(2, srcL.length, sr);
             buffer.copyToChannel(srcL, 0);
             buffer.copyToChannel(srcR, 1);
+            if (!ctx) { try { bufCtx.close(); } catch { /* ignore */ } }
             const blob = encodeWavPcm([srcL, srcR], sr, 24);
             const fname = `prise_${Date.now()}.wav`;
             const existing = audioTracksRef.current.find(t => t.id === targetId);
@@ -1426,7 +1448,8 @@ export default function DawView({
     setAudioRecTarget(trackId);
     const liveMode = playState === 'playing';
     audioRecModeRef.current = liveMode ? 'live' : 'countdown';
-    window.__audioDbg?.(`→ REC démarré (mode ${liveMode ? 'volée' : 'play-along'})`);
+    audioRecGenRef.current++;
+    window.__audioDbg?.(`→ REC démarré (mode ${liveMode ? 'volée' : 'play-along'}, gen=${audioRecGenRef.current})`);
     setAudioRecState('countdown'); // transitoire : devient 'on' à l'ancre
     try {
       const Ctor = window.AudioContext ||
