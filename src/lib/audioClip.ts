@@ -36,6 +36,8 @@ export interface AudioTrackDoc {
   /** Volume 0-100. */
   volume: number;
   mute: boolean;
+  /** Panoramique −1 (gauche) … +1 (droite), 0 = centre (absent = centre). */
+  pan?: number;
   /** Blocs (prises/fenêtres). Piste vierge = clips vides. */
   clips: AudioClipDoc[];
   /** Compresseur/limiteur (insert du mixeur) — absent = désactivé. */
@@ -59,6 +61,8 @@ export interface EngineAudioClip {
   trackId: string;
   /** Compresseur/limiteur de la piste (undefined = désactivé). */
   compressor?: AudioCompressorCfg;
+  /** Panoramique de la piste (−1..+1). */
+  pan: number;
   buffer: AudioBuffer;
   /** Position de début du bloc (secondes dans le morceau). */
   startSec: number;
@@ -80,6 +84,11 @@ export interface ClipPlay {
 
 /** Durée minimum d'un clip (secondes). */
 export const AUDIO_CLIP_MIN_SEC = 0.05;
+
+/** Normalise un panoramique : clamp [−1, +1], défaut 0 (centre). */
+export function normalizePan(p?: number | null): number {
+  return typeof p === 'number' && Number.isFinite(p) ? Math.max(-1, Math.min(1, p)) : 0;
+}
 
 /** Compresseur/limiteur de la piste audio (insert du mixeur, appliqué en
  * lecture par un DynamicsCompressorNode dans le graphe Web Audio). */
@@ -351,6 +360,8 @@ export interface WindowClipPlay {
   clipId: string;
   trackId: string;
   volume: number;
+  /** Panoramique de la piste (−1..+1) — appliqué au mixage d'export. */
+  pan: number;
   compressor?: AudioCompressorCfg;
   buffer: AudioBuffer;
   /** Début de la portion dans la fenêtre d'export (secondes). */
@@ -365,7 +376,7 @@ export interface WindowClipPlay {
  * pour le MIXAGE D'EXPORT (morceau entier ou section entre locators).
  * Fonction PURE : le mixage OfflineAudioContext consomme cette liste. */
 export function planWindowClips(
-  clips: { id: string; trackId: string; volume: number; compressor?: AudioCompressorCfg; buffer: AudioBuffer; startSec: number; srcStartSec: number; durationSec: number }[],
+  clips: { id: string; trackId: string; volume: number; pan?: number; compressor?: AudioCompressorCfg; buffer: AudioBuffer; startSec: number; srcStartSec: number; durationSec: number }[],
   w0: number,
   w1: number,
 ): WindowClipPlay[] {
@@ -380,6 +391,7 @@ export function planWindowClips(
       clipId: c.id,
       trackId: c.trackId,
       volume: c.volume,
+      pan: normalizePan(c.pan),
       compressor: c.compressor,
       buffer: c.buffer,
       startInWindowSec: Math.max(0, vis0 - w0),
@@ -470,6 +482,7 @@ export function clipsForEngine(
         id: c.id,
         trackId: t.id,
         compressor: normalizeCompressor(t.compressor),
+        pan: normalizePan(t.pan),
         buffer: c.buffer,
         startSec: startSecFromBeats(c.startBeat, tempo),
         srcStartSec: c.srcStartSec,
@@ -492,11 +505,13 @@ export function normalizeCompressor(c?: Partial<AudioCompressorCfg> | null): Aud
 
 /** Piste audio → doc sérialisable v3 (sans buffers). */
 export function audioTrackToDoc(t: AudioTrackState): AudioTrackDoc {
+  const pan = normalizePan(t.pan);
   return {
     id: t.id,
     name: t.name,
     volume: t.volume,
     mute: t.mute,
+    ...(pan !== 0 ? { pan: Math.round(pan * 100) / 100 } : {}),
     ...(t.compressor ? { compressor: normalizeCompressor(t.compressor) } : {}),
     clips: t.clips.map(c => ({
       id: c.id,
@@ -553,6 +568,7 @@ export function audioTracksFromDoc(doc: GrilleDoc): AudioTrackDoc[] {
       name: typeof d.name === 'string' && d.name.trim() ? d.name : 'Audio',
       volume: typeof d.volume === 'number' ? Math.max(0, Math.min(100, d.volume)) : 100,
       mute: !!d.mute,
+      pan: normalizePan(d.pan),
       clips,
       ...(rawComp && typeof rawComp === 'object'
         ? { compressor: normalizeCompressor(rawComp as Partial<AudioCompressorCfg>) }

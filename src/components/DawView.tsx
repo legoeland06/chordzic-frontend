@@ -42,7 +42,7 @@ import type { RecognizedChord } from '../lib/chordRecognition';
 import { pitchesToPianoNotes } from '../lib/pitchesToNotes';
 import { RecMidiEvent, countdownClicks, recEventsToNotes } from '../lib/recMidi';
 import { tempoMicrosPerBeat } from '../lib/sampleLoop';
-import { copyAudioClips, makeAudioTrackId, pasteAudioClips, rebindClipBuffers, takeClip, withClipBuffer, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
+import { copyAudioClips, makeAudioTrackId, normalizePan, pasteAudioClips, rebindClipBuffers, takeClip, withClipBuffer, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
 import {
   ChunkAccumulator,
   applyRecordGain,
@@ -239,8 +239,8 @@ function arcPath(cx: number, cy: number, r: number, a0: number, a1: number): str
 }
 
 /** Potentiomètre circulaire (drag vertical pour régler, 0-100). */
-function Knob({ label, value, onChange }: {
-  label: string; value: number; onChange: (v: number) => void;
+function Knob({ label, value, onChange, fmt }: {
+  label: string; value: number; onChange: (v: number) => void; fmt?: (v: number) => string;
 }) {
   const valRef = useRef(value);
   valRef.current = value;
@@ -274,7 +274,7 @@ function Knob({ label, value, onChange }: {
         <circle cx={18} cy={18} r={2.5} fill="#0c0e12" stroke="#8f7a4a" strokeWidth={1} />
       </svg>
       <span className="text-[8px] text-gray-500 font-mono leading-none">{label}</span>
-      <span className="text-[8px] text-gray-400 font-mono leading-none">{value}</span>
+      <span className="text-[8px] text-gray-400 font-mono leading-none">{fmt ? fmt(value) : value}</span>
     </div>
   );
 }
@@ -2371,8 +2371,17 @@ const REC_COUNTDOWN_BEATS = 4;
                       : clips.some(c => c.file && !c.buffer) ? '🎙️ chargement…' : '🎙️ vierge — ● REC'}
                   </span>
                 </div>
-                {/* Fader (volume 0-100) + compresseur/limiteur (seuil/ratio) */}
+                {/* Fader (volume 0-100) + panoramique + compresseur/limiteur */}
                 <div className="flex-1 min-h-0 flex items-center justify-center gap-1 py-2 bg-black/10">
+                  {/* Pan potentiomètre — TOUJOURS visible (−100 L … C … R +100) */}
+                  <div className="flex flex-col items-center gap-0.5 shrink-0">
+                    <Knob
+                      label="Pan"
+                      value={Math.round(((normalizePan(t.pan) + 1) / 2) * 100)}
+                      onChange={(v) => onUpdateAudioTrack(t.id, { pan: Math.round(((v / 100) * 2 - 1) * 100) / 100 })}
+                      fmt={(v) => (v === 50 ? 'C' : v > 50 ? `R${v - 50}` : `L${50 - v}`)}
+                    />
+                  </div>
                   {t.compressor?.enabled && (
                     <div className="flex flex-col items-center gap-0.5 shrink-0">
                       <Knob

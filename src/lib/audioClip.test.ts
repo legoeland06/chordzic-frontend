@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   AUDIO_CLIP_MIN_SEC,
   addClip,
+  audioTrackToDoc,
   audioTracksFromDoc,
   beatsFromSec,
   clipDurationBeats,
@@ -19,6 +20,7 @@ import {
   minStartOf,
   moveClip,
   moveClipSnap,
+  normalizePan,
   pasteAudioClips,
   planClipPlay,
   planClips,
@@ -407,5 +409,58 @@ describe('planWindowClips — mixage EXPORT (fenêtre [w0, w1[ en secondes)', ()
     const nobuf = eng({ id: 'nb', buffer: null as unknown as AudioBuffer });
     const out = planWindowClips([a, b, nobuf], 0, 16);
     expect(out.map(o => o.clipId)).toEqual(['b', 'a']);
+  });
+});
+
+describe('panoramique (pan) des pistes audio — mixeur, lecture et export', () => {
+  it('normalizePan : défaut 0 (centre), clamp [−1, +1]', () => {
+    expect(normalizePan(undefined)).toBe(0);
+    expect(normalizePan(null)).toBe(0);
+    expect(normalizePan(Number.NaN)).toBe(0);
+    expect(normalizePan(0)).toBe(0);
+    expect(normalizePan(0.35)).toBe(0.35);
+    expect(normalizePan(-1)).toBe(-1);
+    expect(normalizePan(2)).toBe(1);
+    expect(normalizePan(-2)).toBe(-1);
+  });
+  it('audioTrackToDoc : pan ≠ 0 sérialisé (arrondi), pan 0 ou absent omis (rétro-compatible)', () => {
+    const t = (pan?: number): AudioTrackState => ({
+      id: 'a1', name: 'A', volume: 100, mute: false, ...(pan !== undefined ? { pan } : {}),
+      clips: [withClipBuffer({ id: 'c1', file: 'f.wav', startBeat: 0, srcStartSec: 0, srcEndSec: 2 }, BUF)],
+    });
+    expect(audioTrackToDoc(t(0.33333)).pan).toBe(0.33);
+    expect(audioTrackToDoc(t(-0.5)).pan).toBe(-0.5);
+    expect(audioTrackToDoc(t(0))).not.toHaveProperty('pan');
+    expect(audioTrackToDoc(t(undefined))).not.toHaveProperty('pan');
+  });
+  it('round-trip doc : pan conservé (chargé, clampé)', () => {
+    const doc = audioTracksFromDoc({
+      type: 'chordJAVA-grille', version: 3, input: '', tempo: 120, sig: '4/4',
+      audioTracks: [{ id: 'x', name: 'A', volume: 100, mute: false, pan: 2, clips: [] }],
+    } as never);
+    expect(doc[0].pan).toBe(1); // clampé
+    const round = audioTracksFromDoc({
+      type: 'chordJAVA-grille', version: 3, input: '', tempo: 120, sig: '4/4',
+      audioTracks: [{ id: 'x', name: 'A', volume: 100, mute: false, pan: -0.4, clips: [] }],
+    } as never);
+    expect(round[0].pan).toBe(-0.4);
+  });
+  it('clipsForEngine transporte le pan de la piste', () => {
+    const t: AudioTrackState = {
+      id: 'a1', name: 'A', volume: 100, mute: false, pan: -0.8,
+      clips: [withClipBuffer({ id: 'c1', file: 'f.wav', startBeat: 0, srcStartSec: 0, srcEndSec: 2 }, BUF)],
+    };
+    const clips = clipsForEngine([t], T);
+    expect(clips[0].pan).toBe(-0.8);
+    const noPan = clipsForEngine([{ ...t, pan: undefined }], T);
+    expect(noPan[0].pan).toBe(0);
+  });
+  it('planWindowClips transporte le pan normalisé (export mixé)', () => {
+    const out = planWindowClips([
+      { id: 'c1', trackId: 'aud-1', volume: 100, pan: 0.6, buffer: BUF, startSec: 4, srcStartSec: 0, durationSec: 4 },
+      { id: 'c2', trackId: 'aud-2', volume: 100, buffer: BUF, startSec: 10, srcStartSec: 0, durationSec: 4 }, // pan absent
+    ], 0, 16);
+    expect(out[0].pan).toBe(0.6);
+    expect(out[1].pan).toBe(0);
   });
 });

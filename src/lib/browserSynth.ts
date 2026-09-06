@@ -151,6 +151,8 @@ export class BrowserSynth {
     id: string;
     trackId: string;
     compressor?: import('./audioClip').AudioCompressorCfg;
+    /** Panoramique de la piste (−1..+1). */
+    pan: number;
     buffer: AudioBuffer;
     startSec: number;
     /** Début de la fenêtre dans le buffer (secondes) — clip édité (trim). */
@@ -224,6 +226,7 @@ export class BrowserSynth {
       id: c.id,
       trackId: c.trackId,
       compressor: c.compressor,
+      pan: c.pan,
       buffer: c.buffer,
       startSec: c.startSec,
       srcStartSec: c.srcStartSec,
@@ -330,9 +333,13 @@ export class BrowserSynth {
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 512;
         analyser.smoothingTimeConstant = 0.4;
-        // Compresseur/limiteur de piste (insert du mixeur) : gain → comp →
-        // analyseur → sortie. Le premier clip de la piste porte la config.
+        // Pan potentiomètre de la piste (le 1er clip porte la config) : le
+        // signal passe gain → comp → PAN → analyseur → sortie.
+        const panner = ctx.createStereoPanner();
         const first = this._audioClips.find(c => c.trackId === trackId);
+        panner.pan.value = first?.pan ?? 0;
+        // Compresseur/limiteur de piste (insert du mixeur) : gain → comp →
+        // pan → analyseur → sortie. Le premier clip de la piste porte la config.
         const comp = first?.compressor;
         if (comp && comp.enabled) {
           const dc = ctx.createDynamicsCompressor();
@@ -342,10 +349,11 @@ export class BrowserSynth {
           dc.attack.value = 0.003;
           dc.release.value = 0.25;
           gain.connect(dc);
-          dc.connect(analyser);
+          dc.connect(panner);
         } else {
-          gain.connect(analyser);
+          gain.connect(panner);
         }
+        panner.connect(analyser);
         analyser.connect(ctx.destination);
         g = { gain, analyser };
         groups.set(trackId, g);
@@ -1044,12 +1052,14 @@ export class BrowserSynth {
     srcMain.connect(ctx.destination);
     srcMain.start(0);
     // Groupes par PISTE : gain (volume) → compresseur (insert du mixeur) →
-    // destination — la config du premier clip de la piste porte la config.
+    // PAN → destination — le premier clip de la piste porte la config.
     const groups = new Map<string, GainNode>();
     for (const p of plays) {
       let gain = groups.get(p.trackId);
       if (!gain) {
         gain = ctx.createGain();
+        const panNode = ctx.createStereoPanner();
+        panNode.pan.value = p.pan ?? 0;
         const comp = p.compressor;
         if (comp && comp.enabled) {
           const dc = ctx.createDynamicsCompressor();
@@ -1059,10 +1069,11 @@ export class BrowserSynth {
           dc.attack.value = 0.003;
           dc.release.value = 0.25;
           gain.connect(dc);
-          dc.connect(ctx.destination);
+          dc.connect(panNode);
         } else {
-          gain.connect(ctx.destination);
+          gain.connect(panNode);
         }
+        panNode.connect(ctx.destination);
         groups.set(p.trackId, gain);
       }
       gain.gain.value = Math.max(0, Math.min(100, p.volume)) / 100;
