@@ -144,6 +144,31 @@ describe('parseImportedGrille (export/import JSON)', () => {
     expect(doc?.pianoNotes?.[0]).toHaveLength(1);
   });
 
+  it('PRÉSERVE les pistes audio (round-trip export → import)', () => {
+    const doc = parseImportedGrille(JSON.stringify({
+      type: 'chordJAVA-grille', version: 3, input: '1:C', tempo: 120, sig: '4/4',
+      audioTracks: [{
+        id: 'a1', name: 'Audio 1', volume: 80, mute: false, pan: -0.4,
+        clips: [{ id: 'c1', file: 'audio_1.wav', startBeat: 4, srcStartSec: 0, srcEndSec: 5 }],
+      }],
+    }));
+    expect(doc?.audioTracks).toHaveLength(1);
+    expect(doc?.audioTracks?.[0]).toMatchObject({ id: 'a1', pan: -0.4 });
+    expect(doc?.audioTracks?.[0].clips[0].file).toBe('audio_1.wav');
+  });
+
+  it('accepte un projet 100 % AUDIO (grille vide, aucune note, pistes audio)', () => {
+    const doc = parseImportedGrille(JSON.stringify({
+      type: 'chordJAVA-grille', version: 3, input: '', tempo: 100, sig: '4/4',
+      audioTracks: [{ id: 'a1', name: 'Audio', volume: 100, mute: false, clips: [{ id: 'c1', file: 'audio_2.wav', startBeat: 0, srcStartSec: 0, srcEndSec: 3 }] }],
+    }));
+    expect(doc?.audioTracks).toHaveLength(1);
+    // Sans clips ni notes ni input → toujours rejeté
+    expect(parseImportedGrille(JSON.stringify({
+      type: 'chordJAVA-grille', version: 3, input: '', pianoNotes: {}, audioTracks: [],
+    }))).toBeNull();
+  });
+
   it('rejette : JSON invalide, mauvais type, ni grille ni notes', () => {
     expect(parseImportedGrille('{pas du json')).toBeNull();
     expect(parseImportedGrille(JSON.stringify({ type: 'autre', input: '1:C' }))).toBeNull();

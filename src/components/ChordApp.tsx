@@ -1568,6 +1568,11 @@ export default function ChordApp() {
           if (data.sampleLoop) {
             applySampleLoop(data.sampleLoop, data.sig ?? '', data.tempo || 120);
           }
+          // 🎙️ Pistes audio (v3+) : restaurées comme au Load/autosave — les
+          // lanes apparaissent immédiatement, les buffers sont fetchés + déco-
+          // dés en arrière-plan. Sans audioTracks, les pistes du projet cou-
+          // rant sont RETIRÉES (l'import REMPLACE tout le projet).
+          hydrateAudioTracks(audioTracksFromDoc(data as GrilleDoc));
           if (data.version >= 3 && data.pianoNotes) {
             setPianoNotes(data.pianoNotes);
           } else {

@@ -237,7 +237,11 @@ export function parseImportedGrille(raw: string): GrilleDoc | null {
     const hasNotes = doc.pianoNotes
       ? Object.values(doc.pianoNotes).some((n: unknown) => Array.isArray(n) && n.length > 0)
       : false;
-    if (!doc.input && !hasNotes) return null;
+    // Un projet 100 % AUDIO (piste enregistrée, grille vide, aucune note)
+    // est un projet valide — il doit pouvoir être importé/exporté.
+    const hasAudio = Array.isArray(doc.audioTracks)
+      && doc.audioTracks.some(t => !!t && Array.isArray(t.clips) && t.clips.length > 0);
+    if (!doc.input && !hasNotes && !hasAudio) return null;
     return doc;
   } catch {
     return null;
