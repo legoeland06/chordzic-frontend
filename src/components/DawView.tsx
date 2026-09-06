@@ -2687,7 +2687,7 @@ const REC_COUNTDOWN_BEATS = 4;
                     {armed ? '■' : '●'}
                   </button>
                   <div
-                    className="flex-1 min-w-0 cursor-default"
+                    className="flex-1 min-w-0 cursor-default flex flex-col justify-center"
                     title={`${t.name}${(t.clips ?? []).length > 0 ? ` — ${t.clips.length} prise(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' (non sauvegardé)' : ''}` : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper · chaque REC ajoute une prise`}
                   >
                     <div className="flex items-center gap-1.5">
@@ -2695,7 +2695,10 @@ const REC_COUNTDOWN_BEATS = 4;
                         🎙️ {t.name}
                       </span>
                     </div>
-                    <span className="text-[8.5px] text-gray-600">
+                    {/* ⚠️ truncate OBLIGATOIRE : sans lui le statut passe sur
+                        plusieurs lignes dans l'espace étroit (après les boutons
+                        📋📥M✕) et fait DÉBORDER l'en-tête sur la piste du dessus. */}
+                    <span className="text-[8.5px] text-gray-600 truncate">
                       {(t.clips ?? []).length > 0
                         ? `${(t.clips ?? []).length} prise${(t.clips ?? []).length > 1 ? 's' : ''} · ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' ⚠️ non sauvegardé' : ''}${t.mute ? ' · MUTE' : ''}`
                         : (t.clips ?? []).some(c => c.file && !c.buffer)
