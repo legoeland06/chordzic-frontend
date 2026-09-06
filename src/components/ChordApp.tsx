@@ -580,6 +580,41 @@ export default function ChordApp() {
     engineRef.current?.setAudioClips(clipsForEngine(audioTracks, tempo));
   }, [audioTracks, tempo]);
 
+  // ── Historique UNDO/REDO de l'édition audio (déplacer, trims, scinder,
+  // coller, couper, supprimer les blocs…) — vit ICI pour survivre aux
+  // changements de mode (Navig ↔ Live) ─────────────────────────────────
+  const MAX_AUDIO_HISTORY = 100;
+  const audioHistRef = useRef<{ undo: AudioTrackState[][]; redo: AudioTrackState[][] }>({ undo: [], redo: [] });
+  const [, setAudioHistVer] = useState(0);
+  /** Pousse l'état AVANT un geste d'édition terminé (appelé par DawView à
+   * la fin du geste si l'état a changé). Tout est immuable : les anciens
+   * états restent intacts par référence (buffers inclus). */
+  const pushAudioUndo = useCallback((before: AudioTrackState[]) => {
+    const h = audioHistRef.current;
+    h.undo.push(before);
+    if (h.undo.length > MAX_AUDIO_HISTORY) h.undo.shift();
+    h.redo = [];
+    setAudioHistVer(v => v + 1);
+  }, []);
+  /** Annule le dernier geste d'édition audio. */
+  const audioUndo = useCallback(() => {
+    const h = audioHistRef.current;
+    const prev = h.undo.pop();
+    if (!prev) return;
+    h.redo.push(audioTracks);
+    setAudioTracks(prev);
+    setAudioHistVer(v => v + 1);
+  }, [audioTracks]);
+  /** Rétablit le geste annulé. */
+  const audioRedo = useCallback(() => {
+    const h = audioHistRef.current;
+    const next = h.redo.pop();
+    if (!next) return;
+    h.undo.push(audioTracks);
+    setAudioTracks(next);
+    setAudioHistVer(v => v + 1);
+  }, [audioTracks]);
+
   /** Met à jour une piste audio (volume, mute, nom… — JAMAIS les clips :
    * ils sont gérés par les opérations d'édition des blocs). */
   const updateAudioTrack = (id: string, patch: Partial<Omit<AudioTrackDoc, 'clips'>>) => {
@@ -1279,7 +1314,8 @@ export default function ChordApp() {
     a.click();
     URL.revokeObjectURL(url);
     const sampleInclus = sampleLoop.enabled && !!sampleLoop.sample;
-    setStatus(`📥 WAV extrait (${(blob.size / 1048576).toFixed(1)} Mo${sampleInclus ? ' · sample inclus' : ''})`);
+    const audioInclus = audioTracks.some(t => !t.mute && (t.clips ?? []).length > 0 && t.clips.some(c => !!c.buffer || !!c.file));
+    setStatus(`📥 WAV extrait (${(blob.size / 1048576).toFixed(1)} Mo${sampleInclus ? ' · sample inclus' : ''}${audioInclus ? ' · pistes audio incluses' : ''})`);
     setStatusColor('text-green-400');
   };
 
@@ -1321,6 +1357,8 @@ export default function ChordApp() {
     };
     setStatus(`⏳ Rendu de la section [${locL} – ${locR}[ (beats)...`); setStatusColor('text-yellow-400');
     let blob: Blob;
+    // Pistes audio mixées dans la section (retour visuel dans le statut)
+    let audioIncluded = false;
     try {
       const resp = await fetch(`${API_BASE}/render-wav`, {
         method: 'POST',
@@ -1332,6 +1370,15 @@ export default function ChordApp() {
         return;
       }
       blob = await resp.blob();
+      // 🎙️ Les pistes AUDIO sont MIXÉES dans la section : le WAV serveur
+      // (pistes MIDI de [L, R[) est rejoué tel quel, les clips audio sont
+      // calés dans la fenêtre par le moteur (OfflineAudioContext — mêmes
+      // volume/compresseurs que la lecture).
+      try {
+        const spb = 60 / Math.max(1, tempo);
+        const mixed = await engineRef.current?.mixAudioClipsOnWindow(blob, locL * spb, locR * spb) ?? null;
+        if (mixed) { blob = mixed; audioIncluded = true; }
+      } catch { /* silencieux : aucun clip dans la fenêtre */ }
     } catch {
       setStatus('❌ Rendu de section échoué (serveur injoignable)'); setStatusColor('text-red-400');
       return;
@@ -1348,7 +1395,7 @@ export default function ChordApp() {
       a.download = `${base}_${tempo}_${locL}_${locR}.mp3`;
       a.click();
       URL.revokeObjectURL(url);
-      setStatus(`📥 Section [${locL} – ${locR}[ exportée en MP3 (${(mp3.size / 1048576).toFixed(1)} Mo)`);
+      setStatus(`📥 Section [${locL} – ${locR}[ exportée en MP3 (${(mp3.size / 1048576).toFixed(1)} Mo${audioIncluded ? ' · pistes audio incluses' : ''})`);
       setStatusColor('text-green-400');
     } catch (e) {
       setStatus(`❌ Conversion MP3 échouée : ${e instanceof Error ? e.message : String(e)}`);
@@ -1737,6 +1784,11 @@ export default function ChordApp() {
             pianoNotes={pianoNotes}
             audioTracks={audioTracks}
             onAudioTracksChange={setAudioTracks}
+            onAudioUndoPush={pushAudioUndo}
+            onAudioUndo={audioUndo}
+            onAudioRedo={audioRedo}
+            audioCanUndo={audioHistRef.current.undo.length > 0}
+            audioCanRedo={audioHistRef.current.redo.length > 0}
             onUpdateAudioTrack={updateAudioTrack}
             onRemoveAudioTrack={removeAudioTrack}
             onAddAudioTrack={() => addTrack('audio')}

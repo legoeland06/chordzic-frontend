@@ -12,7 +12,7 @@ import { backendUrl, chordToNoteNames } from './chordUtils';
 import { computeSamplePhase, fitSampleToGrid, measureDurationSec, tempoMicrosPerBeat } from './sampleLoop';
 import { estimatePositionSec, navStartAtBeats, wrapLoopPositionSec } from './navPosition';
 import { clickModeForRenderer, renderEndpoint, type Renderer } from './renderMode';
-import { planClips, type EngineAudioClip } from './audioClip';
+import { planClips, planWindowClips, type EngineAudioClip } from './audioClip';
 
 export interface TrackCfg {
   channel: number;
@@ -905,9 +905,10 @@ export class BrowserSynth {
     return this._lastWavBlob;
   }
 
-  /** WAV à extraire : si la boucle sample est ACTIVE, le sample est MIXÉ au
-   * morceau (OfflineAudioContext — rendu hors-ligne, mêmes volume/offset que
-   * la lecture) puis encodé en WAV. Sinon, le WAV brut du rendu.
+  /** WAV à extraire : si la boucle sample est ACTIVE et/ou des pistes
+   * AUDIO existent, elles sont MIXÉES au morceau (OfflineAudioContext —
+   * rendu hors-ligne, mêmes volume/offset/compresseurs que la lecture)
+   * puis encodées en WAV. Sinon, le WAV brut du rendu.
    * En mode SÉPARÉ (le serveur joue main + clic, le navigateur n'a pas de
    * buffer) : le dernier WAV du serveur est récupéré (GET /navig-last-wav)
    * — l'extraction marche aussi après la lecture (bug « Aucun WAV à
@@ -915,6 +916,10 @@ export class BrowserSynth {
   async getExtractWavBlob(): Promise<Blob | null> {
     const cfg = this._sampleLoop;
     const sampleActive = !!(cfg && cfg.enabled && cfg.sample);
+    const clipsActive = this._audioClips.length > 0;
+    if (!sampleActive && !clipsActive) {
+      return this._lastWavBlob;
+    }
 
     // Mode séparé : pas de buffer local — récupérer le WAV du serveur.
     if (!this._buffer && this._sepRendered) {
@@ -922,12 +927,13 @@ export class BrowserSynth {
         const resp = await fetch(`${backendUrl()}/navig-last-wav`);
         if (resp.ok) {
           const buf = await resp.arrayBuffer();
-          this._lastWavBlob = new Blob([buf], { type: 'audio/wav' });
-          if (!sampleActive) return this._lastWavBlob;
-          const ctx = await this.getContext();
-          const main = await ctx.decodeAudioData(buf);
-          const mixed = await this._mixSampleInto(main);
-          if (mixed) { this._lastWavBlob = mixed; return mixed; }
+          const wav = new Blob([buf], { type: 'audio/wav' });
+          const main = await this._decodeWav(wav);
+          if (main) {
+            const mixed = await this._extractMixed(main);
+            if (mixed) { this._lastWavBlob = mixed; return mixed; }
+          }
+          this._lastWavBlob = wav;
           return this._lastWavBlob;
         }
       } catch { /* serveur injoignable → repli sur l'ancien blob */ }
@@ -935,16 +941,35 @@ export class BrowserSynth {
     }
 
     if (!this._buffer) return this._lastWavBlob;
-    if (!sampleActive) return this._lastWavBlob;
-    const mixed = await this._mixSampleInto(this._buffer);
-    if (mixed) return mixed;
-    return this._lastWavBlob; // sample illisible → brut
+    const mixed = await this._extractMixed(this._buffer);
+    if (mixed) { this._lastWavBlob = mixed; return mixed; }
+    return this._lastWavBlob; // sample/clips illisibles → brut
   }
 
-  /** Mixe la boucle sample (mêmes volume/offset/recadrage que la lecture)
-   * dans un AudioBuffer puis encode le résultat en WAV. null si la boucle
-   * sample est inactive ou illisible (repli sur le WAV brut). */
-  private async _mixSampleInto(main: AudioBuffer): Promise<Blob | null> {
+  /** Mixe sample bouclé (si actif) PUIS clips audio (si présents) dans le
+   * morceau `main`, et encode le résultat. null si aucun mix possible. */
+  private async _extractMixed(main: AudioBuffer): Promise<Blob | null> {
+    const cfg = this._sampleLoop;
+    const sampleActive = !!(cfg && cfg.enabled && cfg.sample);
+    let out: AudioBuffer = main;
+    let mixed = false;
+    if (sampleActive) {
+      const m = await this._renderSampleMixed(out);
+      if (m) { out = m; mixed = true; }
+    }
+    if (this._audioClips.length > 0) {
+      // Fenêtre = morceau entier : les clips au-delà de la fin sont ignorés
+      // (comme à la lecture — la passe s arrête à la fin du morceau).
+      out = await this._mixAudioClipsOn(out, 0, out.duration);
+      mixed = true;
+    }
+    return mixed ? encodeWav(out) : null;
+  }
+
+  /** Mixe la boucle sample dans `main` (OfflineAudioContext, mêmes
+   * volume/offset/recadrage que la lecture) → buffer rendu. null si la
+   * boucle sample est inactive ou illisible. */
+  private async _renderSampleMixed(main: AudioBuffer): Promise<AudioBuffer | null> {
     const cfg = this._sampleLoop;
     if (!cfg || !cfg.enabled || !cfg.sample) return null;
     // Charger le sample s'il n'est pas déjà en cache
@@ -993,8 +1018,87 @@ export class BrowserSynth {
     const startPos = computeSamplePhase(0, cfg.offsetMs, aligned.duration);
     srcSample.start(0, startPos);
 
-    const rendered = await ctx.startRendering();
+    return ctx.startRendering();
+  }
+
+  /** Mixe les clips des pistes AUDIO dans `main` sur la fenêtre [w0, w1[ —
+   * même graphe que la lecture (gain volume/100 + compresseur de piste) →
+   * buffer rendu. `main` est joué tel quel à 0 (WAV du morceau entier ou de
+   * la section, déjà fenêtré par le serveur). */
+  private async _mixAudioClipsOn(main: AudioBuffer, w0: number, w1: number): Promise<AudioBuffer> {
+    const plays = planWindowClips(
+      this._audioClips.map(c => ({
+        id: c.id, trackId: c.trackId, volume: c.volume, compressor: c.compressor,
+        buffer: c.buffer, startSec: c.startSec, srcStartSec: c.srcStartSec, durationSec: c.durationSec,
+      })),
+      w0,
+      w1,
+    );
+    const ctx = new OfflineAudioContext(
+      main.numberOfChannels,
+      Math.ceil(main.duration * main.sampleRate),
+      main.sampleRate,
+    );
+    const srcMain = ctx.createBufferSource();
+    srcMain.buffer = main;
+    srcMain.connect(ctx.destination);
+    srcMain.start(0);
+    // Groupes par PISTE : gain (volume) → compresseur (insert du mixeur) →
+    // destination — la config du premier clip de la piste porte la config.
+    const groups = new Map<string, GainNode>();
+    for (const p of plays) {
+      let gain = groups.get(p.trackId);
+      if (!gain) {
+        gain = ctx.createGain();
+        const comp = p.compressor;
+        if (comp && comp.enabled) {
+          const dc = ctx.createDynamicsCompressor();
+          dc.threshold.value = comp.threshold;
+          dc.knee.value = 0;
+          dc.ratio.value = comp.ratio;
+          dc.attack.value = 0.003;
+          dc.release.value = 0.25;
+          gain.connect(dc);
+          dc.connect(ctx.destination);
+        } else {
+          gain.connect(ctx.destination);
+        }
+        groups.set(p.trackId, gain);
+      }
+      gain.gain.value = Math.max(0, Math.min(100, p.volume)) / 100;
+      const src = ctx.createBufferSource();
+      src.buffer = p.buffer;
+      src.connect(gain);
+      src.start(p.startInWindowSec, p.srcOffsetSec, p.durationSec);
+    }
+    return ctx.startRendering();
+  }
+
+  /** Mixe les clips AUDIO sur une fenêtre [w0, w1[ d'un WAV (export de
+   * section [L, R[) : le WAV (rendu serveur de la section) est rejoué tel
+   * quel, les clips sont calés dans la fenêtre. null si aucun clip ne tombe
+   * dans la fenêtre (ou WAV illisible). */
+  async mixAudioClipsOnWindow(wavBlob: Blob, w0: number, w1: number): Promise<Blob | null> {
+    if (this._audioClips.length === 0) return null;
+    const main = await this._decodeWav(wavBlob);
+    if (!main) return null;
+    // Fenêtre réelle = durée du WAV de section (le serveur coupe pile à R)
+    const w1b = w0 + main.duration;
+    const rendered = await this._mixAudioClipsOn(main, w0, w1b);
     return encodeWav(rendered);
+  }
+
+  /** Décode un Blob WAV → AudioBuffer (contexte courant, sinon un contexte
+   * offline jetable — pas de problème d autoplay pour le décodage). */
+  private async _decodeWav(wavBlob: Blob): Promise<AudioBuffer | null> {
+    try {
+      const ab = await wavBlob.arrayBuffer();
+      if (ab.byteLength === 0) return null;
+      const ctx = this.audioCtx ?? new OfflineAudioContext(1, 1, 44100);
+      return await ctx.decodeAudioData(ab);
+    } catch {
+      return null;
+    }
   }
 
   /** Pause : gèle le contexte audio → le son et le curseur se figent,

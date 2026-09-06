@@ -22,6 +22,7 @@ import {
   pasteAudioClips,
   planClipPlay,
   planClips,
+  planWindowClips,
   removeClip,
   startSecFromBeats,
   takeClip,
@@ -372,5 +373,39 @@ describe('copie / collage de blocs (presse-papiers audio)', () => {
     expect(pasteAudioClips([], [], 'mirror', 0, 1, makeId)).toHaveLength(0);
     const base = src();
     expect(pasteAudioClips(base, [], 'mirror', 0, 1, makeId)).toBe(base);
+  });
+});
+
+describe('planWindowClips — mixage EXPORT (fenêtre [w0, w1[ en secondes)', () => {
+  const eng = (partial: Partial<Parameters<typeof planWindowClips>[0][number]>): Parameters<typeof planWindowClips>[0][number] => ({
+    id: 'c1', trackId: 'aud-1', volume: 100, buffer: BUF, startSec: 4, srcStartSec: 0.5, durationSec: 4,
+    ...partial,
+  });
+  it('clip entièrement dans la fenêtre → 1 portion complète', () => {
+    // clip audible [4, 8[ ; fenêtre [0, 16[
+    const out = planWindowClips([eng({})], 0, 16);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ startInWindowSec: 4, srcOffsetSec: 0.5, durationSec: 4 });
+  });
+  it('fenêtre de SECTION [locL, locR[ : clips coupés aux bords, décalés dans la fenêtre', () => {
+    // Section [6, 12[ : le clip [4,8[ est tronqué à droite (portion [6,8[ →
+    // startInWindow 0, srcOffset 0.5+2=2.5, durée 2) ; le clip [10,20[ est
+    // tronqué à gauche (portion [10,12[ → startInWindow 4, srcOffset 0.5+6=6.5…
+    const c2 = eng({ id: 'c2', startSec: 10, srcStartSec: 0.5, durationSec: 10 });
+    const out = planWindowClips([eng({}), c2], 6, 12);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ clipId: 'c1', startInWindowSec: 0, srcOffsetSec: 2.5, durationSec: 2 });
+    expect(out[1]).toMatchObject({ clipId: 'c2', startInWindowSec: 4, srcOffsetSec: 0.5, durationSec: 2 });
+  });
+  it('clip hors fenêtre → ignoré (avant, après, fenêtre vide)', () => {
+    expect(planWindowClips([eng({ startSec: 20 })], 0, 16)).toHaveLength(0);
+    expect(planWindowClips([eng({})], 100, 100)).toHaveLength(0); // fenêtre vide
+  });
+  it('clips sans buffer ou durée nulle → ignorés ; tri par position dans la fenêtre', () => {
+    const a = eng({ id: 'a', startSec: 10 });
+    const b = eng({ id: 'b', startSec: 2 });
+    const nobuf = eng({ id: 'nb', buffer: null as unknown as AudioBuffer });
+    const out = planWindowClips([a, b, nobuf], 0, 16);
+    expect(out.map(o => o.clipId)).toEqual(['b', 'a']);
   });
 });

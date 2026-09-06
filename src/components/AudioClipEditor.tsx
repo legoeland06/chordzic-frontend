@@ -70,7 +70,7 @@ export interface LivePreview {
 
 export default memo(function AudioClipEditor({
   track, tempo, totalBeats, contentWidthPx, height, onScrub, onClipsChange, getPlayheadBeat, preview, snapUnit,
-  scrollLeft = 0, viewportW = 0,
+  scrollLeft = 0, viewportW = 0, onGestureStart, onGestureEnd,
 }: {
   track: AudioTrackState;
   tempo: number;
@@ -90,6 +90,10 @@ export default memo(function AudioClipEditor({
   scrollLeft?: number;
   /** Largeur du viewport (px) — fond fenêtré. */
   viewportW?: number;
+  /** Début d'un geste d'édition (drag ou action discrète) — historique undo. */
+  onGestureStart?: () => void;
+  /** Fin d'un geste d'édition (l'undo n'est poussé que si l'état a changé). */
+  onGestureEnd?: () => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const sx = totalBeats > 0 ? contentWidthPx / totalBeats : 1;
@@ -135,6 +139,7 @@ export default memo(function AudioClipEditor({
     if (dragRef.current) return;
     e.stopPropagation();
     e.preventDefault();
+    onGestureStart?.();
     setSelectedId(clip.id);
     setDragging(true);
     // Clic sur le CORPS du bloc : ancre de coupe (position brute, aimantée
@@ -189,6 +194,7 @@ export default memo(function AudioClipEditor({
       window.removeEventListener('pointercancel', d.up);
       if (dragRef.current === d) dragRef.current = null;
       setDragging(false);
+      onGestureEnd?.();
     };
     dragRef.current = d;
     window.addEventListener('pointermove', d.move);
@@ -227,11 +233,13 @@ export default memo(function AudioClipEditor({
     if (!selectedId) return;
     const clip = track.clips.find(c => c.id === selectedId);
     if (!clip) return;
+    onGestureStart?.();
     const next = cutClipAtSnap(track.clips, clip.id, cutBeatFor(clip), unit, tempo);
     if (next !== track.clips) {
       onClipsChange(next);
       setSelectedId(null);
     }
+    onGestureEnd?.();
   };
 
   // ── Presse-papiers audio (bloc sélectionné) ─────────────────────────
@@ -244,9 +252,19 @@ export default memo(function AudioClipEditor({
   const cutSelected = () => {
     if (!selectedId) return;
     copySelected();
+    onGestureStart?.();
     const next = removeClip(track.clips, selectedId);
     onClipsChange(next);
     setSelectedId(null);
+    onGestureEnd?.();
+  };
+  const removeSelected = () => {
+    if (!selectedId) return;
+    onGestureStart?.();
+    const next = removeClip(track.clips, selectedId);
+    onClipsChange(next);
+    setSelectedId(null);
+    onGestureEnd?.();
   };
   /** Colle le presse-papiers audio DANS CETTE piste :
    *  - même piste d'origine → relatif : minStart posé sur la TÊTE DE LECTURE ;
@@ -256,11 +274,13 @@ export default memo(function AudioClipEditor({
     if (!isAudioClipboard(cb)) return;
     const mode = cb.sourceTrackId === track.id ? 'relative' : 'mirror';
     const anchorRaw = mode === 'relative' ? getPlayheadBeat() : 0;
+    onGestureStart?.();
     const next = pasteAudioClips(track.clips, cb.audioClips, mode, anchorRaw, unit, makeAudioTrackId);
     if (next !== track.clips) {
       onClipsChange(next);
       setSelectedId(null);
     }
+    onGestureEnd?.();
   };
 
   /** Marqueur de coupe du clip sélectionné : ancre aimantée si dans le bloc. */
@@ -358,9 +378,7 @@ export default memo(function AudioClipEditor({
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
-                      const next = removeClip(track.clips, clip.id);
-                      onClipsChange(next);
-                      setSelectedId(null);
+                      removeSelected();
                     }}
                     title="Supprimer ce bloc (la piste reste, vierge s'il était seul)"
                   >

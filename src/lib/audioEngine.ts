@@ -545,8 +545,16 @@ export class AudioEngine {
   /** Dernier WAV rendu par le backend (mode Navig), pour extraction. */
   getLastWavBlob(): Blob | null { return this.browserSynth.getLastWavBlob(); }
 
-  /** WAV à extraire — avec le sample bouclé MIXÉ si la boucle est active. */
+  /** WAV à extraire — avec le sample bouclé MIXÉ si la boucle est active
+   * et/ou les pistes AUDIO présentes. */
   getExtractWavBlob(): Promise<Blob | null> { return this.browserSynth.getExtractWavBlob(); }
+
+  /** Mixe les clips des pistes AUDIO dans un WAV de SECTION [w0, w1[ (le
+   * WAV serveur de la section est rejoué tel quel, les clips sont calés dans
+   * la fenêtre) → Blob mixé, null si aucun clip n'y tombe. */
+  mixAudioClipsOnWindow(wavBlob: Blob, w0: number, w1: number): Promise<Blob | null> {
+    return this.browserSynth.mixAudioClipsOnWindow(wavBlob, w0, w1);
+  }
 
   /** Joue une note en direct (preview PianoRoll) via le backend.
    * Fire-and-forget : ne bloque jamais l'édition. */

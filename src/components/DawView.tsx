@@ -138,6 +138,12 @@ interface DawViewProps {
   /** Pistes AUDIO (enregistrements d'instrument) — v1 : un clip par piste. */
   audioTracks: AudioTrackState[];
   onAudioTracksChange: (tracks: AudioTrackState[]) => void;
+  /** Pousse l'état AVANT un geste d'édition audio terminé (historique). */
+  onAudioUndoPush: (before: AudioTrackState[]) => void;
+  onAudioUndo: () => void;
+  onAudioRedo: () => void;
+  audioCanUndo: boolean;
+  audioCanRedo: boolean;
   onUpdateAudioTrack: (id: string, patch: Partial<AudioTrackDoc>) => void;
   onRemoveAudioTrack: (id: string) => void;
   /** Crée directement une piste audio vierge (bouton ➕ rapide). */
@@ -587,7 +593,9 @@ function LocatorHandle({ side, beat, contentW, totalBeats, color, onMove }: {
 }
 
 export default function DawView({
-  tracks, pianoNotes, audioTracks, onAudioTracksChange, onUpdateAudioTrack, onRemoveAudioTrack,
+  tracks, pianoNotes, audioTracks, onAudioTracksChange,
+  onAudioUndoPush, onAudioUndo, onAudioRedo, audioCanUndo, audioCanRedo,
+  onUpdateAudioTrack, onRemoveAudioTrack,
   onAddAudioTrack, playing, hasWav, tempo, loopOn, locL, locR, onLocatorsChange, sig, input, engine,
   volume, onSetVolume, use432, onSet432, walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
   groove, onSetGroove,
@@ -1197,6 +1205,56 @@ export default function DawView({
   const audioTracksRef = useRef(audioTracks);
   audioTracksRef.current = audioTracks;
 
+  // ── UNDO/REDO des gestes d'édition audio (blocs) ────────────────────
+  /** Snapshot de l'état AVANT le geste en cours (null = pas de geste). */
+  const audioBeforeRef = useRef<AudioTrackState[] | null>(null);
+  /** Démarre un geste d'édition (drag, scinder, coller, supprimer…). */
+  const audioEditStart = useCallback(() => {
+    if (audioBeforeRef.current === null) audioBeforeRef.current = audioTracksRef.current;
+  }, []);
+  /** Termine le geste : pousse l'état d'avant dans l'historique SI l'état a
+   * réellement changé (les gestes sans effet ne créent pas d'entrée undo). */
+  const audioEditEnd = useCallback(() => {
+    const before = audioBeforeRef.current;
+    audioBeforeRef.current = null;
+    if (before && before !== audioTracksRef.current) onAudioUndoPush(before);
+  }, [onAudioUndoPush]);
+  /** Commit avec synchronisation IMMÉDIATE du ref (la fin de geste compare
+   * les références — le ref doit suivre sans attendre le re-render). */
+  const commitAudioTracks = useCallback((next: AudioTrackState[]) => {
+    audioTracksRef.current = next;
+    onAudioTracksChange(next);
+  }, [onAudioTracksChange]);
+  /** Annule / rétablit — jamais pendant un geste en cours. */
+  const doAudioUndo = useCallback(() => {
+    if (audioBeforeRef.current !== null) return;
+    onAudioUndo();
+  }, [onAudioUndo]);
+  const doAudioRedo = useCallback(() => {
+    if (audioBeforeRef.current !== null) return;
+    onAudioRedo();
+  }, [onAudioRedo]);
+
+  // Raccourcis clavier UNDO/REDO audio : Ctrl+Z / Ctrl+Maj+Z / Ctrl+Y.
+  // Ignorés quand une piste MIDI est agrandie ou un Piano Roll modal ouvert
+  // (ce sont EUX qui répondent à Ctrl+Z — historique des notes) et quand on
+  // tape dans un champ (grille, titre…).
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (expandedCh !== null || modalPianoRoll !== null) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const k = e.key.toLowerCase();
+      if (mod && k === 'z' && e.shiftKey) { e.preventDefault(); doAudioRedo(); }
+      else if (mod && k === 'y') { e.preventDefault(); doAudioRedo(); }
+      else if (mod && k === 'z') { e.preventDefault(); doAudioUndo(); }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [expandedCh, modalPianoRoll, doAudioUndo, doAudioRedo]);
+
   // ── Presse-papiers audio (copier/coller de blocs entre pistes) ───────
   const [, setClipboardTick] = useState(0);
   useEffect(() => subscribeProjectClipboard(() => setClipboardTick(n => n + 1)), []);
@@ -1219,8 +1277,10 @@ export default function DawView({
     const anchorRaw = mode === 'relative' ? getPlayheadPosition() : 0;
     const next = pasteAudioClips(t.clips ?? [], cb.audioClips, mode, anchorRaw, clipSnapUnit, makeAudioTrackId);
     if (next !== (t.clips ?? [])) {
-      onAudioTracksChange(audioTracksRef.current.map(x =>
+      audioEditStart();
+      commitAudioTracks(audioTracksRef.current.map(x =>
         x.id === t.id ? { ...x, clips: rebindClipBuffers(next, x.clips) } : x));
+      audioEditEnd();
     }
   };
   // Refs de session
@@ -1469,7 +1529,7 @@ export default function DawView({
               // COMMIT OPTIMISTE : le bloc apparaît IMMÉDIATEMENT — l'upload
               // suit en arrière-plan et renseigne le fichier du clip.
               window.__audioDbg?.(`commit prise : dur=${durationSec.toFixed(2)} s, startBeat=${startBeat.toFixed(2)}, clips=${updated.clips.length}`);
-              onAudioTracksChange(audioTracksRef.current.map(t => (t.id === targetId ? updated : t)));
+              commitAudioTracks(audioTracksRef.current.map(t => (t.id === targetId ? updated : t)));
               const mes = Math.floor(startBeat / 4) + 1;
               setAudioLastStop(`✅ Prise posée : ${durationSec.toFixed(1)} s @ mesure ${mes} (upload en cours…)`);
               window.__audioDbg?.('✅ prise commitée — statut posé');
@@ -1483,7 +1543,7 @@ export default function DawView({
                   if (!resp2.ok) throw new Error(`Upload refusé (${resp2.status})`);
                   const j2 = await resp2.json();
                   const name2 = typeof j2.name === 'string' ? j2.name : fname;
-                  onAudioTracksChange(audioTracksRef.current.map(t =>
+                  commitAudioTracks(audioTracksRef.current.map(t =>
                     t.id === targetId
                       ? { ...t, clips: t.clips.map(c => (c.id === clipId ? { ...c, file: name2 } : c)) }
                       : t,
@@ -2417,6 +2477,28 @@ const REC_COUNTDOWN_BEATS = 4;
           >
             ➕ Piste audio
           </button>
+          {/* UNDO/REDO de l'édition des blocs audio (déplacer, trims,
+              scinder, coller, couper, supprimer) — Ctrl+Z / Ctrl+Maj+Z
+              quand aucune piste MIDI n'est agrandie (sinon c'est le Piano
+              Roll des notes qui répond). */}
+          <span className="flex items-center gap-0.5 border-l border-cyan-900/60 pl-2" title="Historique d'édition des blocs audio — Annuler (Ctrl+Z) / Rétablir (Ctrl+Maj+Z ou Ctrl+Y). Les actions du Piano Roll (notes) ont leur propre historique.">
+            <button
+              onClick={doAudioUndo}
+              disabled={!audioCanUndo}
+              className="px-1.5 py-0.5 rounded text-[11px] bg-gray-800/80 text-gray-300 hover:bg-cyan-900/60 hover:text-cyan-200 disabled:opacity-30 disabled:hover:bg-gray-800/80 disabled:hover:text-gray-300"
+              title="Annuler le dernier geste d'édition audio (Ctrl+Z)"
+            >
+              ↩️
+            </button>
+            <button
+              onClick={doAudioRedo}
+              disabled={!audioCanRedo}
+              className="px-1.5 py-0.5 rounded text-[11px] bg-gray-800/80 text-gray-300 hover:bg-cyan-900/60 hover:text-cyan-200 disabled:opacity-30 disabled:hover:bg-gray-800/80 disabled:hover:text-gray-300"
+              title="Rétablir le geste annulé (Ctrl+Maj+Z / Ctrl+Y)"
+            >
+              ↪️
+            </button>
+          </span>
           <select
             value={audioInDevice}
             onChange={(e) => changeAudioInDevice(e.target.value)}
@@ -2737,7 +2819,7 @@ const REC_COUNTDOWN_BEATS = 4;
                       height={AUDIO_LANE_H}
                       onScrub={doScrub}
                       getPlayheadBeat={getPlayheadPosition}
-                      onClipsChange={(clips) => onAudioTracksChange(
+                      onClipsChange={(clips) => commitAudioTracks(
                         audioTracksRef.current.map(x => (x.id === t.id
                           ? { ...x, clips: rebindClipBuffers(clips ?? [], x.clips) }
                           : x)),
@@ -2745,6 +2827,8 @@ const REC_COUNTDOWN_BEATS = 4;
                       snapUnit={locSnapEnabled ? locSnapUnit : 0}
                       scrollLeft={lanesScrollLeft}
                       viewportW={lanesViewportW}
+                      onGestureStart={audioEditStart}
+                      onGestureEnd={audioEditEnd}
                       preview={audioRecState === 'on' && audioRecTarget === t.id
                         ? {
                             active: true,

@@ -346,6 +346,50 @@ export function minStartOf(clips: AudioClipDoc[]): number {
   return Number.isFinite(m) ? m : 0;
 }
 
+/** Portion d'un clip à jouer dans une fenêtre d'EXPORT [w0, w1[ (secondes). */
+export interface WindowClipPlay {
+  clipId: string;
+  trackId: string;
+  volume: number;
+  compressor?: AudioCompressorCfg;
+  buffer: AudioBuffer;
+  /** Début de la portion dans la fenêtre d'export (secondes). */
+  startInWindowSec: number;
+  /** Début de lecture dans le BUFFER (srcStart + éventuel pré-roll). */
+  srcOffsetSec: number;
+  /** Durée audible dans la fenêtre (secondes). */
+  durationSec: number;
+}
+
+/** Planifie les clips (moteur) dont la fenêtre audible coupe [w0, w1[ —
+ * pour le MIXAGE D'EXPORT (morceau entier ou section entre locators).
+ * Fonction PURE : le mixage OfflineAudioContext consomme cette liste. */
+export function planWindowClips(
+  clips: { id: string; trackId: string; volume: number; compressor?: AudioCompressorCfg; buffer: AudioBuffer; startSec: number; srcStartSec: number; durationSec: number }[],
+  w0: number,
+  w1: number,
+): WindowClipPlay[] {
+  const out: WindowClipPlay[] = [];
+  for (const c of clips) {
+    if (!c.buffer || !(c.durationSec > 0)) continue;
+    const end = c.startSec + c.durationSec;
+    const vis0 = Math.max(c.startSec, w0);
+    const vis1 = Math.min(end, w1);
+    if (vis1 <= vis0) continue;
+    out.push({
+      clipId: c.id,
+      trackId: c.trackId,
+      volume: c.volume,
+      compressor: c.compressor,
+      buffer: c.buffer,
+      startInWindowSec: Math.max(0, vis0 - w0),
+      srcOffsetSec: c.srcStartSec + (vis0 - c.startSec),
+      durationSec: vis1 - vis0,
+    });
+  }
+  return out.sort((a, b) => a.startInWindowSec - b.startInWindowSec || a.clipId.localeCompare(b.clipId));
+}
+
 /** Collage de clips copiés dans une piste : nouveaux ids, fenêtres et
  * fichier identiques à la source.
  *  - mode 'mirror' : positions ABSOLUES identiques (autre piste) ;
