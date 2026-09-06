@@ -27,6 +27,7 @@ import { fetchDrumMap } from '../lib/drumNames';
 import LiveSettingsBar from './LiveSettingsBar';
 import PlayheadLine from './PlayheadLine';
 import TransportReadout from './TransportReadout';
+import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard, subscribeProjectClipboard } from '../lib/projectClipboard';
 import { getPlayheadPosition, setPlayheadPosition } from '../lib/playhead';
 import { AudioEngine, TrackConfig, FX_ZERO } from '../lib/audioEngine';
 import type { SampleLoopCfg } from '../lib/browserSynth';
@@ -41,7 +42,7 @@ import type { RecognizedChord } from '../lib/chordRecognition';
 import { pitchesToPianoNotes } from '../lib/pitchesToNotes';
 import { RecMidiEvent, countdownClicks, recEventsToNotes } from '../lib/recMidi';
 import { tempoMicrosPerBeat } from '../lib/sampleLoop';
-import { makeAudioTrackId, rebindClipBuffers, takeClip, withClipBuffer, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
+import { copyAudioClips, makeAudioTrackId, pasteAudioClips, rebindClipBuffers, takeClip, withClipBuffer, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
 import {
   ChunkAccumulator,
   applyRecordGain,
@@ -353,21 +354,25 @@ function laneHeightFor(notes: PianoNote[], detailed: boolean): number {
 }
 
 const TrackLane = memo(function TrackLane({
-  track, notes, totalBeats, compact, onScrub,
+  track, notes, totalBeats, compact, onScrub, scrollLeft = 0, viewportW = 0,
 }: {
   track: TrackConfig;
   notes: PianoNote[];
   totalBeats: number;
   compact: boolean;
   onScrub: (beats: number) => void;
+  /** Décalage horizontal du viewport (px) — canvas fenêtré. */
+  scrollLeft?: number;
+  /** Largeur du viewport (px) — canvas fenêtré. */
+  viewportW?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const color = trackColor(track.channel);
-  /** Largeur réelle (CSS) du canvas — mesure via ResizeObserver. */
+  /** Largeur réelle (CSS) du CONTENU — mesurée via ResizeObserver. */
   const [width, setWidth] = useState(200);
 
-  // Suivre la largeur réelle (zoom, redimensionnement)
+  // Suivre la largeur réelle du contenu (zoom, redimensionnement)
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
@@ -390,26 +395,37 @@ const TrackLane = memo(function TrackLane({
   // (compact=true → aperçu → hauteur réduite ; compact=false → détail complet).
   const laneHeight = laneHeightFor(notes, !compact);
 
+  // Canvas FENÊTRÉ : il ne couvre que la partie VISIBLE du contenu
+  // ([scrollLeft, scrollLeft+canvasW[). Sans viewportW → pleine largeur.
+  // → jamais de canvas géant au zoom fort (limites navigateur, RAM).
+  const canvasW = Math.max(1, Math.round(Math.min(
+    viewportW > 0 ? viewportW : width,
+    Math.max(1, width - scrollLeft),
+  )));
+
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || width <= 0) return;
+    if (!canvas || canvasW <= 0) return;
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.max(1, Math.round(width * dpr));
+    canvas.width = Math.max(1, Math.round(canvasW * dpr));
     canvas.height = Math.max(1, Math.round(laneHeight * dpr));
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.scale(dpr, dpr);
 
-    // Échelle réelle : le canvas occupe la largeur du conteneur (totalBeats)
+    // Échelle réelle : largeur du CONTENU / totalBeats (les positions sont
+    // dessinées dans le repère du contenu, décalées de scrollLeft).
     const sx = totalBeats > 0 ? width / totalBeats : 1;
 
     // Fond
     ctx.fillStyle = '#14141d';
-    ctx.fillRect(0, 0, width, laneHeight);
+    ctx.fillRect(0, 0, canvasW, laneHeight);
 
-    // Lignes de temps (mesures) + numéros
-    for (let beat = 0; beat <= totalBeats; beat++) {
-      const x = beat * sx;
+    // Lignes de temps (mesures) + numéros — mesures VISIBLES uniquement
+    const b0 = Math.max(0, Math.floor(scrollLeft / Math.max(1, sx)));
+    const b1 = Math.min(totalBeats, Math.ceil((scrollLeft + canvasW) / Math.max(1, sx)));
+    for (let beat = b0; beat <= b1; beat++) {
+      const x = Math.round(beat * sx - scrollLeft) + 0.5;
       ctx.strokeStyle = beat % 4 === 0 ? '#333455' : '#222233';
       ctx.lineWidth = beat % 4 === 0 ? 1 : 0.5;
       ctx.beginPath();
@@ -423,7 +439,7 @@ const TrackLane = memo(function TrackLane({
       }
     }
 
-    // Lignes de pitch (vue agrandie uniquement)
+    // Lignes de pitch (vue agrandie uniquement) — horizontales : pleine fenêtre
     if (!compact) {
       for (let p = minPitch; p <= maxPitch; p++) {
         const y = (maxPitch - p) * PITCH_PX + PITCH_PX - 0.5;
@@ -431,14 +447,19 @@ const TrackLane = memo(function TrackLane({
         ctx.lineWidth = 0.5;
         ctx.beginPath();
         ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
+        ctx.lineTo(canvasW, y);
         ctx.stroke();
       }
     }
 
-    // Notes (petits rectangles)
+    // Notes (petits rectangles) — seules les notes VISIBLES sont dessinées
+    const v0 = scrollLeft;
+    const v1 = scrollLeft + canvasW;
     for (const n of notes) {
-      const x = n.startTime * sx;
+      const nx0 = n.startTime * sx;
+      const nx1 = (n.startTime + n.duration) * sx;
+      if (nx1 < v0 || nx0 > v1) continue;
+      const x = nx0 - scrollLeft;
       const w = Math.max(2, n.duration * sx);
       if (compact) {
         // Vue fine : bande unique, pixels centrés
@@ -455,11 +476,13 @@ const TrackLane = memo(function TrackLane({
       }
     }
 
-  }, [notes, color, width, laneHeight, minPitch, maxPitch, totalBeats, compact]);
+  }, [notes, color, width, canvasW, laneHeight, minPitch, maxPitch, totalBeats, compact, scrollLeft]);
 
-  /** Clic sur le canvas → déplacer la tête de lecture (scrub). */
+  /** Clic sur la lane → déplacer la tête de lecture (scrub). La conversion
+   * passe par le WRAP (pleine largeur du contenu) — indépendante du canvas
+   * fenêtré. */
   const handleScrub = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect = canvasRef.current?.getBoundingClientRect();
+    const rect = wrapRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return;
     const beats = Math.max(0, ((e.clientX - rect.left) / rect.width) * totalBeats);
     onScrub(beats);
@@ -472,7 +495,8 @@ const TrackLane = memo(function TrackLane({
     >
       <canvas
         ref={canvasRef}
-        style={{ width: '100%', height: laneHeight, display: 'block', cursor: 'copy', touchAction: 'none' }}
+        className="absolute top-0"
+        style={{ left: scrollLeft, width: canvasW, height: laneHeight, display: 'block', cursor: 'copy', touchAction: 'none' }}
         onPointerDown={handleScrub}
         title="Clic : déplacer la tête de lecture · Molette : zoomer (centré sur le curseur)"
       />
@@ -655,6 +679,18 @@ export default function DawView({
   const [lanePpb, setLanePpb] = useState(LANE_PPB);
   const lanePpbRef = useRef(LANE_PPB);
   const lanesScrollRef = useRef<HTMLDivElement>(null);
+  /** Largeur VISIBLE du conteneur de scroll (px) — pour les canvas fenêtrés
+   * (fond des lanes, grille) : jamais plus large que le viewport. */
+  const [lanesViewportW, setLanesViewportW] = useState(0);
+  useEffect(() => {
+    const el = lanesScrollRef.current;
+    if (!el) return;
+    const measure = () => setLanesViewportW(el.clientWidth);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, []);
 
   // ── Locators [L, R[ : barre de boucle au-dessus des lanes, synchronisée
   // au scroll horizontal (même échelle beats→px que la zone de contenu). ──
@@ -1160,6 +1196,33 @@ export default function DawView({
   });
   const audioTracksRef = useRef(audioTracks);
   audioTracksRef.current = audioTracks;
+
+  // ── Presse-papiers audio (copier/coller de blocs entre pistes) ───────
+  const [, setClipboardTick] = useState(0);
+  useEffect(() => subscribeProjectClipboard(() => setClipboardTick(n => n + 1)), []);
+  const hasAudioClipboard = isAudioClipboard(getProjectClipboard());
+  const clipSnapUnit = locSnapEnabled ? locSnapUnit : 0;
+
+  /** Copie TOUS les blocs d'une piste audio (presse-papiers projet). */
+  const copyWholeAudioTrack = (t: AudioTrackState) => {
+    if ((t.clips ?? []).length === 0) return;
+    setProjectClipboard(makeAudioClipboard(copyAudioClips(t.clips), t.id, t.name, true));
+  };
+
+  /** Colle le presse-papiers audio dans la piste `t` (en-tête de piste) :
+   * même piste d'origine → relatif (à la tête de lecture) ; autre piste →
+   * miroir (mêmes emplacements). */
+  const pasteAudioTo = (t: AudioTrackState) => {
+    const cb = getProjectClipboard();
+    if (!isAudioClipboard(cb)) return;
+    const mode = cb.sourceTrackId === t.id ? 'relative' : 'mirror';
+    const anchorRaw = mode === 'relative' ? getPlayheadPosition() : 0;
+    const next = pasteAudioClips(t.clips ?? [], cb.audioClips, mode, anchorRaw, clipSnapUnit, makeAudioTrackId);
+    if (next !== (t.clips ?? [])) {
+      onAudioTracksChange(audioTracksRef.current.map(x =>
+        x.id === t.id ? { ...x, clips: rebindClipBuffers(next, x.clips) } : x));
+    }
+  };
   // Refs de session
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioStreamRef = useRef<MediaStream | null>(null);
@@ -2548,6 +2611,22 @@ const REC_COUNTDOWN_BEATS = 4;
                     </span>
                   </div>
                   <button
+                    onClick={() => copyWholeAudioTrack(t)}
+                    disabled={(t.clips ?? []).length === 0}
+                    className="w-4 h-4 shrink-0 rounded text-[9px] bg-gray-800 text-gray-500 hover:bg-cyan-900/50 hover:text-cyan-300 disabled:opacity-30 disabled:hover:bg-gray-800 disabled:hover:text-gray-500"
+                    title={(t.clips ?? []).length > 0 ? 'Copier TOUS les blocs de cette piste (presse-papiers)' : 'Piste vierge — rien à copier'}
+                  >
+                    📋
+                  </button>
+                  <button
+                    onClick={() => pasteAudioTo(t)}
+                    disabled={!hasAudioClipboard}
+                    className="w-4 h-4 shrink-0 rounded text-[9px] bg-gray-800 text-gray-500 hover:bg-cyan-900/50 hover:text-cyan-300 disabled:opacity-30 disabled:hover:bg-gray-800 disabled:hover:text-gray-500"
+                    title={hasAudioClipboard ? 'Coller le presse-papiers audio dans cette piste (même piste : à la tête de lecture · autre piste : mêmes emplacements)' : 'Presse-papiers audio vide — copiez un bloc d’abord'}
+                  >
+                    📥
+                  </button>
+                  <button
                     onClick={() => onUpdateAudioTrack(t.id, { mute: !t.mute })}
                     className={`w-4 h-4 shrink-0 rounded text-[8px] font-bold ${t.mute ? 'bg-red-900/60 text-red-300' : 'bg-gray-800 text-gray-500 hover:bg-gray-700'}`}
                     title={t.mute ? 'Démuter la piste' : 'Muter la piste audio'}
@@ -2639,6 +2718,8 @@ const REC_COUNTDOWN_BEATS = 4;
                           totalBeats={totalBeats}
                           compact
                           onScrub={doScrub}
+                          scrollLeft={lanesScrollLeft}
+                          viewportW={lanesViewportW}
                         />
                       )}
                     </div>
@@ -2662,6 +2743,8 @@ const REC_COUNTDOWN_BEATS = 4;
                           : x)),
                       )}
                       snapUnit={locSnapEnabled ? locSnapUnit : 0}
+                      scrollLeft={lanesScrollLeft}
+                      viewportW={lanesViewportW}
                       preview={audioRecState === 'on' && audioRecTarget === t.id
                         ? {
                             active: true,

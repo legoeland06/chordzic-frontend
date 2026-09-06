@@ -4,35 +4,55 @@
  *  - glisser le bloc → DÉPLACER (startBeat) ;
  *  - poignées de bord gauche/droite → RÉDUIRE / ÉLARGIR (fenêtre sur le
  *    buffer complet : le contenu coupé reste disponible, élargir restaure) ;
- *  - clic = sélection → ✂️ COUPER au playhead (ou au centre du bloc).
+ *  - clic sur le corps d'un bloc = SÉLECTION + ancre de coupe (ligne
+ *    pointillée, aimantée sur la grille choisie) ; ✂️ Scinder coupe le
+ *    bloc EN DEUX à cet endroit (sinon au playhead, sinon au centre) ;
+ *  - clic sur le FOND de la lane = déplacer la tête de lecture (scrub) ;
+ *  - presse-papiers projet : 📋 Copier / ✂️ Couper / 📥 Coller le bloc
+ *    (même piste : à la tête de lecture · autre piste : mêmes emplacements) ;
+ *  - clic = sélection → badge d'actions sur le bloc.
  *
  * ⚠️ Drags : écouteurs posés sur WINDOW au pointerdown (jamais sur les
  * éléments) — sinon l'événement remonte et chaque mouvement est appliqué
  * DEUX fois (trim « géométrique » au lieu de linéaire).
  *
+ * ⚠️ Canvas : le FOND de lane est FENÊTRÉ (on ne dessine que la partie
+ * visible : props scrollLeft/viewportW) et les waveforms sont plafonnées à
+ * MAX_WAVE_PX — jamais de canvas plus large que le viewport : le zoom peut
+ * monter sans planter (limites navigateur) ni rame.
+ *
  * Pendant un enregistrement sur la piste, un APERÇU EN DIRECT (props
  * `preview`) dessine la waveform qui grandit en temps réel (~10×/s).
  */
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Copy, ClipboardPaste, Scissors } from 'lucide-react';
 import { computePeaksFromChannels } from '../lib/peaks';
 import {
   AUDIO_CLIP_MIN_SEC,
   clipDurationBeats,
   clipDurationSec,
-  cutClipAt,
+  copyAudioClips,
+  cutClipAtSnap,
+  makeAudioTrackId,
   moveClip,
   moveClipSnap,
+  pasteAudioClips,
   removeClip,
+  snapBeatToGrid,
   trimClipLeftSnap,
   trimClipRightSnap,
   type AudioClipDoc,
   type AudioTrackState,
 } from '../lib/audioClip';
+import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard } from '../lib/projectClipboard';
 import PlayheadLine from './PlayheadLine';
 
 const BLOCK_COLOR = '#26d3ff';
 const PREVIEW_COLOR = '#ffb347';
 const HANDLE_W = 8;
+/** Résolution maximale d'un canvas de waveform (au-delà : étiré en CSS).
+ * Borne la mémoire quoi qu'il arrive (blocs très longs + zoom fort). */
+const MAX_WAVE_PX = 8192;
 
 /** Aperçu d'enregistrement en direct (fourni par DawView). */
 export interface LivePreview {
@@ -50,6 +70,7 @@ export interface LivePreview {
 
 export default memo(function AudioClipEditor({
   track, tempo, totalBeats, contentWidthPx, height, onScrub, onClipsChange, getPlayheadBeat, preview, snapUnit,
+  scrollLeft = 0, viewportW = 0,
 }: {
   track: AudioTrackState;
   tempo: number;
@@ -57,7 +78,7 @@ export default memo(function AudioClipEditor({
   contentWidthPx: number;
   height: number;
   onScrub: (beats: number) => void;
-  /** Nouvelle liste de clips (après déplacement/trim/coupe). */
+  /** Nouvelle liste de clips (après déplacement/trim/coupe/collage). */
   onClipsChange: (clips: AudioClipDoc[]) => void;
   /** Position courante de la tête de lecture (beats) — pour la coupe. */
   getPlayheadBeat: () => number;
@@ -65,10 +86,15 @@ export default memo(function AudioClipEditor({
   preview?: LivePreview | null;
   /** Aimant de grille en beats (0 = désactivé — placement/trim libres). */
   snapUnit?: number;
+  /** Décalage horizontal du viewport (px dans le contenu) — fond fenêtré. */
+  scrollLeft?: number;
+  /** Largeur du viewport (px) — fond fenêtré. */
+  viewportW?: number;
 }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
   const sx = totalBeats > 0 ? contentWidthPx / totalBeats : 1;
-  const beatToSec = 60 / Math.max(1, tempo);
   const muted = track.mute;
+  const unit = snapUnit && snapUnit > 0 ? snapUnit : 0;
 
   /** Durée du buffer d'un clip (pour borner les trims) — sans buffer chargé,
    * on borne à la fenêtre actuelle (on peut réduire, pas étendre). */
@@ -79,6 +105,10 @@ export default memo(function AudioClipEditor({
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  /** Ancre de coupe : dernier clic sur le corps d'un bloc (beat BRUT). */
+  const [cutAnchor, setCutAnchor] = useState<{ clipId: string; beatRaw: number } | null>(null);
+  const cutAnchorRef = useRef(cutAnchor);
+  cutAnchorRef.current = cutAnchor;
   const dragRef = useRef<{
     mode: 'move' | 'trimL' | 'trimR';
     clipId: string;
@@ -91,6 +121,13 @@ export default memo(function AudioClipEditor({
     up: () => void;
   } | null>(null);
 
+  /** Beat du contenu sous un clientX (repère de la lane, pleine largeur). */
+  const beatAtX = (clientX: number): number => {
+    const rect = wrapRef.current?.getBoundingClientRect();
+    const left = rect?.left ?? 0;
+    return (clientX - left) / Math.max(1, sx);
+  };
+
   /** Démarre un drag (corps du bloc, bord L ou R). Les écouteurs sont posés
    * sur WINDOW : chaque pointermove n'est appliqué QU'UNE FOIS (pas de
    * remontée d'événement → trim linéaire, déplacement 1:1). */
@@ -100,6 +137,11 @@ export default memo(function AudioClipEditor({
     e.preventDefault();
     setSelectedId(clip.id);
     setDragging(true);
+    // Clic sur le CORPS du bloc : ancre de coupe (position brute, aimantée
+    // au moment de scinder — la grille peut changer entre-temps).
+    if (edge === null) {
+      setCutAnchor({ clipId: clip.id, beatRaw: beatAtX(e.clientX) });
+    }
     const d: {
       mode: 'move' | 'trimL' | 'trimR';
       clipId: string;
@@ -117,7 +159,7 @@ export default memo(function AudioClipEditor({
       origStartBeat: clip.startBeat,
       origEndBeat: clip.startBeat + clipDurationBeats(clip, tempo),
       origSrc: [clip.srcStartSec, clip.srcEndSec],
-      unit: snapUnit && snapUnit > 0 ? snapUnit : 0,
+      unit,
       move: () => {},
       up: () => {},
     };
@@ -154,25 +196,91 @@ export default memo(function AudioClipEditor({
     window.addEventListener('pointercancel', d.up);
   };
 
-  /** Coupe le clip sélectionné au playhead (s'il est dedans) sinon au centre. */
-  const cutSelected = () => {
+  /** Clic sur le FOND de la lane → déplacer la tête de lecture (scrub).
+   * Les pointerdown des blocs/poignées font stopPropagation : ici on ne
+   * reçoit que les clics hors blocs. */
+  const handleBgPointerDown = (e: React.PointerEvent) => {
+    if (dragRef.current) return;
+    if ((e.target as HTMLElement | null)?.closest?.('[data-clip-block]')) return;
+    const beat = Math.max(0, Math.min(totalBeats, beatAtX(e.clientX)));
+    onScrub(beat);
+  };
+
+  /** Beat de coupe effectif pour un clip : ancre du clic (aimantée) si elle
+   * est dedans, sinon playhead (aimanté) s'il est dedans, sinon le centre. */
+  const cutBeatFor = (clip: AudioClipDoc): number => {
+    const start = clip.startBeat;
+    const end = start + clipDurationBeats(clip, tempo);
+    const a = cutAnchorRef.current;
+    if (a && a.clipId === clip.id) {
+      const snapped = snapBeatToGrid(a.beatRaw, unit);
+      if (snapped > start && snapped < end) return snapped;
+    }
+    const head = snapBeatToGrid(getPlayheadBeat(), unit);
+    if (head > start && head < end) return head;
+    return snapBeatToGrid(start + (end - start) / 2, unit);
+  };
+
+  /** Scinde le clip sélectionné EN DEUX à l'endroit cliqué (grille) — sinon
+   * au playhead, sinon au centre. */
+  const splitSelected = () => {
     if (!selectedId) return;
     const clip = track.clips.find(c => c.id === selectedId);
     if (!clip) return;
-    const durBeats = (clipDurationSec(clip) * tempo) / 60;
-    const head = getPlayheadBeat();
-    const inside = head > clip.startBeat && head < clip.startBeat + durBeats;
-    const cutBeat = inside ? head : clip.startBeat + durBeats / 2;
-    const next = cutClipAt(track.clips, clip.id, cutBeat, tempo);
+    const next = cutClipAtSnap(track.clips, clip.id, cutBeatFor(clip), unit, tempo);
     if (next !== track.clips) {
       onClipsChange(next);
       setSelectedId(null);
     }
   };
 
+  // ── Presse-papiers audio (bloc sélectionné) ─────────────────────────
+  const copySelected = () => {
+    if (!selectedId) return;
+    const clip = track.clips.find(c => c.id === selectedId);
+    if (!clip) return;
+    setProjectClipboard(makeAudioClipboard(copyAudioClips([clip]), track.id, track.name, false));
+  };
+  const cutSelected = () => {
+    if (!selectedId) return;
+    copySelected();
+    const next = removeClip(track.clips, selectedId);
+    onClipsChange(next);
+    setSelectedId(null);
+  };
+  /** Colle le presse-papiers audio DANS CETTE piste :
+   *  - même piste d'origine → relatif : minStart posé sur la TÊTE DE LECTURE ;
+   *  - autre piste → miroir : mêmes emplacements (startBeat absolus). */
+  const pasteHere = () => {
+    const cb = getProjectClipboard();
+    if (!isAudioClipboard(cb)) return;
+    const mode = cb.sourceTrackId === track.id ? 'relative' : 'mirror';
+    const anchorRaw = mode === 'relative' ? getPlayheadBeat() : 0;
+    const next = pasteAudioClips(track.clips, cb.audioClips, mode, anchorRaw, unit, makeAudioTrackId);
+    if (next !== track.clips) {
+      onClipsChange(next);
+      setSelectedId(null);
+    }
+  };
+
+  /** Marqueur de coupe du clip sélectionné : ancre aimantée si dans le bloc. */
+  const cutMarkerOf = (clip: AudioClipDoc): number | null => {
+    if (cutAnchor?.clipId !== clip.id) return null;
+    const snapped = snapBeatToGrid(cutAnchor.beatRaw, unit);
+    const start = clip.startBeat;
+    const end = start + clipDurationBeats(clip, tempo);
+    return snapped > start && snapped < end ? snapped : null;
+  };
+
   return (
-    <div className="relative w-full" style={{ height }}>
-      <LaneBackground sx={sx} totalBeats={totalBeats} contentWidthPx={contentWidthPx} height={height} muted={muted} />
+    <div
+      ref={wrapRef}
+      className="relative w-full select-none"
+      style={{ height }}
+      onPointerDown={handleBgPointerDown}
+      title="Clic sur le fond : déplacer la tête de lecture · Molette : zoomer"
+    >
+      <LaneBackground sx={sx} totalBeats={totalBeats} contentWidthPx={contentWidthPx} height={height} muted={muted} scrollLeft={scrollLeft} viewportW={viewportW} />
 
       {track.clips.map(clip => {
         const durSec = clipDurationSec(clip);
@@ -180,14 +288,16 @@ export default memo(function AudioClipEditor({
         const x = Math.max(0, clip.startBeat) * sx;
         const w = Math.max(2, durBeats * sx);
         const selected = selectedId === clip.id;
+        const marker = selected ? cutMarkerOf(clip) : null;
         return (
           <div
             key={clip.id}
+            data-clip-block
             className="absolute top-0 z-10"
             style={{ left: x, width: w, height, cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' }}
             onPointerDown={(e) => startDrag(e, clip, null)}
             onDoubleClick={() => setSelectedId(clip.id)}
-            title="Glisser : déplacer · bords : réduire/élargir · clic : sélectionner (✂️ couper)"
+            title="Glisser : déplacer · bords : réduire/élargir · clic : sélectionner + point de coupe (✂️ Scinder)"
           >
             <div
               className="absolute inset-0 overflow-hidden rounded-sm"
@@ -202,18 +312,49 @@ export default memo(function AudioClipEditor({
                 muted={muted}
                 loading={!!clip.file && !(clip as AudioClipDoc & { buffer?: AudioBuffer | null }).buffer}
               />
+              {marker !== null && (
+                <div
+                  className="pointer-events-none absolute top-0 bottom-0 z-10 border-l border-dashed"
+                  style={{ left: (marker - clip.startBeat) * sx, borderColor: '#a8ecff' }}
+                  title="Point de coupe (aimanté à la grille)"
+                />
+              )}
               {selected && (
-                <span className="absolute top-0.5 left-0.5 z-20 flex items-center gap-1 rounded bg-black/85 border border-cyan-500/60 px-1 py-0.5 text-[9px]">
+                <span className="absolute top-0.5 left-0.5 z-20 flex items-center gap-0.5 rounded bg-black/85 border border-cyan-500/60 px-1 py-0.5">
                   <button
-                    className="text-cyan-200 hover:bg-cyan-900 rounded px-0.5"
+                    className="text-cyan-200 hover:bg-cyan-900 rounded px-0.5 text-[10px] leading-none"
                     onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => { e.stopPropagation(); cutSelected(); }}
-                    title="Couper le bloc au playhead (ou au centre)"
+                    onClick={(e) => { e.stopPropagation(); splitSelected(); }}
+                    title="Scinder le bloc EN DEUX à l'endroit cliqué (aimanté à la grille) — sinon au playhead, sinon au centre"
                   >
-                    ✂️ Couper
+                    ✂️
                   </button>
                   <button
-                    className="text-red-300 hover:bg-red-900/60 rounded px-0.5"
+                    className="text-cyan-200 hover:bg-cyan-900 rounded p-0.5"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => { e.stopPropagation(); copySelected(); }}
+                    title="Copier ce bloc (presse-papiers projet)"
+                  >
+                    <Copy className="w-2.5 h-2.5" />
+                  </button>
+                  <button
+                    className="text-amber-200 hover:bg-amber-900/50 rounded p-0.5"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => { e.stopPropagation(); cutSelected(); }}
+                    title="Couper : copier PUIS retirer ce bloc de la piste"
+                  >
+                    <Scissors className="w-2.5 h-2.5" />
+                  </button>
+                  <button
+                    className="text-cyan-200 hover:bg-cyan-900 rounded p-0.5"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => { e.stopPropagation(); pasteHere(); }}
+                    title="Coller dans cette piste — même piste : à la tête de lecture · autre piste : mêmes emplacements"
+                  >
+                    <ClipboardPaste className="w-2.5 h-2.5" />
+                  </button>
+                  <button
+                    className="text-red-300 hover:bg-red-900/60 rounded px-0.5 text-[10px] leading-none"
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -260,36 +401,55 @@ export default memo(function AudioClipEditor({
   );
 });
 
-/** Fond de lane : grille discrète. */
+/** Fond de lane : grille discrète — canvas FENÊTRÉ : il ne couvre que la
+ * partie visible [scrollLeft, scrollLeft+viewportW[ (les blocs restent
+ * positionnés dans le contenu complet). Sans viewportW (défaut) → plein. */
 const LaneBackground = memo(function LaneBackground({
-  sx, totalBeats, contentWidthPx, height, muted,
-}: { sx: number; totalBeats: number; contentWidthPx: number; height: number; muted: boolean }) {
+  sx, totalBeats, contentWidthPx, height, muted, scrollLeft, viewportW,
+}: { sx: number; totalBeats: number; contentWidthPx: number; height: number; muted: boolean; scrollLeft: number; viewportW: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  // Largeur DESSINÉE : la fenêtre visible (bornée au contenu restant).
+  const winW = Math.max(1, Math.round(Math.min(
+    viewportW > 0 ? viewportW : contentWidthPx,
+    Math.max(1, contentWidthPx - scrollLeft),
+  )));
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas || contentWidthPx <= 0) return;
+    if (!canvas || winW <= 0) return;
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.max(1, Math.round(contentWidthPx * dpr));
+    canvas.width = Math.max(1, Math.round(winW * dpr));
     canvas.height = Math.max(1, Math.round(height * dpr));
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.scale(dpr, dpr);
     ctx.fillStyle = muted ? '#0a0d11' : '#0d1117';
-    ctx.fillRect(0, 0, contentWidthPx, height);
+    ctx.fillRect(0, 0, winW, height);
     ctx.strokeStyle = '#1c2330';
     ctx.lineWidth = 1;
-    for (let beat = 0; beat <= totalBeats; beat += 4) {
-      const x = Math.round(beat * sx) + 0.5;
+    // Lignes de mesures VISIBLES uniquement (la grille suit le contenu :
+    // x = beat×sx − scrollLeft).
+    const b0 = Math.max(0, Math.floor(scrollLeft / Math.max(1, sx)));
+    const b1 = Math.min(totalBeats, Math.ceil((scrollLeft + winW) / Math.max(1, sx)));
+    for (let beat = b0; beat <= b1; beat += 4) {
+      const x = Math.round(beat * sx - scrollLeft) + 0.5;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, height);
       ctx.stroke();
     }
-  }, [sx, totalBeats, contentWidthPx, height, muted]);
-  return <canvas ref={ref} style={{ width: contentWidthPx, height, display: 'block' }} />;
+  }, [winW, scrollLeft, sx, totalBeats, contentWidthPx, height, muted]);
+  return (
+    <canvas
+      ref={ref}
+      className="absolute top-0"
+      style={{ left: scrollLeft, width: winW, height, display: 'block' }}
+    />
+  );
 });
 
-/** Waveform d'une FENÊTRE du buffer dans le bloc. */
+/** Waveform d'une FENÊTRE du buffer dans le bloc. Résolution plafonnée à
+ * MAX_WAVE_PX : au-delà le canvas est étiré en CSS (jamais de canvas géant,
+ * quelle que soit la largeur du bloc au zoom). */
 const ClipWaveform = memo(function ClipWaveform({
   buffer, srcStartSec, srcEndSec, widthPx, heightPx, muted, loading,
 }: {
@@ -311,17 +471,18 @@ const ClipWaveform = memo(function ClipWaveform({
     if (buffer.numberOfChannels > 1) chans.push(buffer.getChannelData(1));
     return computePeaksFromChannels(chans, buffer.length, buffer.duration, 60);
   }, [buffer]);
+  const canvasW = Math.max(1, Math.min(widthPx, MAX_WAVE_PX));
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || widthPx <= 0) return;
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.max(1, Math.round(widthPx * dpr));
+    canvas.width = Math.max(1, Math.round(canvasW * dpr));
     canvas.height = Math.max(1, Math.round(heightPx * dpr));
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.scale(dpr, dpr);
     ctx.fillStyle = muted ? 'rgba(38,211,255,0.03)' : 'rgba(38,211,255,0.10)';
-    ctx.fillRect(0, 0, widthPx, heightPx);
+    ctx.fillRect(0, 0, canvasW, heightPx);
     if (!buffer || !bufferPeaks || winDur <= 0) {
       if (loading || !buffer) {
         ctx.fillStyle = '#3a4754';
@@ -340,22 +501,32 @@ const ClipWaveform = memo(function ClipWaveform({
     const bStart = bucketOf(srcStartSec);
     const bEnd = bucketOf(srcEndSec);
     const span = Math.max(1, bEnd - bStart);
-    for (let px = 0; px < widthPx; px++) {
-      const bIdx = Math.min(B - 1, bStart + Math.floor((px / Math.max(1, widthPx)) * span));
+    // Chaque pixel CANVAS couvre (widthPx/canvasW) px CSS — on lit le bucket
+    // au centre de sa zone CSS (rendu correct en 1:1, lissé au-delà).
+    const cssPerCanvasPx = widthPx / canvasW;
+    for (let i = 0; i < canvasW; i++) {
+      const pxCss = Math.min(widthPx - 1, (i + 0.5) * cssPerCanvasPx);
+      const bIdx = Math.min(B - 1, bStart + Math.floor((pxCss / Math.max(1, widthPx)) * span));
       const mn = bufferPeaks.min[bIdx] * amp;
       const mx = bufferPeaks.max[bIdx] * amp;
       ctx.beginPath();
-      ctx.moveTo(px + 0.5, Math.max(0, yMid + mn));
-      ctx.lineTo(px + 0.5, Math.min(heightPx, yMid + mx));
+      ctx.moveTo(i + 0.5, Math.max(0, yMid + mn));
+      ctx.lineTo(i + 0.5, Math.min(heightPx, yMid + mx));
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-  }, [buffer, bufferPeaks, srcStartSec, srcEndSec, winDur, widthPx, heightPx, muted, loading]);
-  return <canvas ref={ref} style={{ width: widthPx, height: heightPx, display: 'block' }} />;
+  }, [buffer, bufferPeaks, srcStartSec, srcEndSec, winDur, widthPx, canvasW, heightPx, muted, loading]);
+  return (
+    <canvas
+      ref={ref}
+      style={{ width: widthPx, height: heightPx, display: 'block' }}
+    />
+  );
 });
 
 /** Bloc d'aperçu temps réel : la waveform se dessine pendant la prise.
- * Le redessin est déclenché par preview.version (~10×/s). */
+ * Le redessin est déclenché par preview.version (~10×/s). Résolution
+ * plafonnée comme ClipWaveform. */
 const LivePreviewBlock = memo(function LivePreviewBlock({
   preview, tempo, sx, height,
 }: { preview: LivePreview; tempo: number; sx: number; height: number }) {
@@ -365,38 +536,39 @@ const LivePreviewBlock = memo(function LivePreviewBlock({
   const durBeats = (durSec * tempo) / 60;
   const x = Math.max(0, preview.startBeat) * sx;
   const w = Math.max(2, durBeats * sx);
+  const canvasW = Math.max(1, Math.min(Math.round(w), MAX_WAVE_PX));
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || w <= 1 || totalSamples <= 0) return;
     const dpr = window.devicePixelRatio || 1;
-    const width = Math.max(2, Math.round(w));
-    canvas.width = width * dpr;
+    canvas.width = canvasW * dpr;
     canvas.height = Math.max(1, Math.round(height * dpr));
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, width, height);
+    ctx.clearRect(0, 0, canvasW, height);
     const yMid = height / 2;
     const amp = Math.max(1, (height - 4) / 2);
-    // Colonne par pixel : l'entrée (chunk) est cherchée via le cumul —
-    // l'index avance de façon monotone (O(px + entrées)).
+    // Colonne par pixel CANVAS : l'entrée (chunk) est cherchée via le cumul
+    // (le px CSS central du pixel canvas) — index monotone O(px + entrées).
     let idx = 0;
     ctx.strokeStyle = PREVIEW_COLOR;
     ctx.globalAlpha = 0.9;
     ctx.lineWidth = 1;
-    for (let px = 0; px < width; px++) {
-      const target = ((px + 0.5) / width) * totalSamples;
+    const samplesPerCanvasPx = totalSamples / canvasW;
+    for (let i = 0; i < canvasW; i++) {
+      const target = (i + 0.5) * samplesPerCanvasPx;
       while (idx < preview.cum.length - 1 && preview.cum[idx] < target) idx++;
       const mn = (preview.min[idx] ?? 0) * amp;
       const mx = (preview.max[idx] ?? 0) * amp;
       ctx.beginPath();
-      ctx.moveTo(px + 0.5, Math.max(0, yMid + mn));
-      ctx.lineTo(px + 0.5, Math.min(height, yMid + mx));
+      ctx.moveTo(i + 0.5, Math.max(0, yMid + mn));
+      ctx.lineTo(i + 0.5, Math.min(height, yMid + mx));
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-  }, [preview, totalSamples, w, height, preview.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [preview, totalSamples, canvasW, w, height, preview.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (totalSamples <= 0) return null;
   return (

@@ -2,7 +2,7 @@
  * Tests audioClip — clips par PRISE (fichier/buffer par bloc) : fenêtres,
  * déplacement, trim, coupe, ajout de prise, planification, migration v1/v2.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   AUDIO_CLIP_MIN_SEC,
   addClip,
@@ -12,10 +12,14 @@ import {
   normalizeCompressor,
   clipDurationSec,
   clipsForEngine,
+  copyAudioClips,
   cutClipAt,
+  cutClipAtSnap,
   makeAudioTrackId,
+  minStartOf,
   moveClip,
   moveClipSnap,
+  pasteAudioClips,
   planClipPlay,
   planClips,
   removeClip,
@@ -290,5 +294,83 @@ describe('compresseur/limiteur (mixeur audio)', () => {
     };
     const clips = clipsForEngine([t], T);
     expect(clips[0].compressor).toEqual({ enabled: true, threshold: -30, ratio: 12 });
+  });
+});
+
+describe('cutClipAtSnap — coupe au beat BRUT aimanté sur la grille', () => {
+  const mk = () => [
+    { id: 'c1', file: 't.wav', startBeat: 8, srcStartSec: 0, srcEndSec: 4 }, // bloc [8,16[ (8 beats @120)
+    { id: 'c2', file: 't2.wav', startBeat: 32, srcStartSec: 0, srcEndSec: 2 },
+  ] as AudioClipDoc[];
+  it('coupe au beat brut aimanté (unité 1) : clic à 10,4 → coupe à 10', () => {
+    const next = cutClipAtSnap(mk(), 'c1', 10.4, 1, T);
+    expect(next).toHaveLength(3);
+    const parts = next.filter(c => c.file === 't.wav');
+    expect(parts).toHaveLength(2);
+    // gauche [8,10[ (srcEnd = (10-8)×0,5 = 1 s), droite [10,16[ (srcStart 1 s)
+    const g = parts.find(c => c.startBeat === 8)!;
+    const d = parts.find(c => c.startBeat === 10)!;
+    expect(g.srcEndSec).toBe(1);
+    expect(d.srcStartSec).toBe(1);
+    expect(d.srcEndSec).toBe(4);
+  });
+  it('unit 0 (grille désactivée) → coupe au beat brut exact', () => {
+    const next = cutClipAtSnap(mk(), 'c1', 10.4, 0, T);
+    expect(next).toHaveLength(3);
+    const d = next.find(c => Math.abs(c.startBeat - 10.4) < 1e-6)!;
+    expect(d).toBeDefined();
+    expect(d.srcStartSec).toBeCloseTo(1.2, 6);
+  });
+  it('refuse une coupe hors bloc ou trop près d un bord (liste inchangée)', () => {
+    expect(cutClipAtSnap(mk(), 'c1', 7.6, 1, T)).toHaveLength(2); // avant le bloc
+    expect(cutClipAtSnap(mk(), 'c1', 8.05, 1, T)).toHaveLength(2); // trop près du début
+    expect(cutClipAtSnap(mk(), 'c1', 15.9, 1, T)).toHaveLength(2); // trop près de la fin
+  });
+});
+
+describe('copie / collage de blocs (presse-papiers audio)', () => {
+  const src = (): AudioClipDoc[] => [
+    { id: 'c1', file: 'a.wav', startBeat: 8, srcStartSec: 0.5, srcEndSec: 3 },
+    { id: 'c2', file: 'b.wav', startBeat: 24, srcStartSec: 0, srcEndSec: 2 },
+  ];
+  let n = 0;
+  const makeId = () => `new-${++n}`;
+  beforeEach(() => { n = 0; });
+  it('copyAudioClips : copies aux positions ABSOLUES (fenêtres intactes)', () => {
+    const cp = copyAudioClips(src());
+    expect(cp).toEqual(src());
+    expect(cp[0]).not.toBe(src()[0]); // copies profondes
+  });
+  it('minStartOf : beat de début minimal', () => {
+    expect(minStartOf(src())).toBe(8);
+    expect(minStartOf([])).toBe(0);
+  });
+  it('collage MIROIR (autre piste) : mêmes emplacements, ids régénérés', () => {
+    const existing = [{ id: 'x', file: 'z.wav', startBeat: 0, srcStartSec: 0, srcEndSec: 2 }];
+    const next = pasteAudioClips(existing, src(), 'mirror', 0, 1, makeId);
+    expect(next).toHaveLength(3);
+    expect(next[1]).toMatchObject({ startBeat: 8, srcStartSec: 0.5, srcEndSec: 3, file: 'a.wav' });
+    expect(next[1].id).not.toBe('c1');
+    expect(next[2]).toMatchObject({ startBeat: 24 });
+  });
+  it('collage RELATIF (même piste) : minStart posé sur l ancre aimantée', () => {
+    // Ancre brute 33,4 → aimantée 33 → minStart 8 décalé de +25
+    const next = pasteAudioClips([], src(), 'relative', 33.4, 1, makeId);
+    expect(next).toHaveLength(2);
+    expect(next[0].startBeat).toBe(33);
+    expect(next[1].startBeat).toBe(49);
+  });
+  it('collage relatif avec grille désactivée (unit 0) : ancre brute', () => {
+    const next = pasteAudioClips([], src(), 'relative', 33.4, 0, makeId);
+    expect(next[0].startBeat).toBe(33.4);
+  });
+  it('clamp ≥ 0 des positions collées ; source vide → liste inchangée', () => {
+    const lone = [{ id: 'c9', file: 'a.wav', startBeat: 1, srcStartSec: 0, srcEndSec: 2 }];
+    // ancre 0 → minStart 1 → offset −1 → startBeat 0
+    const next = pasteAudioClips([], lone, 'relative', 0, 1, makeId);
+    expect(next[0].startBeat).toBe(0);
+    expect(pasteAudioClips([], [], 'mirror', 0, 1, makeId)).toHaveLength(0);
+    const base = src();
+    expect(pasteAudioClips(base, [], 'mirror', 0, 1, makeId)).toBe(base);
   });
 });

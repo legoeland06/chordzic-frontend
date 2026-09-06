@@ -320,6 +320,58 @@ function roundSec(x: number): number {
   return Math.round(x * 1e6) / 1e6;
 }
 
+/** Coupe un clip au beat BRUT aimanté sur la grille choisie (snapToGrid).
+ * unit ≤ 0 → coupe au beat brut exact. La coupe reste refusée hors bloc ou
+ * trop près des bords (cf. cutClipAt). */
+export function cutClipAtSnap(
+  clips: AudioClipDoc[],
+  clipId: string,
+  cutBeatRaw: number,
+  unit: number,
+  tempo: number,
+): AudioClipDoc[] {
+  return cutClipAt(clips, clipId, snapBeatToGrid(cutBeatRaw, unit), tempo);
+}
+
+/** Copie de clips pour le presse-papiers : positions ABSOLUES et fenêtres
+ * inchangées (le collage régénère les ids — même règle que les notes). */
+export function copyAudioClips(clips: AudioClipDoc[]): AudioClipDoc[] {
+  return clips.map(c => ({ ...c }));
+}
+
+/** startBeat minimal d'une liste de clips (0 si vide). */
+export function minStartOf(clips: AudioClipDoc[]): number {
+  let m = Infinity;
+  for (const c of clips) m = Math.min(m, c.startBeat);
+  return Number.isFinite(m) ? m : 0;
+}
+
+/** Collage de clips copiés dans une piste : nouveaux ids, fenêtres et
+ * fichier identiques à la source.
+ *  - mode 'mirror' : positions ABSOLUES identiques (autre piste) ;
+ *  - mode 'relative' : minStart de la copie posé sur `anchorBeatRaw`
+ *    (aimanté à la grille si unit > 0) — collage « à l'endroit cliqué »
+ *    dans la piste d'origine.
+ * `makeId` est injecté pour rester pur/testable. */
+export function pasteAudioClips(
+  clips: AudioClipDoc[],
+  source: AudioClipDoc[],
+  mode: 'mirror' | 'relative',
+  anchorBeatRaw: number,
+  unit: number,
+  makeId: () => string,
+): AudioClipDoc[] {
+  if (source.length === 0) return clips;
+  const minStart = minStartOf(source);
+  const offset = mode === 'relative' ? snapBeatToGrid(anchorBeatRaw, unit) - minStart : 0;
+  const added: AudioClipDoc[] = source.map(c => ({
+    ...c,
+    id: makeId(),
+    startBeat: roundSec(Math.max(0, c.startBeat + offset)),
+  }));
+  return [...clips, ...added];
+}
+
 /**
  * Planifie la lecture d'un clip dans la passe courante [posSec, passEndSec[.
  */

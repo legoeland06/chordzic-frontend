@@ -1763,8 +1763,8 @@ function PianoRoll({
           <div className="pr-group">
             <button className={btn(false, notes.length === 0)} onClick={copySelection} title="Copier (Ctrl+C) — toute la piste si rien n'est sélectionné"><Copy className="w-3 h-3" /></button>
             <button className={btn(false, selectedIds.size === 0)} onClick={() => { copySelection(); deleteSelection(); }} title="Couper (Ctrl+X)"><Scissors className="w-3 h-3" /></button>
-            <button className={btn(false, !clip)} onClick={pasteClipboard} title="Coller (Ctrl+V) — même piste : au clic · autre piste : mêmes emplacements"><ClipboardPaste className="w-3 h-3" /></button>
-            {clip && (
+            <button className={btn(false, !clip || clip.notes.length === 0)} onClick={pasteClipboard} title="Coller (Ctrl+V) — même piste : au clic · autre piste : mêmes emplacements"><ClipboardPaste className="w-3 h-3" /></button>
+            {clip && clip.notes.length > 0 && (
               <span
                 className="flex items-center gap-1 px-1.5 h-6 rounded bg-yellow-900/30 border border-yellow-700/50 text-yellow-300 text-[10px] font-mono"
                 title={`Presse-papiers : ${clip.wholeTrack ? 'toute la piste' : 'sélection'} de « ${clip.sourceLabel} » (${clip.notes.length} note(s)) — collable dans une autre piste aux mêmes emplacements`}
