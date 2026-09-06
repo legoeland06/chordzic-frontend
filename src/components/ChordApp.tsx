@@ -789,6 +789,14 @@ export default function ChordApp() {
   }, []);
 
   useEffect(() => {
+    // La liste serveur est TOUJOURS rafraîchie au démarrage : la migration
+    // localStorage ne le fait qu'une fois (grilles locales présentes) — sans
+    // cela, après un F5 le modal Load affiche « Aucune grille » alors que le
+    // serveur en a (bug « liste vide à chaque actualisation »).
+    void refreshGrilles();
+  }, [refreshGrilles]);
+
+  useEffect(() => {
     // Migration unique : les anciennes grilles localStorage sont poussées
     // vers le serveur (format v3, contenu COMPLET : pistes, réglages, notes)
     // puis retirées du localStorage — mais UNIQUEMENT si toutes ont pu être
@@ -1207,6 +1215,14 @@ export default function ChordApp() {
       await fetch(`${API_BASE}/grilles/${encodeURIComponent(id)}`, { method: 'DELETE' });
       await refreshGrilles();
     } catch { /* silencieux */ }
+  };
+
+  /** Ouvre le modal Load — la liste serveur est rafraîchie à chaque
+   * ouverture (une grille sauvegardée depuis un autre onglet/serveur doit
+   * apparaître immédiatement, et la liste n'est plus jamais vide). */
+  const handleOpenLoad = () => {
+    void refreshGrilles();
+    setShowLoadModal(true);
   };
 
   // ─── Nouveau projet ─────────────────────────────────────────────
@@ -1810,7 +1826,7 @@ export default function ChordApp() {
             onSetLoop={setLoopOn}
             onSetLive={() => setNavigMode(false)}
             onSave={() => setShowSaveModal(true)}
-            onLoad={() => setShowLoadModal(true)}
+            onLoad={handleOpenLoad}
             onExport={handleExport}
             onImport={() => fileInputRef.current?.click()}
             onNewProject={requestNewProject}
@@ -1890,7 +1906,7 @@ export default function ChordApp() {
             chords={chords} playing={playing}
             onPlay={play} onStop={stop} onClear={clear}
             onSave={() => setShowSaveModal(true)}
-            onLoad={() => setShowLoadModal(true)}
+            onLoad={handleOpenLoad}
             onExport={handleExport} onImport={() => fileInputRef.current?.click()}
             onNewProject={requestNewProject}
             onPdf={handlePdf}
