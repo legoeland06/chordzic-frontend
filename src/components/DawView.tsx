@@ -97,8 +97,10 @@ const LANE_ZOOM_MAX = LANE_PPB * 8;
 const PITCH_PX = 6;
 /** Hauteur d'une lane fine (défaut). */
 const LANE_COMPACT_H = 26;
-/** Hauteur d'une lane de piste AUDIO (waveform + boutons REC/STOP). */
-const AUDIO_LANE_H = 40;
+/** Hauteur d'une lane de piste AUDIO (waveform + boutons REC/STOP).
+ * ≈ 1,5 × la lane MIDI compacte (30 px avec sa bordure) — les pistes
+ * audio portent une waveform, elles méritent plus d'air (règle Eric). */
+const AUDIO_LANE_H = 45;
 /** Hauteur d'une lane agrandie : accueille le PianoRoll intégré (éditable). */
 const LANE_PIANOROLL_H = 300;
 /** Durée minimale affichée (beats). */
