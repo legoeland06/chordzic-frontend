@@ -29,9 +29,9 @@ import { Copy, ClipboardPaste, Scissors } from 'lucide-react';
 import { computePeaksFromChannels } from '../lib/peaks';
 import {
   AUDIO_CLIP_MIN_SEC,
+  applyCarriedBuffers,
   clipDurationBeats,
   clipDurationSec,
-  copyAudioClips,
   cutClipAtSnap,
   makeAudioTrackId,
   moveClip,
@@ -247,7 +247,7 @@ export default memo(function AudioClipEditor({
     if (!selectedId) return;
     const clip = track.clips.find(c => c.id === selectedId);
     if (!clip) return;
-    setProjectClipboard(makeAudioClipboard(copyAudioClips([clip]), track.id, track.name, false));
+    setProjectClipboard(makeAudioClipboard([clip], track.id, track.name, false));
   };
   const cutSelected = () => {
     if (!selectedId) return;
@@ -277,7 +277,10 @@ export default memo(function AudioClipEditor({
     onGestureStart?.();
     const next = pasteAudioClips(track.clips, cb.audioClips, mode, anchorRaw, unit, makeAudioTrackId);
     if (next !== track.clips) {
-      onClipsChange(next);
+      // Collage inter-pistes : les buffers des fichiers inconnus de CETTE
+      // piste sont transportés par le presse-papiers (fix 07/09) — sans
+      // eux, seuls les cadres étaient collés (ni waveform ni son).
+      onClipsChange(applyCarriedBuffers(next, cb.audioBuffers ?? {}));
       setSelectedId(null);
     }
     onGestureEnd?.();

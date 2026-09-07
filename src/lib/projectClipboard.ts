@@ -13,13 +13,23 @@
 import type { PianoNote } from './pianoRollTypes';
 import type { AudioClipDoc } from './audioClip';
 
+/** Clip copié avec son éventuel buffer (état mémoire) — la copie transporte
+ * les buffers décodés pour que le collage dans une AUTRE piste garde le
+ * contenu (la piste cible ne connaît pas les fichiers copiés). */
+export type CopiedAudioClip = AudioClipDoc & { buffer?: AudioBuffer | null };
+
 export interface ProjectClipboard {
   /** Notes copiées — positions ABSOLUES (startTime/pitch/duration/velocity).
    * Vide pour une copie de blocs AUDIO (cf. audioClips). */
   notes: PianoNote[];
   /** Blocs audio copiés — positions ABSOLUES (startBeat/srcStartSec/
-   * srcEndSec/file inchangés). Vide pour une copie de notes. */
+   * srcEndSec/file inchangés). Sans buffers : ils voyagent dans
+   * `audioBuffers` (fix 07/09 — le contenu doit suivre le cadre). */
   audioClips?: AudioClipDoc[];
+  /** Buffers décodés par fichier (copie de blocs AUDIO uniquement) —
+   * rattachés aux clips collés dans une autre piste. Fichier → null =
+   * pas encore chargé dans la source (le colleur re-fetche). */
+  audioBuffers?: Record<string, AudioBuffer | null>;
   /** Piste audio d'origine de la copie (copie audio uniquement). */
   sourceTrackId?: string;
   /** startTime minimal de la copie (pour le collage relatif dans la piste source). */
@@ -39,16 +49,26 @@ export function isAudioClipboard(clip: ProjectClipboard | null): clip is Project
   return !!clip && Array.isArray(clip.audioClips) && clip.audioClips.length > 0;
 }
 
-/** Construit un presse-papiers AUDIO (blocs d'une piste audio). */
+/** Construit un presse-papiers AUDIO (blocs d'une piste audio). Les docs
+ * sérialisés voyagent dans `audioClips` ; les buffers décodés (par fichier)
+ * dans `audioBuffers` — un collage inter-pistes doit pouvoir rejouer le
+ * contenu sans re-fetch (fix 07/09). */
 export function makeAudioClipboard(
-  clips: AudioClipDoc[],
+  clips: CopiedAudioClip[],
   sourceTrackId: string,
   sourceLabel: string,
   wholeTrack: boolean,
 ): ProjectClipboard {
+  const audioBuffers: Record<string, AudioBuffer | null> = {};
+  const docs: AudioClipDoc[] = clips.map(c => {
+    const { buffer: _buf, ...doc } = c;
+    if (c.file) audioBuffers[c.file] = c.buffer ?? null;
+    return doc;
+  });
   return {
     notes: [],
-    audioClips: clips.map(c => ({ ...c })),
+    audioClips: docs,
+    audioBuffers,
     sourceTrackId,
     sourceLabel,
     minStart: clips.length > 0 ? Math.min(...clips.map(c => c.startBeat)) : 0,

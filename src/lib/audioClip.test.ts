@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   AUDIO_CLIP_MIN_SEC,
   addClip,
+  applyCarriedBuffers,
+  attachBuffersByFile,
   audioTrackToDoc,
   audioTracksFromDoc,
   beatsFromSec,
@@ -16,6 +18,8 @@ import {
   copyAudioClips,
   cutClipAt,
   cutClipAtSnap,
+  importedAudioTrack,
+  importedTrackName,
   makeAudioTrackId,
   minStartOf,
   moveClip,
@@ -25,8 +29,10 @@ import {
   planClipPlay,
   planClips,
   planWindowClips,
+  rebindClipBuffers,
   removeClip,
   startSecFromBeats,
+  stillUnbuffered,
   takeClip,
   trimClipLeft,
   trimClipLeftSnap,
@@ -462,5 +468,108 @@ describe('panoramique (pan) des pistes audio — mixeur, lecture et export', () 
     ], 0, 16);
     expect(out[0].pan).toBe(0.6);
     expect(out[1].pan).toBe(0);
+  });
+});
+
+describe('presse-papiers AUDIO — le CONTENU suit le cadre (fix 07/09)', () => {
+  const doc = (id: string, file: string): AudioClipDoc => ({
+    id, file, startBeat: 0, srcStartSec: 0, srcEndSec: 2,
+  });
+
+  it('rebindClipBuffers GARDE le buffer porté par un clip arrivant (collage inter-pistes)', () => {
+    const prev = [withClipBuffer(doc('a', 'a.wav'), BUF)];
+    // Clip collé depuis une AUTRE piste : fichier b.wav + buffer transporté.
+    const pasted = [{ ...doc('p1', 'b.wav'), buffer: BUF }];
+    const out = rebindClipBuffers(pasted, prev);
+    expect(out[0].buffer).toBe(BUF); // plus jamais nullé par le rebind
+    // Sans buffer porté, un fichier inconnu de la piste reste null (le
+    // colleur le re-fetche ensuite via stillUnbuffered).
+    const out2 = rebindClipBuffers([doc('p2', 'b.wav')], prev);
+    expect(out2[0].buffer).toBeNull();
+    // Un fichier connu de la piste retrouve son buffer (trim/coupe…).
+    const out3 = rebindClipBuffers([doc('p3', 'a.wav')], prev);
+    expect(out3[0].buffer).toBe(BUF);
+  });
+
+  it('applyCarriedBuffers transporte les buffers du presse-papiers aux clips collés', () => {
+    const carried = { 'b.wav': BUF };
+    const out = applyCarriedBuffers([doc('p1', 'b.wav')], carried);
+    expect(out[0].buffer).toBe(BUF);
+    // Déjà bufferisé → intact.
+    const out2 = applyCarriedBuffers([{ ...doc('p2', 'a.wav'), buffer: BUF }], carried);
+    expect(out2[0].buffer).toBe(BUF);
+    // Fichier transporté à null (copie avant chargement) → null explicite.
+    const out3 = applyCarriedBuffers([doc('p3', 'c.wav')], { 'c.wav': null });
+    expect(out3[0].buffer).toBeNull();
+    // Pas de transport → copies propres sans buffer.
+    const out4 = applyCarriedBuffers([doc('p4', 'x.wav')], {});
+    expect(out4[0]).not.toHaveProperty('buffer');
+  });
+
+  it('stillUnbuffered liste les fichiers du collage qui restent sans buffer', () => {
+    const clips = [
+      { ...doc('c1', 'a.wav'), buffer: BUF },
+      { ...doc('c2', 'b.wav'), buffer: null as AudioBuffer | null },
+    ];
+    expect(stillUnbuffered(['a.wav', 'b.wav', 'a.wav', ''], clips)).toEqual(['b.wav']);
+    expect(stillUnbuffered([], clips)).toEqual([]);
+    expect(stillUnbuffered(['a.wav'], clips)).toEqual([]);
+  });
+
+  it('attachBuffersByFile rattache les buffers re-fetchés aux clips qui en manquent', () => {
+    const tracks: AudioTrackState[] = [
+      {
+        id: 't1', name: 'A', volume: 100, mute: false,
+        clips: [
+          { ...doc('c1', 'a.wav'), buffer: null },
+          { ...doc('c2', 'b.wav'), buffer: null },
+        ],
+      },
+      {
+        id: 't2', name: 'B', volume: 100, mute: false,
+        clips: [{ ...doc('c3', 'a.wav'), buffer: BUF }], // déjà chargé ailleurs
+      },
+    ];
+    const byFile = new Map<string, AudioBuffer | null>([
+      ['a.wav', BUF],
+      ['b.wav', null], // fichier introuvable → null
+    ]);
+    const out = attachBuffersByFile(tracks, byFile);
+    expect(out[0].clips[0].buffer).toBe(BUF);
+    expect(out[0].clips[1].buffer).toBeNull();
+    expect(out[1].clips[0].buffer).toBe(BUF); // intact (déjà bufferisé)
+    // Map vide → état identique (même référence).
+    expect(attachBuffersByFile(tracks, new Map())).toBe(tracks);
+  });
+});
+
+describe('import audio local (wav/mp3) — noms + piste créée', () => {
+  it('importedTrackName retire l\u2019extension (.wav/.mp3, casse indifférente)', () => {
+    expect(importedTrackName('boucle.WAV')).toBe('boucle');
+    expect(importedTrackName('ma boucle.mp3')).toBe('ma boucle');
+    expect(importedTrackName('sans-point')).toBe('sans-point');
+    expect(importedTrackName('.mp3')).toBe('Audio importé');
+    expect(importedTrackName('')).toBe('Audio importé');
+  });
+
+  it('importedTrackName tronque à 30 caractères avec « … »', () => {
+    expect(importedTrackName('x'.repeat(40) + '.wav')).toBe('x'.repeat(29) + '…');
+    expect(importedTrackName('court.wav')).toBe('court');
+  });
+
+  it('importedAudioTrack : piste à UN bloc plein posé à startBeat (clamp ≥ 0), buffer attaché', () => {
+    const t = importedAudioTrack('Ma boucle', 'audio_1_ma_boucle.wav', -4, 5, BUF);
+    expect(t.name).toBe('Ma boucle');
+    expect(t.volume).toBe(100);
+    expect(t.mute).toBe(false);
+    expect(t.clips).toHaveLength(1);
+    const c = t.clips[0];
+    expect(c.file).toBe('audio_1_ma_boucle.wav');
+    expect(c.startBeat).toBe(0); // clampé
+    expect(c.srcStartSec).toBe(0);
+    expect(c.srcEndSec).toBe(5); // buffer entier
+    expect(c.buffer).toBe(BUF);
+    const tiny = importedAudioTrack('T', 'f.wav', 2, 0.001, BUF);
+    expect(clipDurationSec(tiny.clips[0])).toBe(AUDIO_CLIP_MIN_SEC);
   });
 });

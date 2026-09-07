@@ -49,6 +49,10 @@ export interface AudioClipState extends AudioClipDoc {
   buffer: AudioBuffer | null;
 }
 
+/** Clip avec buffer ÉVENTUEL (état mémoire pas encore chargé, presse-papiers
+ * — le buffer voyage avec la copie pour que le contenu suive le cadre). */
+export type MaybeBufferedClip = AudioClipDoc & { buffer?: AudioBuffer | null };
+
 /** Piste audio en mémoire (état projet). */
 export interface AudioTrackState extends AudioTrackDoc {
   clips: AudioClipState[];
@@ -156,11 +160,74 @@ export function withClipBuffer(c: AudioClipDoc, buffer: AudioBuffer | null): Aud
 
 /** Ré-attache les buffers après une opération d'édition (move/trim/coupe/
  * suppression) : les clips conservent le buffer de leur FICHIER (une coupe
- * crée deux clips du même fichier → même buffer). */
+ * crée deux clips du même fichier → même buffer).
+ *
+ * ⚠️ Un clip qui ARRIVE avec son buffer (collage : le presse-papiers
+ * transporte les buffers des fichiers inconnus de la piste cible) le
+ * GARDE — sans cela le collage inter-pistes posait des cadres sans
+ * waveform ni son (fix 07/09). */
 export function rebindClipBuffers(clips: AudioClipDoc[], prev: AudioClipState[]): AudioClipState[] {
   const byFile = new Map<string, AudioBuffer | null>();
   for (const c of prev) if (!byFile.has(c.file)) byFile.set(c.file, c.buffer);
-  return clips.map(c => ({ ...c, buffer: byFile.get(c.file) ?? null }));
+  return clips.map(c => {
+    const carried = (c as AudioClipState).buffer;
+    if (carried) return { ...c, buffer: carried };
+    const b = byFile.get(c.file);
+    return { ...c, buffer: b !== undefined ? b : null };
+  });
+}
+
+/** Applique les buffers TRANSPORTÉS par le presse-papiers audio (map
+ * fichier → buffer) aux clips qui n'en ont pas encore — un collage dans
+ * une AUTRE piste amène des fichiers inconnus de la piste cible : sans
+ * transport, le contenu (waveform + son) ne suivait pas le cadre
+ * (fix 07/09). Les clips déjà bufferisés sont laissés intacts ; un
+ * fichier transporté à null = pas encore chargé dans la SOURCE (le
+ * colleur le re-fetche depuis le serveur). */
+export function applyCarriedBuffers(
+  clips: MaybeBufferedClip[],
+  carried: Record<string, AudioBuffer | null>,
+): MaybeBufferedClip[] {
+  const keys = Object.keys(carried);
+  if (keys.length === 0) return clips.map(c => ({ ...c }));
+  return clips.map(c => {
+    const b = (c as AudioClipState).buffer;
+    if (b) return { ...c, buffer: b };
+    if (Object.prototype.hasOwnProperty.call(carried, c.file)) {
+      return { ...c, buffer: carried[c.file] ?? null };
+    }
+    return { ...c };
+  });
+}
+
+/** Fichiers d'un collage (liste dédupliquée, vides exclus) qui restent
+ * SANS buffer après le rebind — la copie avait été faite AVANT le
+ * chargement du fichier dans la piste source (affichage « chargement… »).
+ * Le colleur les re-fetche depuis le serveur (attachAudioBuffers). */
+export function stillUnbuffered(
+  files: string[],
+  clips: { file: string; buffer: AudioBuffer | null }[],
+): string[] {
+  const wanted = new Set(files.filter(f => !!f));
+  const out = new Set<string>();
+  for (const c of clips) if (wanted.has(c.file) && !c.buffer) out.add(c.file);
+  return [...out];
+}
+
+/** Attache des buffers décodés (map fichier → buffer, ex. re-fetch serveur)
+ * aux clips qui en MANQUENT, sur TOUTES les pistes. Les clips déjà
+ * bufferisés et les fichiers absents de la map sont laissés intacts. */
+export function attachBuffersByFile(
+  tracks: AudioTrackState[],
+  byFile: Map<string, AudioBuffer | null>,
+): AudioTrackState[] {
+  if (byFile.size === 0) return tracks;
+  return tracks.map(t => ({
+    ...t,
+    clips: t.clips.map(c =>
+      byFile.has(c.file) && !c.buffer ? { ...c, buffer: byFile.get(c.file) ?? null } : c,
+    ),
+  }));
 }
 
 /** Déplace un bloc (startBeat) — fenêtre inchangée. */
@@ -500,6 +567,45 @@ export function normalizeCompressor(c?: Partial<AudioCompressorCfg> | null): Aud
     enabled: !!c?.enabled,
     threshold: typeof c?.threshold === 'number' ? Math.max(-60, Math.min(0, c.threshold)) : DEFAULT_COMPRESSOR.threshold,
     ratio: typeof c?.ratio === 'number' ? Math.max(1, Math.min(20, c.ratio)) : DEFAULT_COMPRESSOR.ratio,
+  };
+}
+
+/** Nom de piste lisible pour un IMPORT audio : nom du fichier sans son
+ * extension (.wav/.mp3, insensible à la casse), espaces conservés, tronqué
+ * à `max` caractères (« … » ajouté si besoin). Repli : « Audio importé ». */
+export function importedTrackName(fileName: string, max = 30): string {
+  const stem = fileName.replace(/\.(wav|mp3|wave|mpeg)$/i, '').trim();
+  const name = stem.length > 0 ? stem : 'Audio importé';
+  if (name.length <= max) return name;
+  const cut = name.slice(0, Math.max(1, max - 1)).trimEnd();
+  return (cut.length > 0 ? cut : name.slice(0, max)) + '…';
+}
+
+/** Construit la PISTE créée par un IMPORT de fichier audio local
+ * (wav/mp3) : un seul bloc PLEIN (fenêtre = buffer entier) posé à
+ * `startBeat`, volume 100, buffer déjà décodé (waveform immédiate). */
+export function importedAudioTrack(
+  name: string,
+  file: string,
+  startBeat: number,
+  durationSec: number,
+  buffer: AudioBuffer | null,
+): AudioTrackState {
+  return {
+    id: makeAudioTrackId(),
+    name,
+    volume: 100,
+    mute: false,
+    clips: [
+      {
+        id: makeAudioTrackId(),
+        file,
+        startBeat: Math.max(0, startBeat),
+        srcStartSec: 0,
+        srcEndSec: Math.max(AUDIO_CLIP_MIN_SEC, durationSec),
+        buffer,
+      },
+    ],
   };
 }
 

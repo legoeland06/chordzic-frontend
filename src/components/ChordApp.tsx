@@ -57,6 +57,7 @@ import { moveChord, inputFromChords } from '../lib/grilleInput';
 import { nextChannel } from '../lib/trackChannels';
 import { tracksToApi } from '../lib/backendRequests';
 import {
+  attachBuffersByFile,
   audioTracksFromDoc,
   audioTrackToDoc,
   clipsForEngine,
@@ -668,6 +669,24 @@ export default function ChordApp() {
         ...t,
         clips: t.clips.map((c: AudioClipState) => ({ ...c, buffer: byFile.get(c.file) ?? null })),
       })));
+    });
+  }, [decodeAudioFile]);
+
+  /** Re-fetche des fichiers audio manquants après un COLLAGE inter-pistes :
+   * les clips collés portent un fichier inconnu de la piste de destination
+   * (le presse-papiers transporte les buffers déjà chargés, mais une copie
+   * faite pendant l'affichage « chargement… » n'a rien à transporter). Les
+   * buffers sont décodés puis rattachés aux clips qui en manquent — sans
+   * toucher aux clips déjà bufferisés (fix 07/09 : cadre sans contenu). */
+  const attachAudioBuffers = useCallback((files: string[]) => {
+    const unique = [...new Set(files.filter(f => !!f))];
+    if (unique.length === 0) return;
+    void Promise.all(unique.map(async (f): Promise<[string, AudioBuffer | null]> => {
+      const buffer = await decodeAudioFile(f);
+      return [f, buffer];
+    })).then(entries => {
+      const byFile = new Map(entries);
+      setAudioTracks(prev => attachBuffersByFile(prev, byFile));
     });
   }, [decodeAudioFile]);
 
@@ -1813,6 +1832,7 @@ export default function ChordApp() {
             onUpdateAudioTrack={updateAudioTrack}
             onRemoveAudioTrack={removeAudioTrack}
             onAddAudioTrack={() => addTrack('audio')}
+            onAttachAudioBuffers={attachAudioBuffers}
             playing={playing}
             hasWav={hasWav}
             tempo={tempo}

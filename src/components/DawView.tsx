@@ -42,7 +42,7 @@ import type { RecognizedChord } from '../lib/chordRecognition';
 import { pitchesToPianoNotes } from '../lib/pitchesToNotes';
 import { RecMidiEvent, countdownClicks, recEventsToNotes } from '../lib/recMidi';
 import { tempoMicrosPerBeat } from '../lib/sampleLoop';
-import { copyAudioClips, makeAudioTrackId, normalizePan, pasteAudioClips, rebindClipBuffers, takeClip, withClipBuffer, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
+import { applyCarriedBuffers, AUDIO_CLIP_MIN_SEC, importedAudioTrack, importedTrackName, makeAudioTrackId, normalizePan, pasteAudioClips, rebindClipBuffers, snapBeatToGrid, stillUnbuffered, takeClip, withClipBuffer, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
 import {
   ChunkAccumulator,
   applyRecordGain,
@@ -59,7 +59,7 @@ import {
 const API_BASE = backendUrl();
 
 // Tag unique de build — BUMPER À CHAQUE DÉPLOIEMENT pour vérifier le cache.
-const AUDIO_BUILD_TAG = 'dbg7-1945';
+const AUDIO_BUILD_TAG = 'dbg8-1945';
 
 // ── Mini-panneau de débogage audio (coin bas droit, hors React) ─────────
 // Journalise les transitions REC/STOP pour diagnostiquer à distance sans F12.
@@ -150,6 +150,10 @@ interface DawViewProps {
   onRemoveAudioTrack: (id: string) => void;
   /** Crée directement une piste audio vierge (bouton ➕ rapide). */
   onAddAudioTrack: () => void;
+  /** Re-fetche + attache les buffers de fichiers audio manquants après un
+   * collage inter-pistes (les clips collés portent un fichier inconnu de
+   * la piste de destination — fix 07/09). */
+  onAttachAudioBuffers: (files: string[]) => void;
   playing: boolean;
   hasWav: boolean;
   tempo: number;
@@ -598,7 +602,7 @@ export default function DawView({
   tracks, pianoNotes, audioTracks, onAudioTracksChange,
   onAudioUndoPush, onAudioUndo, onAudioRedo, audioCanUndo, audioCanRedo,
   onUpdateAudioTrack, onRemoveAudioTrack,
-  onAddAudioTrack, playing, hasWav, tempo, loopOn, locL, locR, onLocatorsChange, sig, input, engine,
+  onAddAudioTrack, onAttachAudioBuffers, playing, hasWav, tempo, loopOn, locL, locR, onLocatorsChange, sig, input, engine,
   volume, onSetVolume, use432, onSet432, walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
   groove, onSetGroove,
   onSetSig,
@@ -1263,10 +1267,13 @@ export default function DawView({
   const hasAudioClipboard = isAudioClipboard(getProjectClipboard());
   const clipSnapUnit = locSnapEnabled ? locSnapUnit : 0;
 
-  /** Copie TOUS les blocs d'une piste audio (presse-papiers projet). */
+  /** Copie TOUS les blocs d'une piste audio (presse-papiers projet). Les
+   * buffers décodés voyagent AVEC la copie (audioBuffers par fichier) : un
+   * collage dans une AUTRE piste doit garder le contenu, pas seulement les
+   * cadres (fix 07/09). */
   const copyWholeAudioTrack = (t: AudioTrackState) => {
     if ((t.clips ?? []).length === 0) return;
-    setProjectClipboard(makeAudioClipboard(copyAudioClips(t.clips), t.id, t.name, true));
+    setProjectClipboard(makeAudioClipboard(t.clips, t.id, t.name, true));
   };
 
   /** Colle le presse-papiers audio dans la piste `t` (en-tête de piste) :
@@ -1277,14 +1284,110 @@ export default function DawView({
     if (!isAudioClipboard(cb)) return;
     const mode = cb.sourceTrackId === t.id ? 'relative' : 'mirror';
     const anchorRaw = mode === 'relative' ? getPlayheadPosition() : 0;
-    const next = pasteAudioClips(t.clips ?? [], cb.audioClips, mode, anchorRaw, clipSnapUnit, makeAudioTrackId);
-    if (next !== (t.clips ?? [])) {
+    const pasted = pasteAudioClips(t.clips ?? [], cb.audioClips, mode, anchorRaw, clipSnapUnit, makeAudioTrackId);
+    if (pasted === (t.clips ?? [])) return;
+    audioEditStart();
+    // Fix 07/09 : les fichiers inconnus de la piste CIBLE sont transportés
+    // par le presse-papiers — avant, seuls les CADRES étaient collés (ni
+    // waveform ni son : rebind ne connaissait pas ces fichiers).
+    const withBuf = applyCarriedBuffers(pasted, cb.audioBuffers ?? {});
+    commitAudioTracks(audioTracksRef.current.map(x =>
+      x.id === t.id ? { ...x, clips: rebindClipBuffers(withBuf, x.clips) } : x));
+    audioEditEnd();
+    // Copie faite pendant l'affichage « chargement… » : rien à transporter
+    // (audioBuffers à null) → on re-fetche depuis le serveur.
+    const missing = stillUnbuffered(
+      cb.audioClips.map(c => c.file),
+      audioTracksRef.current.find(x => x.id === t.id)?.clips ?? [],
+    );
+    if (missing.length > 0) onAttachAudioBuffers(missing);
+  };
+
+  // ── Import d'un fichier audio LOCAL (wav/mp3) ─────────────────────────
+  /** Input file caché du bouton « 📥 Importer » (barre 🎙️ Entrée). */
+  const audioImportRef = useRef<HTMLInputElement | null>(null);
+  /** true pendant un import (bouton désactivé + libellé ⏳). */
+  const [audioImporting, setAudioImporting] = useState(false);
+
+  /** Importe un fichier audio local (.wav/.mp3) dans une NOUVELLE piste
+   * audio : décodage navigateur (wav OU mp3) → ré-encodage WAV PCM 24 bits
+   * stéréo → upload serveur (le backend ne stocke que du WAV, pipeline
+   * existant inchangé) → piste avec un bloc PLEIN à la tête de lecture
+   * (aimanté si Snap actif). Annulable (Ctrl+Z) comme tout geste d'édition
+   * audio. */
+  const importAudioFile = async (file: File) => {
+    const label = file.name || 'fichier';
+    window.__audioDbg?.(`📥 import : ${label} (${(file.size / 1024 / 1024).toFixed(1)} Mo)`);
+    setAudioRecError(null);
+    const lower = label.toLowerCase();
+    if (!lower.endsWith('.wav') && !lower.endsWith('.mp3')) {
+      setAudioRecError('Import refusé : « ' + label + ' » n\u2019est pas un fichier .wav ou .mp3');
+      return;
+    }
+    if (file.size > 250 * 1024 * 1024) {
+      setAudioRecError('Import refusé : fichier > 250 Mo');
+      return;
+    }
+    setAudioImporting(true);
+    setAudioLastStop(`📥 Import de « ${label} »… (décodage)`);
+    const Ctor = window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctor();
+    try {
+      void ctx.resume().catch(() => { /* décodage possible même suspendu */ });
+      const data = await file.arrayBuffer();
+      const buffer = await ctx.decodeAudioData(data);
+      const durSec = buffer.duration;
+      window.__audioDbg?.(`📥 décodé : ${durSec.toFixed(1)} s · ${buffer.sampleRate} Hz · ${buffer.numberOfChannels} ch`);
+      if (!(durSec > 0.01)) throw new Error('fichier vide ou illisible');
+      // Ré-encodage WAV 24 bits stéréo (mono → dupliqué) — le serveur ne
+      // stocke que du WAV ; le format source (wav/mp3) n'a plus
+      // d'importance ensuite.
+      const l = buffer.getChannelData(0);
+      const r = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : l;
+      const blob = encodeWavPcm([l, r], buffer.sampleRate, 24);
+      if (blob.size > 250 * 1024 * 1024) {
+        throw new Error('fichier trop long une fois encodé en WAV (> 250 Mo) — importez un extrait');
+      }
+      setAudioLastStop(`📥 Upload de « ${label} »…`);
+      // Le backend sanitisé le nom (anti-traversal) et ajoute le timestamp.
+      const stem = label.replace(/\.[^.]+$/, '').trim().slice(0, 60) || 'import';
+      const resp = await fetch(`${API_BASE}/audio-upload`, {
+        method: 'POST',
+        headers: { 'x-filename': stem },
+        body: blob,
+      });
+      if (!resp.ok) throw new Error('upload refusé (' + resp.status + ')');
+      const j = (await resp.json()) as { name?: unknown };
+      const name = typeof j.name === 'string' && j.name ? j.name : stem;
+      const anchorRaw = getPlayheadPosition();
+      const anchor = clipSnapUnit > 0 ? snapBeatToGrid(anchorRaw, clipSnapUnit) : anchorRaw;
+      const track = importedAudioTrack(
+        importedTrackName(label),
+        name,
+        anchor,
+        durSec,
+        buffer,
+      );
       audioEditStart();
-      commitAudioTracks(audioTracksRef.current.map(x =>
-        x.id === t.id ? { ...x, clips: rebindClipBuffers(next, x.clips) } : x));
+      commitAudioTracks([...audioTracksRef.current, track]);
       audioEditEnd();
+      const mes = Math.floor(Math.max(0, anchor) / 4) + 1;
+      setAudioLastStop(`✅ « ${label} » importé → piste « ${track.name} » (${durSec.toFixed(1)} s @ mesure ${mes})`);
+      window.__audioDbg?.(`✅ import OK → ${name}`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error('[📥 import]', e);
+      window.__audioDbg?.('❌ import : ' + msg);
+      setAudioRecError('⚠️ Import impossible : ' + msg);
+      setAudioLastStop(null);
+    } finally {
+      try { void ctx.close(); } catch { /* ignore */ }
+      setAudioImporting(false);
+      if (audioImportRef.current) audioImportRef.current.value = '';
     }
   };
+
   // Refs de session
   const audioCtxRef = useRef<AudioContext | null>(null);
   const audioStreamRef = useRef<MediaStream | null>(null);
@@ -2488,6 +2591,24 @@ const REC_COUNTDOWN_BEATS = 4;
           >
             ➕ Piste audio
           </button>
+          <button
+            onClick={() => audioImportRef.current?.click()}
+            disabled={audioImporting}
+            className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-950/70 text-indigo-300 border border-indigo-800/60 hover:bg-indigo-900/70 disabled:opacity-50 disabled:hover:bg-indigo-950/70"
+            title="Importer un fichier audio local (.wav ou .mp3) → crée une piste audio avec le bloc posé à la tête de lecture (décodé + ré-encodé WAV 24 bits)"
+          >
+            {audioImporting ? '⏳ Import…' : '📥 Importer (wav/mp3)'}
+          </button>
+          <input
+            ref={audioImportRef}
+            type="file"
+            accept=".wav,.mp3,audio/wav,audio/x-wav,audio/mpeg,audio/mp3"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void importAudioFile(f);
+            }}
+          />
           {/* UNDO/REDO de l'édition des blocs audio (déplacer, trims,
               scinder, coller, couper, supprimer) — Ctrl+Z / Ctrl+Maj+Z
               quand aucune piste MIDI n'est agrandie (sinon c'est le Piano
