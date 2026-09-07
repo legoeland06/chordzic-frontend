@@ -59,7 +59,7 @@ import {
 const API_BASE = backendUrl();
 
 // Tag unique de build — BUMPER À CHAQUE DÉPLOIEMENT pour vérifier le cache.
-const AUDIO_BUILD_TAG = 'dbg8-1945';
+const AUDIO_BUILD_TAG = 'dbg9-1945';
 
 // ── Mini-panneau de débogage audio (coin bas droit, hors React) ─────────
 // Journalise les transitions REC/STOP pour diagnostiquer à distance sans F12.
@@ -565,6 +565,53 @@ function LocatorField({ label, color, value, beatsPerBar, min, max, onChange }: 
 
 // ─── Composant principal ───────────────────────────────────────────────
 
+/** Règle graduée des MESURES dans la barre des locators : un trait fin à
+ * chaque mesure + le NUMÉRO de la mesure, alignés sur l'échelle RÉELLE du
+ * contenu (locContentW, comme la zone de boucle et les poignées L/R). Le
+ * contenu entier est translaté par le scroll → pas de calcul de visibilité.
+ * Les numéros ne s'affichent que si la largeur d'une mesure le permet
+ * (sinon un numéro toutes les K mesures, pour ne jamais se chevaucher).
+ * pointer-events-none : la règle n'interfère ni avec les poignées ni avec
+ * la zone de boucle. Composant STABLE (module-level + memo). */
+const LocatorRuler = memo(function LocatorRuler({ totalBeats, contentW, beatsPerBar }: {
+  totalBeats: number;
+  contentW: number;
+  beatsPerBar: number;
+}) {
+  const t = Math.max(1, totalBeats);
+  const bpb = Math.max(1, Math.round(beatsPerBar));
+  const sx = contentW / t; // px par beat (échelle réelle, étirement compris)
+  const measurePx = bpb * sx;
+  const measures = Math.ceil(t / bpb);
+  // Espacement des numéros : chaque mesure si lisible (≥ 26 px), sinon
+  // toutes les K mesures (K = ceil(26 / largeur) → jamais de chevauchement).
+  const minNumPx = 26;
+  const step = measurePx >= minNumPx ? 1 : Math.max(1, Math.ceil(minNumPx / Math.max(0.01, measurePx)));
+  const marks: React.ReactNode[] = [];
+  for (let m = 0; m < measures; m++) {
+    const x = Math.round(m * bpb * sx);
+    const numbered = m % step === 0;
+    marks.push(
+      <div key={m} className="absolute bottom-0 pointer-events-none" style={{ left: x }}>
+        {/* Trait de mesure (plus marqué quand numéroté) */}
+        <div
+          className="w-px"
+          style={{ height: numbered ? 9 : 5, background: numbered ? '#46557c' : '#25314f' }}
+        />
+        {numbered && (
+          <span
+            className="absolute left-[3px] font-mono leading-none"
+            style={{ bottom: 2, fontSize: 9, color: '#7d8ab0' }}
+          >
+            {m + 1}
+          </span>
+        )}
+      </div>
+    );
+  }
+  return <>{marks}</>;
+});
+
 /** Poignée draggable d'un locator (L ou R) — composant STABLE (module-level) :
  * défini dans le corps de DawView, il serait REMONTÉ à chaque render pendant
  * le drag → perte de la capture du pointeur → déplacements par à-coups. */
@@ -708,7 +755,7 @@ export default function DawView({
 
   // ── Locators [L, R[ : barre de boucle au-dessus des lanes, synchronisée
   // au scroll horizontal (même échelle beats→px que la zone de contenu). ──
-  const LOC_BAR_H = 20; // hauteur de la barre des locators (px)
+  const LOC_BAR_H = 26; // hauteur de la barre des locators (px) — loge la règle graduée des mesures
   const [lanesScrollLeft, setLanesScrollLeft] = useState(0);
   const locBarRef = useRef<HTMLDivElement>(null);
   const [locBarW, setLocBarW] = useState(0);
@@ -2888,6 +2935,9 @@ const REC_COUNTDOWN_BEATS = 4;
                     style={{ left: (locL * locContentW) / Math.max(1, totalBeats), width: ((locR - locL) * locContentW) / Math.max(1, totalBeats) }}
                   />
                 )}
+                {/* Règle graduée des mesures — traits + numéros alignés sur
+                    l'échelle réelle (derrière les poignées, sans interaction) */}
+                <LocatorRuler totalBeats={totalBeats} contentW={locContentW} beatsPerBar={beatsPerBar} />
                 <LocatorHandle side="L" beat={locL} contentW={locContentW} totalBeats={totalBeats} color="#7dd3fc" onMove={(x) => moveLocator('L', x)} />
                 <LocatorHandle side="R" beat={locR} contentW={locContentW} totalBeats={totalBeats} color="#fbbf24" onMove={(x) => moveLocator('R', x)} />
               </div>
