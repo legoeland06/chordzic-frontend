@@ -53,6 +53,31 @@ sélecteur pour réessayer.
   Mesure, Tempo
 - Mode serveur (MIDI → FluidSynth) ; la sortie du synthé se fait via **▶ MIDI**
 
+### 🧱 Grille d'accords — capsules groupées (mode Live)
+
+La grille d'accords (chordPanel) est affichée en **capsules carrées** (bords
+arrondis) côte à côte, **groupées par la structure du champ d'édition** :
+
+- chaque balise (`<Intro>`, `<Couplet>`, `<Refrain>`, `<Pont>`…) forme un
+  **groupe** avec son en-tête coloré — les sections répétées sont numérotées
+  (« Couplet 2 ») ; les accords hors balise restent affichés (groupe sans
+  en-tête) ; sans balise, toute la grille est un seul groupe de capsules ;
+- **couleurs par groupe** : en présence de structure, chaque bloc a sa
+  couleur propre (deux couplets ≠ deux couleurs, tous les accords d'un bloc
+  la partagent) ; sans balise : palette cyclique par accord ; **contour
+  blanc au survol** ;
+- **contenu** : le chiffrage tient toujours dans sa capsule (police adaptée
+  à la longueur, rien ne déborde), durée en badge compact (`1 t`, `½ t`),
+  notes en micro-texte (complètes au survol + modal de détail au clic) ;
+- **réordonner** : glisser une capsule dans SON groupe (désactivé en
+  lecture) — déposer sur un autre groupe est refusé ; **✕** supprime
+  (le groupe et ses balises restent) ;
+- **la structure est préservée** : réordonner/supprimer/modifier un accord
+  réécrit le champ d'édition **sans jamais perdre les balises ni les
+  commentaires** (chaque bloc garde ses accords — Couplet 1 et Couplet 2 ne
+  sont jamais mélangés). Logique pure : `structuredInputFromChords`
+  (`src/lib/grilleInput.ts`), groupage `grilleGroups` (`src/types/chord.ts`).
+
 ### 📝 Champ d'édition des accords — commentaires, balises & complétion
 
 Le champ texte des accords (mode Live) est parsé **ligne par ligne** et
@@ -150,6 +175,10 @@ liens en courbes de Bézier, zoom/pan interpolés).
   intervalle est défini ; sans locators, le repeat boucle le morceau entier.
 - Lecture **▶ Play** = rendu audio interne (FluidSynth, silencieux) ; **▶ MIDI** = toutes les
   pistes sur le port choisi (Roland)
+- **Barre de transport STICKY** : la rangée de transport (▶ Play/■ Stop,
+  locators L/R, tempo…) reste **collée en haut de l'écran au scroll** —
+  Play reste accessible en manipulant les pistes ; le reste des réglages
+  (clic & boucles, fichiers…) défile normalement sous la barre
 
 ![Grille d'accords en mode Live](screenshots/grille_accords_texte_modeLive.png)
 *Grille d'accords en saisie texte (mode Live)*
@@ -364,6 +393,10 @@ bits) sur de vraies **pistes audio**, à la suite des pistes MIDI.
   (`~/ChordZIC/audio/`) et sauvegardée avec la grille (doc v3 `audioTracks`).
 - **Blocs éditables** : glisser (déplacer), bords (réduire/élargir — fenêtre
   sur le buffer complet), ✂️ couper au playhead, 🗑 supprimer.
+- **Réordonner les pistes audio** : glisser le nom d'une piste (panneau des
+  pistes) pour la déplacer au-dessus / en dessous d'une autre — comme les
+  pistes MIDI ; l'ordre est partagé (lanes, mixeur) et le geste s'annule
+  (Ctrl+Z).
 - **Barre « 🎙️ Entrée »** : source persistée, vu-mètre (cible −18/−6 dBFS),
   **latence** ±5 ms (compensation matérielle, variable serveur
   `/audio-in-latency`), **gain** 0-24 dB + **Norm.** −1 dBFS (appliqués à
@@ -417,10 +450,22 @@ src/
 │                 # grilleDoc (sérialisation v3 : buildGrilleDoc, planMigration,
 │                 #              legacyToV3, sanitizeGrilleName),
 │                 # graphChordData (24 triades, familles de variantes,
-│                 #              fittedRadius, cycle des quintes)…
+│                 #              fittedRadius, cycle des quintes),
+│                 # grilleInput (inputFromChords, moveChord, inputSegments,
+│                 #              structuredInputFromChords — reconstruction
+│                 #              qui PRÉSERVE les balises à l'édition),
+│                 # chordCapsule (police du chiffrage + durée compacte des
+│                 #              capsules — rien ne déborde),
+│                 # grilleSections (couleurs de rubriques partagées PDF/Live)…
 │                 # mpe/         # types, api (/mpe*), gestures (mapping pur)
 └── types/
 ```
+
+La **logique de la grille est pure et testée** (vitest, `npm run test`) :
+`grilleInput` (drag, reconstruction structurée), `chordParse` (parseGrille,
+grilleGroups), `chordCapsule` (capsules), `chordUtils`, `autocomplete`…
+et les composants clés ont leurs tests jsdom (`ChordGrid`, `PianoLivePanel`,
+`SaveLoadModal`…).
 
 ## Intégration
 
@@ -477,6 +522,15 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 *527 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
+
+- **v2.10.0 (08/09/2026)** — 🧱 **Capsules & structure** : la grille du
+  mode Live s'affiche en capsules carrées groupées par les balises du champ
+  d'édition (une couleur par groupe, contour blanc au survol, durée en
+  badge, drag dans le groupe) et **la structure est préservée** à l'édition
+  (réordonner/supprimer/modifier ne perd plus jamais les balises —
+  `structuredInputFromChords`). · 📱 **Mode Navig** : barre de transport
+  **sticky** (rangée Play/Stop toujours visible au scroll) et **pistes
+  audio réordonnables** au drag & drop comme les pistes MIDI.
 
 - **v2.9.2 (27/08/2026)** — 🎯 **Règle GLOBALE locators/repeat** : quel que
   soit le mode (Live MIDI, Navig MIDI, Navig WAV, séparé), le repeat se

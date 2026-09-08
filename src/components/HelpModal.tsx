@@ -160,6 +160,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
   const sections = [
     { id: 'demarrage', icon: '🚀', title: 'Démarrage rapide', keys: 'démarrer jouer premier accord grille' },
     { id: 'accords', icon: '🎼', title: 'Saisie des accords', keys: 'format durée qualité basse silence autocomplétion éditer balises commentaires lyrics paroles structure titre intro couplet refrain pont complétion curseur insertion' },
+    { id: 'capsules', icon: '🧱', title: 'Capsules & structure (Live)', keys: 'capsules affichage grille accords groupés groupes bloc balises couleur survol blanc bordure réordonner drag structure conservée préservée édition suppression déborder durée notes vide' },
     { id: 'livepiano', icon: '🎹', title: 'LivePiano', keys: 'piano live accord détecté illumination insertion grille piste roland midi timer program sustain son' },
     { id: 'graphchord', icon: '🕸️', title: 'GraphChord', keys: 'graph graphe accords 24 triades variantes molette zoom inserer insertion clic souris Cm7 Cm6 Cm9 Cm11 graphchord survol pré-écoute écouter boucle rollup rolldown' },
     { id: 'mpe', icon: '🎛', title: 'MPE — expression', keys: 'mpe bend pitch aftertouch pression timbre brillance cc74 lfo vibrato seaboard roli osmose enregistrement rec expression jouer sur le son' },
@@ -256,7 +257,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <div className="bg-gray-800/60 rounded-lg px-3 py-2 font-mono text-xs text-green-300">
               4:Cm7 2:FM7 4:G7 4:C
             </div>
-            <Row k="durée" v={<>le nombre avant les deux-points <b>divise la mesure</b> (défaut : <code>4</code> = 1 temps). Dans une mesure de 4 temps : <code>1</code> = ronde (mesure entière) · <code>2</code> = blanche (2 temps) · <code>3</code> = 3 accords égaux par mesure · <code>4</code> = noire (1 temps) · <code>6</code> = triolet de noire · <code>8</code> = croche · <code>12</code> = triolet de croche · <code>16</code> = double croche · <code>32</code> = triple croche. Ex. <code>3:Cm7/Fx3</code> plaque 3 accords Cm7 espacés également dans une mesure de 4 temps. Dans la grille, la durée est indiquée discrètement par sa <b>figure rythmique</b>.</>} />
+            <Row k="durée" v={<>le nombre avant les deux-points <b>divise la mesure</b> (défaut : <code>4</code> = 1 temps). Dans une mesure de 4 temps : <code>1</code> = ronde (mesure entière) · <code>2</code> = blanche (2 temps) · <code>3</code> = 3 accords égaux par mesure · <code>4</code> = noire (1 temps) · <code>6</code> = triolet de noire · <code>8</code> = croche · <code>12</code> = triolet de croche · <code>16</code> = double croche · <code>32</code> = triple croche. Ex. <code>3:Cm7/Fx3</code> plaque 3 accords Cm7 espacés également dans une mesure de 4 temps. Dans la grille, la durée est indiquée en badge compact sur chaque capsule (ex. <code>1 t</code>, <code>½ t</code>).</>} />
             <Row k="répétition" v={<><code>xN</code> après l'accord : répète l'accord (avec sa durée) N fois. Ex. <code className="text-yellow-300 bg-gray-800 px-1 py-0.5 rounded text-xs">2:Cm7x3</code> = <code className="text-yellow-300 bg-gray-800 px-1 py-0.5 rounded text-xs">2:Cm7 2:Cm7 2:Cm7</code>.</>} />
             <Row k="affichage" v={<>les accords majeurs simples s'affichent sans suffixe (<code>C</code>, <code>F#</code>…), et le <code>/</code> n'apparaît que pour une basse alternative (ex. <code>Am7/D</code>).</>} />
             <Row k="fondamentale" v={<>note de <code>A</code> à <code>G</code>, avec dièse <code>#</code> ou bémol <code>b</code> (ex. <code>F#</code>, <code>Bb</code>).</>} />
@@ -269,9 +270,9 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               Tapez <code>4:</code> pour proposer le <b>dernier accord tapé</b>.
             </p>
             <p>
-              <b className="text-white">Édition :</b> cliquez sur un accord de la grille → modal détail
-              (notes, intervalles, clavier visuel) ; cliquez sur le chiffrage pour le modifier.
-              Glissez les lignes de la grille (↕) pour <b>réordonner</b> les accords (désactivé pendant la lecture).
+              <b className="text-white">Édition :</b> chaque accord est une <b className="text-white">capsule</b> — cliquez dessus
+              → modal détail (notes, intervalles, clavier visuel) ; cliquez sur le chiffrage pour le modifier.
+              Glissez une capsule (↕) pour <b>réordonner</b> dans son groupe (voir section « 🧱 Capsules & structure »).
             </p>
             <p className="pt-2">
               <b className="text-white">Commentaires (lyrics) :</b> toute ligne commençant par <code>**</code> est
@@ -294,6 +295,39 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               Le panneau « 📝 Accords & structure » est <b className="text-white">rétractable</b> (chevron, comme le
               LivePiano) et le champ est <b className="text-white">redimensionnable verticalement</b> (tirez le coin
               inférieur droit — 9 lignes par défaut).
+            </p>
+          </Section>
+
+          {/* ── Capsules & structure (mode Live) ── */}
+          <Section id="capsules" icon="🧱" title="Capsules & structure (Live)" onSpeak={speakSection} speaking={speakingId === 'capsules'}>
+            <p>
+              La grille d'accords (mode <b className="text-white">Live</b>) s'affiche en{' '}
+              <b className="text-white">capsules carrées</b> (bords arrondis) côte à côte — plus compact et lisible
+              qu'une ligne par accord.
+            </p>
+            <Row k="Regroupement" v={<>quand le champ d'édition utilise les <b>balises de structure</b>
+              (<code>&lt;Couplet&gt;</code>, <code>&lt;Refrain&gt;</code>…), chaque balise forme un <b className="text-white">groupe</b>
+              avec son en-tête (les sections répétées sont numérotées : <b>Couplet 1</b>, <b>Couplet 2</b>…). Les accords
+              hors balise restent affichés dans un groupe sans en-tête. Sans balise du tout, toute la grille est un
+              seul groupe de capsules.</>} />
+            <Row k="Couleurs" v={<>en présence de structure, chaque <b className="text-white">groupe a sa couleur</b> — deux
+              groupes ne se ressemblent jamais, même deux couplets. Sans balise : palette cyclique (chaque accord sa
+              couleur). Au <b className="text-white">survol</b>, le contour de la capsule passe au <b className="text-white">blanc</b> ;
+              l'accord en cours de lecture garde son anneau ambre.</>} />
+            <Row k="Contenu" v={<>le chiffrage (ex. <code>Cm7add11</code>) tient <b className="text-white">toujours</b> dans sa
+              capsule (police adaptée à la longueur — rien ne déborde) ; la durée est en badge compact (ex. <code>1 t</code>,
+              <code>½ t</code>) ; les notes sont en micro-texte sous le chiffrage. <b className="text-white">Survol</b> : libellé
+              complet (durée + notes).</>} />
+            <Row k="Clic" v="ouvre le modal de détail de l'accord (notes, intervalles, clavier visuel, édition du chiffrage)." />
+            <Row k="Réordonner" v={<>glissez une capsule pour la déplacer <b className="text-white">dans son groupe</b> (↕,
+              désactivé pendant la lecture). Déposer sur un <b>autre</b> groupe est refusé (⛔) : la structure reste
+              intacte. Pour déplacer un accord dans une autre section, éditez le texte du champ d'édition.</>} />
+            <Row k="✕" v="supprime l'accord (le groupe reste, même s'il devient vide — ses balises sont conservées)." />
+            <p className="pt-1">
+              <b className="text-white">La structure est préservée :</b> réordonner, supprimer ou modifier un accord dans
+              la grille <b>réécrit le champ d'édition sans jamais perdre les balises</b> (ni les commentaires <code>**</code>,
+              ni la mise en page par lignes) — l'affichage reste groupé après chaque édition. Chaque bloc garde ses
+              accords (Couplet 1 et Couplet 2 ne sont jamais mélangés).
             </p>
           </Section>
 
@@ -789,6 +823,12 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="⏮ Begin" v="Remet la tête de lecture au début." />
             <Row k="Ligne rouge verticale" v="Indique la position de lecture dans les pistes. Elle court pendant la lecture, se fige à la pause, et se déplace au <b>clic de souris</b> sur une piste (scrub — la lecture repart de l'endroit cliqué)." />
             <Row k="Afficheurs" v="La barre de transport affiche en continu : <b>Mes.</b> (mesure courante · temps dans la mesure, ex. 003.1), <b>Temps</b> écoulé (m:ss.d), <b>Durée</b> totale, <b>BPM</b> et <b>Sig.</b> (signature). Une LED rouge clignote en lecture, ambre en pause." />
+            <p className="text-xs text-gray-400">
+              📌 <b className="text-white">Transport toujours visible :</b> la barre (▶ Play…) reste{' '}
+              <b className="text-white">collée en haut de l'écran</b> quand vous scrollez dans les pistes — Play/Stop
+              restent accessibles pendant l'édition. Seule cette ligne de transport est fixe ; les réglages en dessous
+              (clic &amp; boucles, fichiers…) défilent normalement.
+            </p>
             <p className="text-xs text-gray-500">
               💡 Choisir le pattern <b>Reggae</b> applique automatiquement une configuration
               complète (orgue drawbar, piano électrique, basse acoustique, nappes piano, loop activé).
@@ -1012,6 +1052,11 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               matériel (USB/PipeWire), régler jusqu'à ce que la waveform soit calée sur la grille (zoom).{' '}
               <b className="text-white">Gain 0-24 dB</b> + case <b className="text-white">Norm.</b> (crête −1 dBFS) : appliqués à
               l'arrêt de la prise — la capture reste brute (pas de saturation). Volume de piste par défaut : 100.
+            </p>
+            <p className="mt-2">
+              <b className="text-white">Réordonner les pistes audio :</b> glissez le nom d'une piste audio (panneau des
+              pistes) pour la déplacer <b>au-dessus / en dessous</b> d'une autre — comme les pistes MIDI. L'ordre est
+              partagé (lanes, mixeur) et le geste s'annule (<Key>Ctrl</Key>+<Key>Z</Key>).
             </p>
             <p className="mt-2 text-xs text-gray-500">
               <b className="text-gray-400">Overdub propre :</b> l'audio que le PC envoie au piano (rendu WAV, clic) n'est{' '}
