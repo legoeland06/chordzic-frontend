@@ -537,7 +537,8 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   d'édition (une couleur par groupe, contour blanc au survol) — **largeur
   proportionnelle à la durée** (base = 4 temps ; 2 temps = moitié), accords
   **identiques consécutifs fusionnés** (une capsule, info unique, largeur
-  totalisée ; le modal « ▶ Jouer » joue la capsule ENTIÈRE) — et **la
+  totalisée ; le modal « ▶ Jouer » génère la capsule entière UNE seule fois
+  via l'algorithme complet — comme la pré-écoute GraphChord) — et **la
   structure est préservée** à l'édition (`structuredInputFromChords`). · 📱
   **Mode Navig** : barre de transport **sticky** et **pistes audio
   réordonnables** au drag & drop comme les pistes MIDI.

@@ -231,68 +231,6 @@ export class AudioEngine {
   // ── Lecture / arrêt ──
 
   /**
-   * Joue un aperçu d'un accord en boucle.
-   * Highlight synchrone avec compensation de drift via performance.now().
-   */
-  async playChordPreview(chord: ChordData, beats?: number): Promise<void> {
-    await this.stop();
-    const gen = this.playGen;
-    this.playing = true;
-    // Durée de la capsule cliquée : 4 temps par défaut (1 mesure), ou la
-    // durée TOTALE du run fusionné (ex. 1:Cm7x4 → 16 temps) — la séquence
-    // tient l'accord pendant toute la capsule, en boucle jusqu'au stop.
-    const totalBeats = beats && beats > 0 ? beats : 4;
-
-    if (this._browserAudio) {
-      await this.browserSynth.playChordPreview(chord, this.tempo, {
-        tempo: this.tempo,
-        pattern: this.drumPattern, groove: this.groove, walking: this.walking,
-        sig: this.sig,
-        master_vol: this.masterVol,
-        tracks: this.tracks.map(t => ({
-          channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
-            drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
-        })),
-      }, totalBeats);
-    } else {
-      const noteNames = chordToNoteNames(chord);
-      const sequence = [{ notes: noteNames, beats: totalBeats }];
-      try {
-        const resp = await fetch(`${backendUrl()}/play`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            sequence, tempo: this.tempo, sig: this.sig,
-            pattern: this.drumPattern, groove: this.groove, walking: this.walking, loop_enabled: true,
-            tracks: this.tracks.map(t => ({
-              channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
-            drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
-            })),
-          }),
-        });
-        if (!resp.ok) { this.playing = false; return; }
-      } catch {
-        this.playing = false; return;
-      }
-    }
-
-    const startTime = performance.now();
-    let cumulativeExpected = 0;
-    const msPerChord = (60000.0 / this.tempo) * 4;
-    while (this.playing) {
-      if (this.onChordHighlight) this.onChordHighlight(0);
-      cumulativeExpected += msPerChord;
-      const elapsed = performance.now() - startTime;
-      const waitMs = Math.max(0, cumulativeExpected - elapsed);
-      if (waitMs > 1) await new Promise(r => setTimeout(r, waitMs));
-    }
-    if (this.playGen === gen) {
-      if (this.onChordHighlight) this.onChordHighlight(-1);
-      this.playing = false;
-    }
-  }
-
-  /**
    * Joue un accord EN BOUCLE, comme 4 MESURES du même accord (4 × 4 temps)
    * répétées, avec TOUTE l'instrumentation et dans la configuration de
    * style CONTEXTUELLE (groove, signature, walking, pistes, volume) — par

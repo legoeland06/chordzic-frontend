@@ -657,12 +657,9 @@ export class BrowserSynth {
   }
 
   /** Joue un aperçu d'un seul accord (boucle). */
-  async playChordPreview(chord: ChordData, tempo: number, opts?: RenderOptions, beats?: number): Promise<void> {
+  async playChordPreview(chord: ChordData, tempo: number, opts?: RenderOptions): Promise<void> {
     const notes = chordToNoteNames(chord);
-    // Durée de la capsule cliquée : 4 temps par défaut (1 mesure), ou la
-    // durée TOTALE du run fusionné — en boucle jusqu'au stop.
-    const totalBeats = beats && beats > 0 ? beats : 4;
-    await this._playSequence([{ notes, beats: totalBeats }], tempo, true, opts);
+    await this._playSequence([{ notes, beats: 4.0 }], tempo, true, opts);
   }
 
   /** Joue une grille complète, avec ou sans boucle. */

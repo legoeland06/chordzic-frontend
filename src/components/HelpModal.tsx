@@ -326,7 +326,10 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               même durée, ex. <code>1:Cm7x4</code>, <code>1:Fm 1:Fm</code>) sont <b className="text-white">collés en une seule
               capsule</b> : l'information (chiffrage, notes, durée) n'est affichée qu'<b>une seule fois</b> et la
               largeur totalise les durées. Le ✕ supprime alors tout le groupe fusionné.</>} />
-            <Row k="Clic" v="ouvre le modal de détail de l'accord — le « ▶ Jouer » joue la capsule ENTIÈRE (durée totale cumulée, ex. 4 mesures de Cm7)." />
+            <Row k="Clic" v={<>ouvre le modal de détail — le « ▶ Jouer » <b className="text-white">génère la capsule
+              entière une seule fois</b> (pas de boucle) : même algorithme que la pré-écoute GraphChord — la durée
+              exacte de la capsule (ex. 8 mesures) est envoyée au moteur de génération complet (lead, basse,
+              nappes, drums, percus, fills) dans le style courant, puis la lecture s'arrête seule.</>} />
             <Row k="Réordonner" v={<>glissez une capsule pour la déplacer <b className="text-white">dans son groupe</b> (↕,
               désactivé pendant la lecture) — une capsule fusionnée se déplace <b>entière</b>. Déposer sur un
               <b> autre</b> groupe est refusé (⛔) : la structure reste intacte. Pour déplacer un accord dans une

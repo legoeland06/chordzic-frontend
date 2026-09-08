@@ -1009,6 +1009,12 @@ export default function ChordApp() {
     prefillPromiseRef.current = p;
   }, [chords, prefillChords]);
 
+  /** ▶ Jouer du modal détail : GÉNÈRE la capsule entière UNE SEULE FOIS
+   *  (pas de boucle) — même algorithme que GraphChord (playChordLoop) : la
+   *  séquence de la capsule (N occurrences identiques, ex. 4 rondes de Cm7)
+   *  passe par le moteur de génération complet (lead, basse, nappes, drums,
+   *  accent, percus, fills) dans le style contextuel, et la lecture
+   *  s'arrête seule à la fin de la durée totale (demande Eric 08/09). */
   const playChordPreview = useCallback(async (chord: ChordData, beats?: number) => {
     const engine = await getEngine();
     if (!engine) return;
@@ -1024,15 +1030,24 @@ export default function ChordApp() {
     engine.setDrums(!(tDrums?.mute ?? true)); engine.setBass(!(tBass?.mute ?? true));
     engine.setArpeggios(!(tLead?.mute ?? true)); engine.setNappes(!(tStr?.mute ?? true));
     engine.setPattern(drumPattern); engine.setSig(sig);
-    engine.onHighlight((idx) => setHighlighted(idx));
+    // Pas de surlignage : on n'illumine pas la grille derrière le modal.
+    engine.onHighlight(() => {});
+
+    // La capsule = `count` occurrences identiques (1 mesure = 4 temps en
+    // 4/4) — la durée totale exacte du run, générée mesure par mesure pour
+    // que le générateur-hôte déploie ses variations (fills, breath, appuis).
+    const beatsTotal = beats && beats > 0 ? beats : 4 / chord.time;
+    const count = Math.max(1, Math.round((beatsTotal * chord.time) / 4));
+    const seqChords = Array.from({ length: count }, () => chord);
+    const grille = { titre: 'Session', tempo, chords: seqChords };
 
     setPlaying(true);
-    setStatus('▶ Prévisualisation...'); setStatusColor('text-green-400');
+    setStatus('▶ Génération...'); setStatusColor('text-green-400');
 
-    engine.playChordPreview(chord, beats).then(() => {
-      setPlaying(false); setHighlighted(-1);
+    engine.playGrille(grille, false).then(() => {
+      setPlaying(false);
       if (engineRef.current && !engineRef.current.isPlaying) {
-        setStatus('✅ Arrêté'); setStatusColor('text-gray-400');
+        setStatus('✅ Capsule jouée'); setStatusColor('text-gray-400');
       }
     }).catch((e) => {
       setPlaying(false);
