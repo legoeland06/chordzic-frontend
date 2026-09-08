@@ -1,22 +1,35 @@
 /**
- * ChordGrid — affichage visuel de la grille d'accords.
+ * ChordGrid — affichage visuel de la grille d'accords (mode Live).
  *
- * Chaque accord est affiché sur une ligne avec :
- * - Poignée de drag & drop (↕) pour réordonner
- * - Le chiffrage (ex: "Cm7") avec un code couleur
- * - La durée en temps
- * - Les notes qui composent l'accord
- * - Bouton de suppression
+ * Depuis le 08/09 (demande Eric) : la grille est affichée en CAPSULES
+ * carrées à bords arrondis, côte à côte (flex-wrap), GROUPÉES par la
+ * structure du champ d'édition : chaque balise (<Intro>, <Couplet>,
+ * <Refrain>, <Pont>…) forme un bloc avec son en-tête coloré ; les accords
+ * hors balise forment un bloc sans en-tête. Le regroupement suit la même
+ * grammaire que parseGrille (grilleGroups dans types/chord).
  *
- * L'accord en cours de lecture est surligné (highlighted).
- * Le drag & drop est désactivé pendant la lecture.
+ * Fonctionnalités conservées :
+ * - clic sur une capsule = modal de détail de l'accord ;
+ * - drag & drop = réordonner (désactivé pendant la lecture) ;
+ * - ✕ = supprimer l'accord ;
+ * - l'accord en cours de lecture est surligné (ring ambre) ;
+ * - la durée est affichée (badge compact, libellé complet en title) et les
+ *   notes restent visibles en micro-texte (complètes en title + modal).
+ *
+ * Règle « rien ne doit déborder » (Eric 08/09) : la taille de police du
+ * chiffrage est calculée (capsuleChordFontPx) pour que le chiffrage tienne
+ * TOUJOURS dans sa capsule — une ligne jusqu'à 10 caractères, deux lignes
+ * au-delà ; les notes sont tronquées (…), contenu complet au survol/clic.
  */
-import { memo } from 'react';
-import { GripVertical } from 'lucide-react';
-import { ChordData, durationLabel, getChordColor, getNoteColor } from '../types/chord';
+import { memo, useMemo } from 'react';
+import { ChordData, durationLabel, getChordColor, grilleGroups } from '../types/chord';
+import { capsuleChordFontPx, compactDuration } from '../lib/chordCapsule';
+import { sectionLabel, sectionRgb } from '../lib/grilleSections';
 
 interface ChordGridProps {
   chords: ChordData[];
+  /** Texte brut du champ d'édition — source de la structure (balises). */
+  input: string;
   highlighted: number;        // Index de l'accord en cours (-1 = aucun)
   playing: boolean;
   dragIdx: number | null;     // Index de l'élément en cours de drag
@@ -29,11 +42,107 @@ interface ChordGridProps {
   onDeleteChord: (idx: number) => void;
 }
 
+/** Une capsule d'accord (64×64, bord arrondi) — tout le contenu tient à
+ *  l'intérieur, rien ne déborde. */
+function ChordCapsule({ chord, idx, highlighted, playing, dragIdx, onClickChord, onDragStart, onDragOver, onDrop, onDragEnd, onDeleteChord, groupTag }: {
+  chord: ChordData;
+  idx: number;
+  highlighted: boolean;
+  playing: boolean;
+  dragIdx: boolean;
+  onClickChord: (c: ChordData) => void;
+  onDragStart: () => void;
+  onDragOver: (e: React.DragEvent) => void;
+  onDrop: () => void;
+  onDragEnd: () => void;
+  onDeleteChord: () => void;
+  groupTag: string | null;
+}) {
+  const isSilence = chord.chiffrage === '_';
+  const color = getChordColor(idx);
+  const label = isSilence ? '—' : chord.chiffrage;
+  const fontPx = capsuleChordFontPx(label);
+  const full = isSilence
+    ? `Silence — ${durationLabel(chord.time)}`
+    : `${chord.chiffrage} — ${durationLabel(chord.time)}${chord.notes.length > 0 ? ` · notes : ${chord.notes.join(' ')}` : ''}`;
+
+  return (
+    <div
+      draggable={!playing}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onDragEnd={onDragEnd}
+      onClick={() => !isSilence && onClickChord(chord)}
+      className={`relative w-16 h-16 shrink-0 rounded-xl border flex flex-col items-center justify-center select-none transition-all duration-150 ${
+        highlighted
+          ? 'bg-amber-400/15 ring-2 ring-amber-400/90 border-amber-300/60'
+          : dragIdx
+            ? 'opacity-40 bg-gray-800 border-gray-700'
+            : 'hover:bg-white/[0.04]'
+      } ${!playing ? 'cursor-grab active:cursor-grabbing' : ''}`}
+      style={{
+        backgroundColor: highlighted || dragIdx ? undefined : groupTag ? sectionRgb(groupTag, 0.09) : undefined,
+        borderColor: highlighted ? undefined : getChordColor(idx) + '4d', // 30 % alpha
+      }}
+      title={`${full}${!playing ? ' — glisser pour réordonner' : ''}`}
+    >
+      {/* Durée compacte (badge) — libellé complet dans le title de la capsule */}
+      <span className="absolute top-[3px] left-1.5 text-[7px] font-mono leading-none text-gray-500 pointer-events-none">
+        {compactDuration(chord.time)}
+      </span>
+      {/* Suppression (✕, discret — rouge au survol) */}
+      <button
+        onClick={(e) => { e.stopPropagation(); onDeleteChord(); }}
+        className="absolute top-[1px] right-[2px] w-4 h-4 rounded text-[10px] leading-none text-gray-600 hover:text-red-400 hover:bg-red-950/40 flex items-center justify-center"
+        title="Supprimer cet accord"
+      >
+        ✕
+      </button>
+
+      {/* Chiffrage : police auto pour tenir dans la capsule (2 lignes max
+          pour les très longs chiffrages — jamais de débordement) */}
+      <button
+        onClick={(e) => { e.stopPropagation(); if (!isSilence) onClickChord(chord); }}
+        className={`flex flex-col items-center justify-center min-w-0 max-w-full px-1 bg-transparent border-0 ${isSilence ? 'cursor-default' : 'cursor-pointer'}`}
+        title="Voir les détails"
+      >
+        <span
+          className="font-mono font-bold leading-[1.05] text-center break-words max-w-full"
+          style={{ fontSize: fontPx, color: isSilence ? '#4b5563' : color }}
+        >
+          {label}
+        </span>
+        {chord.notes.length > 0 && (
+          <span className="max-w-full px-0.5 mt-[2px] text-[6.5px] font-mono leading-none text-gray-500 truncate">
+            {chord.notes.join(' ')}
+          </span>
+        )}
+      </button>
+    </div>
+  );
+}
+
 function ChordGrid({
-  chords, highlighted, playing, dragIdx, tempo,
+  chords, input, highlighted, playing, dragIdx, tempo,
   onClickChord, onDragStart, onDragOver, onDrop, onDragEnd, onDeleteChord,
 }: ChordGridProps) {
+  // Blocs ordonnés (par section du champ d'édition). Garde-fou : si le
+  // décompte des indices ne correspond pas à chords (input en cours de
+  // resynchronisation, ex. debounce 300 ms), on replie sur un bloc unique
+  // non groupé — les index restent alors exacts.
+  const groups = useMemo(() => {
+    if (chords.length === 0) return [];
+    const g = grilleGroups(input);
+    const total = g.reduce((a, x) => a + x.indices.length, 0);
+    if (total === chords.length) return g;
+    return [{ tag: null, indices: chords.map((_, i) => i) }];
+  }, [input, chords]);
+
   if (chords.length === 0) return null;
+
+  const tagged = groups.filter(g => g.tag !== null).length;
+  const tagCount: Record<string, number> = {};
 
   return (
     <div className="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
@@ -43,79 +152,63 @@ function ChordGrid({
           📊 Session &nbsp;|&nbsp; {tempo} bpm &nbsp;·&nbsp; {chords.length} accords
           <span className="text-[10px] text-gray-500 ml-3 font-normal">
             ↕ glisser pour réordonner
+            {tagged > 0 && ` · ${tagged} bloc${tagged > 1 ? 's' : ''} de structure`}
           </span>
         </h2>
       </div>
 
-      {/* Liste des accords */}
-      {chords.map((c, idx) => (
-        <div
-          key={idx}
-          draggable={!playing}
-          onDragStart={() => onDragStart(idx)}
-          onDragOver={onDragOver}
-          onDrop={() => onDrop(idx)}
-          onDragEnd={onDragEnd}
-          className={`px-3 py-3 border-b border-gray-800 last:border-0 transition-all duration-200 ${
-            // Surbrillance de l'accord en cours
-            highlighted === idx
-              ? 'bg-gray-700/60 ring-1 ring-blue-500/30'
-              : dragIdx === idx
-                ? 'opacity-40 bg-gray-800'       // Élément déplacé → fantôme
-                : 'hover:bg-gray-800/50'
-          } ${!playing ? 'cursor-grab active:cursor-grabbing' : ''}`}
-        >
-          <div className="flex items-center gap-2">
-            {/* Poignée de drag */}
-            <span className="text-gray-600 shrink-0 select-none">
-              <GripVertical className="w-3.5 h-3.5" />
-            </span>
-
-            {/* Chiffrage de l'accord (cliquable → modal détail) */}
-            <button
-              onClick={() => c.chiffrage !== '_' && onClickChord(c)}
-              className={`w-28 shrink-0 text-left bg-transparent border-0 p-0 ${
-                c.chiffrage === '_' ? 'cursor-default opacity-50' : 'cursor-pointer'
-              }`}
-              title="Voir les détails"
-            >
-              <span className="text-lg font-bold font-mono" style={{ color: getChordColor(idx) }}>
-                {c.chiffrage === '_' ? '—' : c.chiffrage}
-              </span>
-              <span className="text-xs text-gray-500 ml-2">{durationLabel(c.time)}</span>
-            </button>
-
-            {/* Notes de l'accord (pastilles colorées) */}
-            <div className="flex flex-wrap gap-1.5">
-              {c.notes.map((note, ni) => (
-                <span
-                  key={ni}
-                  className="px-2.5 py-1 rounded-md text-xs font-mono font-bold border"
-                  style={{
-                    color: getNoteColor(note),
-                    backgroundColor: 'rgba(40,40,40,0.8)',
-                    borderColor: 'rgba(60,60,60,0.8)',
-                  }}
-                >
-                  {note}
-                </span>
-              ))}
+      {/* Blocs de capsules : une section du champ d'édition = un groupe */}
+      <div className="px-4 py-3">
+        {groups.map((g, gi) => {
+          const tag = g.tag;
+          const isTagged = tag !== null;
+          const occ = isTagged ? (tagCount[tag!] = (tagCount[tag!] ?? 0) + 1) : 0;
+          const label = isTagged ? sectionLabel(tag!, occ) : '';
+          return (
+            <div key={gi} className={`${gi > 0 ? 'mt-4' : ''}`}>
+              {isTagged && (
+                <div className="flex items-center gap-1.5 mb-2">
+                  <span className="w-2 h-2 rounded-full" style={{ background: sectionRgb(tag) }} />
+                  <span
+                    className="text-[10px] font-bold uppercase tracking-wider"
+                    style={{ color: sectionRgb(tag, 0.95) }}
+                  >
+                    {label}
+                  </span>
+                  <span className="text-[9px] text-gray-600 font-mono">
+                    {g.indices.length} accord{g.indices.length > 1 ? 's' : ''}
+                  </span>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {g.indices.map(idx => {
+                  const c = chords[idx];
+                  if (!c) return null; // Garde-fou (index toujours alignés)
+                  return (
+                    <ChordCapsule
+                      key={idx}
+                      chord={c}
+                      idx={idx}
+                      highlighted={highlighted === idx}
+                      playing={playing}
+                      dragIdx={dragIdx === idx}
+                      groupTag={tag}
+                      onClickChord={onClickChord}
+                      onDragStart={() => onDragStart(idx)}
+                      onDragOver={onDragOver}
+                      onDrop={() => onDrop(idx)}
+                      onDragEnd={onDragEnd}
+                      onDeleteChord={() => onDeleteChord(idx)}
+                    />
+                  );
+                })}
+              </div>
             </div>
-
-            {/* Bouton de suppression */}
-            <button
-              onClick={() => onDeleteChord(idx)}
-              className="ml-auto text-gray-600 hover:text-red-400 transition-colors shrink-0"
-              title="Supprimer cet accord"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      ))}
+          );
+        })}
+      </div>
     </div>
   );
 }
-
 
 export default memo(ChordGrid);

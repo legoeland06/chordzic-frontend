@@ -36,6 +36,7 @@ import { getClickSig } from '../lib/clickPrefs';
 import { beatsPerBarOf } from '../lib/grilleDoc';
 import { wrapLoopPositionSec, locBeatToMes, locMesToBeat, computeStartBeats, laneTop } from '../lib/navPosition';
 import { parseRepeat } from '../types/chord';
+import { moveChord } from '../lib/grilleInput';
 import { PIANO_KEYBOARD_WIDTH, DEFAULT_SNAP_UNIT, SNAP_UNITS, snapToGrid } from '../lib/pianoRollTypes';
 import type { PianoNote } from '../lib/pianoRollTypes';
 import type { RecognizedChord } from '../lib/chordRecognition';
@@ -711,6 +712,9 @@ export default function DawView({
   }, [renderInstruments]);
   /** Index de la piste en cours de drag (réordonnancement des lanes). */
   const [dragTrackIdx, setDragTrackIdx] = useState<number | null>(null);
+  /** Index de la piste AUDIO en cours de drag (réordonnancement, comme les
+   *  pistes MIDI — demande Eric 08/09). */
+  const [dragAudioIdx, setDragAudioIdx] = useState<number | null>(null);
   /** Signature du dernier rendu : si le contenu change → re-rendu au Play. */
   const renderSigRef = useRef('');
   /** Signature de la config du clic au moment du dernier rendu. */
@@ -1287,6 +1291,18 @@ export default function DawView({
     if (audioBeforeRef.current !== null) return;
     onAudioRedo();
   }, [onAudioRedo]);
+
+  /** Réordonne les pistes AUDIO (drag & drop des lanes, panneau des pistes)
+   * — même logique que les pistes MIDI : l'ordre du tableau est partagé par
+   * le panneau des pistes, les lanes et le mixeur. Geste d'édition : undo/
+   * redo audio (Ctrl+Z) le couvre comme les autres manipulations. */
+  const reorderAudioTracks = useCallback((from: number, to: number) => {
+    const cur = audioTracksRef.current;
+    if (from === to || from < 0 || to < 0 || from >= cur.length || to >= cur.length) return;
+    audioEditStart();
+    commitAudioTracks(moveChord(cur, from, to));
+    audioEditEnd();
+  }, [audioEditStart, commitAudioTracks, audioEditEnd]);
 
   // Raccourcis clavier UNDO/REDO audio : Ctrl+Z / Ctrl+Maj+Z / Ctrl+Y.
   // Ignorés quand une piste MIDI est agrandie ou un Piano Roll modal ouvert
@@ -2837,15 +2853,32 @@ const REC_COUNTDOWN_BEATS = 4;
                 Aucune piste — utilisez « ➕ Piste » pour en créer une.
               </div>
             )}
-            {/* Pistes AUDIO — à la suite des pistes MIDI (mêmes lanes) */}
-            {audioTracks.map(t => {
+            {/* Pistes AUDIO — à la suite des pistes MIDI (mêmes lanes).
+                Drag & drop de réordonnancement comme les pistes MIDI
+                (demande Eric 08/09). */}
+            {audioTracks.map((t, i) => {
               const armed = audioRecTarget === t.id && audioRecState !== 'off';
               const busyOther = audioRecState !== 'off' && !armed;
+              const isDragging = dragAudioIdx === i;
               return (
                 <div
                   key={t.id}
-                  className="flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[#0a1016] select-none group"
+                  draggable
+                  onDragStart={(e) => {
+                    setDragAudioIdx(i);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                  onDragEnter={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragAudioIdx !== null && dragAudioIdx !== i) reorderAudioTracks(dragAudioIdx, i);
+                    setDragAudioIdx(null);
+                  }}
+                  onDragEnd={() => setDragAudioIdx(null)}
+                  className={`flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[#0a1016] select-none group ${isDragging ? 'opacity-40' : ''}`}
                   style={{ height: AUDIO_LANE_H }}
+                  title="Glisser pour réordonner la piste audio (mixeur et lanes synchronisés)"
                 >
                   {/* REC ↔ STOP alterné (ergonomie : le même bouton) */}
                   <button

@@ -14,6 +14,9 @@
  */
 import { jsPDF } from 'jspdf';
 import { parseGrille, sectionContent } from '../types/chord';
+// Couleurs de rubriques partagées avec ChordGrid (module léger, sans jsPDF).
+import { SECTION_COLORS } from './grilleSections';
+export { SECTION_COLORS };
 
 export interface GrillePdfMeta {
   /** Nom du projet (repli si pas de balise <Titre>). */
@@ -81,18 +84,7 @@ const PAGE_W = 210;
 const PAGE_H = 297;
 const MARGIN = 20;
 
-/** Couleur de RUBRIQUE par type de section (demande Eric : les couplets,
- *  refrains et intros doivent se distinguer pour une meilleure lecture).
- *  Teintes foncées, lisibles sur blanc, harmonieuses entre elles. */
-export const SECTION_COLORS: Record<string, [number, number, number]> = {
-  Intro: [37, 63, 140],      // bleu nuit
-  Couplet: [20, 83, 45],     // vert forêt
-  Refrain: [107, 33, 168],   // violet prune
-  Pont: [176, 88, 14],       // orange brûlé
-  Lyrics: [13, 95, 100],     // bleu pétrole
-};
-
-/** Version éclaircie d'une couleur (pour la fine ligne sous les titres). */
+/** Version éclaircie d'une couleur RGB (pour la fine ligne sous les titres). */
 function lighten(c: [number, number, number], t: number): [number, number, number] {
   return [
     Math.round(c[0] + (255 - c[0]) * t),

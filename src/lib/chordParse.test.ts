@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CHORD_SECTION_TAGS,
   durationLabel,
+  grilleGroups,
   isCommentLine,
   parseChord,
   parseGrille,
@@ -238,5 +239,62 @@ describe('balises de structure <...> — ignorées + sections (demande Eric)', (
 
   it('stripSectionTags retire les balises (mélangées aux accords)', () => {
     expect(stripSectionTags('<Intro> 4:Cm7 </Intro>').trim()).toBe('4:Cm7');
+  });
+});
+
+describe('grilleGroups — blocs d’accords par structure (capsules mode Live)', () => {
+  it('sans balise : un seul bloc hors balise, indices alignés sur chords', () => {
+    const input = '4:C 4:G 2:Am 2:F';
+    expect(grilleGroups(input)).toEqual([{ tag: null, indices: [0, 1, 2, 3] }]);
+    expect(parseGrille(input).chords).toHaveLength(4);
+  });
+
+  it('découpe les accords par section dans l’ordre (balises sur lignes seules)', () => {
+    const input = '<Intro>\n4:C\n</Intro>\n<Couplet>\n4:F 4:G\n</Couplet>\n<Refrain>\n4:Am 4:Dm 4:G 4:C\n</Refrain>\n4:E7';
+    expect(grilleGroups(input)).toEqual([
+      { tag: 'Intro', indices: [0] },
+      { tag: 'Couplet', indices: [1, 2] },
+      { tag: 'Refrain', indices: [3, 4, 5, 6] },
+      { tag: null, indices: [7] },
+    ]);
+    expect(parseGrille(input).chords).toHaveLength(8);
+  });
+
+  it('les lignes AVEC balise ne produisent jamais d’accords (même grammaire que parseGrille)', () => {
+    const input = '<Intro> 4:Cm7 2:F\n4:G7 4:C </Intro>';
+    expect(parseGrille(input).chords).toHaveLength(0);
+    expect(grilleGroups(input)).toEqual([]);
+  });
+
+  it('compte les répétitions xN comme parseGrille les éclate', () => {
+    const input = '<Couplet>\n2:Cm7x3 2:F\n</Couplet>';
+    expect(parseGrille(input).chords).toHaveLength(4);
+    expect(grilleGroups(input)).toEqual([{ tag: 'Couplet', indices: [0, 1, 2, 3] }]);
+  });
+
+  it('ignore les commentaires ** (y compris dans une section)', () => {
+    const input = '** Paroles libres\n<Couplet>\n** Dans la section\n4:F\n</Couplet>';
+    expect(grilleGroups(input)).toEqual([{ tag: 'Couplet', indices: [0] }]);
+  });
+
+  it('fusionne les lignes d’accords consécutives d’un même contexte', () => {
+    const input = '4:C\n4:G\n<Refrain>\n4:Am\n4:F\n</Refrain>';
+    expect(grilleGroups(input)).toEqual([
+      { tag: null, indices: [0, 1] },
+      { tag: 'Refrain', indices: [2, 3] },
+    ]);
+  });
+
+  it('omet les blocs vides (balises sans accords) et gère les sections répétées', () => {
+    const input = '<Intro>\n</Intro>\n<Couplet>\n4:C\n</Couplet>\n<Lyrics>\n** paroles seulement\n</Lyrics>\n<Couplet>\n4:F\n</Couplet>';
+    expect(grilleGroups(input)).toEqual([
+      { tag: 'Couplet', indices: [0] },
+      { tag: 'Couplet', indices: [1] },
+    ]);
+    expect(parseGrille(input).chords).toHaveLength(2);
+  });
+
+  it('une balise sans fermeture reste ouverte jusqu’au bout', () => {
+    expect(grilleGroups('<Pont>\n4:G7 4:C')).toEqual([{ tag: 'Pont', indices: [0, 1] }]);
   });
 });

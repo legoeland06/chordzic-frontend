@@ -418,6 +418,62 @@ export function parseRepeat(token: string): { base: string; repeat: number } {
   return { base: token, repeat: 1 };
 }
 
+// ─── Groupes d'accords pour l'affichage (mode Live, demandé Eric 08/09) ──
+
+/** Un bloc d'accords pour l'affichage groupé en capsules : même section de
+ *  structure (tag non null, ex. « Couplet ») ou accords HORS balise
+ *  (tag null). Les indices correspondent 1:1 à GrilleData.chords. */
+export interface GrilleChordGroup {
+  tag: string | null;
+  /** Index GLOBAUX (dans GrilleData.chords) des accords du bloc, ordre. */
+  indices: number[];
+}
+
+/** Découpe les accords d'une grille en blocs ordonnés selon la structure du
+ *  champ d'édition (balises <Intro>/<Couplet>/<Refrain>/<Pont>…) — MÊME
+ *  grammaire ligne par ligne que parseGrille : les lignes avec balise(s) ne
+ *  produisent AUCUN accord (leur texte n'est que le contenu de section) ;
+ *  les lignes d'accords alimentent le bloc courant (section ouverte, sinon
+ *  bloc hors balise). Les répétitions « xN » comptent pour N accords.
+ *  Les blocs SANS accord sont omis. Le total des indices doit être égal à
+ *  chords.length — l'appelant vérifie et replie sur un bloc unique sinon. */
+export function grilleGroups(input: string): GrilleChordGroup[] {
+  const groups: GrilleChordGroup[] = [];
+  let current: GrilleChordGroup | null = null;
+  let accIdx = 0;
+  const flush = () => {
+    if (current && current.indices.length > 0) groups.push(current);
+    current = null;
+  };
+  for (const rawLine of input.split('\n')) {
+    const line = rawLine.trim();
+    if (!line || isCommentLine(line)) continue;
+    // Ligne avec balise(s) = ligne de STRUCTURE (jamais d'accords dessus).
+    if (/<\/?[A-Za-z][A-Za-z0-9]*>/.test(line)) {
+      const segRe = /<(\/?)([A-Za-z][A-Za-z0-9]*)>|([^<]+)/g;
+      let m: RegExpExecArray | null;
+      while ((m = segRe.exec(line)) !== null) {
+        if (m[0].startsWith('<')) {
+          if (m[1] === '/') flush();
+          else { flush(); current = { tag: m[2], indices: [] }; }
+        }
+        // Texte entre balises d'une même ligne : contenu de section, pas des
+        // accords (parseGrille ne les parse pas non plus).
+      }
+      continue;
+    }
+    // Ligne d'accords : alimente le bloc courant (ou en ouvre un hors balise).
+    if (current === null) current = { tag: null, indices: [] };
+    for (const p of line.split(/\s+/)) {
+      if (!p) continue;
+      const { repeat } = parseRepeat(p);
+      for (let k = 0; k < repeat; k++) { current.indices.push(accIdx); accIdx += 1; }
+    }
+  }
+  flush();
+  return groups;
+}
+
 /** Figures rythmiques pour la notation de durée (N = diviseur de la mesure).
  * Dans une mesure de 4 temps : 1 = ronde (4 t), 2 = blanche (2 t),
  * 4 = noire (1 t), 6 = triolet de noire (2/3 t), 8 = croche (1/2 t),

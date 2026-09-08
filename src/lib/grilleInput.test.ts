@@ -46,3 +46,28 @@ describe('moveChord', () => {
     expect(moveChord(chords, 0, 99)).toBe(chords);
   });
 });
+
+describe('moveChord appliqué aux PISTES AUDIO (drag & drop DawView, 08/09)', () => {
+  const tracks = [
+    { id: 'a1', name: 'Piano REC', clips: [1] },
+    { id: 'a2', name: 'Voix', clips: [] },
+    { id: 'a3', name: 'Batterie', clips: [2, 3] },
+  ];
+
+  it('déplace une piste audio vers le haut (avec ses clips)', () => {
+    const next = moveChord(tracks, 2, 0);
+    expect(next.map(t => t.id)).toEqual(['a3', 'a1', 'a2']);
+    expect(next[0].clips).toEqual([2, 3]); // la piste garde son contenu
+  });
+
+  it('déplace une piste audio vers le bas', () => {
+    const next = moveChord(tracks, 0, 1);
+    expect(next.map(t => t.name)).toEqual(['Voix', 'Piano REC', 'Batterie']);
+  });
+
+  it('ne mute ni le tableau ni les pistes d’origine', () => {
+    const next = moveChord(tracks, 0, 2);
+    expect(next).not.toBe(tracks);
+    expect(tracks.map(t => t.id)).toEqual(['a1', 'a2', 'a3']);
+  });
+});

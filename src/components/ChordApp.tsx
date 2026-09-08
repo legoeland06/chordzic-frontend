@@ -1974,7 +1974,7 @@ export default function ChordApp() {
         <ProgressBar chords={chords} highlighted={highlighted} playing={playing} currentBeat={currentBeat} tempo={tempo} />
 
         <ChordGrid
-          chords={chords} highlighted={highlighted} playing={playing} dragIdx={dragIdx} tempo={tempo}
+          chords={chords} input={input} highlighted={highlighted} playing={playing} dragIdx={dragIdx} tempo={tempo}
           onClickChord={setSelectedChord}
           onDragStart={handleDragStart} onDragOver={handleDragOver}
           onDrop={handleDrop} onDragEnd={() => setDragIdx(null)}
