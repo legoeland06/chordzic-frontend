@@ -1231,9 +1231,19 @@ export default function ChordApp() {
 
   const handleDeleteSave = async (id: string) => {
     try {
-      await fetch(`${API_BASE}/grilles/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      // ⚠️ La liste renvoie `file` AVEC l'extension (« grille.json ») ; le
+      // backend sanitise le nom du chemin (le point deviendrait « _ ») →
+      // retirer l'extension AVANT l'appel, comme le GET (fileNameOf). Sans
+      // ça, le DELETE cherchait « grille_json.json » → 404 → le fichier
+      // restait (bug signalé par Eric 08/09 : « le fichier est toujours là »).
+      const safe = id.replace(/\.json$/i, '');
+      const res = await fetch(`${API_BASE}/grilles/${encodeURIComponent(safe)}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       await refreshGrilles();
-    } catch { /* silencieux */ }
+      setStatus('🗑️ Grille supprimée'); setStatusColor('text-amber-300');
+    } catch {
+      setStatus('❌ Suppression impossible (serveur)'); setStatusColor('text-red-400');
+    }
   };
 
   /** Ouvre le modal Load — la liste serveur est rafraîchie à chaque
