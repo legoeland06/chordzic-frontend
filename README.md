@@ -184,6 +184,9 @@ Données pures : `src/lib/graphChordData.ts` (24 triades, familles,
 simulation : `src/components/GraphChord.tsx` (forces maison zéro-dépendance,
 liens en courbes de Bézier, zoom/pan interpolés).
 
+![GraphChord — graphe des 24 triades et variantes](screenshots/chordGrapheExtends.png)
+*GraphChord : le réseau des triades, variantes au premier plan (ambre) après un rollUp*
+
 ### 📱 Mode Navig. (vue DAW)
 - Panneau supérieur **🎹 Piano / 🎚 Mixer** (rétractable) : le même LivePiano y insère l'accord
   reconnu en **notes** dans la piste cible (celle dont le Piano Roll intégré est ouvert),

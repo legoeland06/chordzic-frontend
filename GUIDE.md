@@ -143,6 +143,9 @@ plan ; **clic** = insertion dans la grille. **Survol > 4 s** = pré-écoute de
 l'accord en boucle (4 mesures, arrangement complet) ; sortez du nœud pour
 arrêter.
 
+![GraphChord — graphe des triades et variantes](screenshots/chordGrapheExtends.png)
+*GraphChord : variantes d'une triade au premier plan (ambre) après un rollUp à la molette*
+
 ---
 
 ## 7. Mode Navig — la vue DAW
