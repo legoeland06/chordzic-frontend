@@ -24,7 +24,32 @@
 import { memo, useMemo } from 'react';
 import { ChordData, durationLabel, getChordColor, grilleGroups } from '../types/chord';
 import { capsuleChordFontPx, compactDuration } from '../lib/chordCapsule';
-import { sectionBorderRgb, sectionLabel, sectionRgb, sectionTextRgb } from '../lib/grilleSections';
+import { sectionLabel } from '../lib/grilleSections';
+
+/** Palette des GROUPES quand la structure est claire (au moins une balise) :
+ *  chaque bloc (<Couplet> 1, <Refrain>, <Couplet> 2…) a sa propre couleur,
+ *  partagée par tous ses accords — deux groupes sont toujours distincts,
+ *  même avec le même tag (demande Eric 08/09). Teintes vives (fond sombre). */
+const GROUP_COLORS = [
+  '#5eead4', // teal clair
+  '#fbbf24', // ambre
+  '#a78bfa', // violet clair
+  '#f87171', // rouge clair
+  '#34d399', // émeraude
+  '#60a5fa', // bleu
+  '#f472b6', // rose
+  '#fb923c', // orange
+  '#4ade80', // vert
+  '#e879f9', // fuchsia
+];
+
+/** Convertit une couleur hex #rrggbb en rgba() (fond de capsule, bordure). */
+function hexToRgba(hex: string, alpha: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
 
 interface ChordGridProps {
   chords: ChordData[];
@@ -44,7 +69,7 @@ interface ChordGridProps {
 
 /** Une capsule d'accord (64×64, bord arrondi) — tout le contenu tient à
  *  l'intérieur, rien ne déborde. */
-function ChordCapsule({ chord, idx, highlighted, playing, dragIdx, onClickChord, onDragStart, onDragOver, onDrop, onDragEnd, onDeleteChord, groupTag }: {
+function ChordCapsule({ chord, idx, highlighted, playing, dragIdx, onClickChord, onDragStart, onDragOver, onDrop, onDragEnd, onDeleteChord, groupColor }: {
   chord: ChordData;
   idx: number;
   highlighted: boolean;
@@ -56,13 +81,12 @@ function ChordCapsule({ chord, idx, highlighted, playing, dragIdx, onClickChord,
   onDrop: () => void;
   onDragEnd: () => void;
   onDeleteChord: () => void;
-  groupTag: string | null;
+  groupColor: string | null;
 }) {
   const isSilence = chord.chiffrage === '_';
-  // Couleur : quand la structure est claire (capsule dans une balise), TOUS
-  // les accords du groupe suivent la couleur de leur balise (demande Eric
-  // 08/09) ; hors balise (ou grille sans balises) : palette cyclique.
-  const color = isSilence ? '#4b5563' : groupTag ? sectionTextRgb(groupTag) : getChordColor(idx);
+  // Couleur : en structure claire, TOUS les accords du groupe partagent la
+  // couleur du bloc ; sinon (grille libre) palette cyclique par accord.
+  const color = isSilence ? '#4b5563' : groupColor ?? getChordColor(idx);
   const label = isSilence ? '—' : chord.chiffrage;
   const fontPx = capsuleChordFontPx(label);
   const full = isSilence
@@ -85,8 +109,8 @@ function ChordCapsule({ chord, idx, highlighted, playing, dragIdx, onClickChord,
             : 'hover:bg-white/[0.04]'
       } ${!playing ? 'cursor-grab active:cursor-grabbing' : ''}`}
       style={{
-        backgroundColor: highlighted || dragIdx ? undefined : groupTag ? sectionRgb(groupTag, 0.09) : undefined,
-        borderColor: highlighted ? undefined : groupTag ? sectionBorderRgb(groupTag) : getChordColor(idx) + '4d', // 30 % alpha
+        backgroundColor: highlighted || dragIdx ? undefined : groupColor ? hexToRgba(groupColor, 0.08) : undefined,
+        borderColor: highlighted ? undefined : groupColor ? hexToRgba(groupColor, 0.5) : getChordColor(idx) + '4d', // 30 % alpha
       }}
       title={`${full}${!playing ? ' — glisser pour réordonner' : ''}`}
     >
@@ -145,6 +169,10 @@ function ChordGrid({
   if (chords.length === 0) return null;
 
   const tagged = groups.filter(g => g.tag !== null).length;
+  // « Structure claire » = au moins une balise : chaque GROUPE reçoit alors
+  // une couleur propre (deux couplets ≠ deux couleurs) — les accords d'un
+  // même bloc la partagent. Sans balise : palette cyclique par accord.
+  const structured = tagged > 0;
   const tagCount: Record<string, number> = {};
 
   return (
@@ -167,14 +195,15 @@ function ChordGrid({
           const isTagged = tag !== null;
           const occ = isTagged ? (tagCount[tag!] = (tagCount[tag!] ?? 0) + 1) : 0;
           const label = isTagged ? sectionLabel(tag!, occ) : '';
+          const groupColor = structured ? GROUP_COLORS[gi % GROUP_COLORS.length] : null;
           return (
             <div key={gi} className={`${gi > 0 ? 'mt-4' : ''}`}>
               {isTagged && (
                 <div className="flex items-center gap-1.5 mb-2">
-                  <span className="w-2 h-2 rounded-full" style={{ background: sectionTextRgb(tag) }} />
+                  <span className="w-2 h-2 rounded-full" style={{ background: groupColor! }} />
                   <span
                     className="text-[10px] font-bold uppercase tracking-wider"
-                    style={{ color: sectionTextRgb(tag) }}
+                    style={{ color: groupColor! }}
                   >
                     {label}
                   </span>
@@ -195,7 +224,7 @@ function ChordGrid({
                       highlighted={highlighted === idx}
                       playing={playing}
                       dragIdx={dragIdx === idx}
-                      groupTag={tag}
+                      groupColor={groupColor}
                       onClickChord={onClickChord}
                       onDragStart={() => onDragStart(idx)}
                       onDragOver={onDragOver}

@@ -184,18 +184,19 @@ describe('<ChordGrid /> — capsules groupées par structure', () => {
     expect(texts).toEqual(['C', 'G', 'F']);
   });
 
-  it('avec balises : les accords suivent la couleur de LEUR balise (même tag = même couleur)', () => {
+  it('avec balises : chaque GROUPE a sa couleur — Couplet 1 ≠ Couplet 2, les accords d’un même bloc la partagent', () => {
     renderGrid({
       input: '<Couplet>\n4:C 4:G\n</Couplet>\n<Refrain>\n4:Am 4:F\n</Refrain>\n<Couplet>\n4:Dm\n</Couplet>',
     });
     const spans = chordSpans();
     const colorOf = (i: number) => spans[i].style.color;
-    // Couplet 1 : C et G identiques ; Refrain : Am et F identiques ;
-    // Couplet 2 (Dm) = même couleur que le Couplet 1.
-    expect(colorOf(0)).toBe(colorOf(1));
-    expect(colorOf(2)).toBe(colorOf(3));
-    expect(colorOf(0)).toBe(colorOf(4));
-    expect(colorOf(0)).not.toBe(colorOf(2));
+    // Même bloc → même couleur
+    expect(colorOf(0)).toBe(colorOf(1)); // Couplet 1 : C et G
+    expect(colorOf(2)).toBe(colorOf(3)); // Refrain : Am et F
+    // Blocs différents → couleurs différentes (même tag compris)
+    expect(colorOf(0)).not.toBe(colorOf(2)); // Couplet ≠ Refrain
+    expect(colorOf(0)).not.toBe(colorOf(4)); // Couplet 1 ≠ Couplet 2
+    expect(colorOf(2)).not.toBe(colorOf(4)); // Refrain ≠ Couplet 2
     expect(colorOf(0)).toMatch(/^rgb\(/);
   });
 
