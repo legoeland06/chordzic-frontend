@@ -38,6 +38,22 @@ export function lightenSection(tag: string | null, t: number): [number, number, 
   ];
 }
 
+/** Couleur TEXTE d'une section sur fond sombre (mode Live) : la teinte de
+ *  rubrique éclaircie à ~65 % — les accords d'un même tag partagent cette
+ *  couleur (demande Eric 08/09 : « les accords suivent la couleur de la
+ *  balise »). Lisible, tout en gardant l'identité de la rubrique. */
+export function sectionTextRgb(tag: string | null): string {
+  const [r, g, b] = lightenSection(tag, 0.65);
+  return `rgb(${r},${g},${b})`;
+}
+
+/** Couleur de BORDURE d'une section sur fond sombre (mode Live) : teinte
+ *  éclaircie à ~40 %, légèrement translucide. */
+export function sectionBorderRgb(tag: string | null, alpha = 0.55): string {
+  const [r, g, b] = lightenSection(tag, 0.4);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
 /** Libellé d'en-tête de groupe pour l'affichage (ex. « Couplet »), avec un
  *  numéro d'occurrence quand le même tag revient en blocs séparés. */
 export function sectionLabel(tag: string, occurrence: number): string {

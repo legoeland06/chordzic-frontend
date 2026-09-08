@@ -24,7 +24,7 @@
 import { memo, useMemo } from 'react';
 import { ChordData, durationLabel, getChordColor, grilleGroups } from '../types/chord';
 import { capsuleChordFontPx, compactDuration } from '../lib/chordCapsule';
-import { sectionLabel, sectionRgb } from '../lib/grilleSections';
+import { sectionBorderRgb, sectionLabel, sectionRgb, sectionTextRgb } from '../lib/grilleSections';
 
 interface ChordGridProps {
   chords: ChordData[];
@@ -59,7 +59,10 @@ function ChordCapsule({ chord, idx, highlighted, playing, dragIdx, onClickChord,
   groupTag: string | null;
 }) {
   const isSilence = chord.chiffrage === '_';
-  const color = getChordColor(idx);
+  // Couleur : quand la structure est claire (capsule dans une balise), TOUS
+  // les accords du groupe suivent la couleur de leur balise (demande Eric
+  // 08/09) ; hors balise (ou grille sans balises) : palette cyclique.
+  const color = isSilence ? '#4b5563' : groupTag ? sectionTextRgb(groupTag) : getChordColor(idx);
   const label = isSilence ? '—' : chord.chiffrage;
   const fontPx = capsuleChordFontPx(label);
   const full = isSilence
@@ -83,7 +86,7 @@ function ChordCapsule({ chord, idx, highlighted, playing, dragIdx, onClickChord,
       } ${!playing ? 'cursor-grab active:cursor-grabbing' : ''}`}
       style={{
         backgroundColor: highlighted || dragIdx ? undefined : groupTag ? sectionRgb(groupTag, 0.09) : undefined,
-        borderColor: highlighted ? undefined : getChordColor(idx) + '4d', // 30 % alpha
+        borderColor: highlighted ? undefined : groupTag ? sectionBorderRgb(groupTag) : getChordColor(idx) + '4d', // 30 % alpha
       }}
       title={`${full}${!playing ? ' — glisser pour réordonner' : ''}`}
     >
@@ -109,7 +112,7 @@ function ChordCapsule({ chord, idx, highlighted, playing, dragIdx, onClickChord,
       >
         <span
           className="font-mono font-bold leading-[1.05] text-center break-words max-w-full"
-          style={{ fontSize: fontPx, color: isSilence ? '#4b5563' : color }}
+          style={{ fontSize: fontPx, color }}
         >
           {label}
         </span>
@@ -168,10 +171,10 @@ function ChordGrid({
             <div key={gi} className={`${gi > 0 ? 'mt-4' : ''}`}>
               {isTagged && (
                 <div className="flex items-center gap-1.5 mb-2">
-                  <span className="w-2 h-2 rounded-full" style={{ background: sectionRgb(tag) }} />
+                  <span className="w-2 h-2 rounded-full" style={{ background: sectionTextRgb(tag) }} />
                   <span
                     className="text-[10px] font-bold uppercase tracking-wider"
-                    style={{ color: sectionRgb(tag, 0.95) }}
+                    style={{ color: sectionTextRgb(tag) }}
                   >
                     {label}
                   </span>

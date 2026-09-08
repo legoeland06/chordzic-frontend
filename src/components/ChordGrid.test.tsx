@@ -183,4 +183,26 @@ describe('<ChordGrid /> — capsules groupées par structure', () => {
     const texts = chordSpans().map(s => s.textContent);
     expect(texts).toEqual(['C', 'G', 'F']);
   });
+
+  it('avec balises : les accords suivent la couleur de LEUR balise (même tag = même couleur)', () => {
+    renderGrid({
+      input: '<Couplet>\n4:C 4:G\n</Couplet>\n<Refrain>\n4:Am 4:F\n</Refrain>\n<Couplet>\n4:Dm\n</Couplet>',
+    });
+    const spans = chordSpans();
+    const colorOf = (i: number) => spans[i].style.color;
+    // Couplet 1 : C et G identiques ; Refrain : Am et F identiques ;
+    // Couplet 2 (Dm) = même couleur que le Couplet 1.
+    expect(colorOf(0)).toBe(colorOf(1));
+    expect(colorOf(2)).toBe(colorOf(3));
+    expect(colorOf(0)).toBe(colorOf(4));
+    expect(colorOf(0)).not.toBe(colorOf(2));
+    expect(colorOf(0)).toMatch(/^rgb\(/);
+  });
+
+  it('sans balise : palette cyclique (chaque accord sa couleur)', () => {
+    renderGrid({ input: '4:C 4:G 4:Am' });
+    const spans = chordSpans();
+    const colors = spans.map(s => s.style.color);
+    expect(new Set(colors).size).toBe(3);
+  });
 });
