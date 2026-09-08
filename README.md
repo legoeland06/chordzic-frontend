@@ -34,7 +34,7 @@ passe en « ⏳ chargement… » ; en cas de problème (FluidSynth non branché,
 preset introuvable…) il affiche « ⚠️ » + le message, et un clic rouvre le
 sélecteur pour réessayer.
 
-![LivePiano — Do majeur illuminé, fondamentales à l'octave en basse](screenshots/livepiano.png)
+![LivePiano — Do majeur illuminé, fondamentales à l'octave en basse](screenshots/livePiano.png)
 *LivePiano : accord de Do majeur illuminé (C4·E4·G4), fondamentales C2·C3 à l'octave en basse*
 
 ### 🎸 Mode Live (saisie d'accords + piano)
@@ -91,6 +91,12 @@ arrondis) côte à côte, **groupées par la structure du champ d'édition** :
   (`src/lib/grilleInput.ts`), groupage `grilleGroups` (`src/types/chord.ts`),
   fusion/largeurs `sameRun`/`runBounds`/`capsuleWidthPx`
   (`src/lib/chordCapsule.ts`).
+
+![ChordPanel — grille en capsules + clavier (mode Live)](screenshots/pianoKeyboard_chordPanel.png)
+*Le chordPanel (mode Live) : grille d'accords en capsules et piano cliquable*
+
+![Modal de détail d'un accord](screenshots/chordDetails.png)
+*Modal de détail : propriétés, durée de la capsule, clavier, notes — « ▶ Jouer » génère la capsule entière*
 
 ### 📝 Champ d'édition des accords — commentaires, balises & complétion
 
@@ -203,10 +209,19 @@ liens en courbes de Bézier, zoom/pan interpolés).
 ![Table de mixage en mode Navigateur](screenshots/controlPanel_tableMixage_modeNavig.png)
 *Table de mixage (mode Navigateur)*
 
+![Panneau des pistes (mode Navig)](screenshots/trackPanel.png)
+*Panneau des pistes : pistes MIDI + pistes audio (REC ●), réordonnables au drag*
+
+![Piano Roll intégré (mode Navig)](screenshots/pianoRollIntegre.png)
+*Piano Roll intégré d'une piste — édition des notes dans la lane agrandie*
+
 ### 🎛️ Sélecteur d'instruments (moteur live + rendu par piste)
 
 Le bouton **🎛️** (barre du transport Navig, surligné dès qu'un instrument ou le
 moteur live est actif) ouvre le sélecteur complet :
+
+![Sélecteur d'instruments (moteur live)](screenshots/instrumentChecker.png)
+*Sélecteur d'instruments : moteur live (Roland / Surge / FluidSynth) et rendu par piste*
 
 **🎹 Ce que tu entends en jouant** — le **moteur live**, 3 sources en un clic :
 - 🔌 **Roland GM** (thru MIDI, son interne du piano — défaut)
@@ -429,6 +444,15 @@ UI `src/components/AudioClipEditor.tsx` ; worklet servi :
 
 - Bouton ❓ → **HelpModal** : documentation utilisateur complète (recherchable), **lecture
   vocale des rubriques à voix haute** (bouton 🔊, synthèse Piper locale)
+
+![HelpModal — sommaire des rubriques](screenshots/helpmodal.png)
+*HelpModal : sommaire cliquable + recherche plein texte*
+
+![HelpModal — rubrique Capsules & structure](screenshots/helpmodal-capsules.png)
+*Rubrique « 🧱 Capsules & structure » : capsules groupées par balises, largeurs ∝ durée, sections ×N*
+
+![HelpModal — recherche filtrée](screenshots/helpmodal-recherche.png)
+*Recherche : « capsules » ne garde que les rubriques pertinentes*
 
 ---
 
