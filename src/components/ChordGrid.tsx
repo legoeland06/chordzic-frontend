@@ -178,11 +178,9 @@ function ChordGrid({
   // même bloc la partagent. Sans balise : palette cyclique par accord.
   const structured = tagged > 0;
   // Groupe contenant l'accord en cours de drag (−1 si aucun drag) : sert à
-  // restreindre le drop au bloc d'origine.
-  const dragGroup = useMemo(() => {
-    if (dragIdx === null) return -1;
-    return groups.findIndex(g => g.indices.includes(dragIdx));
-  }, [groups, dragIdx]);
+  // restreindre le drop au bloc d'origine. Calcul direct (pas de hook — le
+  // composant peut rendre null avant, l'ordre des hooks doit rester stable).
+  const dragGroup = dragIdx === null ? -1 : groups.findIndex(g => g.indices.includes(dragIdx));
   const tagCount: Record<string, number> = {};
 
   return (

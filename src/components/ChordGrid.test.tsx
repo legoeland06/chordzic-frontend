@@ -234,6 +234,24 @@ describe('<ChordGrid /> — capsules groupées par structure', () => {
     expect(onDrop).toHaveBeenCalledTimes(1);
   });
 
+  it('grille vide → grille remplie : pas de crash (ordre des hooks stable)', () => {
+    // Régression 08/09 (écran noir) : le composant rend null quand chords est
+    // vide ; les hooks appelés ensuite devaient rester stables entre renders.
+    const root = createRoot(document.body);
+    const base = {
+      highlighted: -1, playing: false, dragIdx: null, tempo: 100,
+      onClickChord: vi.fn(), onDragStart: vi.fn(), onDragOver: vi.fn(),
+      onDrop: vi.fn(), onDragEnd: vi.fn(), onDeleteChord: vi.fn(),
+    };
+    act(() => { root.render(<ChordGrid chords={[]} input="" {...base} />); });
+    expect(capsules()).toHaveLength(0);
+    act(() => {
+      root.render(<ChordGrid chords={parseGrille('4:C 4:G').chords} input="4:C 4:G" {...base} />);
+    });
+    expect(capsules()).toHaveLength(2);
+    act(() => { root.unmount(); });
+  });
+
   it('sans structure (un seul bloc), le drop reste global', () => {
     const onDrop = vi.fn();
     renderGrid({ input: '4:C 4:G 4:Am', dragIdx: 0, onDrop });
