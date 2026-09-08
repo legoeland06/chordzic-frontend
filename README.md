@@ -151,6 +151,9 @@ lisible, grosses polices aux traits fins :
 Génération vectorielle **jsPDF** (`src/lib/grillePdf.ts` — `classifyLine`,
 `buildPdfSections` purs et testés).
 
+
+![Export PDF d'une grille (WalkingOnMyFeets)](screenshots/pdfExportGrille.png)
+*PDF de présentation : titre, métadonnées, rubriques colorées par section (Intro, Couplets, Refrains)*
 ### 🕸️ GraphChord — graphe d'accords interactif (mode Live)
 
 Bouton **🕸️** dans le bandeau du PianoLivePanel (mode Live uniquement) : un

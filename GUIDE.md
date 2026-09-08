@@ -224,6 +224,9 @@ signature, style, binaire/ternaire), **structure rubrique par rubrique**
 identiques consécutives compactées** (« COUPLET ×5 » — le contenu n'est
 imprimé qu'une fois), pagination automatique.
 
+![Export PDF d'une grille (WalkingOnMyFeets)](screenshots/pdfExportGrille.png)
+*PDF de présentation : rubriques colorées par section, accords et structure lisibles*
+
 ---
 
 ## 11. Sauvegarde & fichiers
