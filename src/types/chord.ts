@@ -474,6 +474,63 @@ export function grilleGroups(input: string): GrilleChordGroup[] {
   return groups;
 }
 
+// ─── Regroupement des sections RÉPÉTÉES (rangement du ChordPanel, 08/09) ─
+
+/** Une section AFFICHÉE après compactage : N passages consécutifs d'un
+ *  même tag avec le même contenu (accords + durées) sont regroupés en un
+ *  seul affichage « ×N » — le contenu (len accords) n'est dessiné qu'une
+ *  fois. `end` = fin TOTALE (dernier passage) : le suivi de lecture
+ *  s'appuie dessus, la durée du morceau n'est jamais modifiée. */
+export interface DisplaySection {
+  tag: string | null;
+  /** Début (index chord) du premier passage affiché. */
+  start: number;
+  /** Taille d'un passage (accords) — le contenu affiché. */
+  len: number;
+  /** Nombre de passages identiques consécutifs regroupés. */
+  count: number;
+  /** Fin TOTALE (exclue) du dernier passage. */
+  end: number;
+}
+
+/** Compare la séquence d'accords (durée + chiffrage) de deux plages. */
+function sameChordSeq(chords: ChordData[], a: number, b: number, len: number): boolean {
+  for (let i = 0; i < len; i++) {
+    const x = chords[a + i];
+    const y = chords[b + i];
+    if (!x || !y) return false;
+    if (x.time !== y.time || x.chiffrage !== y.chiffrage) return false;
+  }
+  return true;
+}
+
+/** Compacte les GROUPES en sections affichées : deux groupes CONSÉCUTIFS de
+ *  même tag au contenu identique (même nature d'accords, mêmes durées —
+ *  demande Eric 08/09) sont fusionnés en « ×N ». La lecture (chords) reste
+ *  intacte ; seul l'affichage condense la redondance. Les groupes hors
+ *  balise (tag null) ne sont jamais fusionnés. */
+export function mergeRepeatedGroups(groups: GrilleChordGroup[], chords: ChordData[]): DisplaySection[] {
+  const out: DisplaySection[] = [];
+  for (const g of groups) {
+    const len = g.indices.length;
+    if (len === 0) continue;
+    const start = g.indices[0];
+    const end = g.indices[len - 1] + 1;
+    if (g.tag === null) {
+      out.push({ tag: null, start, len, count: 1, end });
+      continue;
+    }
+    const prev = out[out.length - 1];
+    if (prev && prev.tag === g.tag && prev.len === len && sameChordSeq(chords, prev.start, start, len)) {
+      prev.count += 1;
+      prev.end = end;
+    } else {
+      out.push({ tag: g.tag, start, len, count: 1, end });
+    }
+  }
+  return out;
+}
+
 /** Figures rythmiques pour la notation de durée (N = diviseur de la mesure).
  * Dans une mesure de 4 temps : 1 = ronde (4 t), 2 = blanche (2 t),
  * 4 = noire (1 t), 6 = triolet de noire (2/3 t), 8 = croche (1/2 t),

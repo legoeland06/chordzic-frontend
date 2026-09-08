@@ -135,6 +135,34 @@ describe('<ChordGrid /> — capsules groupées + fusion des identiques', () => {
     expect(capsules()).toHaveLength(2);
   });
 
+  it('COMPACTE les sections identiques consécutives : « Couplet ×2 », contenu UNE fois', () => {
+    // Deux blocs Couplet strictement identiques (accords + durées) → un seul
+    // affichage avec badge ×2 ; la lecture, elle, garde les 4 accords.
+    renderGrid({
+      input: '<Couplet>\n1:C 1:G\n</Couplet>\n<Couplet>\n1:C 1:G\n</Couplet>',
+    });
+    const heads = Array.from(document.querySelectorAll('span'))
+      .map(s => s.textContent ?? '')
+      .map(t => t.trim())
+      .filter(t => /^(Couplet|Refrain)( \d+)?$/.test(t));
+    expect(heads).toEqual(['Couplet']);        // UN seul en-tête
+    expect(capsules()).toHaveLength(2);        // contenu affiché une fois (C, G)
+    expect(document.body.textContent).toContain('×2');
+    expect(chordSpans().map(s => s.textContent)).toEqual(['C', 'G']);
+  });
+
+  it('ne compacte PAS deux couplets au contenu différent', () => {
+    renderGrid({
+      input: '<Couplet>\n1:C\n</Couplet>\n<Couplet>\n1:G\n</Couplet>',
+    });
+    const heads = Array.from(document.querySelectorAll('span'))
+      .map(s => s.textContent ?? '')
+      .map(t => t.trim())
+      .filter(t => /^(Couplet)( \d+)?$/.test(t));
+    expect(heads).toEqual(['Couplet', 'Couplet 2']);
+    expect(capsules()).toHaveLength(2);
+  });
+
   it('gère les sections répétées (Couplet 1, Couplet 2)', () => {
     renderGrid({
       input: '<Couplet>\n1:C\n</Couplet>\n<Refrain>\n1:F\n</Refrain>\n<Couplet>\n1:G\n</Couplet>',

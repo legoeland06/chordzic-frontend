@@ -60,8 +60,13 @@ arrondis) côte à côte, **groupées par la structure du champ d'édition** :
 
 - chaque balise (`<Intro>`, `<Couplet>`, `<Refrain>`, `<Pont>`…) forme un
   **groupe** avec son en-tête coloré — les sections répétées sont numérotées
-  (« Couplet 2 ») ; les accords hors balise restent affichés (groupe sans
-  en-tête) ; sans balise, toute la grille est un seul groupe de capsules ;
+  (« Couplet 2 ») ; **sections identiques consécutives compactées** : si N
+  blocs d'une même balise sont strictement identiques (accords + durées), le
+  contenu n'est affiché qu'une fois avec un badge **×N** sur l'en-tête (joué
+  N fois — la longueur du morceau ne change jamais ; la section reste
+  surlignée pendant tous ses passages ; le PDF fait le même compactage) ;
+  les accords hors balise restent affichés (groupe sans en-tête) ; sans
+  balise, toute la grille est un seul groupe de capsules ;
 - **couleurs par groupe** : en présence de structure, chaque bloc a sa
   couleur propre (deux couplets ≠ deux couleurs, tous les accords d'un bloc
   la partagent) ; sans balise : palette cyclique par accord ; **contour

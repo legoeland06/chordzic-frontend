@@ -21,7 +21,7 @@
  * run ; drag & drop = déplace le run entier (dans son groupe seulement).
  */
 import { memo, useMemo } from 'react';
-import { ChordData, durationLabel, getChordColor, grilleGroups } from '../types/chord';
+import { ChordData, durationLabel, getChordColor, grilleGroups, mergeRepeatedGroups, DisplaySection } from '../types/chord';
 import {
   CAPSULE_H,
   capsuleChordFontPx,
@@ -179,41 +179,56 @@ function ChordGrid({
   chords, input, highlighted, playing, dragIdx, tempo,
   onClickChord, onDragStart, onDragOver, onDrop, onDragEnd, onDeleteRun,
 }: ChordGridProps) {
-  // Blocs ordonnés (par section du champ d'édition). Garde-fou : si le
-  // décompte des indices ne correspond pas à chords (input en cours de
-  // resynchronisation, ex. debounce 300 ms), on replie sur un bloc unique
-  // non groupé — les index restent alors exacts.
-  const groups = useMemo(() => {
+  // Sections AFFICHÉES : blocs ordonnés (par section du champ d'édition),
+  // avec compactage des passages CONSÉCUTIFS identiques (« Couplet ×N » —
+  // le contenu n'est dessiné qu'une fois, la lecture reste complète).
+  // Garde-fou : si le décompte ne correspond pas à chords (input en cours
+  // de resynchronisation, ex. debounce 300 ms), on replie sur un bloc
+  // unique non groupé — les index restent alors exacts.
+  const sections = useMemo(() => {
     if (chords.length === 0) return [];
     const g = grilleGroups(input);
     const total = g.reduce((a, x) => a + x.indices.length, 0);
-    if (total === chords.length) return g;
-    return [{ tag: null, indices: chords.map((_, i) => i) }];
+    if (total === chords.length) return mergeRepeatedGroups(g, chords);
+    return [{ tag: null, start: 0, len: chords.length, count: 1, end: chords.length }];
   }, [input, chords]);
 
   if (chords.length === 0) return null;
 
-  const tagged = groups.filter(g => g.tag !== null).length;
-  // « Structure claire » = au moins une balise : chaque GROUPE a sa couleur.
+  const tagged = sections.filter(s => s.tag !== null).length;
+  // « Structure claire » = au moins une balise : chaque SECTION affichée a
+  // sa couleur.
   const structured = tagged > 0;
-  // Groupe contenant l'accord en cours de drag (−1 si aucun drag).
-  const dragGroup = dragIdx === null ? -1 : groups.findIndex(g => g.indices.includes(dragIdx));
+  // Section affichée contenant l'accord en cours de drag (−1 si aucun).
+  const dragGroup = dragIdx === null
+    ? -1
+    : sections.findIndex(s => dragIdx >= s.start && dragIdx < s.end);
   const tagCount: Record<string, number> = {};
 
-  /** Découpe les accords d'un groupe en RUNS fusionnés (identiques
-   *  consécutifs — la fusion ne traverse jamais un en-tête de groupe). */
-  const runsOf = (indices: number[]): Run[] => {
+  /** Découpe le PASSAGE AFFICHÉ d'une section en RUNS fusionnés (accords
+   *  identiques consécutifs — jamais à travers un en-tête de section). */
+  const runsOf = (sec: DisplaySection): Run[] => {
     const runs: Run[] = [];
-    let i = 0;
-    while (i < indices.length) {
-      const s = indices[i];
+    const stop = sec.start + sec.len;
+    let i = sec.start;
+    while (i < stop) {
       let j = i + 1;
-      while (j < indices.length && sameRun(chords[indices[j]], chords[s])) j += 1;
-      const end = indices[j - 1] + 1; // end EXCLU dans le flux global
-      runs.push({ start: s, end, beats: runBeats(j - i, chords[s].time) });
+      while (j < stop && sameRun(chords[j], chords[i])) j += 1;
+      runs.push({ start: i, end: j, beats: runBeats(j - i, chords[i].time) });
       i = j;
     }
     return runs;
+  };
+
+  /** Capsule active pendant la lecture : pour une section « ×N », la
+   *  position de lecture (dans n'importe lequel des N passages) illumine la
+   *  capsule correspondante du passage affiché (même position modulo). */
+  const isActive = (sec: DisplaySection, run: Run): boolean => {
+    if (highlighted < sec.start || highlighted >= sec.end) return false;
+    const local = sec.count > 1
+      ? (highlighted - sec.start) % sec.len
+      : highlighted - sec.start;
+    return local >= run.start - sec.start && local < run.end - sec.start;
   };
 
   return (
@@ -229,19 +244,20 @@ function ChordGrid({
         </h2>
       </div>
 
-      {/* Blocs de capsules : une section du champ d'édition = un groupe */}
+      {/* Sections affichées : une balise du champ d'édition = un bloc
+          (×N quand N passages consécutifs sont identiques) */}
       <div className="px-4 py-3">
-        {groups.map((g, gi) => {
-          const tag = g.tag;
+        {sections.map((sec, si) => {
+          const tag = sec.tag;
           const isTagged = tag !== null;
           const occ = isTagged ? (tagCount[tag!] = (tagCount[tag!] ?? 0) + 1) : 0;
           const label = isTagged ? sectionLabel(tag!, occ) : '';
-          const groupColor = structured ? GROUP_COLORS[gi % GROUP_COLORS.length] : null;
-          // Pendant un drag, seul le groupe source accepte les dépôts.
-          const dragInThisGroup = dragIdx !== null && dragGroup === gi;
-          const runs = runsOf(g.indices);
+          const groupColor = structured ? GROUP_COLORS[si % GROUP_COLORS.length] : null;
+          // Pendant un drag, seule la section source accepte les dépôts.
+          const dragInThisGroup = dragIdx !== null && dragGroup === si;
+          const runs = runsOf(sec);
           return (
-            <div key={gi} className={`${gi > 0 ? 'mt-4' : ''}`}>
+            <div key={si} className={`${si > 0 ? 'mt-4' : ''}`}>
               {isTagged && (
                 <div className="flex items-center gap-1.5 mb-2">
                   <span className="w-2 h-2 rounded-full" style={{ background: groupColor! }} />
@@ -251,8 +267,17 @@ function ChordGrid({
                   >
                     {label}
                   </span>
+                  {sec.count > 1 && (
+                    <span
+                      className="px-1.5 py-px rounded-md text-[9px] font-bold leading-none"
+                      style={{ background: hexToRgba(groupColor ?? '#888', 0.25), color: groupColor! }}
+                      title={`${sec.count} passages identiques consécutifs — joués ${sec.count} fois (la durée du morceau ne change pas)`}
+                    >
+                      ×{sec.count}
+                    </span>
+                  )}
                   <span className="text-[9px] text-gray-600 font-mono">
-                    {g.indices.length} accord{g.indices.length > 1 ? 's' : ''}
+                    {sec.len} accord{sec.len > 1 ? 's' : ''}{sec.count > 1 ? ` ×${sec.count}` : ''}
                   </span>
                 </div>
               )}
@@ -266,7 +291,7 @@ function ChordGrid({
                       chord={c}
                       run={run}
                       idx={run.start}
-                      highlighted={highlighted >= run.start && highlighted < run.end}
+                      highlighted={isActive(sec, run)}
                       playing={playing}
                       dragIdx={dragIdx !== null && dragIdx >= run.start && dragIdx < run.end}
                       dragBlocked={dragIdx !== null && !dragInThisGroup}

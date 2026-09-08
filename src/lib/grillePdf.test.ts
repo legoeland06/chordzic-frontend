@@ -6,9 +6,11 @@ import {
   buildGrillePdf,
   buildPdfSections,
   classifyLine,
+  mergePdfSections,
   pdfFileName,
   SECTION_COLORS,
 } from './grillePdf';
+import type { PdfSection } from './grillePdf';
 
 describe('classifyLine — accords vs texte', () => {
   it('le format durée:accord → accords (monospace)', () => {
@@ -114,5 +116,55 @@ describe('SECTION_COLORS — rubriques distinctes (demande Eric)', () => {
   it('les rubriques inconnues retombent sur le bleu nuit (défaut)', () => {
     const doc = buildGrillePdf('<Solo>\n4:Cm7\n</Solo>', { titre: null, tempo: 100, sig: '4/4' });
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// ─── mergePdfSections : compactage des répétitions (08/09) ──────────────
+
+describe('mergePdfSections — sections identiques consécutives imprimées ×N', () => {
+  const sec = (tag: string, content: string): PdfSection => ({
+    tag,
+    lines: content.split('\n').filter(Boolean).map(l => classifyLine(l)),
+  });
+
+  it('fusionne N sections consécutives identiques (même tag, mêmes lignes)', () => {
+    const merged = mergePdfSections([
+      sec('Couplet', '1:A 1:A7 1:Bm 1:Em'),
+      sec('Couplet', '1:A 1:A7 1:Bm 1:Em'),
+      sec('Couplet', '1:A 1:A7 1:Bm 1:Em'),
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].count).toBe(3);
+    expect(merged[0].sec.tag).toBe('Couplet');
+  });
+
+  it('ne fusionne PAS si le contenu diffère (même tag)', () => {
+    const merged = mergePdfSections([
+      sec('Couplet', '1:A 1:A7 1:Bm 1:Em'),
+      sec('Couplet', '1:C 1:G 1:Am 1:F'),
+    ]);
+    expect(merged.map(m => m.count)).toEqual([1, 1]);
+  });
+
+  it('ne fusionne PAS si le tag diffère (contenu identique)', () => {
+    const merged = mergePdfSections([
+      sec('Intro', '1:Fm9 1:Cm9'),
+      sec('Couplet', '1:Fm9 1:Cm9'),
+    ]);
+    expect(merged.map(m => `${m.sec.tag}×${m.count}`)).toEqual(['Intro×1', 'Couplet×1']);
+  });
+
+  it('ne fusionne PAS si les blocs identiques ne sont PAS consécutifs', () => {
+    const a = sec('Couplet', '1:C 1:G');
+    const merged = mergePdfSections([a, sec('Refrain', '1:F'), a]);
+    expect(merged.map(m => m.count)).toEqual([1, 1, 1]);
+  });
+
+  it('ne fusionne pas les sections vides', () => {
+    const merged = mergePdfSections([
+      sec('Pont', ''),
+      sec('Pont', ''),
+    ]);
+    expect(merged.map(m => m.count)).toEqual([1, 1]);
   });
 });

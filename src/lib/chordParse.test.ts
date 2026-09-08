@@ -4,6 +4,7 @@ import {
   durationLabel,
   grilleGroups,
   isCommentLine,
+  mergeRepeatedGroups,
   parseChord,
   parseGrille,
   parseRepeat,
@@ -296,5 +297,48 @@ describe('grilleGroups — blocs d’accords par structure (capsules mode Live)'
 
   it('une balise sans fermeture reste ouverte jusqu’au bout', () => {
     expect(grilleGroups('<Pont>\n4:G7 4:C')).toEqual([{ tag: 'Pont', indices: [0, 1] }]);
+  });
+});
+
+describe('mergeRepeatedGroups — sections identiques consécutives en « ×N »', () => {
+  const chordsOf = (input: string) => parseGrille(input).chords;
+  const mergedOf = (input: string) => mergeRepeatedGroups(grilleGroups(input), parseGrille(input).chords);
+
+  it('fusionne N blocs consécutifs identiques (même tag, mêmes accords/durées)', () => {
+    const m = mergedOf('<Couplet>\n1:C 1:G\n</Couplet>\n<Couplet>\n1:C 1:G\n</Couplet>\n<Couplet>\n1:C 1:G\n</Couplet>');
+    expect(m).toEqual([{ tag: 'Couplet', start: 0, len: 2, count: 3, end: 6 }]);
+    // La lecture reste COMPLÈTE (aucun accord supprimé)
+    expect(chordsOf('<Couplet>\n1:C 1:G\n</Couplet>\n<Couplet>\n1:C 1:G\n</Couplet>\n<Couplet>\n1:C 1:G\n</Couplet>')).toHaveLength(6);
+  });
+
+  it('pas de fusion si le contenu diffère (même tag : Couplet 1 ≠ Couplet 2)', () => {
+    const m = mergedOf('<Couplet>\n1:C 1:G\n</Couplet>\n<Couplet>\n1:F 1:G\n</Couplet>');
+    expect(m.map(x => x.count)).toEqual([1, 1]);
+  });
+
+  it('pas de fusion si les durées diffèrent (accords identiques)', () => {
+    const m = mergedOf('<Couplet>\n1:C 1:G\n</Couplet>\n<Couplet>\n1:C 2:G\n</Couplet>');
+    expect(m.map(x => x.count)).toEqual([1, 1]);
+  });
+
+  it('pas de fusion entre tags différents, même contenu', () => {
+    const m = mergedOf('<Intro>\n1:Fm9\n</Intro>\n<Couplet>\n1:Fm9\n</Couplet>');
+    expect(m.map(x => `${x.tag}×${x.count}`)).toEqual(['Intro×1', 'Couplet×1']);
+  });
+
+  it('pas de fusion si les blocs identiques ne sont PAS consécutifs', () => {
+    const m = mergedOf('<Couplet>\n1:C\n</Couplet>\n<Refrain>\n1:F\n</Refrain>\n<Couplet>\n1:C\n</Couplet>');
+    expect(m.map(x => `${x.tag}×${x.count}`)).toEqual(['Couplet×1', 'Refrain×1', 'Couplet×1']);
+  });
+
+  it('les accords hors balise restent en sections simples (jamais fusionnées)', () => {
+    const m = mergedOf('1:C 1:G');
+    expect(m).toEqual([{ tag: null, start: 0, len: 2, count: 1, end: 2 }]);
+  });
+
+  it('sections répétées avec contenu multi-lignes identiques', () => {
+    const input = '<Couplet>\n1:A 1:A7 1:Bm 1:Em\n1:A 1:A7 1:Bm 1:Em\n</Couplet>\n<Couplet>\n1:A 1:A7 1:Bm 1:Em\n1:A 1:A7 1:Bm 1:Em\n</Couplet>';
+    const m = mergedOf(input);
+    expect(m).toEqual([{ tag: 'Couplet', start: 0, len: 8, count: 2, end: 16 }]);
   });
 });

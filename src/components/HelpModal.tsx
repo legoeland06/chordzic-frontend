@@ -310,6 +310,12 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               avec son en-tête (les sections répétées sont numérotées : <b>Couplet 1</b>, <b>Couplet 2</b>…). Les accords
               hors balise restent affichés dans un groupe sans en-tête. Sans balise du tout, toute la grille est un
               seul groupe de capsules.</>} />
+            <Row k="Sections répétées (×N)" v={<>si <b className="text-white">N blocs consécutifs</b> d'une même balise sont
+              strictement identiques (mêmes accords, mêmes durées — ex. <code>&lt;Couplet&gt;</code> écrit 5× à
+              l'identique), le panneau les <b className="text-white">compacte</b> : le contenu n'est affiché
+              <b> qu'une seule fois</b> et l'en-tête porte un badge <b className="text-white">×N</b> (joué N fois —
+              la longueur du morceau ne change jamais). Pendant la lecture, la section reste surlignée pendant
+              TOUS ses passages. Le PDF de présentation fait le même compactage (×N dans le titre de rubrique).</>} />
             <Row k="Couleurs" v={<>en présence de structure, chaque <b className="text-white">groupe a sa couleur</b> — deux
               groupes ne se ressemblent jamais, même deux couplets. Sans balise : palette cyclique (chaque accord sa
               couleur). Au <b className="text-white">survol</b>, le contour de la capsule passe au <b className="text-white">blanc</b> ;

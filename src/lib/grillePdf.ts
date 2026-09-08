@@ -93,6 +93,28 @@ function lighten(c: [number, number, number], t: number): [number, number, numbe
   ];
 }
 
+/** Compactage des répétitions pour le PDF (demande Eric 08/09) : N sections
+ *  CONSÉCUTIVES identiques (même tag, mêmes lignes) ne sont imprimées qu'une
+ *  fois — le titre porte « ×N ». Les sections vides ne sont jamais fusionnées.
+ *  Pur, testable. */
+export function mergePdfSections(sections: PdfSection[]): { sec: PdfSection; count: number }[] {
+  const hasContent = (s: PdfSection) => s.lines.some(l => (l.content ?? '').trim() !== '');
+  const out: { sec: PdfSection; count: number }[] = [];
+  for (const sec of sections) {
+    const last = out[out.length - 1];
+    if (
+      last && hasContent(sec) &&
+      last.sec.tag === sec.tag &&
+      JSON.stringify(last.sec.lines) === JSON.stringify(sec.lines)
+    ) {
+      last.count += 1;
+    } else {
+      out.push({ sec, count: 1 });
+    }
+  }
+  return out;
+}
+
 /** Génère le PDF (jsPDF) du morceau construit dans le champ d'édition. */
 export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
   const { titre, sections, comments, chords } = buildPdfSections(input);
@@ -137,7 +159,12 @@ export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
 
   // ── Structure : sections (lyrics + accords) ──
   const displaySections = sections.filter(s => s.lines.length > 0 || true);
-  if (displaySections.length > 0) {
+  // Compactage des répétitions (demande Eric 08/09) : N sections
+  // CONSÉCUTIVES identiques (même tag, mêmes lignes) ne sont imprimées
+  // qu'UNE fois — le titre porte « ×N » (ergonomie de lecture ; la durée du
+  // morceau n'est pas affectée). Les sections vides ne sont pas fusionnées.
+  const mergedSections = mergePdfSections(displaySections);
+  if (mergedSections.length > 0) {
     doc.setFontSize(11);
     doc.setTextColor(...GRAY);
     doc.text('STRUCTURE', M, y);
@@ -147,16 +174,17 @@ export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
     doc.line(M, y, W - M, y);
     y += 6;
 
-    for (const sec of displaySections) {
+    for (const { sec, count } of mergedSections) {
       newPageIfNeeded(18);
       // Titre de section : capitales, léger, couleur propre au TYPE de
       // section (Intro bleu nuit, Couplet vert forêt, Refrain violet,
-      // Pont orange…) + trait fin assorti éclairci.
+      // Pont orange…) + trait fin assorti éclairci. « ×N » = la section est
+      // jouée N fois (contenu identique répété, imprimé une seule fois).
       const color = SECTION_COLORS[sec.tag] ?? BLUE;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(14);
       doc.setTextColor(...color);
-      doc.text(sec.tag.toUpperCase(), M, y);
+      doc.text(`${sec.tag.toUpperCase()}${count > 1 ? ` ×${count}` : ''}`, M, y);
       y += 2.5;
       doc.setDrawColor(...lighten(color, 0.6));
       doc.setLineWidth(0.2);
