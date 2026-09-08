@@ -4,7 +4,7 @@
  * l'input après réordonnancement.
  */
 import { describe, expect, it } from 'vitest';
-import { inputFromChords, inputSegments, moveChord, structuredInputFromChords } from './grilleInput';
+import { inputFromChords, inputSegments, moveChord, moveRange, structuredInputFromChords } from './grilleInput';
 import type { ChordData } from '../types/chord';
 import { parseGrille } from '../types/chord';
 
@@ -174,5 +174,32 @@ describe('structuredInputFromChords — préserve la structure', () => {
     const out = structuredInputFromChords(prev, chords, next);
     expect(out).toBe('<Pont>\n</Pont>\n<Refrain>\n4:C\n</Refrain>');
     expect(grille(out).map(c => c.chiffrage)).toEqual(['C']);
+  });
+});
+
+// ─── moveRange : déplacement d'un RUN entier (drag des capsules fusionnées) ─
+
+describe('moveRange — déplace une plage [start, end[ avant la cible', () => {
+  const items = ['A', 'B', 'C', 'D', 'E'];
+
+  it('déplace un run vers l’arrière (cible après le run)', () => {
+    expect(moveRange(items, 0, 2, 4)).toEqual(['C', 'D', 'A', 'B', 'E']);
+  });
+
+  it('déplace un run vers l’avant (cible avant le run)', () => {
+    expect(moveRange(items, 3, 5, 1)).toEqual(['A', 'D', 'E', 'B', 'C']);
+  });
+
+  it('cible dans la plage ou juste après → rien ne bouge', () => {
+    expect(moveRange(items, 1, 3, 2)).toBe(items); // cible dans le run
+    expect(moveRange(items, 1, 3, 3)).toBe(items); // cible = fin du run
+  });
+
+  it('l’original n’est pas muté ; bornes invalides → inchangé', () => {
+    const next = moveRange(items, 0, 2, 4);
+    expect(next).not.toBe(items);
+    expect(items).toEqual(['A', 'B', 'C', 'D', 'E']);
+    expect(moveRange(items, -1, 2, 0)).toBe(items);
+    expect(moveRange(items, 2, 99, 0)).toBe(items);
   });
 });

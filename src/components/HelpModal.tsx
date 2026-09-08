@@ -315,14 +315,23 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               couleur). Au <b className="text-white">survol</b>, le contour de la capsule passe au <b className="text-white">blanc</b> ;
               l'accord en cours de lecture garde son anneau ambre.</>} />
             <Row k="Contenu" v={<>le chiffrage (ex. <code>Cm7add11</code>) tient <b className="text-white">toujours</b> dans sa
-              capsule (police adaptée à la longueur — rien ne déborde) ; la durée est en badge compact (ex. <code>1 t</code>,
+              capsule (police adaptée à la longueur — rien ne déborde) ; la durée est en badge compact (ex. <code>4 t</code>,
               <code>½ t</code>) ; les notes sont en micro-texte sous le chiffrage. <b className="text-white">Survol</b> : libellé
               complet (durée + notes).</>} />
-            <Row k="Clic" v="ouvre le modal de détail de l'accord (notes, intervalles, clavier visuel, édition du chiffrage)." />
+            <Row k="Durée & largeur" v={<>la <b className="text-white">largeur d'une capsule est proportionnelle à sa durée</b> :
+              la capsule de base vaut <b className="text-white">4 temps</b> (une mesure) ; <code>2:Dm</code> (2 temps) = moitié
+              moins large ; une noire <code>4:G</code> = quart ; <code>1:Cm7x4</code> = 4× plus large qu'une mesure.
+              La hauteur est fixe (le rythme se lit à la largeur).</>} />
+            <Row k="Fusion des identiques" v={<>les accords <b className="text-white">identiques consécutifs</b> (même accord ET
+              même durée, ex. <code>1:Cm7x4</code>, <code>1:Fm 1:Fm</code>) sont <b className="text-white">collés en une seule
+              capsule</b> : l'information (chiffrage, notes, durée) n'est affichée qu'<b>une seule fois</b> et la
+              largeur totalise les durées. Le ✕ supprime alors tout le groupe fusionné.</>} />
+            <Row k="Clic" v="ouvre le modal de détail de l'accord — le « ▶ Jouer » joue la capsule ENTIÈRE (durée totale cumulée, ex. 4 mesures de Cm7)." />
             <Row k="Réordonner" v={<>glissez une capsule pour la déplacer <b className="text-white">dans son groupe</b> (↕,
-              désactivé pendant la lecture). Déposer sur un <b>autre</b> groupe est refusé (⛔) : la structure reste
-              intacte. Pour déplacer un accord dans une autre section, éditez le texte du champ d'édition.</>} />
-            <Row k="✕" v="supprime l'accord (le groupe reste, même s'il devient vide — ses balises sont conservées)." />
+              désactivé pendant la lecture) — une capsule fusionnée se déplace <b>entière</b>. Déposer sur un
+              <b> autre</b> groupe est refusé (⛔) : la structure reste intacte. Pour déplacer un accord dans une
+              autre section, éditez le texte du champ d'édition.</>} />
+            <Row k="✕" v="supprime l'accord — ou TOUT le groupe fusionné s'il s'agit d'une capsule collée (le groupe et ses balises restent, même vide)." />
             <p className="pt-1">
               <b className="text-white">La structure est préservée :</b> réordonner, supprimer ou modifier un accord dans
               la grille <b>réécrit le champ d'édition sans jamais perdre les balises</b> (ni les commentaires <code>**</code>,

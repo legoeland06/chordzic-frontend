@@ -26,6 +26,22 @@ export function moveChord<T>(chords: T[], from: number, to: number): T[] {
   return next;
 }
 
+/** Déplace une PLAGE [start, end[ d'éléments pour l'insérer À LA POSITION
+ *  de l'élément `targetIdx` (avant lui) — utilisé par le drag des capsules
+ *  FUSIONNÉES (un run d'accords identiques se déplace entier). Si la cible
+ *  est dans la plage déplacée (ou juste après), rien ne bouge.
+ *  Nouveau tableau, original intact. */
+export function moveRange<T>(chords: T[], start: number, end: number, targetIdx: number): T[] {
+  const n = chords.length;
+  if (start < 0 || end > n || start >= end) return chords;
+  if (targetIdx >= start && targetIdx <= end) return chords; // dans/contre le run
+  const next = [...chords];
+  const moved = next.splice(start, end - start);
+  const ins = targetIdx > start ? targetIdx - (end - start) : targetIdx;
+  next.splice(Math.max(0, Math.min(ins, next.length)), 0, ...moved);
+  return next;
+}
+
 // ─── Reconstruction structurée (préserve balises & lignes) ───────────────
 
 /**

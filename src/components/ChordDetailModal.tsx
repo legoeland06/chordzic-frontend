@@ -11,6 +11,7 @@ import PianoKeyboard from './PianoKeyboard';
 import { ChordData, NOTE_TO_MIDI, durationLabel, getNoteColor } from '../types/chord';
 import { getSuggestions as getAutocompleteSuggestions } from '../lib/autocomplete';
 import { notesWithOctave } from '../lib/chordUtils';
+import { compactBeats } from '../lib/chordCapsule';
 
 /** Noms des intervalles (pour l'affichage des notes). */
 const INTERVAL_NAMES = [
@@ -22,6 +23,9 @@ interface ChordDetailModalProps {
   chord: ChordData | null;
   chordIdx: number;
   chordsCount: number;
+  /** Durée TOTALE (temps) de la capsule cliquée (run fusionné) — le
+   *  « ▶ Jouer » joue la capsule ENTIÈRE. */
+  previewBeats: number;
   playing: () => boolean;
   onClose: () => void;
   onTogglePlay: () => void;
@@ -31,7 +35,7 @@ interface ChordDetailModalProps {
 }
 
 export default function ChordDetailModal({
-  chord, chordIdx, chordsCount, playing,
+  chord, chordIdx, chordsCount, previewBeats, playing,
   onClose, onTogglePlay, onPrev, onNext, onUpdateChord,
 }: ChordDetailModalProps) {
   const [editText, setEditText] = useState('');
@@ -210,8 +214,14 @@ export default function ChordDetailModal({
             </div>
           </div>
           <div className="bg-gray-800/60 rounded-lg px-3 py-2">
-            <div className="text-[10px] text-gray-500 uppercase">Durée</div>
-            <div className="text-gray-300 font-bold font-mono">{durationLabel(chord.time)}</div>
+            <div className="text-[10px] text-gray-500 uppercase">Durée (capsule)</div>
+            <div className="text-gray-300 font-bold font-mono">
+              {(function () {
+                const count = Math.round((previewBeats * chord.time) / 4);
+                return count > 1 ? `${count} × ${durationLabel(chord.time)}` : durationLabel(chord.time);
+              })()}
+            </div>
+            <div className="text-[9px] text-gray-500 font-mono">{compactBeats(previewBeats)}</div>
           </div>
         </div>
 

@@ -53,7 +53,8 @@ import {
   GrilleEntry,
   GrilleDoc,
 } from '../lib/grilleDoc';
-import { moveChord, structuredInputFromChords } from '../lib/grilleInput';
+import { moveRange, structuredInputFromChords } from '../lib/grilleInput';
+import { runBounds } from '../lib/chordCapsule';
 import { nextChannel } from '../lib/trackChannels';
 import { tracksToApi } from '../lib/backendRequests';
 import {
@@ -508,6 +509,9 @@ export default function ChordApp() {
 
   // ── État : modal détail ──────────────────────────────────────────
   const [selectedChord, setSelectedChord] = useState<ChordData | null>(null);
+  /** Durée TOTALE (temps) de la capsule cliquée (run fusionné) — le modal
+   *  « ▶ Jouer » joue la capsule ENTIÈRE (demande Eric 08/09). */
+  const [selectedPreviewBeats, setSelectedPreviewBeats] = useState(4);
   const selectedChordIdx = useMemo(() => {
     if (!selectedChord || chords.length === 0) return -1;
     return chords.findIndex(c =>
@@ -1005,7 +1009,7 @@ export default function ChordApp() {
     prefillPromiseRef.current = p;
   }, [chords, prefillChords]);
 
-  const playChordPreview = useCallback(async (chord: ChordData) => {
+  const playChordPreview = useCallback(async (chord: ChordData, beats?: number) => {
     const engine = await getEngine();
     if (!engine) return;
 
@@ -1025,7 +1029,7 @@ export default function ChordApp() {
     setPlaying(true);
     setStatus('▶ Prévisualisation...'); setStatusColor('text-green-400');
 
-    engine.playChordPreview(chord).then(() => {
+    engine.playChordPreview(chord, beats).then(() => {
       setPlaying(false); setHighlighted(-1);
       if (engineRef.current && !engineRef.current.isPlaying) {
         setStatus('✅ Arrêté'); setStatusColor('text-gray-400');
@@ -1171,9 +1175,13 @@ export default function ChordApp() {
   const handleDragStart = (idx: number) => setDragIdx(idx);
   const handleDragOver = (e: React.DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; };
   const handleDrop = (targetIdx: number) => {
-    if (dragIdx === null || dragIdx === targetIdx) { setDragIdx(null); return; }
-    const newChords = moveChord(chords, dragIdx, targetIdx);
+    if (dragIdx === null) { setDragIdx(null); return; }
+    // La capsule glissée = un RUN entier (accords identiques fusionnés) :
+    // le drop déplace toute la plage avant le run cible.
+    const { start, end } = runBounds(chords, dragIdx);
+    const newChords = moveRange(chords, start, end, targetIdx);
     setDragIdx(null);
+    if (newChords === chords) return; // drop sans effet (sur le run lui-même)
     rebuildInputFromChords(newChords);
   };
 
@@ -1724,8 +1732,10 @@ export default function ChordApp() {
     // occurrence éclate proprement le xN en forme longue.
     try {
       const updated = parseChord(newText);
-      const newChords = [...chords];
-      if (idx >= 0 && idx < newChords.length) newChords[idx] = updated;
+      // L'édition s'applique à TOUT le run (la capsule fusionnée est une
+      // entité unique) : chaque occurrence identique devient l'accord édité.
+      const { start, end } = runBounds(chords, idx);
+      const newChords = chords.map((c, i) => (i >= start && i < end ? updated : c));
       setChords(newChords);
       // Reconstruction structurée (08/09) : préserve les balises et lignes.
       setInput(structuredInputFromChords(input, chords, newChords));
@@ -1979,11 +1989,12 @@ export default function ChordApp() {
 
         <ChordGrid
           chords={chords} input={input} highlighted={highlighted} playing={playing} dragIdx={dragIdx} tempo={tempo}
-          onClickChord={setSelectedChord}
+          onClickChord={(c, beats) => { setSelectedChord(c); setSelectedPreviewBeats(beats); }}
           onDragStart={handleDragStart} onDragOver={handleDragOver}
           onDrop={handleDrop} onDragEnd={() => setDragIdx(null)}
-          onDeleteChord={(idx) => {
-            const newChords = chords.filter((_, i) => i !== idx);
+          onDeleteRun={(indices) => {
+            const gone = new Set(indices);
+            const newChords = chords.filter((_, i) => !gone.has(i));
             newChords.length === 0 ? clear() : rebuildInputFromChords(newChords);
           }}
         />
@@ -2125,15 +2136,28 @@ export default function ChordApp() {
         <ChordDetailModal
           chord={selectedChord} chordIdx={selectedChordIdx}
           chordsCount={chords.length} playing={() => playing}
+          previewBeats={selectedPreviewBeats}
           onClose={() => setSelectedChord(null)}
-          onTogglePlay={() => { playing ? stop() : selectedChord && playChordPreview(selectedChord); }}
+          onTogglePlay={() => { playing ? stop() : selectedChord && playChordPreview(selectedChord, selectedPreviewBeats); }}
           onPrev={() => {
-            const n = chords[selectedChordIdx - 1];
-            if (n) { setSelectedChord(n); if (playing) playChordPreview(n); }
+            // Navigation par RUN : on remonte au début du run précédent.
+            const prevStart = selectedChordIdx > 0 ? runBounds(chords, selectedChordIdx - 1).start : -1;
+            const n = prevStart >= 0 ? chords[prevStart] : undefined;
+            if (n) {
+              const b = runBounds(chords, prevStart);
+              setSelectedChord(n); setSelectedPreviewBeats((b.end - b.start) * 4 / n.time);
+              if (playing) playChordPreview(n, (b.end - b.start) * 4 / n.time);
+            }
           }}
           onNext={() => {
-            const n = chords[selectedChordIdx + 1];
-            if (n) { setSelectedChord(n); if (playing) playChordPreview(n); }
+            // Le run suivant commence à la fin du run courant.
+            const nextStart = selectedChordIdx >= 0 ? runBounds(chords, selectedChordIdx).end : selectedChordIdx + 1;
+            const n = nextStart < chords.length ? chords[nextStart] : undefined;
+            if (n) {
+              const b = runBounds(chords, nextStart);
+              setSelectedChord(n); setSelectedPreviewBeats((b.end - b.start) * 4 / n.time);
+              if (playing) playChordPreview(n, (b.end - b.start) * 4 / n.time);
+            }
           }}
           onUpdateChord={handleUpdateChord}
         />

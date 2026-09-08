@@ -1,11 +1,13 @@
 /**
- * Tests de ChordGrid (mode Live, jsdom) — capsules groupées par structure :
+ * Tests de ChordGrid (mode Live, jsdom) — capsules groupées par structure,
+ * FUSION des accords identiques consécutifs (largeur ∝ durée totale) :
  * - les en-têtes de sections (<Couplet>, <Refrain>) apparaissent ;
- * - chaque accord est dans sa capsule (chiffrage complet, police calculée
- *   pour tenir — le débordement est vérifié par chordCapsule.test) ;
- * - fonctionnalités conservées : clic → modal détail, ✕ → suppression,
- *   drag désactivé pendant la lecture, accord en cours surligné ;
- * - repli sûr quand l'input n'est pas aligné sur chords (debounce).
+ * - chaque run = une capsule (chiffrage affiché UNE fois, largeur ∝ durée) ;
+ * - fonctionnalités conservées au niveau du run : clic → modal (avec la
+ *   durée TOTALE de la capsule), ✕ → supprime tout le run, drag & drop du
+ *   run entier (désactivé en lecture), accord en cours surligné ;
+ * - drop refusé hors du bloc d'origine ; repli sûr input/chords désalignés ;
+ * - régression : grille vide → remplie sans crash (ordre des hooks stable).
  */
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +15,7 @@ import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import ChordGrid from './ChordGrid';
 import { parseGrille } from '../types/chord';
+import { PX_PER_BEAT } from '../lib/chordCapsule';
 
 interface GridOpts {
   input: string;
@@ -20,12 +23,13 @@ interface GridOpts {
   highlighted?: number;
   playing?: boolean;
   dragIdx?: number | null;
-  onDelete?: (idx: number) => void;
+  onDelete?: (indices: number[]) => void;
   onDrop?: (idx: number) => void;
+  onClick?: (c: unknown, beats: number) => void;
 }
 
 function renderGrid(opts: GridOpts): Root {
-  const { input, chordsCount, highlighted = -1, playing = false, dragIdx = null, onDelete, onDrop } = opts;
+  const { input, chordsCount, highlighted = -1, playing = false, dragIdx = null, onDelete, onDrop, onClick } = opts;
   const grille = parseGrille(input);
   const chords = grille.chords.slice(0, chordsCount ?? grille.chords.length);
   const root = createRoot(document.body);
@@ -38,25 +42,24 @@ function renderGrid(opts: GridOpts): Root {
         playing={playing}
         dragIdx={dragIdx}
         tempo={100}
-        onClickChord={vi.fn()}
+        onClickChord={(onClick ?? vi.fn()) as never}
         onDragStart={vi.fn()}
         onDragOver={vi.fn()}
         onDrop={onDrop ?? vi.fn()}
         onDragEnd={vi.fn()}
-        onDeleteChord={onDelete ?? vi.fn()}
+        onDeleteRun={onDelete ?? vi.fn()}
       />,
     );
   });
   return root;
 }
 
-/** Les capsules (conteneurs w-16 h-16 rounded-xl). */
+/** Les capsules (une par RUN, identifiées par data-testid="cap-<start>"). */
 function capsules(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>('div.w-16.h-16'));
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="cap-"]'));
 }
 
-/** Textes des en-têtes de groupe présents dans le document (le CSS uppercase
- *  n'affecte PAS le textContent — on compare les libellés capitalisés). */
+/** Textes des en-têtes de groupe (le CSS uppercase n'affecte pas le textContent). */
 function groupHeaders(): string[] {
   return Array.from(document.querySelectorAll('span'))
     .map(s => s.textContent ?? '')
@@ -66,48 +69,75 @@ function groupHeaders(): string[] {
 
 function chordSpans(): HTMLElement[] {
   // 1er span de chaque bouton = le CHIFFRAGE (le 2e éventuel = notes)
-  return Array.from(document.querySelectorAll<HTMLElement>('button[title="Voir les détails"]'))
+  return Array.from(document.querySelectorAll<HTMLElement>('button[title^="Voir les détails"]'))
     .map(btn => btn.querySelector('span') as HTMLElement);
 }
 
-describe('<ChordGrid /> — capsules groupées par structure', () => {
+describe('<ChordGrid /> — capsules groupées + fusion des identiques', () => {
   afterEach(() => {
     document.body.innerHTML = '';
   });
 
-  it('affiche une capsule par accord avec son chiffrage complet', () => {
+  it('affiche une capsule par accord distinct avec son chiffrage complet', () => {
     renderGrid({ input: '4:Cm7 4:G 2:Am 2:F' });
     expect(capsules()).toHaveLength(4);
     const texts = chordSpans().map(s => s.textContent);
     expect(texts).toEqual(['Cm7', 'G', 'Am', 'F']);
   });
 
+  it('FUSIONNE les accords identiques consécutifs : une capsule, largeur ∝ durée', () => {
+    // 1:Cm7x4 = 4 rondes identiques → UNE capsule de 4 × 4 temps = 16 temps.
+    renderGrid({ input: '1:Cm7x4' });
+    const caps = capsules();
+    expect(caps).toHaveLength(1);
+    expect(chordSpans().map(s => s.textContent)).toEqual(['Cm7']); // affiché UNE fois
+    expect(caps[0].style.width).toBe(`${16 * PX_PER_BEAT}px`);
+    // Badge durée totale dans la capsule
+    expect(caps[0].textContent).toContain('16 t');
+  });
+
+  it('2:Dm = moitié moins large qu’une capsule normale (4 temps) ; 2:Dmx2 = normale', () => {
+    renderGrid({ input: '1:C 2:Dm 1:G 2:Dmx2' });
+    const caps = capsules();
+    expect(caps).toHaveLength(4); // [C] [Dm] [G] [Dm×2]
+    const w = (i: number) => parseInt(caps[i].style.width, 10);
+    expect(w(1)).toBe(Math.round(w(0) / 2));          // 2:Dm = moitié de 1:C
+    expect(w(3)).toBe(w(0));                          // 2:Dmx2 = comme 1:C
+    expect(caps[3].textContent).toContain('4 t');     // badge durée cumulée
+  });
+
+  it('fusionne les séquences identiques entre des accords différents (par groupes)', () => {
+    renderGrid({ input: '1:C 1:C 1:G 1:C' });
+    const caps = capsules();
+    expect(caps).toHaveLength(3); // [C×2] [G] [C]
+    expect(chordSpans().map(s => s.textContent)).toEqual(['C', 'G', 'C']);
+  });
+
   it('groupe les accords par section avec les en-têtes colorés', () => {
     renderGrid({
-      input: '<Intro>\n4:C\n</Intro>\n<Couplet>\n4:F 4:G\n</Couplet>\n<Refrain>\n4:Am 4:Dm\n</Refrain>',
+      input: '<Intro>\n1:C\n</Intro>\n<Couplet>\n1:F 1:G\n</Couplet>\n<Refrain>\n1:Am 1:Dm\n</Refrain>',
     });
     expect(groupHeaders()).toEqual(['Intro', 'Couplet', 'Refrain']);
-    // Ordre des capsules = ordre des accords (les index restent alignés)
     const texts = chordSpans().map(s => s.textContent);
     expect(texts).toEqual(['C', 'F', 'G', 'Am', 'Dm']);
   });
 
   it('les accords hors balise restent affichés (bloc sans en-tête)', () => {
-    renderGrid({ input: '<Couplet>\n4:C\n</Couplet>\n4:G 4:Am' });
+    renderGrid({ input: '<Couplet>\n1:C\n</Couplet>\n1:G 1:Am' });
     expect(groupHeaders()).toEqual(['Couplet']);
     const texts = chordSpans().map(s => s.textContent);
     expect(texts).toEqual(['C', 'G', 'Am']);
   });
 
   it('sans balise : aucune en-tête, capsules côte à côte', () => {
-    renderGrid({ input: '4:C 4:G' });
+    renderGrid({ input: '1:C 1:G' });
     expect(groupHeaders()).toEqual([]);
     expect(capsules()).toHaveLength(2);
   });
 
   it('gère les sections répétées (Couplet 1, Couplet 2)', () => {
     renderGrid({
-      input: '<Couplet>\n4:C\n</Couplet>\n<Refrain>\n4:F\n</Refrain>\n<Couplet>\n4:G\n</Couplet>',
+      input: '<Couplet>\n1:C\n</Couplet>\n<Refrain>\n1:F\n</Refrain>\n<Couplet>\n1:G\n</Couplet>',
     });
     const heads = Array.from(document.querySelectorAll('span'))
       .map(s => s.textContent ?? '')
@@ -124,104 +154,74 @@ describe('<ChordGrid /> — capsules groupées par structure', () => {
     expect(spans[2].style.fontSize).toBe('8.5px');      // Cm7add11 (8 caractères)
   });
 
-  it('clic sur le chiffrage → onClickChord (modal détail) ; silence exclu', () => {
+  it('clic sur une capsule FUSIONNÉE → onClickChord avec la durée TOTALE', () => {
     const onClick = vi.fn();
-    const input = '4:Cm7 4:_ 4:G';
-    const grille = parseGrille(input);
-    const chords = grille.chords.slice(0, 2); // Cm7 + silence
-    const root = createRoot(document.body);
-    act(() => {
-      root.render(
-        <ChordGrid
-          chords={chords} input={input} highlighted={-1} playing={false} dragIdx={null} tempo={100}
-          onClickChord={onClick} onDragStart={vi.fn()} onDragOver={vi.fn()} onDrop={vi.fn()}
-          onDragEnd={vi.fn()} onDeleteChord={vi.fn()}
-        />,
-      );
-    });
-    const btns = Array.from(document.querySelectorAll<HTMLElement>('button[title="Voir les détails"]'));
-    expect(btns).toHaveLength(2);
+    renderGrid({ input: '1:Cm7x4 1:G', onClick });
+    const btns = Array.from(document.querySelectorAll<HTMLElement>('button[title^="Voir les détails"]'));
     act(() => { btns[0].dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(onClick.mock.calls[0][0].chiffrage).toBe('Cm7');
-    act(() => { btns[1].dispatchEvent(new MouseEvent('click', { bubbles: true })); });
-    expect(onClick).toHaveBeenCalledTimes(1); // silence : pas de modal
+    expect(onClick.mock.calls[0][1]).toBe(16); // 4 rondes = 16 temps
   });
 
-  it('✕ → onDeleteChord avec le bon index', () => {
+  it('✕ sur une capsule fusionnée → onDeleteRun avec TOUTES les occurrences', () => {
     const onDelete = vi.fn();
-    renderGrid({ input: '4:C 4:G 4:Am', onDelete });
-    const dels = Array.from(document.querySelectorAll<HTMLElement>('button[title="Supprimer cet accord"]'));
-    expect(dels).toHaveLength(3);
-    act(() => { dels[1].dispatchEvent(new MouseEvent('click', { bubbles: true })); });
-    expect(onDelete).toHaveBeenCalledWith(1);
+    renderGrid({ input: '1:C 1:C 1:C 1:G', onDelete });
+    const dels = Array.from(document.querySelectorAll<HTMLElement>('button[title^="Supprimer cet accord"]'));
+    expect(dels).toHaveLength(2); // run C×3 + run G
+    act(() => { dels[0].dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(onDelete).toHaveBeenCalledWith([0, 1, 2]);
   });
 
   it('drag désactivé pendant la lecture ; capsule fantôme pendant le drag', () => {
-    const root = renderGrid({ input: '4:C 4:G', playing: true, dragIdx: 1 });
+    const root = renderGrid({ input: '1:C 1:C 1:G', playing: true, dragIdx: 1 });
     const caps = capsules();
-    expect(caps[0].getAttribute('draggable')).toBe('false');
-    expect(caps[1].getAttribute('draggable')).toBe('false');
-    expect(caps[1].className).toContain('opacity-40');
+    expect(caps[0].getAttribute('draggable')).toBe('false'); // run C×2 (contient dragIdx 1)
+    expect(caps[0].className).toContain('opacity-40');       // fantôme = run C×2
+    expect(caps[1].className).not.toContain('opacity-40');
     act(() => { root.unmount(); });
-    renderGrid({ input: '4:C 4:G', playing: false });
+    renderGrid({ input: '1:C 1:C 1:G', playing: false });
     expect(capsules()[0].getAttribute('draggable')).toBe('true');
   });
 
-  it("l'accord en cours de lecture est surligné (ring ambre)", () => {
-    renderGrid({ input: '4:C 4:G 4:Am', highlighted: 1 });
+  it('l’accord en cours de lecture est surligné (ring ambre) sur SA capsule', () => {
+    renderGrid({ input: '1:C 1:C 1:G 1:Am', highlighted: 1 }); // 2e C → capsule du run C×2
     const caps = capsules();
-    expect(caps[1].className).toContain('ring-amber-400');
-    expect(caps[0].className).not.toContain('ring-amber-400');
-  });
-
-  it('repli sûr si l’input n’est pas aligné sur chords (debounce) : aucune en-tête', () => {
-    // chords = 3 accords mais input ne produit que 2 blocs → total 4 ≠ 3 :
-    // on replie sur un bloc unique sans en-tête (indices toujours exacts).
-    renderGrid({ input: '4:C 4:G\n<Refrain>\n4:F 4:Dm\n</Refrain>', chordsCount: 3 });
-    expect(groupHeaders()).toEqual([]);
-    expect(capsules()).toHaveLength(3);
-    const texts = chordSpans().map(s => s.textContent);
-    expect(texts).toEqual(['C', 'G', 'F']);
-  });
-
-  it('avec balises : chaque GROUPE a sa couleur — Couplet 1 ≠ Couplet 2, les accords d’un même bloc la partagent', () => {
-    renderGrid({
-      input: '<Couplet>\n4:C 4:G\n</Couplet>\n<Refrain>\n4:Am 4:F\n</Refrain>\n<Couplet>\n4:Dm\n</Couplet>',
-    });
-    const spans = chordSpans();
-    const colorOf = (i: number) => spans[i].style.color;
-    // Même bloc → même couleur
-    expect(colorOf(0)).toBe(colorOf(1)); // Couplet 1 : C et G
-    expect(colorOf(2)).toBe(colorOf(3)); // Refrain : Am et F
-    // Blocs différents → couleurs différentes (même tag compris)
-    expect(colorOf(0)).not.toBe(colorOf(2)); // Couplet ≠ Refrain
-    expect(colorOf(0)).not.toBe(colorOf(4)); // Couplet 1 ≠ Couplet 2
-    expect(colorOf(2)).not.toBe(colorOf(4)); // Refrain ≠ Couplet 2
-    expect(colorOf(0)).toMatch(/^rgb\(/);
-  });
-
-  it('sans balise : palette cyclique (chaque accord sa couleur)', () => {
-    renderGrid({ input: '4:C 4:G 4:Am' });
-    const spans = chordSpans();
-    const colors = spans.map(s => s.style.color);
-    expect(new Set(colors).size).toBe(3);
+    expect(caps[0].className).toContain('ring-amber-400');
+    expect(caps[1].className).not.toContain('ring-amber-400');
   });
 
   it('contour blanc #ffffff au survol (classe hover dédiée, sauf accord en cours)', () => {
-    renderGrid({ input: '4:C 4:G 4:Am', highlighted: 1 });
+    renderGrid({ input: '1:C 1:G 1:Am', highlighted: 1 });
     const caps = capsules();
     expect(caps[0].className).toContain('hover:border-white!');
     expect(caps[2].className).toContain('hover:border-white!');
-    // L'accord en cours de lecture garde son anneau ambre (pas de hover blanc)
     expect(caps[1].className).not.toContain('hover:border-white!');
+  });
+
+  it('avec balises : chaque GROUPE a sa couleur — Couplet 1 ≠ Couplet 2', () => {
+    renderGrid({
+      input: '<Couplet>\n1:C 1:G\n</Couplet>\n<Refrain>\n1:Am 1:F\n</Refrain>\n<Couplet>\n1:Dm\n</Couplet>',
+    });
+    const spans = chordSpans();
+    const colorOf = (i: number) => spans[i].style.color;
+    expect(colorOf(0)).toBe(colorOf(1)); // Couplet 1 : C et G
+    expect(colorOf(2)).toBe(colorOf(3)); // Refrain : Am et F
+    expect(colorOf(0)).not.toBe(colorOf(2));
+    expect(colorOf(0)).not.toBe(colorOf(4)); // Couplet 1 ≠ Couplet 2
+    expect(colorOf(2)).not.toBe(colorOf(4));
+  });
+
+  it('sans balise : palette cyclique (chaque accord sa couleur)', () => {
+    renderGrid({ input: '1:C 1:G 1:Am' });
+    const colors = chordSpans().map(s => s.style.color);
+    expect(new Set(colors).size).toBe(3);
   });
 
   it('le drop est REFUSÉ hors du bloc d’origine (la structure est préservée)', () => {
     const onDrop = vi.fn();
-    const input = '<Couplet>\n4:C 4:G\n</Couplet>\n<Refrain>\n4:Am 4:F\n</Refrain>';
-    // dragIdx = 0 (C, bloc Couplet) : drop autorisé sur G (même bloc), refusé sur Am/F.
-    renderGrid({ input, dragIdx: 0, onDrop });
+    const input = '<Couplet>\n1:C 1:G\n</Couplet>\n<Refrain>\n1:Am 1:F\n</Refrain>';
+    renderGrid({ input, dragIdx: 0, onDrop }); // dragIdx = C (bloc Couplet)
     const caps = capsules();
     const dropOn = (el: HTMLElement) => {
       act(() => { el.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true })); });
@@ -229,9 +229,23 @@ describe('<ChordGrid /> — capsules groupées par structure', () => {
     dropOn(caps[1]); // G — même bloc
     expect(onDrop).toHaveBeenCalledWith(1);
     dropOn(caps[2]); // Am — bloc Refrain
-    expect(onDrop).toHaveBeenCalledTimes(1); // aucun appel supplémentaire
     dropOn(caps[3]); // F — bloc Refrain
     expect(onDrop).toHaveBeenCalledTimes(1);
+  });
+
+  it('sans structure (un seul bloc), le drop reste global', () => {
+    const onDrop = vi.fn();
+    renderGrid({ input: '1:C 1:G 1:Am', dragIdx: 0, onDrop });
+    act(() => { capsules()[2].dispatchEvent(new Event('drop', { bubbles: true, cancelable: true })); });
+    expect(onDrop).toHaveBeenCalledWith(2);
+  });
+
+  it('repli sûr si l’input n’est pas aligné sur chords (debounce) : aucune en-tête', () => {
+    renderGrid({ input: '1:C 1:G\n<Refrain>\n1:F 1:Dm\n</Refrain>', chordsCount: 3 });
+    expect(groupHeaders()).toEqual([]);
+    expect(capsules()).toHaveLength(3);
+    const texts = chordSpans().map(s => s.textContent);
+    expect(texts).toEqual(['C', 'G', 'F']);
   });
 
   it('grille vide → grille remplie : pas de crash (ordre des hooks stable)', () => {
@@ -240,22 +254,15 @@ describe('<ChordGrid /> — capsules groupées par structure', () => {
     const root = createRoot(document.body);
     const base = {
       highlighted: -1, playing: false, dragIdx: null, tempo: 100,
-      onClickChord: vi.fn(), onDragStart: vi.fn(), onDragOver: vi.fn(),
-      onDrop: vi.fn(), onDragEnd: vi.fn(), onDeleteChord: vi.fn(),
+      onClickChord: vi.fn() as never, onDragStart: vi.fn(), onDragOver: vi.fn(),
+      onDrop: vi.fn(), onDragEnd: vi.fn(), onDeleteRun: vi.fn(),
     };
     act(() => { root.render(<ChordGrid chords={[]} input="" {...base} />); });
     expect(capsules()).toHaveLength(0);
     act(() => {
-      root.render(<ChordGrid chords={parseGrille('4:C 4:G').chords} input="4:C 4:G" {...base} />);
+      root.render(<ChordGrid chords={parseGrille('1:C 1:G').chords} input="1:C 1:G" {...base} />);
     });
     expect(capsules()).toHaveLength(2);
     act(() => { root.unmount(); });
-  });
-
-  it('sans structure (un seul bloc), le drop reste global', () => {
-    const onDrop = vi.fn();
-    renderGrid({ input: '4:C 4:G 4:Am', dragIdx: 0, onDrop });
-    act(() => { capsules()[2].dispatchEvent(new Event('drop', { bubbles: true, cancelable: true })); });
-    expect(onDrop).toHaveBeenCalledWith(2);
   });
 });

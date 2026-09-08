@@ -234,10 +234,14 @@ export class AudioEngine {
    * Joue un aperçu d'un accord en boucle.
    * Highlight synchrone avec compensation de drift via performance.now().
    */
-  async playChordPreview(chord: ChordData): Promise<void> {
+  async playChordPreview(chord: ChordData, beats?: number): Promise<void> {
     await this.stop();
     const gen = this.playGen;
     this.playing = true;
+    // Durée de la capsule cliquée : 4 temps par défaut (1 mesure), ou la
+    // durée TOTALE du run fusionné (ex. 1:Cm7x4 → 16 temps) — la séquence
+    // tient l'accord pendant toute la capsule, en boucle jusqu'au stop.
+    const totalBeats = beats && beats > 0 ? beats : 4;
 
     if (this._browserAudio) {
       await this.browserSynth.playChordPreview(chord, this.tempo, {
@@ -249,10 +253,10 @@ export class AudioEngine {
           channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
             drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
         })),
-      });
+      }, totalBeats);
     } else {
       const noteNames = chordToNoteNames(chord);
-      const sequence = [{ notes: noteNames, beats: 4.0 }];
+      const sequence = [{ notes: noteNames, beats: totalBeats }];
       try {
         const resp = await fetch(`${backendUrl()}/play`, {
           method: 'POST',

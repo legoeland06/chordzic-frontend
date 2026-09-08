@@ -66,17 +66,26 @@ arrondis) côte à côte, **groupées par la structure du champ d'édition** :
   couleur propre (deux couplets ≠ deux couleurs, tous les accords d'un bloc
   la partagent) ; sans balise : palette cyclique par accord ; **contour
   blanc au survol** ;
-- **contenu** : le chiffrage tient toujours dans sa capsule (police adaptée
-  à la longueur, rien ne déborde), durée en badge compact (`1 t`, `½ t`),
-  notes en micro-texte (complètes au survol + modal de détail au clic) ;
-- **réordonner** : glisser une capsule dans SON groupe (désactivé en
-  lecture) — déposer sur un autre groupe est refusé ; **✕** supprime
-  (le groupe et ses balises restent) ;
+- **contenu** : la LARGEUR d'une capsule est proportionnelle à sa durée
+  (base = 4 temps / 1 mesure ; `2:Dm` = moitié moins large ; une noire =
+  quart) — le rythme se lit à la largeur ; les accords **identiques
+  consécutifs** (même accord ET même durée, ex. `1:Cm7x4`, `1:Fm 1:Fm`)
+  sont **fusionnés en une seule capsule** : info affichée une seule fois,
+  largeur totalisant les durées. Le chiffrage tient toujours dans sa
+  capsule (police adaptée, rien ne déborde), durée en badge compact
+  (`4 t`, `16 t`), notes en micro-texte (complètes au survol) ;
+- **clic** : ouvre le modal détail — le « ▶ Jouer » joue la capsule
+  ENTIÈRE (durée totale cumulée) ;
+- **réordonner** : glisser une capsule déplace son run entier dans SON
+  groupe (désactivé en lecture) — déposer sur un autre groupe est refusé ;
+  **✕** supprime tout le run (le groupe et ses balises restent) ;
 - **la structure est préservée** : réordonner/supprimer/modifier un accord
   réécrit le champ d'édition **sans jamais perdre les balises ni les
   commentaires** (chaque bloc garde ses accords — Couplet 1 et Couplet 2 ne
   sont jamais mélangés). Logique pure : `structuredInputFromChords`
-  (`src/lib/grilleInput.ts`), groupage `grilleGroups` (`src/types/chord.ts`).
+  (`src/lib/grilleInput.ts`), groupage `grilleGroups` (`src/types/chord.ts`),
+  fusion/largeurs `sameRun`/`runBounds`/`capsuleWidthPx`
+  (`src/lib/chordCapsule.ts`).
 
 ### 📝 Champ d'édition des accords — commentaires, balises & complétion
 
@@ -524,13 +533,14 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 ## Notes de version
 
 - **v2.10.0 (08/09/2026)** — 🧱 **Capsules & structure** : la grille du
-  mode Live s'affiche en capsules carrées groupées par les balises du champ
-  d'édition (une couleur par groupe, contour blanc au survol, durée en
-  badge, drag dans le groupe) et **la structure est préservée** à l'édition
-  (réordonner/supprimer/modifier ne perd plus jamais les balises —
-  `structuredInputFromChords`). · 📱 **Mode Navig** : barre de transport
-  **sticky** (rangée Play/Stop toujours visible au scroll) et **pistes
-  audio réordonnables** au drag & drop comme les pistes MIDI.
+  mode Live s'affiche en capsules groupées par les balises du champ
+  d'édition (une couleur par groupe, contour blanc au survol) — **largeur
+  proportionnelle à la durée** (base = 4 temps ; 2 temps = moitié), accords
+  **identiques consécutifs fusionnés** (une capsule, info unique, largeur
+  totalisée ; le modal « ▶ Jouer » joue la capsule ENTIÈRE) — et **la
+  structure est préservée** à l'édition (`structuredInputFromChords`). · 📱
+  **Mode Navig** : barre de transport **sticky** et **pistes audio
+  réordonnables** au drag & drop comme les pistes MIDI.
 
 - **v2.9.2 (27/08/2026)** — 🎯 **Règle GLOBALE locators/repeat** : quel que
   soit le mode (Live MIDI, Navig MIDI, Navig WAV, séparé), le repeat se
