@@ -1,0 +1,263 @@
+# 📖 Guide d'utilisation — chordZIC V2
+
+Séquenceur de grilles d'accords : vous écrivez (ou jouez) une grille, chordZIC
+l'interprète avec un **arrangement automatique complet** (lead, basse, nappes,
+batterie, accent, percus) dans le style choisi — reggae, jazz, pop, rock…
+
+- Appli complète (frontend embarqué) : **http://localhost:4000**
+- Aide intégrée dans l'app : bouton **❓** (recherchable, avec lecture vocale)
+
+---
+
+## 1. Démarrage rapide
+
+```bash
+chordj            # lance tout : FluidSynth + backend :4000 + frontend dev :5176
+```
+
+1. Ouvrez **http://localhost:4000**.
+2. Choisissez la **sortie MIDI** (⚙ dans le mode Navig, ou via `chordj midi-port`) :
+   - **FluidSynth** (défaut) : le PC joue lui-même — aucune autre config.
+   - **Roland / clavier MIDI** : branché en USB, il reçoit les notes et sonne.
+3. Écrivez ou jouez des accords → **▶ Play** (ou **▶ MIDI**) pour entendre
+   l'arrangement.
+
+> 💡 Le piano (LivePiano) fonctionne à la souris **et au clavier MIDI** :
+> touchez-le, l'accord est reconnu et affiché en très gros.
+
+---
+
+## 2. Les deux modes
+
+| | 🎸 **Live** | 📱 **Navig** |
+|---|---|---|
+| Idéal pour | composer / jouer la grille | arranger / enregistrer |
+| Cœur | grille d'accords + reconnaissance MIDI | vue DAW : pistes, piano rolls, mixeur |
+| Lecture | **▶ Play** (moteur serveur) | **▶ Play** (rendu WAV Web Audio) + **▶ MIDI** |
+| En plus | GraphChord, capsules groupées | pistes **audio** (REC), locators, samples |
+
+Bascule : bouton **📱 Navig.** (mode Live) / **🖥 Live** (barre de transport Navig).
+
+---
+
+## 3. Saisie des accords
+
+Format : `durée:Accord` séparés par des espaces.
+
+```
+4:Cm7 2:FM7 4:G7 4:C
+```
+
+- **durée** = diviseur de la mesure : `4` noire (1 temps) · `2` blanche ·
+  `1` ronde (mesure entière) · `8` croche · `16` double croche ·
+  `3` 3 accords égaux par mesure · `6` triolet · `12` triolet de croche…
+- **répétition** : `xN` après l'accord (`2:Cm7x3` = 3 blanches de Cm7).
+- **silence** : `_` (`4:_`) — rien ne joue, le tempo continue.
+- **qualités** : 70+ types — triades (`m`, `dim`, `sus4`…), 7tes (`7`, `m7`,
+  `M7`, `7#9`…), 9/11/13 (`9`, `m9`, `13b9`…), `ø`, `°`… (vide = majeur).
+- **basse alternative** : `Cm7/Bb` (la basse joue la note indiquée).
+- **autocomplétion** : tapez `4:Cm` + `Tab` → menu des qualités.
+- **commentaires / paroles** : toute ligne commençant par `**` est ignorée
+  par le parseur (aucune erreur).
+
+![ChordPanel — grille en capsules + clavier (mode Live)](screenshots/pianoKeyboard_chordPanel.png)
+
+### Balises de structure
+
+```
+<Titre>Ma chanson</Titre>
+
+<Intro>
+1:Fm9 1:Cm9
+</Intro>
+
+<Couplet>
+4:C 4:G 4:Am 4:F
+</Couplet>
+
+<Refrain>
+1:F 1:G 1:C
+</Refrain>
+```
+
+Balises reconnues : `<Titre>`, `<Lyrics>`, `<Intro>`, `<Couplet>`,
+`<Refrain>`, `<Pont>` + fermetures `</…>`. Tapez `<` pour les proposer en
+complétion (la fermeture s'insère automatiquement). Elles ne sont **jamais**
+parsées comme des accords, peuvent se répéter, et structurent l'affichage
+(§4), le PDF (§10) et l'enregistrement.
+
+---
+
+## 4. Le ChordPanel — capsules groupées
+
+La grille (mode Live) s'affiche en **capsules** côte à côte, intelligentes :
+
+- **Largeur = durée** : la capsule de base vaut 4 temps (une mesure) ;
+  `2:Dm` = moitié moins large, `4:G` = quart, `1:Cm7x4` = 4× une mesure.
+  Le rythme se lit à la largeur (les silences deviennent de fins séparateurs).
+- **Accords identiques consécutifs fusionnés** : `1:Cm7x4` ou `1:Fm 1:Fm`
+  forment UNE capsule — l'information (accord, notes, durée) n'est affichée
+  qu'une fois, la largeur totalise les durées. Badge `16 t` etc.
+- **Groupés par structure** : chaque balise = un bloc avec son en-tête
+  coloré ; **une couleur par bloc** (deux couplets ≠ deux couleurs).
+- **Sections répétées compactées** : si N blocs consécutifs d'une même balise
+  sont strictement identiques (accords + durées), le contenu n'est affiché
+  qu'une fois avec un badge **×N** sur l'en-tête (joué N fois — la longueur
+  du morceau ne change jamais ; la section reste surlignée pendant tous ses
+  passages pendant la lecture).
+- **Rien ne déborde** : la police du chiffrage s'adapte à la longueur.
+- **Clic** sur une capsule → modal de détail : propriétés, durée totale de la
+  capsule, clavier, notes — le « ▶ Jouer » **génère la capsule entière**
+  (ex. 8 mesures de l'accord) avec l'arrangement complet, puis s'arrête seul.
+- **✕** supprime le run entier ; **drag & drop** déplace le run dans son bloc
+  (déposer sur un autre bloc est refusé — la structure est préservée).
+- **La structure est préservée** : réordonner / supprimer / modifier dans la
+  grille réécrit le champ d'édition **sans jamais perdre les balises**.
+
+![Modal de détail d'un accord](screenshots/chordDetails.png)
+
+---
+
+## 5. LivePiano & reconnaissance d'accords
+
+Piano **88 touches (A0 → C8)** aligné sur l'étendue réelle de votre clavier
+MIDI (Roland) ; les touches s'illuminent quand vous jouez. Cliquable
+(souris/doigt, multi-touches) et MIDI.
+
+- **Mode Live** : l'accord plaqué est reconnu (affiché en très gros) et
+  inséré dans la grille au clic / « + Grille » / **timer d'auto-insertion**
+  (1-5 s).
+- **Mode Navig** : l'accord reconnu est inséré en **notes** dans la piste
+  cible, le piano illumine le contenu joué, et le Roland sonne avec
+  l'instrument de la piste (program change + sustain).
+
+![LivePiano — accord illuminé](screenshots/livePiano.png)
+
+---
+
+## 6. GraphChord — graphe d'accords (mode Live)
+
+Bouton 🕸️ : graphe des **24 triades** cliquables. **Molette ↑** sur une
+triade → ses **variantes** (Cm → Cm7, Cm6, Cm9, Cm11…) arrivent au premier
+plan ; **clic** = insertion dans la grille. **Survol > 4 s** = pré-écoute de
+l'accord en boucle (4 mesures, arrangement complet) ; sortez du nœud pour
+arrêter.
+
+---
+
+## 7. Mode Navig — la vue DAW
+
+- **Barre de transport sticky** : la rangée ▶ Play/■ Stop reste collée en
+  haut de l'écran au scroll — Play toujours accessible en manipulant les
+  pistes.
+- **Pistes** (panneau gauche) : nom, mini-vumètre, chevron pour ouvrir le
+  **Piano Roll intégré** de la piste. Glissez une piste pour la **réordonner**
+  (MIDI comme audio).
+- **Piano Roll** : dessinez/éditez les notes (snap, quantiser, vélocité,
+  durée, undo Ctrl+Z…).
+
+![Panneau des pistes (mode Navig)](screenshots/trackPanel.png)
+
+![Piano Roll intégré (mode Navig)](screenshots/pianoRollIntegre.png)
+
+- **Table de mixage** (onglet 🎚 Mixer du panneau supérieur) : faders,
+  MUTE, effets (reverb/chorus/delay/drive), colonnes audio.
+- **Locators [L, R[** : la boucle de répétition se réfère **toujours** à la
+  position exacte des locators (règle globale) — glissez-les sur la règle
+  graduée des mesures.
+- **Rendu + lecture** : ▶ Play = rendu WAV interne (FluidSynth) lu par le
+  navigateur ; ▶ MIDI = toutes les pistes sur le port choisi (Roland).
+
+![Table de mixage (mode Navigateur)](screenshots/controlPanel_tableMixage_modeNavig.png)
+
+### Pistes audio (enregistrement de l'instrument)
+
+Le Roland (FP-60X en USB) peut servir d'**interface audio** : enregistrez de
+vraies pistes audio (WAV 24 bits) à la suite des pistes MIDI.
+
+- **REC** (● ↔ ■) : en lecture = à la volée ; à l'arrêt = 4 clics puis
+  play-along. La prise est **ajoutée** (les précédentes restent).
+- **Blocs éditables** : glisser, étirer les bords, ✂️ couper, supprimer.
+- **Réordonner les pistes audio** : drag & drop comme les pistes MIDI
+  (annulable Ctrl+Z).
+- Barre « 🎙️ Entrée » : source persistée, vu-mètre (−18/−6 dBFS), latence
+  ±5 ms, gain + Norm. −1 dBFS.
+
+---
+
+## 8. Instruments — ce que vous entendez
+
+Badge 🎛️ (panneau Live/Navig) → sélecteur d'instruments, **moteur live**
+3 sources :
+
+- 🔌 **Roland GM** (thru — son interne du piano, défaut)
+- 🎸 **Surge XT** (presets → audio USB → haut-parleurs du Roland)
+- 🎹 **FluidSynth** (SoundFont GM — 128 instruments GM)
+
+![Sélecteur d'instruments (moteur live)](screenshots/instrumentChecker.png)
+
+En **Navig**, chaque piste peut aussi avoir son **instrument de rendu**
+(SFZ / Surge / SoundFont) pour l'export WAV. **Pistes drums** : kit GM
+(percussion), piste **Percus** automatique générée (reggae/jazz).
+
+---
+
+## 9. Samples, pads & expression
+
+- **Boucle sample** (Navig) : échantillon recadré exactement sur la mesure,
+  offset mémorisé, mixé au rendu.
+- **Push 3 — pads** : 8×8 pads échantillonnés (import wav/mp3/ogg/flac avec
+  tempo détecté, retrigger, boucle, métronome quantifié).
+- **MPE** : ROLI Seaboard / Rise 2 — bend, pression (CC74), LFO vibrato ;
+  enregistrement des gestes (REC).
+
+---
+
+## 10. PDF de présentation
+
+Bouton 📄 → un **PDF vectoriel** du morceau : titre, métadonnées (tempo,
+signature, style, binaire/ternaire), **structure rubrique par rubrique**
+(couleurs par type de section), paroles sous les accords, **sections
+identiques consécutives compactées** (« COUPLET ×5 » — le contenu n'est
+imprimé qu'une fois), pagination automatique.
+
+---
+
+## 11. Sauvegarde & fichiers
+
+- **Save** : grilles sauvegardées sur le serveur (`~/ChordZIC/grilles/`) —
+  nom, tempo, signature, pistes, notes, blocs audio, réglages.
+- **Load** : liste des grilles, restauration complète.
+- **Export / Import** : fichier JSON (partage entre machines).
+- **Auto-sauvegarde locale** 💾 : rien n'est perdu en cas d'actualisation ou
+  de fermeture (restauration automatique au rechargement).
+
+---
+
+## 12. Raccourcis clavier
+
+`Ctrl+Z` annuler · `Ctrl+Maj+Z` / `Ctrl+Y` rétablir · `Ctrl+C/V/X` copier /
+coller / couper (notes, blocs audio, pistes) · `Espace` play/stop · `Esc`
+fermer les modales.
+
+---
+
+## 13. Aide intégrée & dépannage
+
+Le bouton **❓** ouvre la documentation complète, **recherchable**, avec
+**lecture vocale** des rubriques (synthèse Piper locale).
+
+![HelpModal — sommaire des rubriques](screenshots/helpmodal.png)
+
+**Pas de son ?** Vérifiez FluidSynth (relancé par `chordj`), la sortie MIDI
+(⚙ / `chordj midi-port`), le volume master, le mute des pistes. Le backend
+se reconnecte automatiquement si FluidSynth redémarre.
+
+**Questions ?** Le ❓ de l'app contient une rubrique par fonctionnalité —
+utilisez la recherche (« capsules », « audio », « graph »…).
+
+![HelpModal — recherche filtrée](screenshots/helpmodal-recherche.png)
+
+---
+
+*chordZIC V2 — Moteur Harmonique · par Legoeland (Eric Bruneau)*

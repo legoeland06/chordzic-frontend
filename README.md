@@ -9,6 +9,10 @@ et export audio.
 - Dev server : **http://localhost:5176**
 - Appli complète (frontend embarqué) : **http://localhost:4000**
 
+> 📖 **Guide d'utilisation** (pour les utilisateurs, pas les développeurs) :
+> [GUIDE.md](GUIDE.md) — démarrage, modes, grille & capsules, piano roll,
+> pistes audio, instruments, PDF…
+
 ---
 
 ## Les deux modes
