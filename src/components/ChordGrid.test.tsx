@@ -21,10 +21,11 @@ interface GridOpts {
   playing?: boolean;
   dragIdx?: number | null;
   onDelete?: (idx: number) => void;
+  onDrop?: (idx: number) => void;
 }
 
 function renderGrid(opts: GridOpts): Root {
-  const { input, chordsCount, highlighted = -1, playing = false, dragIdx = null, onDelete } = opts;
+  const { input, chordsCount, highlighted = -1, playing = false, dragIdx = null, onDelete, onDrop } = opts;
   const grille = parseGrille(input);
   const chords = grille.chords.slice(0, chordsCount ?? grille.chords.length);
   const root = createRoot(document.body);
@@ -40,7 +41,7 @@ function renderGrid(opts: GridOpts): Root {
         onClickChord={vi.fn()}
         onDragStart={vi.fn()}
         onDragOver={vi.fn()}
-        onDrop={vi.fn()}
+        onDrop={onDrop ?? vi.fn()}
         onDragEnd={vi.fn()}
         onDeleteChord={onDelete ?? vi.fn()}
       />,
@@ -205,5 +206,38 @@ describe('<ChordGrid /> — capsules groupées par structure', () => {
     const spans = chordSpans();
     const colors = spans.map(s => s.style.color);
     expect(new Set(colors).size).toBe(3);
+  });
+
+  it('contour blanc #ffffff au survol (classe hover dédiée, sauf accord en cours)', () => {
+    renderGrid({ input: '4:C 4:G 4:Am', highlighted: 1 });
+    const caps = capsules();
+    expect(caps[0].className).toContain('hover:border-white!');
+    expect(caps[2].className).toContain('hover:border-white!');
+    // L'accord en cours de lecture garde son anneau ambre (pas de hover blanc)
+    expect(caps[1].className).not.toContain('hover:border-white!');
+  });
+
+  it('le drop est REFUSÉ hors du bloc d’origine (la structure est préservée)', () => {
+    const onDrop = vi.fn();
+    const input = '<Couplet>\n4:C 4:G\n</Couplet>\n<Refrain>\n4:Am 4:F\n</Refrain>';
+    // dragIdx = 0 (C, bloc Couplet) : drop autorisé sur G (même bloc), refusé sur Am/F.
+    renderGrid({ input, dragIdx: 0, onDrop });
+    const caps = capsules();
+    const dropOn = (el: HTMLElement) => {
+      act(() => { el.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true })); });
+    };
+    dropOn(caps[1]); // G — même bloc
+    expect(onDrop).toHaveBeenCalledWith(1);
+    dropOn(caps[2]); // Am — bloc Refrain
+    expect(onDrop).toHaveBeenCalledTimes(1); // aucun appel supplémentaire
+    dropOn(caps[3]); // F — bloc Refrain
+    expect(onDrop).toHaveBeenCalledTimes(1);
+  });
+
+  it('sans structure (un seul bloc), le drop reste global', () => {
+    const onDrop = vi.fn();
+    renderGrid({ input: '4:C 4:G 4:Am', dragIdx: 0, onDrop });
+    act(() => { capsules()[2].dispatchEvent(new Event('drop', { bubbles: true, cancelable: true })); });
+    expect(onDrop).toHaveBeenCalledWith(2);
   });
 });

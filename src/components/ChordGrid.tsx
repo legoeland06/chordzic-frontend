@@ -69,12 +69,16 @@ interface ChordGridProps {
 
 /** Une capsule d'accord (64×64, bord arrondi) — tout le contenu tient à
  *  l'intérieur, rien ne déborde. */
-function ChordCapsule({ chord, idx, highlighted, playing, dragIdx, onClickChord, onDragStart, onDragOver, onDrop, onDragEnd, onDeleteChord, groupColor }: {
+function ChordCapsule({ chord, idx, highlighted, playing, dragIdx, dragBlocked, onClickChord, onDragStart, onDragOver, onDrop, onDragEnd, onDeleteChord, groupColor }: {
   chord: ChordData;
   idx: number;
   highlighted: boolean;
   playing: boolean;
   dragIdx: boolean;
+  /** Vrai quand un drag est en cours mais que CETTE capsule est hors du
+   *  groupe source : le drop y est refusé (le réordonnancement reste dans
+   *  le bloc — la structure est préservée). */
+  dragBlocked: boolean;
   onClickChord: (c: ChordData) => void;
   onDragStart: () => void;
   onDragOver: (e: React.DragEvent) => void;
@@ -97,8 +101,8 @@ function ChordCapsule({ chord, idx, highlighted, playing, dragIdx, onClickChord,
     <div
       draggable={!playing}
       onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
+      onDragOver={(e) => { if (!dragBlocked) onDragOver(e); }}
+      onDrop={() => { if (!dragBlocked) onDrop(); }}
       onDragEnd={onDragEnd}
       onClick={() => !isSilence && onClickChord(chord)}
       className={`relative w-16 h-16 shrink-0 rounded-xl border flex flex-col items-center justify-center select-none transition-all duration-150 ${
@@ -106,7 +110,7 @@ function ChordCapsule({ chord, idx, highlighted, playing, dragIdx, onClickChord,
           ? 'bg-amber-400/15 ring-2 ring-amber-400/90 border-amber-300/60'
           : dragIdx
             ? 'opacity-40 bg-gray-800 border-gray-700'
-            : 'hover:bg-white/[0.04]'
+            : 'hover:bg-white/[0.04] hover:border-white!'
       } ${!playing ? 'cursor-grab active:cursor-grabbing' : ''}`}
       style={{
         backgroundColor: highlighted || dragIdx ? undefined : groupColor ? hexToRgba(groupColor, 0.08) : undefined,
@@ -173,6 +177,12 @@ function ChordGrid({
   // une couleur propre (deux couplets ≠ deux couleurs) — les accords d'un
   // même bloc la partagent. Sans balise : palette cyclique par accord.
   const structured = tagged > 0;
+  // Groupe contenant l'accord en cours de drag (−1 si aucun drag) : sert à
+  // restreindre le drop au bloc d'origine.
+  const dragGroup = useMemo(() => {
+    if (dragIdx === null) return -1;
+    return groups.findIndex(g => g.indices.includes(dragIdx));
+  }, [groups, dragIdx]);
   const tagCount: Record<string, number> = {};
 
   return (
@@ -188,7 +198,9 @@ function ChordGrid({
         </h2>
       </div>
 
-      {/* Blocs de capsules : une section du champ d'édition = un groupe */}
+      {/* Blocs de capsules : une section du champ d'édition = un groupe.
+          Le drag & drop réordonne AU SEIN du bloc d'origine : déposer sur
+          un autre groupe est refusé (structure préservée). */}
       <div className="px-4 py-3">
         {groups.map((g, gi) => {
           const tag = g.tag;
@@ -196,6 +208,9 @@ function ChordGrid({
           const occ = isTagged ? (tagCount[tag!] = (tagCount[tag!] ?? 0) + 1) : 0;
           const label = isTagged ? sectionLabel(tag!, occ) : '';
           const groupColor = structured ? GROUP_COLORS[gi % GROUP_COLORS.length] : null;
+          // Groupe de l'accord en cours de drag : les autres groupes refusent
+          // le drop (dragBlocked) — réordonner ne traverse jamais un bloc.
+          const dragInThisGroup = dragIdx !== null && dragGroup === gi;
           return (
             <div key={gi} className={`${gi > 0 ? 'mt-4' : ''}`}>
               {isTagged && (
@@ -224,6 +239,7 @@ function ChordGrid({
                       highlighted={highlighted === idx}
                       playing={playing}
                       dragIdx={dragIdx === idx}
+                      dragBlocked={dragIdx !== null && !dragInThisGroup}
                       groupColor={groupColor}
                       onClickChord={onClickChord}
                       onDragStart={() => onDragStart(idx)}

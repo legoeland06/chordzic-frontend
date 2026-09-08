@@ -53,7 +53,7 @@ import {
   GrilleEntry,
   GrilleDoc,
 } from '../lib/grilleDoc';
-import { moveChord, inputFromChords } from '../lib/grilleInput';
+import { moveChord, structuredInputFromChords } from '../lib/grilleInput';
 import { nextChannel } from '../lib/trackChannels';
 import { tracksToApi } from '../lib/backendRequests';
 import {
@@ -1159,7 +1159,10 @@ export default function ChordApp() {
   // ─── Drag & Drop ────────────────────────────────────────────────
 
   const rebuildInputFromChords = (newChords: ChordData[]) => {
-    const newInput = inputFromChords(newChords);
+    // Reconstruction STRUCTURÉE (08/09) : les balises/commentaires/lignes du
+    // champ d'édition sont préservées — la grille reste groupée après un
+    // réordonnancement ou une suppression.
+    const newInput = structuredInputFromChords(input, chords, newChords);
     setInput(newInput); setChords(newChords);
     if (newChords.length > 0) setLastChiffrage(newChords[newChords.length - 1].chiffrage);
     setStatus('🔀 Grille réordonnée'); setStatusColor('text-blue-400');
@@ -1724,11 +1727,12 @@ export default function ChordApp() {
       const newChords = [...chords];
       if (idx >= 0 && idx < newChords.length) newChords[idx] = updated;
       setChords(newChords);
-      setInput(newChords.map(c => `${c.time}:${c.chiffrage}`).join(' '));
+      // Reconstruction structurée (08/09) : préserve les balises et lignes.
+      setInput(structuredInputFromChords(input, chords, newChords));
       setLastChiffrage(newChords[newChords.length - 1]?.chiffrage ?? '');
       if (newChords.length > 0 && idx < newChords.length) setSelectedChord(newChords[idx]);
     } catch { /* token invalide : on ignore */ }
-  }, [chords]);
+  }, [chords, input]);
 
   /** Position du curseur du champ d'édition (sync par ChordInput) — les
    *  insertions LivePiano/GraphChord s'y font au lieu de la fin du champ. */

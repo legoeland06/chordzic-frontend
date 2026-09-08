@@ -4,8 +4,9 @@
  * l'input après réordonnancement.
  */
 import { describe, expect, it } from 'vitest';
-import { inputFromChords, moveChord } from './grilleInput';
+import { inputFromChords, inputSegments, moveChord, structuredInputFromChords } from './grilleInput';
 import type { ChordData } from '../types/chord';
+import { parseGrille } from '../types/chord';
 
 function chord(time: number, chiffrage: string): ChordData {
   return { time, chiffrage, name: chiffrage } as ChordData;
@@ -69,5 +70,109 @@ describe('moveChord appliqué aux PISTES AUDIO (drag & drop DawView, 08/09)', ()
     const next = moveChord(tracks, 0, 2);
     expect(next).not.toBe(tracks);
     expect(tracks.map(t => t.id)).toEqual(['a1', 'a2', 'a3']);
+  });
+});
+
+// ─── Reconstruction structurée (préserve balises & lignes — 08/09) ──────
+
+describe('inputSegments — découpage du champ d’édition', () => {
+  it('identifie les lignes d’accords, leurs blocs (occurrence) et capacités', () => {
+    const segs = inputSegments('<Couplet>\n4:C 2:Gx2\n</Couplet>\n<Couplet>\n4:F\n</Couplet>\n4:Am');
+    const chords = segs.filter(s => s.kind === 'chords');
+    // Couplet 1 (capacité 1 + 2), Couplet 2 (1), plage hors balise (1)
+    expect(chords.map(s => s.capacity)).toEqual([3, 1, 1]);
+    expect(chords[0].block).not.toBe(chords[1].block); // Couplet 1 ≠ Couplet 2
+    expect(chords[1].block).not.toBe(chords[2].block); // Couplet ≠ hors balise
+  });
+
+  it('les lignes de balises / commentaires / vides sont « raw »', () => {
+    const segs = inputSegments('<Refrain>\n** paroles\n\n4:G\n</Refrain>');
+    expect(segs.filter(s => s.kind === 'raw')).toHaveLength(4);
+    expect(segs.filter(s => s.kind === 'chords')).toHaveLength(1);
+  });
+});
+
+describe('structuredInputFromChords — préserve la structure', () => {
+  // parseGrille réel, fidèle au comportement de l'appli
+  const grille = (input: string) => parseGrille(input).chords;
+
+  it('réordonner DANS une section conserve balises et lignes', () => {
+    const prev = '4:C 4:G 4:Am 4:F';
+    const chords = grille(prev);
+    const next = moveChord(chords, 0, 2); // C → après Am
+    const out = structuredInputFromChords(prev, chords, next);
+    expect(out).toBe('4:G 4:Am 4:C 4:F');
+    expect(grille(out).map(c => c.chiffrage)).toEqual(['G', 'Am', 'C', 'F']);
+  });
+
+  it('réordonner dans une section balisée conserve les balises', () => {
+    const prev = '<Couplet>\n4:C 4:G 4:Am\n</Couplet>';
+    const chords = grille(prev);
+    const next = moveChord(chords, 0, 2);
+    const out = structuredInputFromChords(prev, chords, next);
+    expect(out).toBe('<Couplet>\n4:G 4:Am 4:C\n</Couplet>');
+  });
+
+  it('supprimer un accord retire le bon token, sans toucher aux autres blocs de même tag', () => {
+    const prev = '<Couplet>\n4:C\n</Couplet>\n<Couplet>\n4:F 4:G\n</Couplet>';
+    const chords = grille(prev);
+    const next = chords.filter((_, i) => i !== 0); // supprime le C du Couplet 1
+    const out = structuredInputFromChords(prev, chords, next);
+    expect(out).toBe('<Couplet>\n</Couplet>\n<Couplet>\n4:F 4:G\n</Couplet>');
+    expect(grille(out).map(c => c.chiffrage)).toEqual(['F', 'G']);
+  });
+
+  it('supprimer dans le 2e bloc de même tag ne touche pas au 1er', () => {
+    const prev = '<Couplet>\n4:C 4:G\n</Couplet>\n<Couplet>\n4:F 4:Dm\n</Couplet>';
+    const chords = grille(prev);
+    const next = chords.filter((_, i) => i !== 2); // supprime le F du Couplet 2
+    const out = structuredInputFromChords(prev, chords, next);
+    expect(out).toBe('<Couplet>\n4:C 4:G\n</Couplet>\n<Couplet>\n4:Dm\n</Couplet>');
+  });
+
+  it('plusieurs lignes d’une même section : capacités respectées, lignes vidées omises', () => {
+    const prev = '<Couplet>\n4:C 4:G\n4:Am 4:F\n</Couplet>';
+    const chords = grille(prev);
+    const next = chords.filter((_, i) => i !== 2); // retire Am
+    const out = structuredInputFromChords(prev, chords, next);
+    expect(out).toBe('<Couplet>\n4:C 4:G\n4:F\n</Couplet>');
+  });
+
+  it('commentaires et lignes de structure voisines sont conservés', () => {
+    const prev = '<Intro>\n** lead\n4:C\n</Intro>\n<Refrain>\n** refrain\n4:F 4:G\n</Refrain>';
+    const chords = grille(prev);
+    const next = chords.filter((_, i) => i !== 1); // retire F
+    const out = structuredInputFromChords(prev, chords, next);
+    expect(out).toBe('<Intro>\n** lead\n4:C\n</Intro>\n<Refrain>\n** refrain\n4:G\n</Refrain>');
+  });
+
+  it('modifier un accord (objet neuf) conserve sa position et sa section', () => {
+    const prev = '<Refrain>\n4:C 4:G\n</Refrain>\n4:Am';
+    const chords = grille(prev);
+    const next = [...chords];
+    next[0] = { ...next[0], chiffrage: 'Cmaj7' }; // objet neuf (édition)
+    const out = structuredInputFromChords(prev, chords, next);
+    expect(out).toBe('<Refrain>\n4:Cmaj7 4:G\n</Refrain>\n4:Am');
+    expect(grille(out).map(c => c.chiffrage)).toEqual(['Cmaj7', 'G', 'Am']);
+  });
+
+  it('sans balise : la mise en page par lignes est préservée', () => {
+    const prev = '4:C 4:G\n4:Am 4:F';
+    const chords = grille(prev);
+    const next = chords.filter((_, i) => i !== 1); // retire G
+    const out = structuredInputFromChords(prev, chords, next);
+    // Les lignes se remplissent dans l'ordre : la DERNIÈRE ligne du bloc
+    // s'allège (l'ordre de lecture reste exact, aucune balise perdue).
+    expect(out).toBe('4:C 4:Am\n4:F');
+    expect(grille(out).map(c => c.chiffrage)).toEqual(['C', 'Am', 'F']);
+  });
+
+  it('la section vidée laisse ses balises et le reste est valide', () => {
+    const prev = '<Pont>\n4:G7\n</Pont>\n<Refrain>\n4:C\n</Refrain>';
+    const chords = grille(prev);
+    const next = chords.filter((_, i) => i !== 0); // vide le Pont
+    const out = structuredInputFromChords(prev, chords, next);
+    expect(out).toBe('<Pont>\n</Pont>\n<Refrain>\n4:C\n</Refrain>');
+    expect(grille(out).map(c => c.chiffrage)).toEqual(['C']);
   });
 });
