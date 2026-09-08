@@ -25,8 +25,8 @@ import { ChordData, durationLabel, getChordColor, grilleGroups, mergeRepeatedGro
 import {
   CAPSULE_H,
   capsuleChordFontPx,
-  capsuleWidthPx,
   compactBeats,
+  contentMinWidthPx,
   runBeats,
   sameRun,
 } from '../lib/chordCapsule';
@@ -107,7 +107,10 @@ function ChordCapsule({ chord, run, idx, highlighted, playing, dragIdx, dragBloc
   const label = isSilence ? '—' : chord.chiffrage;
   const color = isSilence ? '#4b5563' : groupColor ?? getChordColor(idx);
   const fontPx = capsuleChordFontPx(label);
-  const width = capsuleWidthPx(run.beats, chord.chiffrage);
+  // Largeur RESPONSIVE : durée × var(--cap-beat) (26 px/temps sur grand
+  // écran, réduit par media query sur mobile — index.css .chordgrid), avec
+  // un minimum = largeur du contenu (rien ne déborde) et 100 % max.
+  const widthCss = `max(calc(${run.beats} * var(--cap-beat)), ${contentMinWidthPx(chord.chiffrage)}px)`;
   const count = run.end - run.start;
   // Libellé complet : figure rythmique × répétitions (le cas échéant).
   const figure = durationLabel(chord.time);
@@ -125,7 +128,7 @@ function ChordCapsule({ chord, run, idx, highlighted, playing, dragIdx, dragBloc
       onDragEnd={() => onDragEnd()}
       onClick={() => !isSilence && onClick()}
       data-testid={`cap-${idx}`}
-      className={`relative shrink-0 rounded-xl border flex flex-col items-center justify-center select-none transition-all duration-150 ${
+      className={`chordgrid-capsule relative shrink-0 rounded-xl border flex flex-col items-center justify-center select-none transition-all duration-150 max-w-full ${
         highlighted
           ? 'bg-amber-400/15 ring-2 ring-amber-400/90 border-amber-300/60'
           : dragIdx
@@ -133,8 +136,8 @@ function ChordCapsule({ chord, run, idx, highlighted, playing, dragIdx, dragBloc
             : 'hover:bg-white/[0.04] hover:border-white!'
       } ${!playing ? 'cursor-grab active:cursor-grabbing' : ''}`}
       style={{
-        width,
-        height: CAPSULE_H,
+        width: widthCss,
+        height: `var(--cap-h, ${CAPSULE_H}px)`,
         backgroundColor: highlighted || dragIdx ? undefined : groupColor ? hexToRgba(groupColor, 0.08) : undefined,
         borderColor: highlighted ? undefined : groupColor ? hexToRgba(groupColor, 0.5) : getChordColor(idx) + '4d',
       }}
@@ -232,12 +235,13 @@ function ChordGrid({
   };
 
   return (
-    <div className="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
-      {/* En-tête avec infos session */}
+    <div className="chordgrid bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+      {/* En-tête avec infos session (responsif : les infos passent à la
+          ligne sur petit écran, le hint « ↕ glisser » reste discret) */}
       <div className="px-4 py-3 border-b border-gray-800">
-        <h2 className="text-sm font-bold text-blue-400">
-          📊 Session &nbsp;|&nbsp; {tempo} bpm &nbsp;·&nbsp; {chords.length} accords
-          <span className="text-[10px] text-gray-500 ml-3 font-normal">
+        <h2 className="text-sm font-bold text-blue-400 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-snug">
+          <span>📊 Session &nbsp;|&nbsp; {tempo} bpm &nbsp;·&nbsp; {chords.length} accords</span>
+          <span className="text-[10px] text-gray-500 font-normal hidden sm:inline">
             ↕ glisser pour réordonner
             {tagged > 0 && ` · ${tagged} bloc${tagged > 1 ? 's' : ''} de structure`}
           </span>

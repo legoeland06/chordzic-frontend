@@ -15,7 +15,7 @@ import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import ChordGrid from './ChordGrid';
 import { parseGrille } from '../types/chord';
-import { PX_PER_BEAT } from '../lib/chordCapsule';
+import { contentMinWidthPx } from '../lib/chordCapsule';
 
 interface GridOpts {
   input: string;
@@ -91,7 +91,9 @@ describe('<ChordGrid /> — capsules groupées + fusion des identiques', () => {
     const caps = capsules();
     expect(caps).toHaveLength(1);
     expect(chordSpans().map(s => s.textContent)).toEqual(['Cm7']); // affiché UNE fois
-    expect(caps[0].style.width).toBe(`${16 * PX_PER_BEAT}px`);
+    // Largeur RESPONSIVE : 16 temps × var(--cap-beat) (l'échelle s'adapte
+    // à l'écran — jamais moins que le contenu).
+    expect(caps[0].style.width).toBe(`max(calc(16 * var(--cap-beat)), ${contentMinWidthPx('Cm7')}px)`);
     // Badge durée totale dans la capsule
     expect(caps[0].textContent).toContain('16 t');
   });
@@ -100,10 +102,13 @@ describe('<ChordGrid /> — capsules groupées + fusion des identiques', () => {
     renderGrid({ input: '1:C 2:Dm 1:G 2:Dmx2' });
     const caps = capsules();
     expect(caps).toHaveLength(4); // [C] [Dm] [G] [Dm×2]
-    const w = (i: number) => parseInt(caps[i].style.width, 10);
-    expect(w(1)).toBe(Math.round(w(0) / 2));          // 2:Dm = moitié de 1:C
-    expect(w(3)).toBe(w(0));                          // 2:Dmx2 = comme 1:C
-    expect(caps[3].textContent).toContain('4 t');     // badge durée cumulée
+    // Largeurs ∝ durée via la variable responsive (le ratio exact est testé
+    // en pur dans chordCapsule.test — capsuleWidthPx).
+    const w = (i: number) => caps[i].style.width;
+    expect(w(1)).toContain('calc(2 * var(--cap-beat))'); // 2:Dm = moitié
+    expect(w(0)).toContain('calc(4 * var(--cap-beat))'); // 1:C = capsule normale
+    expect(w(3)).toContain('calc(4 * var(--cap-beat))'); // 2:Dmx2 = normale
+    expect(caps[3].textContent).toContain('4 t');        // badge durée cumulée
   });
 
   it('fusionne les séquences identiques entre des accords différents (par groupes)', () => {

@@ -1,5 +1,22 @@
 @import "tailwindcss";
 
+/* ── ChordPanel (mode Live) : dimensions RESPONSIVES des capsules (08/09) ──
+   --cap-beat : largeur d'un temps (px). 26 px/temps sur grand écran, réduit
+   sur petit écran — les capsules gardent des largeurs PROPORTIONNELLES à la
+   durée (le rythme se lit à la largeur) sans jamais déborder du téléphone
+   (la largeur d'une capsule = max(durée × --cap-beat, contenu), bornée à
+   100 % — voir ChordGrid). --cap-h : hauteur commune des capsules. */
+.chordgrid {
+  --cap-beat: clamp(13px, 2.6vw, 26px);
+  --cap-h: 88px;
+}
+@media (max-width: 640px) {
+  .chordgrid {
+    --cap-beat: clamp(12px, 3.2vw, 15px);
+    --cap-h: 74px;
+  }
+}
+
 /* ── Barre d'outils du PianoRoll intégré (mode Navig, zone transport) ──
    Style « studio » : icônes vectorielles, groupes séparés par des filets,
    boutons carrés compacts, états actifs colorés (esprit Cubase/Pro Tools). */
