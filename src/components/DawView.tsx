@@ -2156,11 +2156,12 @@ const REC_COUNTDOWN_BEATS = 4;
 
   return (
     <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3">
-      {/* ── Barre de transport (compacte, style studio) ──
-          STICKY : le panneau de contrôle (play, locators, fichiers…) reste
-          visible en haut de l'écran pendant le scroll — l'utilisateur garde
-          Play/Stop sous la main en manipulant les pistes (demande Eric 08/09). */}
-      <div className="sticky top-2 z-40 flex flex-col gap-1.5 mb-3 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg shadow-[0_10px_30px_rgba(0,0,0,0.55)]">
+      {/* ── Barre de transport STICKY — rangée 1 seule : transport
+          (play/stop/pause), lecture MIDI, LED, compteurs, locators L/R,
+          tempo, retour Live. Reste visible en haut de l'écran au scroll ;
+          les rangées 2-3 (clic, boucles, réglages, fichiers) défilent dans
+          le panneau dédié ci-dessous (demande Eric 08/09). ── */}
+      <div className="sticky top-2 z-40 flex flex-col gap-1.5 mb-2 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg shadow-[0_10px_30px_rgba(0,0,0,0.55)]">
         {/* Rangée 1 — transport & position */}
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Transport : begin / play / stop / pause */}
@@ -2262,6 +2263,12 @@ const REC_COUNTDOWN_BEATS = 4;
         <div className={tSep} />
 
         </div>
+      </div>
+
+      {/* ── Panneau de contrôle (rangées 2-3) : clic & boucles, réglages
+          musicaux, fichiers & vues — défile normalement sous la barre
+          sticky de transport ── */}
+      <div className="flex flex-col gap-1.5 mb-3 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg">
         {/* Rangée 2 — clic & boucles */}
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Piste de clic (métronome + sortie dédiée + rendu) */}
