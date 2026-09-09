@@ -267,42 +267,50 @@ function PianoLivePanel({
 
   return (
     <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3">
-      {/* ── Bandeau : badge + gros accord détecté + actions ── */}
-      <div className="flex items-center gap-3">
-        <span className="text-lg select-none" title="Reconnaissance d'accords (clavier MIDI)">
-          🎹
-        </span>
-        <div className="flex-1 min-w-0">
-          <div className="text-[10px] uppercase tracking-wider text-gray-500 truncate flex items-center gap-2">
-            Accord détecté
-            {noKeyboard
-              ? ' · clavier non détecté'
-              : ` · ${device}`}
-            {mode === 'navig' && (
-              <span className="text-amber-400/80 normal-case font-bold truncate">
-                → {targetTrackLabel ?? 'aucune piste sélectionnée'}
-              </span>
-            )}
-            {justInserted && <span className="text-green-400 normal-case font-bold">✓ inséré</span>}
-          </div>
-          <button
-            onClick={handleInsert}
-            disabled={insertDisabled}
-            title={insertTitle}
-            className={`text-5xl sm:text-6xl font-bold font-mono leading-none transition-colors ${
-              !insertDisabled
-                ? 'text-green-300 hover:text-green-200 cursor-pointer'
-                : 'text-gray-600 cursor-default'
-            }`}
-          >
-            {detected ? detected.label : '—'}
-          </button>
-          {/* Notes plaquées en clair, bien visibles */}
-          <div className={`text-2xl sm:text-3xl font-mono leading-tight mt-1 ${noteNames ? 'text-cyan-300' : 'text-gray-700'}`}>
-            {noteNames || '· · ·'}
+      {/* ── Bandeau : badge + gros accord détecté + actions ──
+          Responsive : sur petit écran, le groupe détection et le groupe
+          d'actions s'empilent (flex-col) ; à partir de sm ils sont sur la
+          même ligne, l'accord (flex-1) pousse les actions à droite. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        {/* Groupe détection : 🎹 + accord reconnu + notes plaquées */}
+        <div className="flex items-center gap-3 flex-1 min-w-0">
+          <span className="text-lg select-none" title="Reconnaissance d'accords (clavier MIDI)">
+            🎹
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="text-[10px] uppercase tracking-wider text-gray-500 truncate flex items-center gap-2">
+              Accord détecté
+              {noKeyboard
+                ? ' · clavier non détecté'
+                : ` · ${device}`}
+              {mode === 'navig' && (
+                <span className="text-amber-400/80 normal-case font-bold truncate">
+                  → {targetTrackLabel ?? 'aucune piste sélectionnée'}
+                </span>
+              )}
+              {justInserted && <span className="text-green-400 normal-case font-bold">✓ inséré</span>}
+            </div>
+            <button
+              onClick={handleInsert}
+              disabled={insertDisabled}
+              title={insertTitle}
+              className={`text-4xl sm:text-6xl font-bold font-mono leading-none transition-colors ${
+                !insertDisabled
+                  ? 'text-green-300 hover:text-green-200 cursor-pointer'
+                  : 'text-gray-600 cursor-default'
+              }`}
+            >
+              {detected ? detected.label : '—'}
+            </button>
+            {/* Notes plaquées en clair, bien visibles */}
+            <div className={`text-2xl sm:text-3xl font-mono leading-tight mt-1 ${noteNames ? 'text-cyan-300' : 'text-gray-700'}`}>
+              {noteNames || '· · ·'}
+            </div>
           </div>
         </div>
 
+        {/* Groupe actions : ✨ / 🎛️ / 🕸️ / ⏱ / + (wrap si trop étroit) */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
         {/* Mode Navig : bascule de l'illumination de la piste jouée */}
         {mode === 'navig' && onToggleIllumination && (
           <button
@@ -322,11 +330,12 @@ function PianoLivePanel({
 
         {/* 🎛️ Son du Roland — badge cliquable (les deux modes) : le pianiste
             change de son directement, il l'entend en jouant. Pendant le
-            chargement du moteur (busy) : ⏳ ; en cas d'erreur : ⚠️ message. */}
+            chargement du moteur (busy) : ⏳ ; en cas d'erreur : ⚠️ message.
+            max-w réduit sur mobile (le libellé se tronque), plein sur sm+. */}
         {live && onOpenInstruments && (
           <button
             onClick={onOpenInstruments}
-            className={`shrink-0 max-w-[220px] px-2 py-1 text-[10px] font-bold rounded-md border transition-colors flex items-center gap-1 ${
+            className={`shrink-0 max-w-[140px] sm:max-w-[220px] px-2 py-1 text-[10px] font-bold rounded-md border transition-colors flex items-center gap-1 ${
               liveBusy
                 ? 'bg-amber-900/40 border-amber-700/50 text-amber-300 animate-pulse'
                 : liveError
@@ -383,6 +392,7 @@ function PianoLivePanel({
             {mode === 'live' ? '+ Grille' : '➕ Piste'}
           </button>
         )}
+        </div>
       </div>
 
       {/* ── Piano : touches tenues (Live) ou piste jouée (Navig) ── */}
