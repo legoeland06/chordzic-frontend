@@ -174,20 +174,23 @@ export default function ChordApp() {
     source: LiveSource,
     preset?: string | null,
     program?: number | null,
+    soundfont?: string | null,
   ) => {
-    // ⚠️ Le chargement du moteur (ex: preset Surge .fxp) peut prendre
-    // quelques secondes : l'état busy est exposé partout (badge, picker) et
-    // les erreurs (FluidSynth indisponible, preset introuvable…) sont
+    // ⚠️ Le chargement du moteur (ex: preset Surge .fxp, redémarrage
+    // FluidSynth avec une autre banque ~1-2 s) peut prendre quelques
+    // secondes : l'état busy est exposé partout (badge, picker) et les
+    // erreurs (FluidSynth indisponible, preset introuvable…) sont
     // affichées sans faire planter le flux.
     setLiveBusy(true);
     setLiveError(null);
     try {
-      const state = await setLiveInstrumentApi(source, { preset, program });
+      const state = await setLiveInstrumentApi(source, { preset, program, soundfont });
       setLive(state);
       saveLiveInstrument({
         source: state.source,
         preset: state.vst3.preset?.path ?? null,
         program: state.fluid.program,
+        soundfont: state.fluid.soundfont,
       });
     } catch (e) {
       setLiveError(e instanceof Error ? e.message : String(e));
@@ -222,16 +225,18 @@ export default function ChordApp() {
 
         const saved = loadSavedLiveInstrument();
         if (!rolandDetected) {
-          // Roland absent → FluidSynth (program GM sauvegardé si dispo).
+          // Roland absent → FluidSynth (program GM + banque sauvegardés).
           try {
             const state = await setLiveInstrumentApi('fluid', {
               program: saved.program ?? null,
+              soundfont: saved.soundfont ?? null,
             });
             if (!cancelled) setLive(state);
             saveLiveInstrument({
               source: 'fluid',
               preset: null,
               program: state.fluid.program,
+              soundfont: state.fluid.soundfont,
             });
           } catch {
             /* FluidSynth indisponible — l'état reste thru */
@@ -247,6 +252,7 @@ export default function ChordApp() {
             source: server.source,
             preset: server.vst3.preset?.path ?? null,
             program: server.fluid.program,
+            soundfont: server.fluid.soundfont,
           });
           return;
         }
@@ -255,6 +261,7 @@ export default function ChordApp() {
             const state = await setLiveInstrumentApi(saved.source, {
               preset: saved.preset,
               program: saved.program,
+              soundfont: saved.soundfont ?? null,
             });
             if (!cancelled) setLive(state);
           } catch {

@@ -18,7 +18,7 @@ import {
   fetchSoundfonts, fetchSurgePresets,
   filterPresets, formatSize, GM_PROGRAMS,
   LiveInstrumentState, LiveSource, nextSource, RenderInstrument,
-  SoundfontInfo, stepInList, SurgePreset,
+  shortPath, SoundfontInfo, stepInList, SurgePreset,
 } from '../lib/liveInstrument';
 
 interface Props {
@@ -29,8 +29,13 @@ interface Props {
   onChange: (v: Record<number, RenderInstrument>) => void;
   /** État du moteur live (serveur). */
   live: LiveInstrumentState;
-  /** Change le moteur live : (source, {preset|program}). */
-  onLiveChange: (source: LiveSource, preset?: string | null, program?: number | null) => void;
+  /** Change le moteur live : (source, {preset|program|soundfont}). */
+  onLiveChange: (
+    source: LiveSource,
+    preset?: string | null,
+    program?: number | null,
+    soundfont?: string | null,
+  ) => void;
   onClose: () => void;
   /** Mode Live : masque l'assignation par piste (rendu WAV) et l'onglet
    * SFZ — seul le choix du son du moteur live reste utile au pianiste. */
@@ -146,18 +151,33 @@ export default function InstrumentPicker({
   }, [tab, query, livePath, flatList]);
 
   // ── Application au live ──
-  const applyLive = useCallback(async (source: LiveSource, preset?: string | null, program?: number | null) => {
+  const applyLive = useCallback(async (
+    source: LiveSource,
+    preset?: string | null,
+    program?: number | null,
+    soundfont?: string | null,
+  ) => {
     // L'état busy/erreur est géré par le parent (handleLiveChange) : c'est la
     // source de vérité partagée avec le badge du LivePiano.
-    await onLiveChange(source, preset, program);
+    await onLiveChange(source, preset, program, soundfont);
   }, [onLiveChange]);
 
-  /** Applique un item au live (seuls les presets Surge sont live-compatibles). */
+  /** Applique un item au live : presets Surge → vst3 ; banque .sf2/.sf3 →
+   * FluidSynth avec CETTE banque (program GM courant conservé). */
   const applyItemLive = useCallback((item: FlatItem) => {
     if (item.kind === 'surge') {
       void applyLive('vst3', item.preset.path);
+    } else if (item.kind === 'sf2') {
+      // Banque choisie → source fluid avec cette banque (program GM courant
+      // si déjà en fluid, sinon piano GM 0).
+      void applyLive(
+        'fluid',
+        null,
+        live.fluid.program ?? 0,
+        item.sf.path,
+      );
     }
-  }, [applyLive]);
+  }, [applyLive, live.fluid.program]);
 
   // ── Navigation clavier (le modal entier écoute) ──
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
@@ -243,11 +263,17 @@ export default function InstrumentPicker({
     : live.source === 'vst3'
       ? (live.vst3.preset?.name ?? '—')
       : (live.fluid.program != null ? GM_PROGRAMS[live.fluid.program] ?? `GM ${live.fluid.program}` : 'GM (défaut)');
+  // Banque active résolue : chemin choisi → nom ; None = banque du serveur.
+  const activeSoundfont = live.fluid.soundfont
+    ? soundfonts.find(s => s.path === live.fluid.soundfont) ?? null
+    : null;
   const currentSub = live.source === 'thru'
     ? 'Son interne du piano — thru MIDI'
     : live.source === 'vst3'
       ? `${currentPreset?.category ?? 'Surge XT'} · Surge XT`
-      : 'FluidSynth · MuseScore General';
+      : activeSoundfont
+        ? `FluidSynth · ${activeSoundfont.name}`
+        : 'FluidSynth · MuseScore General (défaut)';
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'best', label: '⭐ Best-of', count: bestSurge.length },
@@ -346,16 +372,34 @@ export default function InstrumentPicker({
 
           {/* Instrument GM (source FluidSynth) */}
           {live.source === 'fluid' && (
-            <select
-              value={live.fluid.program ?? 0}
-              onChange={e => void applyLive('fluid', null, Number(e.target.value))}
-              disabled={liveBusy}
-              className="mt-2 w-full rounded-lg bg-gray-900 border border-gray-700 text-gray-200 text-xs px-2 py-1.5 focus:outline-none focus:border-sky-500"
-            >
-              {GM_PROGRAMS.map((name, i) => (
-                <option key={i} value={i}>{i + 1}. {name}</option>
-              ))}
-            </select>
+            <>
+              {/* Banque .sf2/.sf3 — clic = redémarrage FluidSynth avec la
+                  banque (~1-2 s, badge ⏳). '' = banque du serveur. */}
+              <select
+                value={live.fluid.soundfont ?? ''}
+                onChange={e => void applyLive('fluid', null, live.fluid.program ?? 0, e.target.value || null)}
+                disabled={liveBusy}
+                title="Banque d'instruments FluidSynth (redémarre le synthé ~1-2 s)"
+                className="mt-2 w-full rounded-lg bg-gray-900 border border-gray-700 text-gray-200 text-xs px-2 py-1.5 focus:outline-none focus:border-sky-500"
+              >
+                <option value="">🏛️ MuseScore General (défaut)</option>
+                {soundfonts.filter(s => s.path !== live.fluid.soundfont).map(s => (
+                  <option key={s.path} value={s.path}>
+                    {s.name} ({s.kind.toUpperCase()} · {shortPath(s.path).replace(/\/[^/]+$/, '')})
+                  </option>
+                ))}
+              </select>
+              <select
+                value={live.fluid.program ?? 0}
+                onChange={e => void applyLive('fluid', null, Number(e.target.value), live.fluid.soundfont ?? null)}
+                disabled={liveBusy}
+                className="mt-1.5 w-full rounded-lg bg-gray-900 border border-gray-700 text-gray-200 text-xs px-2 py-1.5 focus:outline-none focus:border-sky-500"
+              >
+                {GM_PROGRAMS.map((name, i) => (
+                  <option key={i} value={i}>{i + 1}. {name}</option>
+                ))}
+              </select>
+            </>
           )}
 
           <p className="text-[10px] text-gray-500 mt-2">
@@ -407,7 +451,7 @@ export default function InstrumentPicker({
                 const label = item.kind === 'surge' ? item.preset.name : item.kind === 'sfz' ? prettyName(item.item.name) : item.sf.name;
                 const sub = item.kind === 'surge'
                   ? item.preset.category
-                  : item.kind === 'sfz' ? 'SFZ' : `${item.sf.kind.toUpperCase()} · ${formatSize(item.sf.size)}`;
+                  : item.kind === 'sfz' ? 'SFZ' : `${item.sf.kind.toUpperCase()} · ${formatSize(item.sf.size)} · ${shortPath(item.sf.path).replace(/\/[^/]+$/, '')}`;
                 return (
                   <div
                     key={key}
@@ -493,7 +537,7 @@ export default function InstrumentPicker({
                   {soundfonts.length > 0 && (
                     <optgroup label={`🗂 SoundFonts (${soundfonts.length})`}>
                       {soundfonts.map(s => (
-                        <option key={s.path} value={s.path}>{s.name} ({s.kind.toUpperCase()})</option>
+                        <option key={s.path} value={s.path}>{s.name} ({s.kind.toUpperCase()} · {shortPath(s.path).replace(/\/[^/]+$/, '')})</option>
                       ))}
                     </optgroup>
                   )}

@@ -50,6 +50,8 @@ export interface SavedLiveInstrument {
   source: LiveSource;
   preset: string | null;
   program: number | null;
+  /** Source fluid : banque .sf2/.sf3 (chemin, null = banque du serveur). */
+  soundfont: string | null;
 }
 
 const STORAGE_KEY = 'chordzic_live_instrument';
@@ -66,10 +68,11 @@ export function loadSavedLiveInstrument(): SavedLiveInstrument {
         source,
         preset: typeof v.preset === 'string' ? v.preset : null,
         program: typeof v.program === 'number' ? v.program : null,
+        soundfont: typeof v.soundfont === 'string' ? v.soundfont : null,
       };
     }
   } catch { /* stockage indisponible */ }
-  return { source: 'thru', preset: null, program: null };
+  return { source: 'thru', preset: null, program: null, soundfont: null };
 }
 
 /** Persiste la préférence du moteur live. */
@@ -211,6 +214,23 @@ export function formatSize(bytes: number): string {
 }
 
 /**
+ * Raccourcit un chemin pour l'affichage : le dossier personnel devient
+ * `~` (ex. `/home/legoeland/soundfonts/gm.sf2` → `~/soundfonts/gm.sf2`).
+ * Les autres chemins sont renvoyés tels quels.
+ */
+export function shortPath(path: string): string {
+  const home = typeof process !== 'undefined' && process.env?.HOME
+    ? process.env.HOME
+    : '';
+  // Repli navigateur : on ne connaît pas le HOME — on raccourcit les
+  // chemins sous /home/<user>/ et /Users/<user>/ s'ils sont détectables.
+  const m = /^\/(?:home\/|Users\/)([^/]+)\/(.+)$/.exec(path);
+  if (home && path.startsWith(home)) return `~/${path.slice(home.length + 1)}`;
+  if (m) return `~/${m[2]}`;
+  return path;
+}
+
+/**
  * Libellé lisible du son actuel du moteur live (affiché sur le LivePiano
  * en mode Live) : la source + l'instrument choisi.
  */
@@ -221,5 +241,9 @@ export function liveInstrumentLabel(state: LiveInstrumentState): string {
     return `🎸 Surge — ${p ? p.name : 'preset par défaut'}`;
   }
   const prog = state.fluid.program ?? 0;
-  return `🎹 FluidSynth — ${GM_PROGRAMS[prog] ?? 'GM'}`;
+  // Banque explicite choisie → montrer son nom court (ex. AliceGM) ;
+  // sinon la banque par défaut du serveur (MuseScore General).
+  const sf = state.fluid.soundfont;
+  const bank = sf ? sf.split('/').pop()?.replace(/\.(sf2|sf3)$/i, '') ?? 'FluidSynth' : 'FluidSynth';
+  return `🎹 ${bank} — ${GM_PROGRAMS[prog] ?? 'GM'}`;
 }

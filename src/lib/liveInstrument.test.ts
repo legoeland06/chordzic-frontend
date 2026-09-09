@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   filterPresets, GM_PROGRAMS, groupPresets, liveInstrumentLabel,
-  loadSavedLiveInstrument, nextSource, saveLiveInstrument, SOURCES,
-  stepInList, SurgePreset,
+  loadSavedLiveInstrument, nextSource, saveLiveInstrument, shortPath,
+  SOURCES, stepInList, SurgePreset,
 } from './liveInstrument';
 
 describe('liveInstrument', () => {
@@ -94,12 +94,12 @@ describe('liveInstrument', () => {
     });
 
     it('défaut : thru sans rien', () => {
-      expect(loadSavedLiveInstrument()).toEqual({ source: 'thru', preset: null, program: null });
+      expect(loadSavedLiveInstrument()).toEqual({ source: 'thru', preset: null, program: null, soundfont: null });
     });
 
     it('sauvegarde puis relit', () => {
-      saveLiveInstrument({ source: 'vst3', preset: '/k/DX EP.fxp', program: null });
-      expect(loadSavedLiveInstrument()).toEqual({ source: 'vst3', preset: '/k/DX EP.fxp', program: null });
+      saveLiveInstrument({ source: 'vst3', preset: '/k/DX EP.fxp', program: null, soundfont: null });
+      expect(loadSavedLiveInstrument()).toEqual({ source: 'vst3', preset: '/k/DX EP.fxp', program: null, soundfont: null });
     });
 
     it('tolère un JSON invalide et une source inconnue', () => {
@@ -149,6 +149,36 @@ describe('liveInstrument', () => {
         vst3: { enabled: false, preset: null, error: null },
         fluid: { program: null, soundfont: null },
       })).toBe('🎹 FluidSynth — Acoustic Grand Piano');
+    });
+
+    it('fluid avec banque explicite → nom court de la banque', () => {
+      expect(liveInstrumentLabel({
+        source: 'fluid',
+        vst3: { enabled: false, preset: null, error: null },
+        fluid: { program: 5, soundfont: '/home/legoeland/soundfonts/AliceGM.sf2' },
+      })).toBe('🎹 AliceGM — Electric Piano 2');
+      expect(liveInstrumentLabel({
+        source: 'fluid',
+        vst3: { enabled: false, preset: null, error: null },
+        fluid: { program: 5, soundfont: '/usr/share/sounds/sf3/MuseScore_General_Full.sf3' },
+      })).toBe('🎹 MuseScore_General_Full — Electric Piano 2');
+    });
+  });
+
+  describe('shortPath', () => {
+    it('raccourcit le HOME en ~', () => {
+      expect(shortPath('/home/legoeland/soundfonts/gm.sf2')).toBe('~/soundfonts/gm.sf2');
+      expect(shortPath('/home/legoeland/Téléchargements/AliceGM.sf2')).toBe('~/Téléchargements/AliceGM.sf2');
+    });
+
+    it('repli navigateur : /home/<user>/ et /Users/<user>/ → ~', () => {
+      expect(shortPath('/home/autreuser/soundfonts/x.sf2')).toBe('~/soundfonts/x.sf2');
+      expect(shortPath('/Users/eric/soundfonts/y.sf3')).toBe('~/soundfonts/y.sf3');
+    });
+
+    it('chemins hors HOME → inchangés', () => {
+      expect(shortPath('/usr/share/sounds/sf3/MuseScore_General_Full.sf3'))
+        .toBe('/usr/share/sounds/sf3/MuseScore_General_Full.sf3');
     });
   });
 });
