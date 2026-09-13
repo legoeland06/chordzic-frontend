@@ -7,6 +7,7 @@ import {
   pitchLabel,
   pitchToPixels,
   pixelsToPitch,
+  fitVerticalScale,
   pixelsToTime,
   snapToGrid,
   SNAP_UNITS,
@@ -86,6 +87,34 @@ describe('conversions pixel ↔ temps (zoom du PianoRoll)', () => {
     expect(WHITE_KEY_HEIGHT).toBe(16);
     expect(BLACK_KEY_HEIGHT).toBe(10);
     expect(BLACK_KEY_HEIGHT).toBeLessThan(WHITE_KEY_HEIGHT);
+  });
+
+  it('pitchToPixels / pixelsToPitch acceptent une hauteur de rangée (échelle verticale)', () => {
+    // Rangée de 8 px (échelle 50 %) : mi-distance cohérente.
+    expect(pitchToPixels(60, 84, 8)).toBe((84 - 60) * 8);
+    expect(pixelsToPitch((84 - 60) * 8, 84, 8)).toBe(60);
+    // Inverse garanti pour une rangée réduite.
+    expect(pixelsToPitch(pitchToPixels(72, 96, 4), 96, 4)).toBe(72);
+  });
+});
+
+describe('fitVerticalScale — échelle verticale fit-to-notes (spinner ↕)', () => {
+  it('notes déjà contenues → échelle 1 (aucune compression)', () => {
+    // 5 demi-tons sur une hauteur de 200 px : tient largement à 16 px ≈ 96 px.
+    expect(fitVerticalScale(60, 64, 200)).toBe(1);
+  });
+
+  it('comprime pour faire tenir toute la plage', () => {
+    // 48 demi-tons (Do3→Do7) sur 300 px : 300 − 6 = 294 / 48 = 6,125 px
+    // par rangée → échelle ≈ 0,383.
+    const s = fitVerticalScale(48, 95, 300);
+    expect(s).toBeLessThan(1);
+    expect(s).toBeCloseTo(294 / 48 / WHITE_KEY_HEIGHT, 6);
+  });
+
+  it('borne basse respectée et hauteur nulle → 1', () => {
+    expect(fitVerticalScale(0, 127, 100)).toBeGreaterThanOrEqual(0.12);
+    expect(fitVerticalScale(0, 127, 0)).toBe(1);
   });
 });
 

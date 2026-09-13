@@ -56,13 +56,14 @@ export function hitTest(
   coord: MouseCoord,
   pixelsPerBeat: number = DEFAULT_PIXELS_PER_BEAT,
   maxPitch: number = 96,
+  pitchHeightPx: number = WHITE_KEY_HEIGHT,
 ): { index: number; note: PianoNote; region: 'body' | 'rightEdge' } | null {
   for (let i = notes.length - 1; i >= 0; i--) {
     const n = notes[i];
     const x = n.startTime * pixelsPerBeat;
     const w = n.duration * pixelsPerBeat;
-    const y = pitchToPixels(n.pitch, maxPitch);
-    const h = WHITE_KEY_HEIGHT;
+    const y = pitchToPixels(n.pitch, maxPitch, pitchHeightPx);
+    const h = pitchHeightPx;
 
     if (coord.px >= x && coord.px <= x + w && coord.py >= y && coord.py <= y + h) {
       // Zone de resize : proportionnelle à la largeur de la note (25% max),
@@ -95,8 +96,9 @@ export function startInteraction(
   maxPitch: number,
   snapUnit: number = SNAP_UNIT,
   snapEnabled: boolean = true,
+  pitchHeightPx: number = WHITE_KEY_HEIGHT,
 ): { ctx: InteractionContext; createdNote?: PianoNote } {
-  const hit = hitTest(notes, coord, pixelsPerBeat, maxPitch);
+  const hit = hitTest(notes, coord, pixelsPerBeat, maxPitch, pitchHeightPx);
 
   if (hit) {
     const n = hit.note;
@@ -118,7 +120,7 @@ export function startInteraction(
           state: 'DRAGGING',
           targetId: n.id,
           offsetX: coord.px - n.startTime * pixelsPerBeat,
-          offsetY: coord.py - pitchToPixels(n.pitch, maxPitch),
+          offsetY: coord.py - pitchToPixels(n.pitch, maxPitch, pitchHeightPx),
           startTime: n.startTime,
           startPitch: n.pitch,
           startDuration: n.duration,
@@ -130,7 +132,7 @@ export function startInteraction(
   // Clic sur le vide → créer une nouvelle note
   const rawTime = Math.max(0, coord.px / pixelsPerBeat);
   const startTime = snapEnabled ? snapToGrid(rawTime, snapUnit) : rawTime;
-  const pitch = Math.max(0, Math.min(127, pixelsToPitch(coord.py, maxPitch)));
+  const pitch = Math.max(0, Math.min(127, pixelsToPitch(coord.py, maxPitch, pitchHeightPx)));
   const newNote: PianoNote = {
     id: generateNoteId(),
     startTime,
@@ -171,6 +173,7 @@ export function updateInteraction(
   maxPitch: number,
   snapUnit: number = SNAP_UNIT,
   snapEnabled: boolean = true,
+  pitchHeightPx: number = WHITE_KEY_HEIGHT,
 ): { note?: Partial<PianoNote>; done?: boolean } {
   switch (ctx.state) {
     case 'IDLE':
@@ -180,7 +183,7 @@ export function updateInteraction(
     case 'DRAGGING': {
       const rawStart = Math.max(0, (coord.px - ctx.offsetX) / pixelsPerBeat);
       const newStartTime = snapEnabled ? snapToGrid(rawStart, snapUnit) : rawStart;
-      const rawPitch = pixelsToPitch(coord.py - ctx.offsetY, maxPitch);
+      const rawPitch = pixelsToPitch(coord.py - ctx.offsetY, maxPitch, pitchHeightPx);
       const newPitch = Math.max(0, Math.min(127, rawPitch));
       return {
         note: { startTime: newStartTime, pitch: newPitch },
@@ -213,8 +216,9 @@ export function endInteraction(
   maxPitch: number,
   snapUnit: number = SNAP_UNIT,
   snapEnabled: boolean = true,
+  pitchHeightPx: number = WHITE_KEY_HEIGHT,
 ): { ctx: InteractionContext; note?: Partial<PianoNote>; finishedNew?: PianoNote } {
-  const update = updateInteraction(ctx, coord, pixelsPerBeat, maxPitch, snapUnit, snapEnabled);
+  const update = updateInteraction(ctx, coord, pixelsPerBeat, maxPitch, snapUnit, snapEnabled, pitchHeightPx);
 
   const newCtx: InteractionContext = {
     state: 'IDLE',

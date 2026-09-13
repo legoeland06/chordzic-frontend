@@ -194,6 +194,8 @@ interface DawViewProps {
   onSampleLoopChange: (patch: Partial<SampleLoopCfg>) => void;
   onAddTrack: () => void;
   onRemoveTrack: (channel: number) => void;
+  /** Duplique une piste (config + notes) sur un canal MIDI libre. */
+  onDuplicateTrack: (channel: number) => void;
   onUpdateTrack: (channel: number, cfg: Partial<TrackConfig>) => void;
   /** Réordonne les pistes (drag & drop des lanes) — ordre partagé avec la
    * table de mixage et le mode Live. from/to = indices dans `tracks`. */
@@ -657,7 +659,7 @@ export default function DawView({
   onPlay, onExtractWav, onTempoChange, onSetLoop, onSetLive,
   onSave, onLoad, onExport, onImport, onNewProject,
   sampleLoop, onSampleLoopChange,
-  onAddTrack, onRemoveTrack, onUpdateTrack, onReorderTracks, onNotesChange, onPlayMidiAll, onHelp,
+  onAddTrack, onRemoveTrack, onDuplicateTrack, onUpdateTrack, onReorderTracks, onNotesChange, onPlayMidiAll, onHelp,
   onSelectMpe, mpeActive, onExportSection,
   onPostProd, bouncing,
   renderInstruments, onRenderInstrumentsChange,
@@ -2512,6 +2514,13 @@ const REC_COUNTDOWN_BEATS = 4;
                     {t.mute ? 'MUTE' : 'On'}
                   </button>
                   <button
+                    onClick={() => onDuplicateTrack(t.channel)}
+                    className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-gray-800 text-gray-500 hover:bg-blue-900/30 hover:text-blue-300"
+                    title="Dupliquer cette piste (instrument, effets et notes) sur un canal libre"
+                  >
+                    ⧉
+                  </button>
+                  <button
                     onClick={() => onRemoveTrack(t.channel)}
                     className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-gray-800 text-gray-500 hover:bg-red-900/30 hover:text-red-400"
                     title="Supprimer cette piste"
@@ -2845,6 +2854,14 @@ const REC_COUNTDOWN_BEATS = 4;
                       </span>
                     )}
                   </div>
+                  {/* Dupliquer la piste (visible au survol de la lane) */}
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onDuplicateTrack(t.channel); }}
+                    className="w-5 h-5 shrink-0 text-[11px] text-gray-600 hover:text-blue-300 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                    title="Dupliquer cette piste (instrument, effets et notes) sur un canal libre"
+                  >
+                    ⧉
+                  </button>
                 </div>
               );
             })}

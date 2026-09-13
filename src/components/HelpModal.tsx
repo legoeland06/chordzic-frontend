@@ -287,6 +287,21 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               peuvent se répéter ; leur contenu alimente le <b>PDF de présentation</b> (rubrique 📄).
             </p>
             <p>
+              <b className="text-white">Annotations musicales :</b> une ligne <code>**</code> peut porter une
+              <b> instruction</b> (mot entier, insensible à la casse et aux accents) que le <b>générateur</b> respecte.
+              Le texte non reconnu reste des paroles (ignoré). Vocabulaire reconnu :
+            </p>
+            <div className="bg-gray-800/60 rounded-lg px-3 py-2 font-mono text-[11px] text-green-300 leading-relaxed">
+              <div>** FILL · ROLL · TOM FILL → fill de batterie</div>
+              <div>** BREAK · STOP · TACET · SILENCE → coupure mélodique</div>
+              <div>** DRUMS ONLY · BATTERIE SEULE → seul le rythme joue</div>
+              <div>** NO DRUMS · SANS BATT → batterie muette, mélodique gardé</div>
+              <div>** BUILD · MONTE · CRESCENDO → montée (densification)</div>
+              <div>** DROP → retour plein + crash · ** SHOT → coup d'arrêt + crash</div>
+              <div>** SOLO → lead en avant · ** VAMP → comping seul</div>
+              <div>** STAB → accord court accentué · ** RIFF → motif répété au lead</div>
+            </div>
+            <p>
               <b className="text-white">Insertion au curseur :</b> les accords insérés depuis le <b>LivePiano</b> ou le
               <b> GraphChord</b> se placent à la position du curseur dans le champ (respecte l'indentation des balises),
               pas en fin de contenu.

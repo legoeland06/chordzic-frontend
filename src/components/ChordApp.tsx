@@ -10,7 +10,7 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { Sparkles, Music } from 'lucide-react';
 
-import { parseChord, parseGrille, ChordData } from '../types/chord';
+import { parseChord, parseGrille, ChordData, GrilleEvent } from '../types/chord';
 import { downloadGrillePdf } from '../lib/grillePdf';
 import { insertTokenAt } from '../lib/autocomplete';
 import { hasPlayableContent, hasSaveableContent } from '../lib/playGuard';
@@ -55,7 +55,8 @@ import {
 } from '../lib/grilleDoc';
 import { moveRange, structuredInputFromChords } from '../lib/grilleInput';
 import { runBounds } from '../lib/chordCapsule';
-import { nextChannel } from '../lib/trackChannels';
+import { nextChannel, duplicateTrackConfig } from '../lib/trackChannels';
+import { beatsPerBarFromSig, mergeSeedNotes, ownedBars, sameNotes, touchedBars } from '../lib/seedBars';
 import { tracksToApi } from '../lib/backendRequests';
 import {
   attachBuffersByFile,
@@ -388,6 +389,44 @@ export default function ChordApp() {
     setStatus(`🗑 Piste « ${t?.label ?? channel} » supprimée`); setStatusColor('text-blue-400');
   };
 
+  /** Duplique une piste (bouton ⧉ du panneau des pistes) : même instrument,
+   * volume, mute, effets et MÊMES NOTES (piano roll) sur un canal libre.
+   * Les notes copiées sont marquées éditées → le pré-remplissage seed ne
+   * les écrase jamais. Aucune confirmation (geste additif, non destructif). */
+  const duplicateTrack = (channel: number) => {
+    const src = tracks.find(tc => tc.channel === channel);
+    if (!src) return;
+    const dup = duplicateTrackConfig(tracks, src);
+    if (!dup) {
+      setStatus('❌ Tous les canaux MIDI sont utilisés'); setStatusColor('text-red-400');
+      return;
+    }
+    const { track } = dup;
+    setLocalTracks(prev => [...prev, track]);
+    engineRef.current?.addTrack(track);
+    // Copie des notes du piano roll (ids neufs, suffixe « dup- » : elles ne
+    // sont plus considérées comme des notes seed → jamais régénérées).
+    const srcNotes = pianoNotes[channel] ?? [];
+    // La copie est une COPIE EXACTE : la piste dupliquée est entièrement
+    // « propriété utilisateur » — le générateur ne la régénère jamais.
+    editedChannelsRef.current.add(track.channel);
+    setPianoNotes(prev => ({
+      ...prev,
+      [track.channel]: srcNotes.map((n, i) => ({
+        ...n,
+        id: `dup-${track.channel}-${i}`,
+        edited: true,
+      })),
+    }));
+    // Copie de l'instrument de rendu (SFZ/VST3/SF2) s'il était choisi.
+    setRenderInstruments(prev => {
+      if (!(channel in prev)) return prev;
+      return { ...prev, [track.channel]: prev[channel] };
+    });
+    setStatus(`⧉ Piste « ${src.label} » dupliquée → canal ${track.channel}`);
+    setStatusColor('text-blue-400');
+  };
+
   // ── État : options musicales ─────────────────────────────────────
   const [loopOn, setLoopOn] = useState(false);
   // Locators [L, R[ (beats) — intervalle de boucle du repeat. R ≤ L =
@@ -490,15 +529,32 @@ export default function ChordApp() {
 
   // ── État : piano roll (notes personnalisées par piste) ───────────
   const [pianoNotes, setPianoNotes] = useState<Record<number, PianoNote[]>>({});
-  /** Canaux dont le piano roll a été ÉDITÉ par l'utilisateur — jamais
-   * réinitialisés par le pré-remplissage Navig (même si le walking bass ou
-   * la grille changent : les notes de l'utilisateur sont sacrées). */
+  /** Canaux ENTIÈREMENT possédés par l'utilisateur (piste vidée
+   * volontairement, ou piste dupliquée = copie exacte) — jamais
+   * régénérés par le pré-remplissage seed. */
   const editedChannelsRef = useRef<Set<number>>(new Set());
+  /** Mesures « propriété utilisateur » par canal — une mesure touchée
+   * (écrite ou VIDÉE volontairement) n'est plus remplie par le générateur,
+   * qui remplit tout le reste (règle Eric 10/09/2026). */
+  const editedBarsRef = useRef<Map<number, Set<number>>>(new Map());
 
   const handlePianoRollChange = useCallback((channel: number, notes: PianoNote[]) => {
-    editedChannelsRef.current.add(channel);
-    setPianoNotes(prev => ({ ...prev, [channel]: notes }));
-  }, []);
+    const bpb = beatsPerBarFromSig(sig);
+    setPianoNotes(prev => {
+      const before = prev[channel] ?? [];
+      const marked = editedBarsRef.current.get(channel) ?? new Set<number>();
+      // Mesures touchées par CE geste — y compris une mesure vidée (elle
+      // doit rester vide au prochain pré-remplissage).
+      for (const b of touchedBars(before, notes, bpb)) marked.add(b);
+      editedBarsRef.current.set(channel, marked);
+      return { ...prev, [channel]: notes };
+    });
+    // Piste ENTIÈREMENT vidée → plus jamais regarnie (comportement
+    // historique) ; dès qu'elle reçoit des notes, on revient au mode
+    // mesure par mesure.
+    if (notes.length === 0) editedChannelsRef.current.add(channel);
+    else editedChannelsRef.current.delete(channel);
+  }, [sig]);
 
   // ── Pistes AUDIO (enregistrements d'instrument, mode Navig) ──────────
   const [audioTracks, setAudioTracks] = useState<AudioTrackState[]>([]);
@@ -953,9 +1009,14 @@ export default function ChordApp() {
   /** Régénère les pistes seed pour `chordsFor` (une note par temps, idem
    * render-notes). Retourne tôt si la clé de fraîcheur est inchangée. */
   const prefillChords = useCallback(async (chordsFor: ChordData[]) => {
+    // Structure du champ d'édition (balises + annotations `**`) → le
+    // générateur y place ses transitions (fill, crash, break, shot…). Sans
+    // elle, les annotations n'ont AUCUN effet sur les pistes générées.
+    let structure: GrilleEvent[] = [];
+    try { structure = parseGrille(input, tempo).structure ?? []; } catch { /* grille vide/invalide */ }
     const key = JSON.stringify({
       chords: chordsFor, tempo, walkingBass, drumPattern,
-      groove, sig, channelsKey,
+      groove, sig, channelsKey, structure,
     });
     if (key === prefillKeyRef.current) return;
     const engine = await getEngine();
@@ -965,16 +1026,18 @@ export default function ChordApp() {
     engine.setPattern(drumPattern);
     engine.setGroove(groove);
     engine.setSig(sig);
-    const fetched = await engine.getPianoNotes({ titre: 'Session', tempo, chords: chordsFor }, { ignoreMute: true });
+    const fetched = await engine.getPianoNotes({ titre: 'Session', tempo, chords: chordsFor, structure }, { ignoreMute: true });
     if (!fetched) return;
     setPianoNotes(prev => {
       const next = { ...prev };
       let changed = false;
+      const bpb = beatsPerBarFromSig(sig);
       for (const t of tracks) {
         const ch = t.channel;
-        // Piste éditée par l'utilisateur → jamais touchée
+        // Piste ENTIÈREMENT possédée par l'utilisateur (vidée, dupliquée)
+        // → jamais régénérée.
         if (editedChannelsRef.current.has(ch)) continue;
-        const existing = next[ch];
+        const existing = next[ch] ?? [];
         const chNotes = fetched
           .filter(n => n.channel === ch)
           .map((n, i) => ({
@@ -984,28 +1047,25 @@ export default function ChordApp() {
             duration: n.duration,
             velocity: n.velocity,
           }));
-        // Canal sous contrôle de l'ALGO (jamais rempli, rempli par un
-        // pré-remplissage `seed-`, ou vidé par la génération — ex.
-        // JAZZ : les pistes Lead/Accent sont VIERGES) → suivre la
-        // génération, MÊME POUR VIDER : sinon les pistes jazz
+        // Règle Eric (10/09/2026) : le générateur remplit toutes les mesures
+        // SAUF celles qui sont « propriété utilisateur » — celles qui
+        // contiennent des notes écrites par l'utilisateur OU qu'il a vidées
+        // volontairement (mesures marquées). Les notes utilisateur sont
+        // conservées telles quelles ; les notes seed sont régénérées autour.
+        // ⚠️ MÊME POUR VIDER une piste dont la génération ne produit plus
+        // rien (ex. JAZZ : Lead/Accent vierges) : sinon les pistes jazz
         // garderaient l'ancien contenu affiché (muet, trompeur).
-        // Une piste vidée volontairement par l'utilisateur est marquée
-        // `editedChannelsRef` → jamais touchée (continue ci-dessus).
-        const algoControlled = existing === undefined
-          || existing.length === 0
-          || existing.every(n => n.id.startsWith('seed-'));
-        if (algoControlled) {
-          const same = (existing?.length ?? 0) === chNotes.length;
-          if (!same || chNotes.length > 0) {
-            next[ch] = chNotes;
-            changed = true;
-          }
+        const owned = ownedBars(existing, editedBarsRef.current.get(ch) ?? new Set(), bpb);
+        const merged = mergeSeedNotes(existing, chNotes, owned, bpb);
+        if (!sameNotes(existing, merged)) {
+          next[ch] = merged;
+          changed = true;
         }
       }
       return changed ? next : prev;
     });
     prefillKeyRef.current = key;
-  }, [getEngine, tempo, walkingBass, drumPattern, groove, sig, channelsKey, tracks]);
+  }, [getEngine, tempo, walkingBass, drumPattern, groove, sig, channelsKey, tracks, input]);
 
   // Effet : pré-remplissage à chaque changement de grille/paramètres — dans
   // TOUS les modes (Live compris), pour que les pistes seed soient toujours
@@ -1115,10 +1175,14 @@ export default function ChordApp() {
     // la clé de fraîcheur a changé (ex. accords ajoutés en mode Live), on le
     // déclenche — sinon la lecture jouerait les notes d'avant (« il faut
     // actualiser la page »).
+    // Structure (balises + annotations `**`) : transmise au pré-remplissage
+    // ET à la lecture, sinon les annotations restent sans effet à l'écoute.
+    let structure: GrilleEvent[] = [];
+    try { structure = parseGrille(input, tempo).structure ?? []; } catch { /* grille vide/invalide */ }
     if (chordsToPlay.length > 0) {
       const key = JSON.stringify({
         chords: chordsToPlay, tempo, walkingBass, drumPattern,
-        groove, sig, channelsKey,
+        groove, sig, channelsKey, structure,
       });
       if (key !== prefillKeyRef.current) {
         const p = prefillChords(chordsToPlay).catch(() => {});
@@ -1161,7 +1225,7 @@ export default function ChordApp() {
     // continuent de jouer en mode classique
     const customChannels = customChannelsOf(pianoNotesRef.current);
 
-    const grille = { titre: 'Session', tempo, chords: chordsToPlay };
+    const grille = { titre: 'Session', tempo, chords: chordsToPlay, structure };
     // En mode Navig (rendu WAV), le WAV sera disponible à l'extraction
     if (browserAudio) setHasWav(true);
     engine.playGrille(grille, loopOn, customNotes.length > 0 ? customNotes : undefined, customChannels.length > 0 ? customChannels : undefined,
@@ -1900,6 +1964,7 @@ export default function ChordApp() {
             sampleLoop={sampleLoop}
             onSampleLoopChange={updateSampleLoop}
             onRemoveTrack={requestRemoveTrack}
+            onDuplicateTrack={duplicateTrack}
             onUpdateTrack={updateTrack}
             onReorderTracks={reorderTracks}
             onNotesChange={handlePianoRollChange}

@@ -305,6 +305,9 @@ export class AudioEngine {
             drums: t.drums ?? false,
           effects: t.fx ?? FX_ZERO,
         })),
+        // Structure (balises + annotations `**`) → transitions du générateur
+        // (fill, crash de section, break, shot…) appliquées à la lecture.
+        ...(grille.structure && grille.structure.length > 0 ? { structure: grille.structure } : {}),
         customNotes,
         customChannels,
         ...(loopInterval ? { loopStart: loopInterval.start, loopEnd: loopInterval.end } : {}),
@@ -335,6 +338,7 @@ export class AudioEngine {
               effects: t.fx ?? FX_ZERO,
             })),
             custom_notes: customNotes || [],
+            ...(grille.structure && grille.structure.length > 0 ? { structure: grille.structure } : {}),
           }),
         });
         if (!resp.ok) { this.playing = false; return; }
@@ -400,6 +404,9 @@ export class AudioEngine {
     }));
     return this.browserSynth.getPianoNotes(sequence, this.tempo, {
       tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, walking: this.walking, sig: this.sig,
+      // Structure (balises + annotations) → le générateur place ses
+      // transitions aux changements de section et aux annotations.
+      structure: grille.structure,
       tracks: this.tracks.map(t => ({
         channel: t.channel, program: t.program, volume: t.volume,
         mute: opts?.ignoreMute ? false : t.mute,

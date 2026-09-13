@@ -38,6 +38,18 @@ export interface GrilleData {
   /** Commentaires `**` HORS de toute balise (lyrics libres, notes…) —
    *  nettoyés du préfixe, dans l'ordre ; affichés dans le PDF aussi. */
   comments?: string[];
+  /** STRUCTURE CHRONOLOGIQUE (balises + annotations `**`) avec leur position
+   *  en temps — envoyée au GÉNÉRATEUR pour qu'il place ses transitions aux
+   *  changements de section et aux annotations (règle Eric 10/09/2026). */
+  structure?: GrilleEvent[];
+}
+
+/** Un événement de structure : soit une BALISE (tag), soit une ANNOTATION
+ *  (`mark`, ex. « FILL DRUMS », « BREAK »), à une position en TEMPS. */
+export interface GrilleEvent {
+  beat: number;
+  tag?: string;
+  mark?: string;
 }
 
 // ─── Balises de structure du champ d'édition ────────────────────────────
@@ -347,6 +359,10 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
   const chords: ChordData[] = [];
   const sections: GrilleSection[] = [];
   const comments: string[] = [];
+  const structure: GrilleEvent[] = [];
+  /** Position (en temps) du curseur de lecture dans la grille — cumul des
+   *  durées des accords déjà lus (sert à placer balises et annotations). */
+  let beat = 0;
   let current: GrilleSection | null = null;
 
   for (const rawLine of input.split('\n')) {
@@ -361,6 +377,10 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
       const text = line.replace(/^\s*\*\*\s*/, '');
       if (current) current.lines.push(text);
       else comments.push(text);
+      // Annotation musicale (`** FILL DRUMS`, `** BREAK`…) : événement de
+      // structure à la position courante. Les paroles libres sont filtrées
+      // côté serveur (vocabulaire d'annotations connu).
+      structure.push({ beat, mark: text });
       continue;
     }
 
@@ -379,6 +399,8 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
           } else {
             if (current) sections.push(current);
             current = { tag: m[2], lines: [] };
+            // Une balise OUVERTE = début de section à la position courante.
+            structure.push({ beat, tag: m[2] });
           }
         } else {
           const text = m[3].trim();
@@ -399,10 +421,12 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
         // midiValues ne sont jamais mutés, autant être propre).
         chords.push({ ...c, notes: [...c.notes], midiValues: [...c.midiValues] });
       }
+      // Avance le curseur de structure : durée réelle des accords lus.
+      beat += repeat * (4 / c.time);
     }
   }
   if (current) sections.push(current);
-  return { titre: 'Session', tempo, chords, sections, comments };
+  return { titre: 'Session', tempo, chords, sections, comments, structure };
 }
 
 /**

@@ -43,6 +43,7 @@ import {
   pitchLabel,
   isBlackKey,
   noteName,
+  fitVerticalScale,
 } from '../lib/pianoRollTypes';
 import {
   InteractionContext,
@@ -223,6 +224,15 @@ function PianoRoll({
   scrollLeftRef.current = scrollLeft;
   const [zoom, setZoom] = useState(1);
   const effectivePixelsPerBeat = pixelsPerBeat * zoom;
+  // ── ÉCHELLE VERTICALE par instance (spinner ↕) : facteur appliqué à la
+  // hauteur d'une rangée de demi-ton (WHITE_KEY_HEIGHT). 1 = échelle
+  // normale ; < 1 = rangées comprimées → TOUTES les notes de la piste
+  // deviennent visibles dans la lane (sans scroll vertical). Propre à CE
+  // piano roll (état local, jamais partagé entre pistes). ──
+  const [vZoom, setVZoom] = useState(1);
+  /** Hauteur (px) d'une rangée de demi-ton — remplace WHITE_KEY_HEIGHT dans
+   * tout le dessin/coordonnées pour que l'échelle verticale soit dynamique. */
+  const rowH = WHITE_KEY_HEIGHT * vZoom;
   // Largeur visible du conteneur : le canvas reste fixé à cette largeur,
   // c'est un spacer interne qui porte la largeur réelle du contenu.
   const [viewportW, setViewportW] = useState(800);
@@ -362,7 +372,7 @@ function PianoRoll({
     if (embedded || heightFitDoneRef.current || rangeTouchedRef.current) return;
     if (viewportH <= 0) return;
     heightFitDoneRef.current = true;
-    const fit = fitRangeToHeight(userMinPitch, userMaxPitch, viewportH, WHITE_KEY_HEIGHT);
+    const fit = fitRangeToHeight(userMinPitch, userMaxPitch, viewportH, rowH);
     if (!fit) return;
     if (fit.minPitch !== userMinPitch) setUserMinPitch(fit.minPitch);
     if (fit.maxPitch !== userMaxPitch) setUserMaxPitch(fit.maxPitch);
@@ -370,7 +380,7 @@ function PianoRoll({
 
   // Recalculer la hauteur totale en fonction des touches visibles
   const totalPitchRange = userMaxPitch - userMinPitch;
-  const totalHeight = totalPitchRange * WHITE_KEY_HEIGHT;
+  const totalHeight = totalPitchRange * rowH;
   // Le canvas s'étire au moins à la hauteur de la zone d'édition mesurée
   // (viewportH — modal plein écran inclus) : plus de vide en bas ; si le
   // contenu est plus grand, il suit le contenu (scroll vertical registre).
@@ -475,7 +485,7 @@ function PianoRoll({
     ctx.strokeStyle = '#222233';
     ctx.lineWidth = 0.5;
     for (let pitch = userMinPitch; pitch <= userMaxPitch; pitch++) {
-      const y = (userMaxPitch - pitch) * WHITE_KEY_HEIGHT + WHITE_KEY_HEIGHT - 0.5;
+      const y = (userMaxPitch - pitch) * rowH + rowH - 0.5;
       if (pitch % 12 === 0) {
         ctx.strokeStyle = '#333355';
         ctx.lineWidth = 1;
@@ -492,9 +502,9 @@ function PianoRoll({
     // ── Dessiner les notes ──
     const drawNote = (note: PianoNote) => {
       const x = xFromBeat(note.startTime, ppb, scrollLeft);
-      const y = (userMaxPitch - note.pitch) * WHITE_KEY_HEIGHT;
+      const y = (userMaxPitch - note.pitch) * rowH;
       const noteW = Math.max(3, note.duration * ppb);
-      const noteH = WHITE_KEY_HEIGHT - 1;
+      const noteH = rowH - 1;
       const isSel = selectedIds.has(note.id);
       const isGrouped = !!note.groupId;
 
@@ -527,14 +537,14 @@ function PianoRoll({
       if (isGrouped && noteW > 26) {
         ctx.fillStyle = 'rgba(255,255,255,0.9)';
         ctx.font = '9px monospace';
-        ctx.fillText('\u26d3\ufe0f', x + noteW - 12, y + WHITE_KEY_HEIGHT - 5);
+        ctx.fillText('\u26d3\ufe0f', x + noteW - 12, y + rowH - 5);
       }
 
       // Hauteur de note si assez large
       if (noteW > 20) {
         ctx.fillStyle = 'rgba(255,255,255,0.7)';
         ctx.font = '9px monospace';
-        ctx.fillText(pitchLabel(note.pitch), x + 3, y + WHITE_KEY_HEIGHT - 4);
+        ctx.fillText(pitchLabel(note.pitch), x + 3, y + rowH - 4);
       }
     };
 
@@ -549,9 +559,9 @@ function PianoRoll({
     //    dessus le contenu existant (positionnées à la tête de lecture). ──
     for (const note of recordingNotes) {
       const x = xFromBeat(note.startTime, ppb, scrollLeft);
-      const y = (userMaxPitch - note.pitch) * WHITE_KEY_HEIGHT;
+      const y = (userMaxPitch - note.pitch) * rowH;
       const noteW = Math.max(3, note.duration * ppb);
-      const noteH = WHITE_KEY_HEIGHT - 1;
+      const noteH = rowH - 1;
       ctx.fillStyle = 'rgba(34,211,238,0.55)';
       ctx.fillRect(x, y, noteW, noteH);
       ctx.strokeStyle = '#22d3ee';
@@ -590,7 +600,7 @@ function PianoRoll({
       ctx.fill();
     }
 
-  }, [notes, creatingNote, effectivePixelsPerBeat, scrollLeft, userMinPitch, userMaxPitch, channelColor, height, selectedIds, marquee, pianoPlaying, snapUnit, snapEnabled, recordingNotes]);
+  }, [notes, creatingNote, effectivePixelsPerBeat, scrollLeft, userMinPitch, userMaxPitch, channelColor, height, selectedIds, marquee, pianoPlaying, snapUnit, snapEnabled, recordingNotes, vZoom]);
 
   // ── Re-draw à chaque changement ──
   useEffect(() => {
@@ -619,36 +629,36 @@ function PianoRoll({
       // Piste percussion : la marge affiche les NOMS des percussions (kit
       // SFZ assigné s'il est connu, sinon table GM) au lieu des notes.
       for (let pitch = userMaxPitch; pitch >= userMinPitch; pitch--) {
-        const y = (userMaxPitch - pitch) * WHITE_KEY_HEIGHT;
+        const y = (userMaxPitch - pitch) * rowH;
         ctx.fillStyle = '#3a3a4e';
-        ctx.fillRect(0, y, w - 1, WHITE_KEY_HEIGHT);
+        ctx.fillRect(0, y, w - 1, rowH);
         ctx.strokeStyle = '#4a4a5e';
         ctx.lineWidth = 0.5;
-        ctx.strokeRect(0, y, w - 1, WHITE_KEY_HEIGHT);
+        ctx.strokeRect(0, y, w - 1, rowH);
         const name = drumName(pitch, drumNames ?? null);
         ctx.fillStyle = name === String(pitch) ? '#6a6a8a' : '#d8d8ec';
         ctx.font = '9px system-ui, sans-serif';
-        ctx.fillText(name, 4, y + WHITE_KEY_HEIGHT - 4);
+        ctx.fillText(name, 4, y + rowH - 4);
       }
       return;
     }
     for (let pitch = userMaxPitch; pitch >= userMinPitch; pitch--) {
-      const y = (userMaxPitch - pitch) * WHITE_KEY_HEIGHT;
+      const y = (userMaxPitch - pitch) * rowH;
       const isBlack = isBlackKey(pitch);
       ctx.fillStyle = isBlack ? '#2d2d3f' : '#3a3a4e';
-      ctx.fillRect(0, y, w - 1, WHITE_KEY_HEIGHT);
+      ctx.fillRect(0, y, w - 1, rowH);
       ctx.strokeStyle = '#4a4a5e';
       ctx.lineWidth = 0.5;
-      ctx.strokeRect(0, y, w - 1, WHITE_KEY_HEIGHT);
+      ctx.strokeRect(0, y, w - 1, rowH);
       // Étiquette pour les Do
       if (pitch % 12 === 0) {
         ctx.fillStyle = '#8a8aae';
         ctx.font = '8px monospace';
         const label = noteName(pitch) + (Math.floor(pitch / 12) - 1);
-        ctx.fillText(label, 4, y + WHITE_KEY_HEIGHT - 3);
+        ctx.fillText(label, 4, y + rowH - 3);
       }
     }
-  }, [userMinPitch, userMaxPitch, canvasHeight, height, keysVisible, isDrum, drumNames, channel]);
+  }, [userMinPitch, userMaxPitch, canvasHeight, height, keysVisible, isDrum, drumNames, channel, vZoom]);
 
   // ── Redimensionnement du canvas ──
   useEffect(() => {
@@ -727,7 +737,7 @@ function PianoRoll({
           px: cpx + scrollLeft,
           py: e.clientY - rect0.top,
         };
-        const hit = hitTest(localNotesRef.current, adj, effectivePixelsPerBeat, userMaxPitch);
+        const hit = hitTest(localNotesRef.current, adj, effectivePixelsPerBeat, userMaxPitch, rowH);
         if (hit && tool !== 'select') {
           pushHistory(localNotesRef.current);
           const newNotes = deleteNote(localNotesRef.current, hit.note.id);
@@ -756,7 +766,7 @@ function PianoRoll({
 
     // Ancre de collage : mémorise l'endroit cliqué (début de la note si clic
     // sur une note, sinon position snappée) → Ctrl+V colle à cet endroit.
-    const hit = hitTest(localNotesRef.current, adjustedCoord, effectivePixelsPerBeat, userMaxPitch);
+    const hit = hitTest(localNotesRef.current, adjustedCoord, effectivePixelsPerBeat, userMaxPitch, rowH);
     pasteAnchorRef.current = hit
       ? hit.note.startTime
       : Math.max(0, snapTime(adjustedCoord.px / effectivePixelsPerBeat));
@@ -835,6 +845,7 @@ function PianoRoll({
       userMaxPitch,
       snapUnit,
       snapEnabled,
+      rowH,
     );
 
     ctxRef.current = ctx;
@@ -893,7 +904,7 @@ function PianoRoll({
         px: coord.px + scrollLeft,
         py: coord.py,
       };
-      const h = hitTest(localNotesRef.current, hAdj, effectivePixelsPerBeat, userMaxPitch);
+      const h = hitTest(localNotesRef.current, hAdj, effectivePixelsPerBeat, userMaxPitch, rowH);
       setHoverInfo(h ? { pitch: h.note.pitch, x: e.clientX, y: e.clientY } : null);
       // ── Curseur contextuel : flèche bidirectionnelle horizontale (↔) sur
       // le bord droit d'une note → l'utilisateur voit qu'il peut la redimensionner.
@@ -930,7 +941,7 @@ function PianoRoll({
         const { startPx, startPy, orig, refId } = dragSelRef.current;
         const dBeat = (coord.px + scrollLeft - startPx) / effectivePixelsPerBeat;
         // Canvas : y décroît quand le pitch monte → delta inversé
-        const dPitch = -Math.round((coord.py - startPy) / WHITE_KEY_HEIGHT);
+        const dPitch = -Math.round((coord.py - startPy) / rowH);
         if (dBeat !== 0 || dPitch !== 0) {
           // ⚠️ Déplacement de GROUPE : le snap s'applique à la position de la
           // note de RÉFÉRENCE (celle attrapée) — toutes les autres notes
@@ -983,7 +994,7 @@ function PianoRoll({
       else return;
     }
 
-    const result = updateInteraction(ctx, adjustedCoord, effectivePixelsPerBeat, userMaxPitch, snapUnit, snapEnabled);
+    const result = updateInteraction(ctx, adjustedCoord, effectivePixelsPerBeat, userMaxPitch, snapUnit, snapEnabled, rowH);
     if (result.note && ctx.targetId) {
       const updated = localNotesRef.current.map(n =>
         n.id === ctx.targetId ? { ...n, ...result.note } : n
@@ -1066,7 +1077,7 @@ function PianoRoll({
         setCreatingNote(null);
       }
     } else if (ctx.state === 'DRAGGING' || ctx.state === 'RESIZING') {
-      const result = endInteraction(ctx, adjustedCoord, effectivePixelsPerBeat, userMaxPitch, snapUnit, snapEnabled);
+      const result = endInteraction(ctx, adjustedCoord, effectivePixelsPerBeat, userMaxPitch, snapUnit, snapEnabled, rowH);
       ctxRef.current = result.ctx;
 
       if (!dragEngaged) {
@@ -1128,6 +1139,7 @@ function PianoRoll({
       adjustedCoord,
       effectivePixelsPerBeat,
       userMaxPitch,
+      rowH,
     );
 
     if (hit) {
@@ -1255,8 +1267,8 @@ function PianoRoll({
     return list.filter(n => {
       const nx = n.startTime * ppb - scrollLeft;
       const nw = Math.max(3, n.duration * ppb);
-      const ny = (userMaxPitch - n.pitch) * WHITE_KEY_HEIGHT;
-      const nh = WHITE_KEY_HEIGHT - 1;
+      const ny = (userMaxPitch - n.pitch) * rowH;
+      const nh = rowH - 1;
       return nx < right && nx + nw > left && ny < bottom && ny + nh > top;
     });
   };
@@ -1744,6 +1756,15 @@ function PianoRoll({
 
   /** Barre d'outils — en mode embarqué, rendue dans la zone transport de
    * DawView (portal vers #pianoroll-toolbar-slot) ; sinon rendue dans la modal. */
+  /** ⤢ : règle l'échelle verticale pour que TOUTE la plage de registre
+   * affichée (= l'ensemble des notes de la piste, l'auto-fit ayant élargi la
+   * plage au contenu) tienne dans la hauteur visible — toutes les notes
+   * deviennent visibles d'un coup. */
+  const fitVerticalToNotes = useCallback(() => {
+    if (viewportH <= 0) return;
+    setVZoom(fitVerticalScale(userMinPitch, userMaxPitch, viewportH));
+  }, [userMinPitch, userMaxPitch, viewportH]);
+
   const renderToolbar = () => {
     // ── Barre « studio » UNIQUE (intégré ET modal) : icônes vectorielles,
     //    groupes séparés par des filets, états actifs colorés — esprit
@@ -1947,6 +1968,49 @@ function PianoRoll({
             le défilement se fait sur la barre en bas. */}
         <div className="flex-1 flex flex-col overflow-hidden">
           <div className="flex flex-1 min-h-0">
+            {/* ── Spinner d'ÉCHELLE VERTICALE — PROPRE à CE piano roll (état
+                local) : comprime la hauteur des rangées pour faire tenir
+                TOUTES les notes de la piste dans la lane, sans scroll
+                vertical. ▲/▼ par crans, glisser la réglette, ⤢ = ajustement
+                automatique. ── */}
+            <div
+              className="shrink-0 w-[26px] flex flex-col items-center gap-0.5 border-r border-gray-800/60 bg-[#0c0f15] py-1"
+              title="Échelle verticale (propre à cette piste) — réduis la hauteur des rangées pour voir TOUTES les notes ; ⤢ ajuste automatiquement."
+            >
+              <button
+                onClick={() => setVZoom(z => Math.min(1, +(z * 1.25).toFixed(4)))}
+                className="w-5 h-5 rounded text-[10px] text-gray-400 hover:text-white hover:bg-gray-800"
+                title="Agrandir les rangées (échelle verticale ↑)"
+              >
+                ▲
+              </button>
+              <input
+                type="range"
+                min={0.12}
+                max={1}
+                step={0.01}
+                value={vZoom}
+                onChange={(e) => setVZoom(parseFloat(e.target.value))}
+                className="flex-1 min-h-0 w-4 accent-cyan-400"
+                style={{ writingMode: 'vertical-lr', direction: 'rtl' } as React.CSSProperties}
+                title={`Échelle verticale ${Math.round(vZoom * 100)} %`}
+              />
+              <button
+                onClick={() => setVZoom(z => Math.max(0.12, +(z / 1.25).toFixed(4)))}
+                className="w-5 h-5 rounded text-[10px] text-gray-400 hover:text-white hover:bg-gray-800"
+                title="Réduire les rangées (échelle verticale ↓)"
+              >
+                ▼
+              </button>
+              <button
+                onClick={fitVerticalToNotes}
+                className="w-5 h-5 rounded text-[11px] text-cyan-300 hover:text-white hover:bg-gray-800"
+                title="Ajuster l'échelle verticale pour voir TOUTES les notes de la piste"
+              >
+                ⤢
+              </button>
+              <span className="text-[8px] text-gray-500 tabular-nums mt-0.5">{Math.round(vZoom * 100)}%</span>
+            </div>
             {/* Zone d'édition scrollable — le clavier est une COLONNE FIXE à
                 droite : la grille garde l'origine à 0, alignée avec les lanes
                 compactes, et le repère reste visible sans scroller. */}

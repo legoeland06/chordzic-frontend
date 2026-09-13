@@ -342,3 +342,27 @@ describe('mergeRepeatedGroups — sections identiques consécutives en « ×N »
     expect(m).toEqual([{ tag: 'Couplet', start: 0, len: 8, count: 2, end: 16 }]);
   });
 });
+
+describe('parseGrille — structure (balises + annotations `**`) envoyée au générateur', () => {
+  it('balises ET annotations positionnées en beats (1:C = 1 mesure)', () => {
+    const g = parseGrille('<Intro>\n** DRUMS ONLY\n1:C 1:C\n<Couplet>\n** SHOT\n1:F 1:G\n', 120);
+    expect(g.structure).toEqual([
+      { beat: 0, tag: 'Intro' },
+      { beat: 0, mark: 'DRUMS ONLY' },
+      { beat: 8, tag: 'Couplet' },
+      { beat: 8, mark: 'SHOT' },
+    ]);
+  });
+
+  it('annotation en fin de section + balise suivante (fill de transition)', () => {
+    const g = parseGrille('1:C 1:C\n** FILL DRUMS\n1:C 1:C\n<Refrain>\n1:F 1:G\n', 120);
+    expect(g.structure).toEqual([
+      { beat: 8, mark: 'FILL DRUMS' },
+      { beat: 16, tag: 'Refrain' },
+    ]);
+  });
+
+  it('sans balise ni annotation → structure vide', () => {
+    expect(parseGrille('1:C 1:G', 120).structure).toEqual([]);
+  });
+});

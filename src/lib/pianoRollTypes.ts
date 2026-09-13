@@ -93,12 +93,46 @@ export function pixelsToTime(px: number, pixelsPerBeat: number = DEFAULT_PIXELS_
   return px / pixelsPerBeat;
 }
 
-export function pitchToPixels(pitch: number, maxPitch: number): number {
-  return (maxPitch - pitch) * WHITE_KEY_HEIGHT;
+export function pitchToPixels(
+  pitch: number,
+  maxPitch: number,
+  pitchHeightPx: number = WHITE_KEY_HEIGHT,
+): number {
+  return (maxPitch - pitch) * pitchHeightPx;
 }
 
-export function pixelsToPitch(px: number, maxPitch: number): number {
-  return maxPitch - Math.round(px / WHITE_KEY_HEIGHT);
+export function pixelsToPitch(
+  px: number,
+  maxPitch: number,
+  pitchHeightPx: number = WHITE_KEY_HEIGHT,
+): number {
+  return maxPitch - Math.round(px / pitchHeightPx);
+}
+
+/**
+ * ÉCHELLE VERTICALE (fit-to-notes) : facteur de hauteur de rangée pour que
+ * TOUTES les notes d'une piste tiennent dans la hauteur visible du piano
+ * roll. Retourne un facteur ∈ [minScale, 1] appliqué à WHITE_KEY_HEIGHT.
+ * Si les notes tiennent déjà (span × 16 px ≤ hauteur), retourne 1.
+ * Fonction PURE (testable sans DOM).
+ *
+ * @param minPitch  pitch le plus grave des notes
+ * @param maxPitch  pitch le plus aigu des notes
+ * @param viewportH hauteur visible (px) du piano roll
+ * @param marginH   marge verticale réservée (px)
+ */
+export function fitVerticalScale(
+  minPitch: number,
+  maxPitch: number,
+  viewportH: number,
+  marginH: number = 6,
+  minScale: number = 0.12,
+): number {
+  if (viewportH <= 0) return 1;
+  const span = Math.max(1, maxPitch - minPitch + 1); // nb de demi-tons occupés
+  const neededRow = Math.max(1, viewportH - marginH) / span;
+  const scale = neededRow / WHITE_KEY_HEIGHT;
+  return Math.max(minScale, Math.min(1, scale));
 }
 
 /**

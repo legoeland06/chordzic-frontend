@@ -78,6 +78,10 @@ export interface RenderOptions {
    * .sfz, un preset Surge .fxp, une SoundFont .sf2/.sf3 ou un .vst3.
    * Canal absent → FluidSynth (GM). */
   instruments?: Record<number, { engine: 'sfz' | 'vst3' | 'sf2' | 'fluidsynth'; path: string }>;
+  /** STRUCTURE du morceau (balises de section + annotations `**`) avec leur
+   * position en temps — le GÉNÉRATEUR y place ses transitions (fill de fin
+   * de section, crash d'attaque, break…). Règle Eric 10/09/2026. */
+  structure?: Array<{ beat: number; tag?: string; mark?: string }>;
 }
 
 /** Configuration de la boucle sample (mode Navig) : un sample audio de
@@ -682,6 +686,7 @@ export class BrowserSynth {
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
+      if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;
       if (opts.master_vol !== undefined) body.master_vol = opts.master_vol;
       if (opts.customNotes && opts.customNotes.length > 0) {
         body.custom_notes = opts.customNotes;
@@ -733,6 +738,7 @@ export class BrowserSynth {
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
+      if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;
       if (opts.master_vol !== undefined) body.master_vol = opts.master_vol;
     }
     // Config du clic (source de vérité : le serveur) — mode Navig
@@ -851,6 +857,7 @@ export class BrowserSynth {
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
+      if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;
     }
     const resp = await fetch(`${backendUrl()}/render-notes`, {
       method: 'POST',

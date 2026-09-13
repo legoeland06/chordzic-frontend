@@ -82,6 +82,42 @@ describe('AudioEngine.playGrille — RÈGLE LOCATORS (repeat = [L, R[ uniquement
     await p.catch(() => {});
     vi.unstubAllGlobals();
   });
+
+  it('transmet la structure (balises + annotations) → transitions du générateur', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const engine = new AudioEngine();
+    const structure = [{ beat: 8, mark: 'SHOT' }, { beat: 16, tag: 'Couplet' }];
+    const grille = { titre: 'T', tempo: 120, chords: [parseChord('4:Cm7')], structure };
+
+    const p = engine.playGrille(grille, false);
+    await new Promise(r => setTimeout(r, 10));
+    const playCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play'));
+    expect(playCall).toBeDefined();
+    const body = JSON.parse(String((playCall as [string, RequestInit])[1].body));
+    expect(body.structure).toEqual(structure);
+
+    await engine.stop();
+    await p.catch(() => {});
+    vi.unstubAllGlobals();
+  });
+
+  it('grille sans structure → pas de champ structure envoyé', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const engine = new AudioEngine();
+    const grille = { titre: 'T', tempo: 120, chords: [parseChord('4:Cm7')] };
+
+    const p = engine.playGrille(grille, false);
+    await new Promise(r => setTimeout(r, 10));
+    const playCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play'));
+    const body = JSON.parse(String((playCall as [string, RequestInit])[1].body));
+    expect(body.structure).toBeUndefined();
+
+    await engine.stop();
+    await p.catch(() => {});
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('AudioEngine — config & pistes (sendConfig → POST /config)', () => {
