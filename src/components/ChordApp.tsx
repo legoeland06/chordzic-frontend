@@ -1006,14 +1006,18 @@ export default function ChordApp() {
   const pianoNotesRef = useRef(pianoNotes);
   pianoNotesRef.current = pianoNotes;
 
+  /** Structure (balises + annotations `**`) du champ d'édition, positionnée
+   * en beats — le générateur y place ses transitions (fill, crash, break,
+   * shot…). SOURCE UNIQUE : TOUT envoi au serveur doit l'inclure (lecture,
+   * pré-remplissage, export de section, play-along MIDI, bounce). */
+  const structureOfInput = useCallback((): GrilleEvent[] => {
+    try { return parseGrille(input, tempo).structure ?? []; } catch { return []; }
+  }, [input, tempo]);
+
   /** Régénère les pistes seed pour `chordsFor` (une note par temps, idem
    * render-notes). Retourne tôt si la clé de fraîcheur est inchangée. */
   const prefillChords = useCallback(async (chordsFor: ChordData[]) => {
-    // Structure du champ d'édition (balises + annotations `**`) → le
-    // générateur y place ses transitions (fill, crash, break, shot…). Sans
-    // elle, les annotations n'ont AUCUN effet sur les pistes générées.
-    let structure: GrilleEvent[] = [];
-    try { structure = parseGrille(input, tempo).structure ?? []; } catch { /* grille vide/invalide */ }
+    const structure = structureOfInput();
     const key = JSON.stringify({
       chords: chordsFor, tempo, walkingBass, drumPattern,
       groove, sig, channelsKey, structure,
@@ -1065,7 +1069,7 @@ export default function ChordApp() {
       return changed ? next : prev;
     });
     prefillKeyRef.current = key;
-  }, [getEngine, tempo, walkingBass, drumPattern, groove, sig, channelsKey, tracks, input]);
+  }, [getEngine, tempo, walkingBass, drumPattern, groove, sig, channelsKey, tracks, input, structureOfInput]);
 
   // Effet : pré-remplissage à chaque changement de grille/paramètres — dans
   // TOUS les modes (Live compris), pour que les pistes seed soient toujours
@@ -1177,8 +1181,7 @@ export default function ChordApp() {
     // actualiser la page »).
     // Structure (balises + annotations `**`) : transmise au pré-remplissage
     // ET à la lecture, sinon les annotations restent sans effet à l'écoute.
-    let structure: GrilleEvent[] = [];
-    try { structure = parseGrille(input, tempo).structure ?? []; } catch { /* grille vide/invalide */ }
+    const structure = structureOfInput();
     if (chordsToPlay.length > 0) {
       const key = JSON.stringify({
         chords: chordsToPlay, tempo, walkingBass, drumPattern,
@@ -1236,7 +1239,7 @@ export default function ChordApp() {
       setPlaying(false);
       setStatus(`❌ Erreur: ${e.message}`); setStatusColor('text-red-400');
     });
-  }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, locL, locR, prefillChords, channelsKey, groove]);
+  }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, locL, locR, prefillChords, channelsKey, groove, structureOfInput]);
 
   const stop = () => {
     if (engineRef.current) engineRef.current.stop();
@@ -1484,10 +1487,12 @@ export default function ChordApp() {
     // Moteur instruments libres : dérivé de la sélection (SFZ prioritaire
     // si les deux types sont mélangés — chaque canal porte son propre moteur).
     const renderEngine = deriveRenderEngine(renderInstruments);
+    const structure = structureOfInput();
     const body = {
       sequence: chordsToExport.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time })),
       tempo, sig,
-      pattern: drumPattern, walking: walkingBass,
+      pattern: drumPattern, walking: walkingBass, groove,
+      ...(structure.length > 0 ? { structure } : {}),
       master_vol: volume,
       tracks: tracksToApi(tracks, { banks: false }),
       ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
@@ -1543,7 +1548,7 @@ export default function ChordApp() {
       setStatus(`❌ Conversion MP3 échouée : ${e instanceof Error ? e.message : String(e)}`);
       setStatusColor('text-red-400');
     }
-  }, [locL, locR, chords, input, tempo, sig, drumPattern, walkingBass, volume, tracks, pianoNotes, renderInstruments, projectName]);
+  }, [locL, locR, chords, input, tempo, sig, drumPattern, walkingBass, volume, tracks, pianoNotes, renderInstruments, projectName, structureOfInput]);
 
   /** Lecture MIDI (mode Navig) : joue TOUTES les pistes (grille + notes
    * personnalisées) sur le port MIDI choisi (ex. Roland) — comme le mode Live.
@@ -1557,8 +1562,10 @@ export default function ChordApp() {
     const sequence = chords.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time }));
     const customNotes = pianoNotesToCustom(pianoNotes);
     const customChannels = customChannelsOf(pianoNotes);
+    const structure = structureOfInput();
     const body: Record<string, unknown> = {
-      sequence, tempo, pattern: drumPattern, walking: walkingBass, sig,
+      sequence, tempo, pattern: drumPattern, walking: walkingBass, sig, groove,
+      ...(structure.length > 0 ? { structure } : {}),
       loop_enabled: loopOn,
       tracks: tracksToApi(tracks),
       master_vol: volume,
@@ -1594,7 +1601,7 @@ export default function ChordApp() {
       setStatus('❌ MIDI : backend injoignable'); setStatusColor('text-red-400');
       return false;
     }
-  }, [chords, pianoNotes, tempo, drumPattern, walkingBass, sig, tracks, volume, loopOn, locL, locR]);
+  }, [chords, pianoNotes, tempo, drumPattern, walkingBass, sig, tracks, volume, loopOn, locL, locR, input, structureOfInput]);
 
   /** Bounce multitrack → mode PostProd.
    * Rend chaque piste en WAV (avec ses effets MIDI) via /render-tracks, décode
@@ -1611,8 +1618,10 @@ export default function ChordApp() {
       const sequence = chords.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time }));
       const customNotes = pianoNotesToCustom(pianoNotes);
       const customChannels = customChannelsOf(pianoNotes);
+      const structure = structureOfInput();
       const body: Record<string, unknown> = {
-        sequence, tempo, pattern: drumPattern, walking: walkingBass, sig,
+        sequence, tempo, pattern: drumPattern, walking: walkingBass, sig, groove,
+        ...(structure.length > 0 ? { structure } : {}),
         tracks: tracksToApi(tracks),
         master_vol: volume,
         custom_notes: customNotes.length > 0 ? customNotes : undefined,
