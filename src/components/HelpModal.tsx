@@ -169,6 +169,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
     { id: 'pdf', icon: '📄', title: 'PDF de présentation', keys: 'pdf imprimer export document morceau titre tempo style type binaire ternaire structure notes lyrics' },
     { id: 'clic', icon: '🥁', title: 'Clic & sortie dédiée', keys: 'clic métronome metronome sortie device casque hub usb latence accent synchro' },
     { id: 'pistes', icon: '🎚️', title: 'Pistes & réglages', keys: 'piste canal instrument mute volume 432hz navig loop walking pattern mesure reggae groove binaire ternaire percus clavier liaison midi disconnect' },
+    { id: 'kitdrum', icon: '🥁', title: 'Kit de batterie perso', keys: 'kit batterie batterie-percu sampler échantillon sample import wav mp3 ogg flac m4a aiff mapping pad note midi grosse caisse caisse claire charley cymbale tom percussion gain pan accordage tune boucle one-shot choke groupe vélocité velocity departure start reverse début attaque waveform enveloppe navigator web audio lecteur diagnostic exporter bounce mixeur' },
     { id: 'pianoroll', icon: '🎹', title: 'Piano Roll', keys: 'note édition sélection créer déplacer redimensionner snap libre quantiser vélocité durée grouper zoom' },
     { id: 'raccourcis', icon: '⌨️', title: 'Raccourcis clavier', keys: 'ctrl z y c x v a suppr espace escape annuler copier coller' },
     { id: 'sauvegarde', icon: '💾', title: 'Sauvegarde & fichiers', keys: 'save load export import json grilles auto restauration actualisation perte' },
@@ -1021,6 +1022,22 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               la grille sur le serveur, pour la retrouver sur un autre appareil). Pensez à faire un
               <b> Save</b> pour archiver une version importante.
             </p>
+          </Section>
+
+          {/* ── Kit de batterie perso (sampler maison) ── */}
+          <Section id="kitdrum" icon="🥁" title="Kit de batterie perso" onSpeak={speakSection} speaking={speakingId === 'kitdrum'}>
+            <p>
+              Le bouton <b className="text-white">🥁 Kit</b> de la barre d'outils ouvre l'
+              <b className="text-white">éditeur de kit</b> : un mapping <b className="text-white">note MIDI → ton échantillon</b>,
+              pour faire sonner la piste Drums avec <b className="text-white">tes propres sons</b> au lieu du kit standard.
+              Formats acceptés : <b className="text-white">wav · mp3 · ogg · flac · m4a · aiff</b> (25 Mo max).
+            </p>
+            <Row k="Import" v={<>Glisse un fichier audio sur un pad (ou clique sur un pad vide). Les pads sont rangés par <b className="text-white">famille</b> : grosse caisse, caisse claire, charley, cymbales, toms, percussions (table GM).</>} />
+            <Row k="Réglages du pad" v={<>Gain, pan, <b className="text-white">accordage</b> (tune en demi-tons), <b className="text-white">boucle</b> (one-shot par défaut), <b className="text-white">groupe de choke</b> (un pad du même groupe coupe les autres — ex. « hh »), <b className="text-white">sensibilité à la vélocité</b> (0 = toujours à plein niveau, 1 = nuancé comme tu joues), <b className="text-white">départ</b> (ms — saute l'attaque) et <b className="text-white">reverse</b>.</>} />
+            <Row k="Éditeur visuel" v={<>Enveloppe + durée de l'échantillon du pad sélectionné ; les pads <b className="text-white">s'illuminent</b> à l'écoute ET pendant la lecture de la séquence (un coup joué = un flash).</>} />
+            <Row k="Lecture" v={<>Pendant ▶ Play, la batterie est jouée par le <b className="text-white">navigateur</b> (Web Audio) : le sampler suit le <b className="text-white">ticker du playhead</b>, partage le <b className="text-white">contexte audio</b> de la lecture (même sortie, même horloge), respecte le <b className="text-white">mixeur</b> (mute, volume de piste ET master) et une normalisation anti-saturation. Le kit est aussi <b className="text-white">mixé aux exports</b> (✂ MP3, bounce).</>} />
+            <Row k="Sauvegarde" v={<>Les kits vivent côté serveur (<code>~/samples/drums/kits/&lt;kit&gt;/</code>). Sauvegarder un kit le <b className="text-white">branche sur la piste Drums</b> ; on peut aussi charger ou supprimer un kit.</>} />
+            <Row k="🔎 Diagnostic" v={<>Affiche les notes de batterie jouées au navigateur, l'état du sampler et du contexte audio. Si les notes sont 0 ou l'audio non « running », c'est le <b className="text-white">serveur</b> qui joue la batterie (aucun silence).</>} />
           </Section>
 
           {/* ── Boucle sample (vue DAW) ── */}

@@ -98,6 +98,13 @@ complétion (la fermeture s'insère automatiquement). Elles ne sont **jamais**
 parsées comme des accords, peuvent se répéter, et structurent l'affichage
 (§4), le PDF (§10) et l'enregistrement.
 
+> 🔗 **Citations.** Une balise écrite **seule** (`<Couplet/>`, ou
+> `<Couplet></Couplet>` sur une ligne) **reprend** le contenu de sa
+> *définition* (la 1re occurrence de ce tag avec des accords). Écrivez donc
+> la section **une seule fois**, puis citez-la autant que voulu : modifier la
+> définition met à jour **toutes** les citations (capsules, lecture, export,
+> PDF).
+
 ---
 
 ## 4. Le ChordPanel — capsules groupées
@@ -225,6 +232,12 @@ Chaque piste peut aussi avoir son **instrument de rendu**
   tempo détecté, retrigger, boucle, métronome quantifié).
 - **MPE** : ROLI Seaboard / Rise 2 — bend, pression (CC74), LFO vibrato ;
   enregistrement des gestes (REC).
+- **🥁 Kit de batterie perso** : bouton **🥁 Kit** → importez **vos**
+  échantillons (wav/mp3/ogg/flac/m4a/aiff), mappez-les sur les pads MIDI et
+  réglez gain / pan / accordage / boucle / **choke** / **vélocité** / **départ**
+  / **reverse**. Pendant la lecture, la batterie est jouée par le **navigateur**
+  (le kit suit le morceau et respecte le mixeur) ; il est aussi mixé aux
+  exports. Sauvegardez le kit : il se **branche sur la piste Drums**.
 
 ---
 

@@ -308,6 +308,32 @@ chargement.
   silence**, fade-out anti-clic ; le sample s'arrête avec le morceau à la fin de la lecture
 - Extraction WAV : le sample actif est **mixé** au morceau exporté
 
+## 🥁 Kit de batterie perso (sampler maison)
+
+Le bouton **🥁 Kit** de la barre d'outils du DAW ouvre l'**éditeur de kit** :
+un mapping **note MIDI (table GM) → ton échantillon**, pour faire sonner la
+piste Drums avec **tes propres sons** au lieu du kit standard.
+
+- **Import** : glisse un fichier audio sur un pad (ou clique sur un pad vide) —
+  **wav · mp3 · ogg · flac · m4a · aiff**, 25 Mo max. Les pads sont rangés par
+  famille (grosse caisse, caisse claire, charley, cymbales, toms, percussions).
+- **Réglages par pad** : gain, pan, **accordage** (tune en demi-tons), **boucle**
+  (one-shot par défaut), **groupe de choke** (un pad du même groupe coupe les
+  autres — ex. « hh » pour les charleys), **sensibilité à la vélocité**
+  (0 = toujours à plein niveau, 1 = nuancé comme tu joues), **départ** dans
+  l'échantillon en ms (saute l'attaque) et **reverse**. Un **éditeur visuel**
+  affiche l'enveloppe et la durée du pad ; les pads **s'illuminent** à l'écoute
+  ET pendant la lecture de la séquence.
+- **Lecture** : pendant ▶ Play, la batterie est jouée par le **navigateur**
+  (Web Audio) — le sampler suit le **ticker du playhead** et partage le
+  **contexte audio de la lecture** (même sortie, même horloge), respecte le
+  **mixeur** (mute, volume de piste ET master) et une normalisation
+  anti-saturation. Le kit est aussi **mixé aux exports** (section MP3, bounce).
+- **Sauvegarde** : les kits vivent côté serveur (`~/samples/drums/kits/<kit>/`,
+  routes `/kits`, `/kit/<nom>`, `/kit-file/<kit>/<fichier>`) ; sauvegarder un kit
+  le **branche sur la piste Drums**. Un bouton **🔎 Diagnostic** affiche les notes
+  de batterie jouées au navigateur, l'état du sampler et du contexte audio.
+
 ## 🎛 MPE Modules (expression en direct)
 
 Le bouton **🎛 MPE** (unique dans l'interface) ouvre un **menu** qui liste TOUS les modules de
@@ -584,6 +610,22 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 *776 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
+
+- **v2.12.0 (14/09/2026)** — 🥁 **Kit de batterie perso** : importe TES
+  échantillons (wav/mp3/ogg/flac/m4a/aiff), mappe-les sur les pads MIDI
+  (table GM), règle gain / pan / accordage / boucle / **choke** / **vélocité**
+  / **départ** / **reverse** (éditeur visuel du pad, pads illuminés) ; pendant
+  la lecture, la batterie est jouée par le **navigateur** (Web Audio, même
+  horloge que la lecture, respecte le mixeur) et le kit est **mixé aux exports**.
+  · 🎹 **Annotation `** GIMIC`** : figure de piano calée sur l'accord
+  contextuel (positions en fractions de mesure, hauteurs transposées) —
+  plusieurs figures et octaves variées (slider « Figures de GIMIC »). ·
+  🔗 **Citations de sections** : une balise écrite SEULE (`<Couplet/>` ou
+  `<Couplet></Couplet>` sur une ligne) reprend sa définition → modifier la
+  définition met à jour TOUTES les citations (capsules, lecture, export, PDF).
+  · 🐛 Fix balise auto-fermée en fin de grille (`</PartieA/>` parasite), boucle
+  qui couvrait mal R, échelle verticale du PianoRoll intégré (alignement des
+  temps).
 
 - **v2.11.0 (14/09/2026)** — 🧩 **Un seul mode, des vues** : l'application
   n'a plus qu'**un mode** (la vue **DAW**) ; le « Live » devient une **vue**

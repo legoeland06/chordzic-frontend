@@ -8,6 +8,9 @@ les tests associés. Les chemins sont vérifiés avant génération.
 import html as H
 import json
 import os
+from datetime import date
+
+_gen_date = date.today().strftime("%d/%m/%Y")
 
 FE = "/home/legoeland/Dev/chord-frontend"      # repo frontend
 BE = "/home/legoeland/Dev/zic_dev/dev/play_chords/server-rs"  # repo backend
@@ -73,6 +76,13 @@ DOMAINS = [
             {"label": "🪄 Réorganiser la structure (max 8 accords/ligne)", "note": "Reformate le champ « Accords & structure » pour la lisibilité : indentation selon les balises, fermeture explicite des plages ouvertes, et recoupe les lignes d'accords à 8 accords maximum par ligne (règle 14/09/2026) — même indentation, ordre préservé ; lignes de texte et paroles ** jamais touchées. Idempotent.",
              "files": [("src/lib/structureFormat.ts", "reorganizeStructure + MAX_CHORDS_PER_LINE"), ("src/components/DawView.tsx", "bouton 🪄 (panneau 📝 Accords & structure)")],
              "server": [], "tests": [("src/lib/structureFormat.test.ts", "indentation + recoupe 8 accords + idempotence")]},
+            {"label": "🔗 Citations de sections (`<Couplet/>`)", "note": "Une balise écrite SEULE (`<Couplet/>` ou `<Couplet></Couplet>` sur une ligne) reprend le contenu de sa DÉFINITION (1re occurrence avec des accords) — plus de copier/coller de la paire de balises. L'expansion est faite à la LECTURE de la grille : modifier la définition met à jour TOUTES les citations (capsules, lecture, export, PDF). `collapseDuplicateSections` rétablit la forme citée après une édition (une citation modifiée est écrite en clair).",
+             "files": [("src/lib/sectionRefs.ts", "expansion + collapseDuplicateSections"), ("src/types/chord.ts", "parseGrille + grilleGroups"), ("src/lib/grilleInput.ts", "inputSegments (indices alignés)")],
+             "server": [], "tests": [("src/lib/sectionRefs.test.ts", "expansion / collapsage"), ("src/lib/grilleInput.test.ts", "segmentation + citations")]},
+            {"label": "🎹 Annotations de structure & `** GIMIC`", "note": "Annotations `** …` agissant sur LEUR mesure (FILL, BREAK, DRUMS ONLY, BUILD, DROP, SHOT, RIFF, STAB, SOLO, VAMP…) + figure de piano `** GIMIC` / `<GIMIC>` calée sur l'accord contextuel (positions en fractions de mesure, hauteurs transposées ; plusieurs figures et octaves variées via le slider « Figures de GIMIC »).",
+             "files": [("src/types/chord.ts", "parse des balises + annotations"), ("src/lib/reggaeVars.ts", "variété GIMIC")],
+             "server": [("src/render.rs", "annot_kind + struct_flags + figure GIMIC"), ("src/reggae.rs", "variété (GIMIC/charley/ornements)")],
+             "tests": [("src/lib/chordParse.test.ts", "balises + annotations")]},
         ],
     },
     {
@@ -160,6 +170,10 @@ DOMAINS = [
             {"label": "Expression MPE (range, LFO, cible)", "note": "Range ±2..48 (RPN 0), LFO vibrato sin/tri/carré, cible Auto/Roland/PC, REC horodaté.",
              "files": [("src/components/mpe/ExpressionFrame.tsx", "contrôles"), ("src/lib/mpe/api.ts", "appels /mpe"), ("src/lib/mpe/types.ts", "état MPE")],
              "server": [("src/mpe.rs", "injection MIDI en direct")], "tests": [("src/components/mpe/ExpressionFrame.test.tsx", "contrôles + reset")]},
+            {"label": "🥁 Kit de batterie perso (sampler maison)", "note": "Importe TES échantillons (wav/mp3/ogg/flac/m4a/aiff), mappe-les sur les pads MIDI (table GM), règle gain/pan/accordage/boucle/choke/vélocité/départ/reverse (éditeur visuel du pad). Pendant la lecture, la batterie est jouée par le NAVIGATEUR (Web Audio, même horloge que la lecture, respecte le mixeur) ; le kit est aussi MIXÉ aux exports (section/bounce). Stockage serveur + diagnostic à l'écran.",
+             "files": [("src/components/DrumKitEditor.tsx", "éditeur de kit"), ("src/lib/drumKit.ts", "modèle + défauts"), ("src/lib/kitPlayback.ts", "lecture par le ticker du playhead"), ("src/lib/drumSampler.ts", "sampler Web Audio"), ("src/lib/drumKitApi.ts", "API serveur"), ("src/components/PadWaveform.tsx", "waveform du pad")],
+             "server": [("src/kits.rs", "stockage des kits + samples"), ("src/main.rs", "routes /kits /kit/* — rendu avec le kit")],
+             "tests": [("src/lib/drumKit.test.ts", "modèle"), ("src/lib/kitPlayback.test.ts", "playback"), ("src/components/DrumKitEditor.test.tsx", "éditeur")]},
         ],
     },
     {
@@ -221,6 +235,9 @@ DOMAINS = [
              "tests": [("src/main.rs", "TTS : serveur Piper factice", "BE"),
                        ("src/mpe.rs", "10 tests : état MPE, reset, is_neutral", "BE"),
                        ("src/grilles.rs", "4 tests : sanitize_name, path traversal, dates, iso_now", "BE")]},
+            {"label": "Kits de batterie perso (upload, mapping, rendu)", "note": "Kits personnels : `~/samples/drums/kits/<kit>/` (mapping + échantillons). Les échantillons sont MIXÉS aux rendus WAV (section/bounce) ; réglages par pad (gain, pan, tune, boucle, choke, vélocité, départ, reverse).",
+             "files": [], "server": [("src/kits.rs", "list/load/save/delete + samples"), ("src/main.rs", "routes /kits /kit/<nom> /kit-file/* — kit dans render-wav")],
+             "tests": [("src/kits.rs", "sanitize, chemins, stockage", "BE")]},
         ],
     },
 ]
@@ -236,6 +253,32 @@ CENTER = {
         "Clique sur une feature pour voir son implémentation (code, routes, tests)",
     ],
 }
+
+# ── Layout auto-ajusté : hauteur de panneau = nb de features ─────────────
+from collections import defaultdict as _dd
+
+_ROW_GAP = 52
+for _d in DOMAINS:
+    _d["h"] = 78 + 30 * len(_d["features"])        # en-tête + 1 ligne par feature
+CENTER["h"] = 92 + 30 * len(CENTER["features"])
+
+_rows = _dd(list)
+for _d in DOMAINS:
+    _rows[_d["y"]].append(_d)
+
+_y = min(_rows)
+for _k in sorted(_rows):
+    _doms = _rows[_k]
+    _hs = [_d["h"] for _d in _doms]
+    if CENTER["y"] == _k:
+        _hs.append(CENTER["h"])
+    _rh = max(_hs)
+    for _d in _doms:
+        _d["y"] = _y
+    if CENTER["y"] == _k:
+        CENTER["y"] = _y
+    _y += _rh + _ROW_GAP
+Hh = _y - _ROW_GAP + 40
 
 # ── Vérification des chemins ────────────────────────────────────────────
 missing = []
@@ -370,7 +413,7 @@ html = f"""<!DOCTYPE html>
 <body>
 <div class="wrap">
   <h1>🗺️ chordZIC V2 — Carte des fonctionnalités → implémentation</h1>
-  <div class="sub">Clique sur une feature ▸ pour voir le code qui l'implémente (fichiers, routes backend, tests) · généré le 24/08/2026</div>
+  <div class="sub">Clique sur une feature ▸ pour voir le code qui l'implémente (fichiers, routes backend, tests) · généré le {_gen_date}</div>
   <div class="legend">
     <span><span class="sw" style="background:#7c3aed"></span> Cœur</span>
     <span><span class="sw" style="background:#2563eb"></span> Interface & modes</span>
