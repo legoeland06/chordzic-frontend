@@ -68,9 +68,15 @@ export function reorganizeStructure(input: string): string {
     // Balises de la ligne : ouvrantes et fermantes.
     const opens: string[] = [];
     const closes: string[] = [];
-    for (const m of line.matchAll(/<(\/?)([^<>]+)>/g)) {
-      const name = m[2].trim();
-      if (!name) continue;
+    for (const m of line.matchAll(/<(\/?)([^<>]*)>/g)) {
+      const rawName = m[2].trim();
+      // BALISE AUTO-FERMÉE (`<Couplet/>`, `<DRUMS ONLY/>`) : citation de
+      // section ou plage — elle ne s'ouvre PAS dans la pile et ne doit donc
+      // JAMAIS recevoir de fermeture ajoutée (sinon « </Couplet/> » — bug
+      // signalé par Eric). Le « / » est retiré du nom pour le reste du code.
+      const selfClosing = rawName.endsWith('/');
+      const name = selfClosing ? rawName.slice(0, -1).trim() : rawName;
+      if (!name || selfClosing) continue;
       if (m[1] === '/') closes.push(name);
       else opens.push(name);
     }

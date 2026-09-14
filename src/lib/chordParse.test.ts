@@ -457,3 +457,12 @@ describe('Capsules groupées par balise — avec une CITATION (14/09)', () => {
     expect(groups.map(x => x.tag)).toEqual(['Couplet', 'Refrain', 'Couplet']);
   });
 });
+
+describe('Citation sans définition — pas de section fantôme « Tag/ »', () => {
+  it('normalise le nom de balise auto-fermée', () => {
+    const g = parseGrille('<PartieA>\n1:C\n</PartieA>\n<PartieB/>', 120);
+    expect(g.sections?.some(x => x.tag === 'PartieA/')).toBe(false);
+    expect(g.sections?.some(x => x.tag === 'PartieB/')).toBe(false);
+    expect(g.chords.map(c => c.chiffrage)).toEqual(['C']);
+  });
+});

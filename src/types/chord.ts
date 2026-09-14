@@ -10,7 +10,7 @@
  * Le format d'entrée : `<durée en temps>:<Fondamentale><Qualité>[/<Basse alternative>]`
  */
 
-import { expandSectionCitations } from '../lib/sectionRefs';
+import { citationTagOn, expandSectionCitations } from '../lib/sectionRefs';
 import type { PianoNote } from '../lib/pianoRollTypes';
 
 // ─── Types ──────────────────────────────────────────────────────────────
@@ -430,7 +430,10 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
       let m: RegExpExecArray | null;
       while ((m = segRe.exec(line)) !== null) {
         if (m[0].startsWith('<')) {
-          const name = m[2].trim();
+          // `<Tag/>` (citation / balise auto-fermée) : le nom ne doit PAS
+          // garder le « / » (sinon une section fantôme « Tag/ » apparaît, et
+          // le reformatage génère un `</Tag/>` — bug signalé par Eric).
+          const name = m[2].trim().replace(/\/$/, '').trim();
           if (!name) continue;
           if (m[1] === '/') {
             // Fermeture : si une ANNOTATION encadrante de ce nom est ouverte
@@ -529,6 +532,9 @@ export function grilleGroups(input: string): GrilleChordGroup[] {
   for (const rawLine of source.split('\n')) {
     const line = rawLine.trim();
     if (!line || isCommentLine(line)) continue;
+    // Citation de section SANS définition (`<Couplet/>` orpheline) : pas des
+    // accords — on la saute (le regroupement par balise reste intact).
+    if (citationTagOn(line, isAnnotationWord)) continue;
     // Ligne avec balise(s) = ligne de STRUCTURE (jamais d'accords dessus).
     if (/<\/?[A-Za-z][A-Za-z0-9]*>/.test(line)) {
       const segRe = /<(\/?)([A-Za-z][A-Za-z0-9]*)>|([^<]+)/g;

@@ -7,7 +7,7 @@
  * d'édition (balises <Couplet>…, commentaires **, lignes) quand la grille
  * (mode Live) réordonne/supprime/édite des accords.
  */
-import { collapseDuplicateSections, expandSectionCitations } from './sectionRefs';
+import { citationTagOn, collapseDuplicateSections, expandSectionCitations } from './sectionRefs';
 import type { ChordData } from '../types/chord';
 import { isAnnotationWord, parseRepeat } from '../types/chord';
 
@@ -89,6 +89,9 @@ export function inputSegments(input: string): InputSegment[] {
   for (const rawLine of source.split('\n')) {
     const line = rawLine.trim();
     if (!line) { segs.push({ kind: 'raw', text: rawLine }); continue; }
+    // Citation SANS définition : conservée comme ligne brute (jamais comptée
+    // comme des accords).
+    if (citationTagOn(line, isAnnotationWord)) { segs.push({ kind: 'raw', text: rawLine }); continue; }
     // Ligne avec balise(s) : conservée telle quelle + suivi des sections.
     if (/<\/?[A-Za-z][A-Za-z0-9]*>/.test(line)) {
       const segRe = /<(\/?)([A-Za-z][A-Za-z0-9]*)>|([^<]+)/g;

@@ -3,6 +3,7 @@
  * Couvre la feature « Drag & drop de la grille » et la reconstruction de
  * l'input après réordonnancement.
  */
+import { reorganizeStructure } from './structureFormat';
 import { describe, expect, it } from 'vitest';
 import { inputFromChords, inputSegments, moveChord, moveRange, structuredInputFromChords } from './grilleInput';
 import type { ChordData } from '../types/chord';
@@ -222,5 +223,41 @@ describe('Citations de sections et ÉDITION (drag/✕ sur les capsules)', () => 
     expect(out).toBe('<Couplet>\n4:C\n</Couplet>\n<Couplet>\n4:C 4:G\n</Couplet>');
     // Aucun accord n'est perdu ni dupliqué : 3 accords au total.
     expect(grille(out).map(c => c.chiffrage)).toEqual(['C', 'C', 'G']);
+  });
+});
+
+describe('Grille finissant par une citation — bug « </PartieA/> » (14/09)', () => {
+  const grille = (input: string) => parseGrille(input).chords;
+  it('éditer un accord n’INSÈRE pas de fermeture parasite', () => {
+    const prev = '<PartieA>\n4:C 4:G 4:Am\n</PartieA>\n<PartieA/>';
+    const chords = grille(prev);
+    // Édition d'un accord (comme l'appli : réécriture puis reformatage).
+    // Édition des DEUX passages (définition + citation) → contenus identiques
+    // → la forme condensée `<PartieA/>` est rétablie par le collapsage.
+    const next = chords.map((c, i) => (i === 1 || i === 4 ? { ...c, chiffrage: 'G7' } : c));
+    const out = reorganizeStructure(structuredInputFromChords(prev, chords, next));
+    expect(out).not.toContain('</PartieA/>');
+    expect(out).toContain('<PartieA/>');
+    expect(grille(out).map(c => c.chiffrage)).toEqual(['C', 'G7', 'Am', 'C', 'G7', 'Am']);
+  });
+
+  it('éditer UNE des deux occurrences la déplie (contenus différents), sans balise parasite', () => {
+    const prev = '<PartieA>\n4:C 4:G 4:Am\n</PartieA>\n<PartieA/>';
+    const chords = grille(prev);
+    const next = chords.map((c, i) => (i === 1 ? { ...c, chiffrage: 'G7' } : c));
+    const out = reorganizeStructure(structuredInputFromChords(prev, chords, next));
+    expect(out).not.toContain('</PartieA/>');
+    // La 2e occurrence est écrite en clair (elle a gardé son contenu) : rien
+    // n'est perdu, aucun accord dupliqué.
+    expect(grille(out).map(c => c.chiffrage)).toEqual(['C', 'G7', 'Am', 'C', 'G', 'Am']);
+  });
+
+  it('supprimer un accord dans ce cas reste sain', () => {
+    const prev = '<PartieA>\n4:C 4:G\n</PartieA>\n<PartieA/>';
+    const chords = grille(prev);
+    const next = chords.filter((_, i) => i !== 0);
+    const out = reorganizeStructure(structuredInputFromChords(prev, chords, next));
+    expect(out).not.toContain('</PartieA/>');
+    expect(grille(out).map(c => c.chiffrage)).toEqual(['G', 'C', 'G']);
   });
 });

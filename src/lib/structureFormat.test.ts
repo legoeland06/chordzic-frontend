@@ -99,3 +99,18 @@ describe('reorganizeStructure — AU PLUS 8 ACCORDS PAR LIGNE (règle 14/09/2026
     expect(reorganizeStructure(src)).toBe(src);
   });
 });
+
+describe('Balises AUTO-FERMÉES (<PartieA/>) — bug « </PartieA/> » (14/09)', () => {
+  it('ne génère JAMAIS de fermeture « </PartieA/> »', () => {
+    const grid = '<PartieA>\n1:C 1:F\n</PartieA>\n<PartieA/>';
+    const out = reorganizeStructure(grid);
+    expect(out).not.toContain('</PartieA/>');
+    expect(out).toContain('<PartieA/>'); // la citation est préservée
+    expect(out.split('\n').filter(l => l.includes('PartieA'))).toEqual(['<PartieA>', '</PartieA>', '<PartieA/>']);
+  });
+
+  it('une grille qui FINIT par <PartieA/> reste stable au reformatage', () => {
+    const grid = '<PartieA>\n1:C 1:F\n</PartieA>\n<PartieA/>';
+    expect(reorganizeStructure(reorganizeStructure(grid))).toBe(reorganizeStructure(grid));
+  });
+});
