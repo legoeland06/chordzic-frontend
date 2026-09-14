@@ -17,6 +17,7 @@ import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repe
 import MidiLinkButton from './MidiLinkButton';
 import MpeMenu from './mpe/MpeMenu';
 import InstrumentPicker from './InstrumentPicker';
+import DrumKitEditor from './DrumKitEditor';
 import ClickControl from './ClickControl';
 import LoopControl from './LoopControl';
 import PianoRoll from './PianoRoll';
@@ -264,6 +265,10 @@ interface DawViewProps {
   /** Vue Live : un accord reconnu au clavier est inséré dans la GRILLE
    *  (champ d'édition) au lieu de la piste sélectionnée. */
   onGridInsert?: (chord: { label: string }) => void;
+  /** Kit de batterie perso (🥁) assigné à la piste Drums (canal 9). */
+  drumKit?: string | null;
+  /** Change le kit de batterie perso (null = aucun). */
+  onDrumKitChange?: (name: string | null) => void;
   /** Vrai pendant le bounce (le bouton est désactivé). */
   bouncing: boolean;
 }
@@ -706,6 +711,7 @@ export default function DawView({
   renderInstruments, onRenderInstrumentsChange,
   live, onLiveChange, liveBusy = false, liveError = null,
   onPreviewChord, onPreviewStopChord, onGridInsert,
+  drumKit, onDrumKitChange,
 }: DawViewProps) {
   // ── Transport local (Play/Pause/Stop/Begin + tête de lecture) ──
   type PlayState = 'idle' | 'playing' | 'paused';
@@ -757,6 +763,7 @@ export default function DawView({
   const [panelTab, setPanelTab] = useState<'live' | 'piano' | 'mixer'>('piano');
   /** Modal 🎛️ Instruments du rendu (SFZ/VST3 par piste). */
   const [showInstruments, setShowInstruments] = useState(false);
+  const [showDrumKit, setShowDrumKit] = useState(false);
   /** Noms des percussions du kit SFZ assigné au canal drums (null → GM). */
   const [drumMap, setDrumMap] = useState<Record<number, string> | null>(null);
 
@@ -2475,6 +2482,13 @@ const REC_COUNTDOWN_BEATS = 4;
           </button>
           <button onClick={() => setShowPorts(true)} title="Ports MIDI & Audio — choisir vers quoi brancher l'application" className={tBtn}><Settings className="w-3.5 h-3.5" /></button>
           <button
+            onClick={() => setShowDrumKit(true)}
+            title="Kit de batterie perso (🥁) — importer tes échantillons (wav/mp3/flac…), les mapper sur les pads MIDI et les écouter"
+            className={`${tBtn} ${drumKit ? 'text-amber-300 border-amber-500/50' : ''}`}
+          >
+            🥁
+          </button>
+          <button
             onClick={() => setShowInstruments(true)}
             title="Instruments — moteur live (Surge/FluidSynth) + rendu par piste"
             className={`${tBtn} ${Object.keys(renderInstruments).length > 0 || live.source !== 'thru' ? 'text-cyan-300 border-cyan-500/50' : ''}`}
@@ -2569,6 +2583,15 @@ const REC_COUNTDOWN_BEATS = 4;
                   title="Renommer la piste"
                   spellCheck={false}
                 />
+                {(t.channel === 9 || !!t.drums) && drumKit && (
+                  <button
+                    onClick={() => setShowDrumKit(true)}
+                    className="mx-auto text-[9px] text-amber-300 truncate max-w-full hover:underline"
+                    title="Kit de batterie perso assigné — cliquer pour l'éditer"
+                  >
+                    🥁 {drumKit}
+                  </button>
+                )}
                 {t.channel === 9 || !!t.drums ? (
                   <select
                     value={(() => {
@@ -3387,6 +3410,15 @@ const REC_COUNTDOWN_BEATS = 4;
           onClose={() => setShowInstruments(false)}
           liveBusy={liveBusy}
           liveError={liveError}
+        />
+      )}
+
+      {/* Modal 🥁 Kit de batterie perso (sampler maison) */}
+      {showDrumKit && (
+        <DrumKitEditor
+          currentKit={drumKit ?? null}
+          onKitChange={onDrumKitChange}
+          onClose={() => setShowDrumKit(false)}
         />
       )}
     </div>

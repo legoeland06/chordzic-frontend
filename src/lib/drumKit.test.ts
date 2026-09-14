@@ -1,0 +1,143 @@
+/**
+ * Tests du modèle de kit de batterie perso (drumKit.ts).
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_PAD,
+  KIT_ALLOWED_EXTS,
+  defaultChokeGroup,
+  extOf,
+  isEmptyKit,
+  isAllowedAudio,
+  kitSummary,
+  parseKit,
+  parseSample,
+  playbackRateFor,
+  sampleForNote,
+  updateSample,
+  withSample,
+  withoutSample,
+  type DrumKit,
+} from './drumKit';
+
+describe('drumKit — extensions & accordage', () => {
+  it('extOf extrait l’extension en minuscules', () => {
+    expect(extOf('Kick.WAV')).toBe('wav');
+    expect(extOf('cloche.flac')).toBe('flac');
+    expect(extOf('sans_extension')).toBe('');
+  });
+
+  it('accepte wav/mp3/ogg/flac/m4a/aiff, refuse le reste', () => {
+    for (const ext of KIT_ALLOWED_EXTS) expect(isAllowedAudio(`x.${ext}`)).toBe(true);
+    expect(isAllowedAudio('x.exe')).toBe(false);
+    expect(isAllowedAudio('x.txt')).toBe(false);
+    expect(isAllowedAudio('x')).toBe(false);
+  });
+
+  it('playbackRateFor : 0 → 1, ±12 demi-tons → ×2 / ÷2', () => {
+    expect(playbackRateFor(0)).toBe(1);
+    expect(playbackRateFor(12)).toBeCloseTo(2, 6);
+    expect(playbackRateFor(-12)).toBeCloseTo(0.5, 6);
+  });
+
+  it('groupes de choke par défaut (charley / ride / cymbales)', () => {
+    expect(defaultChokeGroup(42)).toBe('hh');
+    expect(defaultChokeGroup(46)).toBe('hh');
+    expect(defaultChokeGroup(51)).toBe('ride');
+    expect(defaultChokeGroup(49)).toBe('cym');
+    expect(defaultChokeGroup(36)).toBeNull();
+  });
+});
+
+describe('drumKit — parseSample', () => {
+  it('applique les défauts et le choke par défaut', () => {
+    const s = parseSample({ note: 42, file: 'smp_1_2.wav' })!;
+    expect(s.gain).toBe(1);
+    expect(s.pan).toBe(0);
+    expect(s.tune).toBe(0);
+    expect(s.loop).toBe(false);
+    expect(s.choke).toBe('hh'); // charley → choke par défaut
+  });
+
+  it('borne gain/pan/tune et garde un choke explicite', () => {
+    const s = parseSample({ note: 36, file: 'k.wav', gain: 9, pan: -5, tune: 99, choke: 'cuivre' })!;
+    expect(s.gain).toBe(2);
+    expect(s.pan).toBe(-1);
+    expect(s.tune).toBe(24);
+    expect(s.choke).toBe('cuivre');
+  });
+
+  it('choke: "" → null explicite (pas de choke)', () => {
+    expect(parseSample({ note: 42, file: 'a.wav', choke: '' })!.choke).toBeNull();
+  });
+
+  it('rejette les entrées invalides', () => {
+    expect(parseSample(null)).toBeNull();
+    expect(parseSample('x')).toBeNull();
+    expect(parseSample({ note: 36 })).toBeNull();            // fichier manquant
+    expect(parseSample({ file: 'a.wav' })).toBeNull();        // note manquante
+    expect(parseSample({ note: 200, file: 'a.wav' })).toBeNull(); // hors 0..127
+  });
+});
+
+describe('drumKit — parseKit', () => {
+  it('normalise, déduplique par note et trie', () => {
+    const kit = parseKit({
+      name: 'Mon Kit',
+      samples: [
+        { note: 38, file: 's.wav' },
+        { note: 36, file: 'k.wav' },
+        { note: 36, file: 'k2.wav' }, // doublon → ignoré
+        { note: 'x', file: 'bad.wav' },
+      ],
+    });
+    expect(kit.name).toBe('Mon Kit');
+    expect(kit.samples.map(s => s.note)).toEqual([36, 38]);
+    expect(kit.samples[0].file).toBe('k.wav');
+  });
+
+  it('tolère un JSON vide / inattendu', () => {
+    expect(parseKit(null, 'Fallback')).toEqual({ name: 'Fallback', samples: [] });
+    expect(parseKit({}, 'Fallback').name).toBe('Fallback');
+    expect(parseKit({ name: '  ', samples: 'nope' }, 'Fallback').name).toBe('Fallback');
+  });
+});
+
+describe('drumKit — édition immuable', () => {
+  const base: DrumKit = {
+    name: 'K',
+    samples: [
+      { note: 36, file: 'k.wav', ...DEFAULT_PAD },
+      { note: 38, file: 's.wav', ...DEFAULT_PAD },
+    ],
+  };
+
+  it('withSample ajoute et maintient le tri, sans muter la source', () => {
+    const next = withSample(base, { note: 42, file: 'hh.wav', ...DEFAULT_PAD, choke: 'hh' });
+    expect(next.samples.map(s => s.note)).toEqual([36, 38, 42]);
+    expect(base.samples).toHaveLength(2);
+  });
+
+  it('withSample remplace le pad existant de la même note', () => {
+    const next = withSample(base, { note: 36, file: 'k2.wav', ...DEFAULT_PAD });
+    expect(next.samples.filter(s => s.note === 36)).toHaveLength(1);
+    expect(sampleForNote(next, 36)!.file).toBe('k2.wav');
+  });
+
+  it('updateSample patche partiellement, sans effet si absent', () => {
+    const next = updateSample(base, 38, { gain: 1.5, pan: -0.3 });
+    expect(sampleForNote(next, 38)).toMatchObject({ gain: 1.5, pan: -0.3, file: 's.wav' });
+    expect(updateSample(base, 99, { gain: 0.2 }).samples).toHaveLength(2);
+  });
+
+  it('withoutSample retire le pad', () => {
+    expect(withoutSample(base, 36).samples.map(s => s.note)).toEqual([38]);
+  });
+
+  it('kitSummary / isEmptyKit', () => {
+    expect(kitSummary(base)).toBe('2 pads');
+    expect(kitSummary({ name: 'V', samples: [] })).toBe('aucun pad');
+    expect(isEmptyKit({ name: 'V', samples: [] })).toBe(true);
+    expect(isEmptyKit(base)).toBe(false);
+  });
+});

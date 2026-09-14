@@ -1,0 +1,429 @@
+/**
+ * DrumKitEditor — ÉDITEUR DU KIT DE BATTERIE PERSO (🥁 sampler maison).
+ *
+ * Importe TES échantillons (wav · mp3 · ogg · flac · m4a · aiff), les mappe
+ * sur les pads de percussion (table GM : 36 grosse caisse, 38 caisse claire,
+ * 42/46 charley, 56 cloche…), règle gain / pan / accordage / choke, écoute
+ * chaque pad, et sauvegarde le kit côté serveur.
+ *
+ * Le kit ainsi créé se branche sur la piste Drums (canal 9) comme n'importe
+ * quel autre instrument de rendu.
+ *
+ * Demande Eric 14/09/2026 (v1 : import + mapping + écoute navigateur).
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { X, Upload, Trash2, Save, Play, FileAudio } from 'lucide-react';
+import {
+  DEFAULT_PAD,
+  KIT_ALLOWED_EXTS,
+  KIT_MAX_BYTES,
+  KIT_PAD_GROUPS,
+  isEmptyKit,
+  isAllowedAudio,
+  kitSummary,
+  parseKit,
+  sampleForNote,
+  updateSample,
+  withSample,
+  withoutSample,
+  type DrumKit,
+  type KitInfo,
+} from '../lib/drumKit';
+import { deleteKit, kitFileUrl, listKits, loadKit, saveKit, uploadKitSample } from '../lib/drumKitApi';
+import { DrumSampler } from '../lib/drumSampler';
+import { GM_DRUM_NAMES } from '../lib/drumNames';
+
+export interface DrumKitEditorProps {
+  /** Kit actuellement assigné à la piste Drums (pré-sélectionné). */
+  currentKit?: string | null;
+  /** Prévient le parent que ce kit est désormais celui de la piste Drums. */
+  onKitChange?: (kitName: string | null) => void;
+  onClose: () => void;
+  onStatus?: (msg: string, color?: string) => void;
+}
+
+/** Nom lisible d'une percussion GM. */
+const padLabel = (note: number) => GM_DRUM_NAMES[note] ?? `Note ${note}`;
+
+/** Dossier/nom de kit validé côté client (miroir du serveur). */
+function validKitName(name: string): boolean {
+  const n = name.trim();
+  return n.length > 0 && n.length <= 48 && !/[\\/]/.test(n) && !n.includes('..');
+}
+
+export default function DrumKitEditor({ currentKit, onKitChange, onClose, onStatus }: DrumKitEditorProps) {
+  const [kits, setKits] = useState<KitInfo[]>([]);
+  const [name, setName] = useState(currentKit ?? '');
+  const [kit, setKit] = useState<DrumKit>({ name: currentKit ?? '', samples: [] });
+  const [selected, setSelected] = useState<number | null>(null);
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const pendingNote = useRef<number | null>(null);
+  const samplerRef = useRef<DrumSampler | null>(null);
+
+  const say = useCallback(
+    (msg: string, color = 'text-gray-400') => {
+      setStatus(msg);
+      onStatus?.(msg, color);
+    },
+    [onStatus],
+  );
+
+  // ── Chargement initial : liste des kits (+ kit courant) ────────────────
+  useEffect(() => {
+    let cancelled = false;
+    listKits()
+      .then(async ks => {
+        if (cancelled) return;
+        setKits(ks);
+        if (currentKit && ks.some(k => k.name === currentKit)) {
+          setKit(await loadKit(currentKit));
+          setName(currentKit);
+        } else if (!currentKit && ks.length > 0) {
+          // Propose le premier kit existant (pratique au 1er usage).
+          setKit(await loadKit(ks[0].name));
+          setName(ks[0].name);
+        }
+      })
+      .catch(() => say('⚠️ Serveur injoignable', 'text-red-400'));
+    return () => { cancelled = true; };
+  }, [currentKit, say]);
+
+  // ── Lecteur Web Audio (créé à la 1re écoute) ───────────────────────────
+  const sampler = useCallback((): DrumSampler | null => {
+    if (!samplerRef.current) {
+      try {
+        samplerRef.current = new DrumSampler(new AudioContext());
+      } catch {
+        return null;
+      }
+    }
+    return samplerRef.current;
+  }, []);
+
+  /** (Re)charge les pads du kit courant dans le lecteur. */
+  const reloadSampler = useCallback(async () => {
+    const s = sampler();
+    if (s) await s.loadKit(kit, f => kitFileUrl(kit.name, f));
+  }, [kit, sampler]);
+
+  useEffect(() => { void reloadSampler(); }, [reloadSampler]);
+
+  // ── Import d'un fichier (drag & drop ou sélecteur) ─────────────────────
+  const importFile = useCallback(
+    async (note: number, file: File) => {
+      if (!validKitName(kit.name)) {
+        say('⚠️ Donne d’abord un nom au kit', 'text-amber-400');
+        return;
+      }
+      if (!isAllowedAudio(file.name)) {
+        say(`❌ Format non supporté (${KIT_ALLOWED_EXTS.join(', ')})`, 'text-red-400');
+        return;
+      }
+      if (file.size > KIT_MAX_BYTES) {
+        say('❌ Fichier trop gros (max 25 Mo)', 'text-red-400');
+        return;
+      }
+      setBusy(true);
+      try {
+        const stored = await uploadKitSample(kit.name, file);
+        setKit(k => {
+          const existing = sampleForNote(k, note);
+          const s = {
+            note,
+            file: stored,
+            name: file.name,
+            gain: existing?.gain ?? DEFAULT_PAD.gain,
+            pan: existing?.pan ?? DEFAULT_PAD.pan,
+            tune: existing?.tune ?? DEFAULT_PAD.tune,
+            loop: existing?.loop ?? false,
+            choke: existing?.choke ?? DEFAULT_PAD.choke,
+          };
+          return withSample(k, s);
+        });
+        setSelected(note);
+        setDirty(true);
+        say(`✅ ${padLabel(note)} ← ${file.name}`, 'text-green-400');
+      } catch (e) {
+        say(`❌ ${(e as Error).message}`, 'text-red-400');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [kit.name, say],
+  );
+
+  const onDropPad = (e: React.DragEvent, note: number) => {
+    e.preventDefault();
+    const f = e.dataTransfer.files?.[0];
+    if (f) void importFile(note, f);
+  };
+
+  const pickFileFor = (note: number) => {
+    pendingNote.current = note;
+    fileRef.current?.click();
+  };
+
+  // ── Écoute d'un pad ────────────────────────────────────────────────────
+  const audition = useCallback(
+    async (note: number) => {
+      const s = sampler();
+      const pad = sampleForNote(kit, note);
+      if (!s || !pad) return;
+      if (!s.has(note)) await s.loadKit(kit, f => kitFileUrl(kit.name, f));
+      s.noteOn(note, pad, 1);
+    },
+    [kit, sampler],
+  );
+
+  // ── Sauvegarde / suppression de kit ────────────────────────────────────
+  const save = useCallback(async () => {
+    if (!validKitName(kit.name)) {
+      say('⚠️ Nom de kit invalide', 'text-amber-400');
+      return;
+    }
+    setBusy(true);
+    try {
+      await saveKit({ ...kit, name: kit.name.trim() });
+      setKits(await listKits());
+      setDirty(false);
+      onKitChange?.(kit.name.trim());
+      say('💾 Kit sauvegardé', 'text-green-400');
+    } catch (e) {
+      say(`❌ ${(e as Error).message}`, 'text-red-400');
+    } finally {
+      setBusy(false);
+    }
+  }, [kit, onKitChange, say]);
+
+  const removeKit = useCallback(async () => {
+    if (!validKitName(kit.name)) return;
+    if (!window.confirm(`Supprimer définitivement le kit « ${kit.name} » (échantillons compris) ?`)) return;
+    try {
+      await deleteKit(kit.name);
+      setKit({ name: '', samples: [] });
+      setName('');
+      setKits(await listKits());
+      setDirty(false);
+      onKitChange?.(null);
+      say('🗑️ Kit supprimé', 'text-gray-400');
+    } catch (e) {
+      say(`❌ ${(e as Error).message}`, 'text-red-400');
+    }
+  }, [kit.name, onKitChange, say]);
+
+  const sel = useMemo(() => (selected === null ? null : sampleForNote(kit, selected) ?? null), [kit, selected]);
+
+  const patch = (p: Partial<Parameters<typeof updateSample>[2]>) => {
+    if (selected === null) return;
+    setKit(k => updateSample(k, selected, p));
+    setDirty(true);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-start justify-center bg-black/70 overflow-y-auto p-3 sm:p-6">
+      <div className="w-full max-w-4xl bg-gray-900 rounded-xl border border-gray-700 shadow-2xl">
+        {/* En-tête */}
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-800">
+          <span className="text-lg">🥁</span>
+          <h3 className="text-white font-bold">Kit de batterie perso</h3>
+          <span className="text-xs text-gray-500">tes échantillons, mappés sur les pads MIDI</span>
+          <button
+            onClick={onClose}
+            className="ml-auto p-1 rounded hover:bg-gray-800 text-gray-400 hover:text-white"
+            title="Fermer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Barre kit : nom + kits existants + actions */}
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-gray-800 bg-black/20">
+          <label className="text-[11px] text-gray-400">Kit</label>
+          <input
+            value={name}
+            onChange={e => { setName(e.target.value); setKit(k => ({ ...k, name: e.target.value })); setDirty(true); }}
+            placeholder="Nom du kit (ex. Mon kit rock)"
+            className="px-2 py-1 rounded bg-gray-800 border border-gray-700 text-sm text-white w-56"
+            spellCheck={false}
+          />
+          <select
+            value=""
+            onChange={async e => {
+              const n = e.target.value;
+              if (!n) return;
+              setKit(await loadKit(n));
+              setName(n);
+              setDirty(false);
+              say(`Kit « ${n} » chargé`);
+            }}
+            className="px-2 py-1 rounded bg-gray-800 border border-gray-700 text-sm text-gray-200"
+            title="Charger un kit existant"
+          >
+            <option value="">📂 Charger…</option>
+            {kits.map(k => (
+              <option key={k.name} value={k.name}>{k.name} ({k.samples})</option>
+            ))}
+          </select>
+          <span className="text-[11px] text-gray-500">{kitSummary(kit)}</span>
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              onClick={save}
+              disabled={busy || !validKitName(kit.name)}
+              className="px-2.5 py-1 rounded text-xs font-semibold bg-green-900/40 border border-green-700/50 text-green-300 hover:bg-green-800/40 disabled:opacity-40 flex items-center gap-1"
+              title="Sauvegarder le kit (le branche sur la piste Drums)"
+            >
+              <Save className="w-3.5 h-3.5" /> {dirty ? 'Sauvegarder' : 'Sauvegardé'}
+            </button>
+            <button
+              onClick={removeKit}
+              disabled={busy || !validKitName(kit.name)}
+              className="px-2.5 py-1 rounded text-xs bg-red-900/30 border border-red-800/50 text-red-300 hover:bg-red-900/50 disabled:opacity-40 flex items-center gap-1"
+              title="Supprimer le kit"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Grille des pads par famille */}
+        <div className="px-4 py-3 max-h-[46vh] overflow-y-auto">
+          {KIT_PAD_GROUPS.map(g => (
+            <div key={g.label} className="mb-3">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 mb-1">{g.label}</div>
+              <div className="flex flex-wrap gap-2">
+                {g.notes.map(note => {
+                  const s = sampleForNote(kit, note);
+                  return (
+                    <div
+                      key={note}
+                      onDragOver={e => e.preventDefault()}
+                      onDrop={e => onDropPad(e, note)}
+                      onClick={() => { setSelected(note); if (s) void audition(note); }}
+                      className={`w-[112px] h-[74px] rounded-lg border p-1.5 cursor-pointer transition-colors flex flex-col justify-between ${
+                        selected === note ? 'border-sky-500 bg-sky-900/20' : 'border-gray-700 bg-gray-800/50 hover:border-gray-500'
+                      }`}
+                      title={s ? `${s.name ?? s.file} — clic pour écouter` : 'Glisse un fichier audio ici (ou clic pour choisir)'}
+                    >
+                      <div className="text-[10px] text-gray-400 truncate">{padLabel(note)}</div>
+                      <div className="flex items-center gap-1 min-w-0">
+                        {s ? <FileAudio className="w-3 h-3 text-cyan-400 shrink-0" /> : <Upload className="w-3 h-3 text-gray-600 shrink-0" />}
+                        <span className={`text-[9px] truncate ${s ? 'text-cyan-300' : 'text-gray-600'}`}>
+                          {s ? (s.name ?? s.file) : 'vide'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[9px] text-gray-600">{note}</span>
+                        {s && (
+                          <span className="flex gap-1">
+                            <button
+                              onClick={e => { e.stopPropagation(); void audition(note); }}
+                              className="text-cyan-400 hover:text-cyan-200"
+                              title="Écouter"
+                            >
+                              <Play className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={e => { e.stopPropagation(); setKit(k => withoutSample(k, note)); setDirty(true); }}
+                              className="text-red-400 hover:text-red-200"
+                              title="Retirer ce pad"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          <p className="text-[11px] text-gray-500">
+            Glisse un fichier audio sur un pad (ou clique sur un pad vide) : {KIT_ALLOWED_EXTS.join(' · ')} — 25 Mo max.
+          </p>
+        </div>
+
+        {/* Réglages du pad sélectionné */}
+        <div className="px-4 py-3 border-t border-gray-800">
+          {sel ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-sm text-white font-semibold">
+                {padLabel(sel.note)} <span className="text-gray-500 font-normal">({sel.name ?? sel.file})</span>
+              </span>
+              {([
+                ['Gain', 'gain', 0, 2, 0.01],
+                ['Pan', 'pan', -1, 1, 0.01],
+                ['Tune', 'tune', -12, 12, 1],
+              ] as const).map(([label, key, min, max, step]) => (
+                <label key={key} className="flex items-center gap-1 text-[11px] text-gray-400">
+                  {label}
+                  <input
+                    type="range"
+                    min={min}
+                    max={max}
+                    step={step}
+                    value={sel[key] as number}
+                    onChange={e => patch({ [key]: parseFloat(e.target.value) } as never)}
+                    className="w-24 accent-sky-500"
+                  />
+                  <span className="text-gray-300 w-10 text-right">{(sel[key] as number).toFixed(2)}</span>
+                </label>
+              ))}
+              <label className="flex items-center gap-1 text-[11px] text-gray-400">
+                Choke
+                <input
+                  value={sel.choke ?? ''}
+                  onChange={e => patch({ choke: e.target.value.trim() || null })}
+                  placeholder="—"
+                  className="w-16 px-1 py-0.5 rounded bg-gray-800 border border-gray-700 text-gray-200 text-[11px]"
+                  title="Un pad du même groupe coupe les autres (ex. hh)"
+                />
+              </label>
+              <label className="flex items-center gap-1 text-[11px] text-gray-400">
+                <input
+                  type="checkbox"
+                  checked={!!sel.loop}
+                  onChange={e => patch({ loop: e.target.checked })}
+                  className="accent-sky-500"
+                />
+                Boucle
+              </label>
+              <button
+                onClick={() => void audition(sel.note)}
+                className="px-2 py-1 rounded text-xs bg-cyan-900/40 border border-cyan-700/50 text-cyan-300 hover:bg-cyan-800/40 flex items-center gap-1"
+              >
+                <Play className="w-3.5 h-3.5" /> Écouter
+              </button>
+            </div>
+          ) : (
+            <p className="text-[11px] text-gray-500">
+              Sélectionne un pad pour régler gain / panoramique / accordage / choke.
+            </p>
+          )}
+          {status && <p className="text-[11px] mt-2 text-gray-300">{status}</p>}
+        </div>
+
+        {/* Choix de fichier (pad en attente) */}
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".wav,.mp3,.ogg,.flac,.m4a,.aiff,audio/*"
+          className="hidden"
+          onChange={e => {
+            const f = e.target.files?.[0];
+            const note = pendingNote.current;
+            if (f && note !== null) void importFile(note, f);
+            e.target.value = '';
+            pendingNote.current = null;
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Ré-export pratique pour les tests. */
+export { isEmptyKit, parseKit };

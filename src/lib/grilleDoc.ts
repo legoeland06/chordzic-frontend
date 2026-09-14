@@ -42,6 +42,9 @@ export interface GrilleDoc {
   tracks?: GrilleTrackDoc[];
   /** VARIABILITÉ du style reggae (panneau UI) — absente = défauts. */
   reggaeVars?: ReggaeVarsVals;
+  /** KIT DE BATTERIE PERSO (🥁 sampler maison) assigné à la piste Drums —
+   * nom du kit stocké côté serveur (`~/samples/drums/kits/<nom>/`). */
+  drumKit?: string;
   pattern?: string;
   groove?: 'ternaire' | 'binaire';
   use432Hz?: boolean;
@@ -87,6 +90,8 @@ export interface GrilleEntry {
   pianoNotes?: Record<number, PianoNote[]>;
   /** VARIABILITÉ du style reggae (panneau UI) — absente = défauts. */
   reggaeVars?: ReggaeVarsVals;
+  /** Kit de batterie perso (🥁) assigné à la piste Drums. */
+  drumKit?: string;
   audioTracks?: AudioTrackDoc[];
   tracks?: GrilleTrackDoc[];
   pattern?: string;
@@ -118,6 +123,8 @@ export interface GrilleState {
   locL: number;
   locR: number;
   reggaeVars?: ReggaeVarsVals;
+  /** Kit de batterie perso (🥁) assigné à la piste Drums (canal 9). */
+  drumKit?: string;
   pianoNotes: Record<number, PianoNote[]>;
   /** Pistes audio (doc sérialisable — buffers/peaks restent hors du state
    * sérialisé, reconstruits au chargement). */
@@ -214,6 +221,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
     locL: state.locL,
     locR: state.locR,
     reggaeVars: state.reggaeVars,
+    ...(state.drumKit ? { drumKit: state.drumKit } : {}),
     ...(hasPianoNotes ? { pianoNotes: state.pianoNotes } : {}),
     ...(state.audioTracks.length > 0 ? { audioTracks: state.audioTracks } : {}),
     ...extra,

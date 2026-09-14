@@ -438,6 +438,9 @@ export default function ChordApp() {
   const [groove, setGroove] = useState<'ternaire' | 'binaire'>('ternaire');
   /** VARIABILITÉ du style reggae (panneau UI) — défauts = historique. */
   const [reggaeVars, setReggaeVars] = useState<ReggaeVarsVals>({ ...REGGAE_DEFAULTS });
+  /** KIT DE BATTERIE PERSO (🥁) assigné à la piste Drums (canal 9) — nom de
+   *  kit côté serveur. Édité par DrumKitEditor (v1 : import/mapping/écoute). */
+  const [drumKit, setDrumKit] = useState<string | null>(null);
   /** Modal « accord en cours » masqué par l'utilisateur (✕) — réapparaît au
    *  prochain démarrage de lecture. */
   const [nowModalClosed, setNowModalClosed] = useState(false);
@@ -775,6 +778,7 @@ export default function ChordApp() {
     if (doc.pattern) setDrumPattern(doc.pattern);
     if (doc.groove) setGroove(doc.groove);
     if (doc.reggaeVars) setReggaeVars(clampReggaeVars(doc.reggaeVars));
+    if (doc.drumKit) setDrumKit(doc.drumKit);
     if (doc.use432Hz !== undefined) setUse432(doc.use432Hz);
     if (doc.loopOn !== undefined) setLoopOn(doc.loopOn);
     if (doc.walkingBass !== undefined) setWalkingBass(doc.walkingBass);
@@ -831,6 +835,7 @@ export default function ChordApp() {
         walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
         audioTracks: audioTracks.map(audioTrackToDoc),
         reggaeVars,
+        drumKit: drumKit ?? undefined,
       },
       { savedAt: new Date().toISOString(), autosave: true },
     ));
@@ -2009,6 +2014,8 @@ export default function ChordApp() {
             onExportPdf={handlePdf}
             reggaeVars={reggaeVars}
             onReggaeVarsChange={setReggaeVars}
+            drumKit={drumKit}
+            onDrumKitChange={setDrumKit}
             chords={chords} highlighted={highlighted} dragIdx={dragIdx}
             onClickChord={(c, beats) => { setSelectedChord(c); setSelectedPreviewBeats(beats); }}
             onDragStart={handleDragStart} onDragOver={handleDragOver}
