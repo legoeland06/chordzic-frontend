@@ -12,6 +12,8 @@ export interface ReggaeVarsVals {
   fill_rate: number;
   breath_rate: number;
   hat_variety: number;
+  /** Ornements de charley en DOUBLES-CROCHES (16es) — reggae BINAIRE (%). */
+  hh16_rate: number;
   pedal_drop_rate: number;
   pedal_t1_rate: number;
   pedal_t4_rate: number;
@@ -37,6 +39,7 @@ export const REGGAE_DEFAULTS: ReggaeVarsVals = {
   fill_rate: 25,
   breath_rate: 50,
   hat_variety: 5,
+  hh16_rate: 35,
   pedal_drop_rate: 40,
   pedal_t1_rate: 15,
   pedal_t4_rate: 12,
@@ -75,6 +78,7 @@ export const REGGAE_FIELDS: ReggaeField[] = [
   { key: 'fill_rate', label: 'Fréquence des fills', group: 'Structure', min: 0, max: 100, unit: '%', hint: 'Mesures 3 & 6 — la batterie remplit, le reste respire' },
   { key: 'breath_rate', label: 'Respirations', group: 'Structure', min: 0, max: 100, unit: '%', hint: 'Mesures 4-5 allégées' },
   { key: 'hat_variety', label: 'Variantes de charley', group: 'Charley', min: 1, max: 5, unit: 'var.' },
+  { key: 'hh16_rate', label: 'Ornements doubles-croches', group: 'Charley', min: 0, max: 100, unit: '%', hint: 'Ghosts de charley sur les 16es (richesse du jeu) — groove BINAIRE' },
   { key: 'pedal_drop_rate', label: 'Pédale sur le drop', group: 'Ornements', min: 0, max: 100, unit: '%' },
   { key: 'pedal_t1_rate', label: 'Pédale temps 1', group: 'Ornements', min: 0, max: 100, unit: '%' },
   { key: 'pedal_t4_rate', label: 'Pédale temps 4', group: 'Ornements', min: 0, max: 100, unit: '%' },
@@ -103,20 +107,20 @@ export interface ReggaePreset {
 /** Presets proposés (repli local si le serveur ne répond pas). */
 export const REGGAE_PRESETS: ReggaePreset[] = [
   { key: 'sobre', label: 'Sobre', vars: {
-    fill_rate: 10, breath_rate: 25, hat_variety: 2,
+    fill_rate: 10, breath_rate: 25, hat_variety: 2, hh16_rate: 15,
     pedal_drop_rate: 20, pedal_t1_rate: 5, pedal_t4_rate: 4,
     open_end_rate: 8, open_t1_rate: 5, ghost_rate_a: 10, ghost_rate_b: 20,
     kick_ghost_rate: 30, ride_bell_rate: 4, china_rate: 2, splash_rate: 3, bass_variety: 50,
     fill_variety: 1, riff_variety: 1, break_variety: 1, break2_variety: 1, gimic_variety: 1 } },
   { key: 'historique', label: 'Historique', vars: { ...REGGAE_DEFAULTS } },
   { key: 'varie', label: 'Varié', vars: {
-    fill_rate: 45, breath_rate: 65, hat_variety: 5,
+    fill_rate: 45, breath_rate: 65, hat_variety: 5, hh16_rate: 55,
     pedal_drop_rate: 60, pedal_t1_rate: 30, pedal_t4_rate: 25,
     open_end_rate: 40, open_t1_rate: 30, ghost_rate_a: 50, ghost_rate_b: 80,
     kick_ghost_rate: 88, ride_bell_rate: 25, china_rate: 20, splash_rate: 25, bass_variety: 150,
     fill_variety: 4, riff_variety: 6, break_variety: 4, break2_variety: 3, gimic_variety: 3 } },
   { key: 'max', label: 'Max', vars: {
-    fill_rate: 70, breath_rate: 85, hat_variety: 5,
+    fill_rate: 70, breath_rate: 85, hat_variety: 5, hh16_rate: 75,
     pedal_drop_rate: 85, pedal_t1_rate: 50, pedal_t4_rate: 45,
     open_end_rate: 70, open_t1_rate: 55, ghost_rate_a: 80, ghost_rate_b: 100,
     kick_ghost_rate: 100, ride_bell_rate: 50, china_rate: 45, splash_rate: 50, bass_variety: 220,
