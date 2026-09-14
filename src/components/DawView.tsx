@@ -1283,6 +1283,7 @@ export default function DawView({
     const sampler = kitSamplerRef.current;
     const player = kitPlayerRef.current;
     if (!sampler || !player) return;
+    void sampler.resume(); // contexte audio (geste utilisateur = le ▶ Play)
     const spb = 60 / Math.max(40, tempo);
     const loop = locR > locL ? { start: locL, end: locR } : null;
     player.start((engine.getPianoRollPositionRaw() * tempo) / 60);

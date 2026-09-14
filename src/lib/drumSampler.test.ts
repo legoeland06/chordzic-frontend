@@ -195,6 +195,21 @@ describe('DrumSampler — déclenchement', () => {
     expect(hits).toEqual([[36, 0.5], [46, 1]]);
   });
 
+  it('resume() relance un contexte suspendu (geste utilisateur obligatoire)', async () => {
+    mockAudioFetch(true);
+    const { ctx } = makeCtx();
+    let resumed = 0;
+    (ctx as unknown as { state: string }).state = 'suspended';
+    (ctx as unknown as { resume: () => Promise<void> }).resume = async () => { resumed++; };
+    const s = new DrumSampler(ctx);
+    await s.resume();
+    expect(resumed).toBe(1);
+    // Déjà en marche → pas d'appel inutile.
+    (ctx as unknown as { state: string }).state = 'running';
+    await s.resume();
+    expect(resumed).toBe(1);
+  });
+
   it('un pad SANS choke ne coupe pas les autres', async () => {    mockAudioFetch(true);
     const { ctx } = makeCtx();
     const s = new DrumSampler(ctx);

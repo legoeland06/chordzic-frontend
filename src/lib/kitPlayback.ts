@@ -105,8 +105,11 @@ export function dueTriggers(
 /** Planificateur : consomme une position de lecture et programme le sampler. */
 export class KitTrackPlayer {
   private notes: KitTrigger[] = [];
-  /** Dernière position vue (beats) — détecte le retour de boucle. */
+  /** FRONTIÈRE de planification (beats) : on a programmé jusqu'ici. */
   private lastBeat = Number.NEGATIVE_INFINITY;
+  /** Dernière POSITION de lecture vue (beats) — sert à détecter le retour de
+   *  boucle / un seek arrière (la frontière, elle, est dans le futur). */
+  private lastPos = Number.NEGATIVE_INFINITY;
   private running = false;
 
   constructor(
@@ -129,12 +132,14 @@ export class KitTrackPlayer {
    *  position de départ est jouée (d'où l'epsilon). */
   start(beat: number): void {
     this.lastBeat = beat - EPS;
+    this.lastPos = beat;
     this.running = true;
   }
 
   stop(): void {
     this.running = false;
     this.lastBeat = Number.NEGATIVE_INFINITY;
+    this.lastPos = Number.NEGATIVE_INFINITY;
   }
 
   /**
@@ -143,11 +148,19 @@ export class KitTrackPlayer {
    * `audioNow` : `AudioContext.currentTime` courant.
    * Programme chaque note échue à son instant audio EXACT.
    * Retourne le nombre de notes programmées.
+   *
+   * ⚠️ On avance `lastBeat` jusqu'au BORD DE FENÊTRE (`to`, beatNow + avance),
+   * pas jusqu'à `beatNow` : sinon la fenêtre suivante recouvre la précédente et
+   * les notes déjà programmées sont RE-déclenchées quelques ms plus tard
+   * (flam/doublon de charley).
    */
   tick(beatNow: number, secPerBeat: number, audioNow: number, loop: KitLoop | null = null): number {
     if (!this.running || this.notes.length === 0) return 0;
-    // Retour de boucle (ou seek arrière) : on repart de la nouvelle position.
-    if (beatNow < this.lastBeat) this.lastBeat = beatNow - EPS;
+    // Retour de boucle (ou seek arrière) : la FRONTIÈRE repart en arrière.
+    // ⚠️ Comparer à `lastPos` (et pas à `lastBeat`, qui est dans le futur à
+    // cause de l'avance) — sinon la garde se déclenche à CHAQUE tick et
+    // reprogramme les mêmes notes (deux charleys décalés de quelques ms).
+    if (beatNow < this.lastPos) this.lastBeat = beatNow - EPS;
     const from = this.lastBeat;
     const to = beatNow + (this.lookaheadBeats || 0);
     const due = dueTriggers(this.notes, from, to, loop);
@@ -157,7 +170,9 @@ export class KitTrackPlayer {
       this.trigger(n, when);
       fired++;
     }
-    this.lastBeat = beatNow;
+    // La frontière ne recule JAMAIS (sauf retour de boucle traité plus haut).
+    this.lastBeat = Math.max(from, to);
+    this.lastPos = beatNow;
     return fired;
   }
 }

@@ -119,6 +119,15 @@ export class DrumSampler {
     return ok;
   }
 
+  /** Reprend le contexte audio si nécessaire (les navigateurs le mettent en
+   *  « suspended » tant qu'aucun geste utilisateur n'a eu lieu). */
+  async resume(): Promise<void> {
+    const ctx = this.ctx as AudioContext & { resume?: () => Promise<void> };
+    if (ctx.state === 'suspended') {
+      try { await ctx.resume?.(); } catch { /* ignore */ }
+    }
+  }
+
   /** Durée (s) de l'échantillon d'un pad (0 si non chargé). */
   durationOf(note: number): number {
     return this.buffers.get(note)?.duration ?? 0;

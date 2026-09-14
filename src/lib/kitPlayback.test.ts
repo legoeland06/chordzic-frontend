@@ -121,6 +121,19 @@ describe('kitPlayback — KitTrackPlayer', () => {
     expect(fired).toEqual([0.4]);
   });
 
+  it('AVEC avance (lookahead) : chaque note n’est jouée qu’UNE fois', () => {
+    // 🔴 Régression « deux charleys décalés de quelques ms » : la fenêtre
+    // recouvrait la précédente → re-déclenchement du même coup.
+    const fired: number[] = [];
+    const p = new KitTrackPlayer(n => fired.push(n.atBeat), 0.25);
+    p.setNotes([trig(0), trig(0.3), trig(0.6), trig(0.9)]);
+    p.start(0);
+    // Ticks rapprochés (25 ms ≈ 0,05 temps à 120 BPM).
+    for (let b = 0; b <= 1.5; b += 0.05) p.tick(b, 0.5, b * 0.5);
+    expect(fired).toEqual([0, 0.3, 0.6, 0.9]);
+    expect(new Set(fired).size).toBe(fired.length); // aucun doublon
+  });
+
   it('détecte le retour de boucle et rejoue les notes après le wrap', () => {
     const fired: number[] = [];
     const p = new KitTrackPlayer(n => fired.push(n.atBeat), 0);
