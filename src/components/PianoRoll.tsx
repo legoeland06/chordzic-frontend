@@ -1883,6 +1883,27 @@ function PianoRoll({
               +
             </button>
           </div>
+          {/* Échelle VERTICALE (hauteur des rangées) — placée dans la BARRE
+              et non dans le flux du roll : dans le flux, sa largeur décalait
+              l'origine du temps par rapport aux autres pistes (désalignement
+              des temps ET de la tête de lecture). */}
+          <div className="pr-sep" />
+          <div className="pr-group">
+            <button className={btn(false)} onClick={() => setVZoom(z => Math.min(1, +(z * 1.25).toFixed(4)))} title="Agrandir les rangées (échelle verticale ↑)">▲</button>
+            <input
+              type="range"
+              min={0.12}
+              max={1}
+              step={0.01}
+              value={vZoom}
+              onChange={(e) => setVZoom(parseFloat(e.target.value))}
+              className="w-16 accent-cyan-400"
+              title={`Échelle verticale (hauteur des rangées) ${Math.round(vZoom * 100)} %`}
+            />
+            <button className={btn(false)} onClick={() => setVZoom(z => Math.max(0.12, +(z / 1.25).toFixed(4)))} title="Réduire les rangées (échelle verticale ↓)">▼</button>
+            <button className={btn(false)} onClick={fitVerticalToNotes} title="Ajuster l'échelle verticale pour voir TOUTES les notes de la piste">⤢</button>
+            <span className="text-[9px] text-gray-500 tabular-nums w-8 text-center">{Math.round(vZoom * 100)}%</span>
+          </div>
           {onExpand && (
             <>
               <div className="pr-sep" />
@@ -1965,49 +1986,6 @@ function PianoRoll({
             le défilement se fait sur la barre en bas. */}
         <div className="flex-1 flex flex-col overflow-hidden">
           <div className="flex flex-1 min-h-0">
-            {/* ── Spinner d'ÉCHELLE VERTICALE — PROPRE à CE piano roll (état
-                local) : comprime la hauteur des rangées pour faire tenir
-                TOUTES les notes de la piste dans la lane, sans scroll
-                vertical. ▲/▼ par crans, glisser la réglette, ⤢ = ajustement
-                automatique. ── */}
-            <div
-              className="shrink-0 w-[26px] flex flex-col items-center gap-0.5 border-r border-gray-800/60 bg-[#0c0f15] py-1"
-              title="Échelle verticale (propre à cette piste) — réduis la hauteur des rangées pour voir TOUTES les notes ; ⤢ ajuste automatiquement."
-            >
-              <button
-                onClick={() => setVZoom(z => Math.min(1, +(z * 1.25).toFixed(4)))}
-                className="w-5 h-5 rounded text-[10px] text-gray-400 hover:text-white hover:bg-gray-800"
-                title="Agrandir les rangées (échelle verticale ↑)"
-              >
-                ▲
-              </button>
-              <input
-                type="range"
-                min={0.12}
-                max={1}
-                step={0.01}
-                value={vZoom}
-                onChange={(e) => setVZoom(parseFloat(e.target.value))}
-                className="flex-1 min-h-0 w-4 accent-cyan-400"
-                style={{ writingMode: 'vertical-lr', direction: 'rtl' } as React.CSSProperties}
-                title={`Échelle verticale ${Math.round(vZoom * 100)} %`}
-              />
-              <button
-                onClick={() => setVZoom(z => Math.max(0.12, +(z / 1.25).toFixed(4)))}
-                className="w-5 h-5 rounded text-[10px] text-gray-400 hover:text-white hover:bg-gray-800"
-                title="Réduire les rangées (échelle verticale ↓)"
-              >
-                ▼
-              </button>
-              <button
-                onClick={fitVerticalToNotes}
-                className="w-5 h-5 rounded text-[11px] text-cyan-300 hover:text-white hover:bg-gray-800"
-                title="Ajuster l'échelle verticale pour voir TOUTES les notes de la piste"
-              >
-                ⤢
-              </button>
-              <span className="text-[8px] text-gray-500 tabular-nums mt-0.5">{Math.round(vZoom * 100)}%</span>
-            </div>
             {/* Zone d'édition scrollable — le clavier est une COLONNE FIXE à
                 droite : la grille garde l'origine à 0, alignée avec les lanes
                 compactes, et le repère reste visible sans scroller. */}
