@@ -60,6 +60,9 @@ describe('<ChordNowModal />', () => {
 
   it('sans onClose, aucun bouton fermer', () => {
     const html = renderToString(<ChordNowModal chords={chords} highlighted={0} playing={true} />);
-    expect(html).not.toContain('pointer-events-auto');
+    expect(html).not.toContain('✕');
+    // Le cercle reste DÉPLAÇABLE (glisser à la souris).
+    expect(html).toContain('cursor-move');
+    expect(html).toContain('chord-now-circle');
   });
 });

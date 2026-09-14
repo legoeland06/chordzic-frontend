@@ -34,7 +34,6 @@ import CollapsiblePanel from './CollapsiblePanel';
 import ReggaeVarsPanel from './ReggaeVarsPanel';
 import ChordGrid from './ChordGrid';
 import ChordInput from './ChordInput';
-import ChordNowModal from './ChordNowModal';
 import { chordIndexAtBeat } from '../lib/chordUtils';
 import { reorganizeStructure } from '../lib/structureFormat';
 import type { ReggaeVarsVals } from '../lib/reggaeVars';
@@ -744,15 +743,11 @@ export default function DawView({
   const [chordInputOpen, setChordInputOpen] = useState(false);
   /** Retour visuel du bouton « Réorganiser la structure ». */
   const [reorgMsg, setReorgMsg] = useState('');
-  /** Modal « accord en cours » fermé par ✕ (mode Navig) — remis à false à
-   *  CHAQUE démarrage de lecture (startMidi). */
-  const [nowModalClosed, setNowModalClosed] = useState(false);
-  /** Accord en cours pendant la lecture MIDI (mode Navig) — calculé depuis
-   *  le playhead, pour la grille en capsules ET le modal « accord en cours ». */
+  /** Accord en cours pendant la lecture — calculé depuis
+   *  le playhead, pour la grille en capsules. */
   const [navChordIdx, setNavChordIdx] = useState(-1);
   useEffect(() => {
     if (playState !== 'playing') { setNavChordIdx(-1); return; }
-    setNowModalClosed(false); // nouveau départ de lecture → le modal se réaffiche
     const id = setInterval(() => setNavChordIdx(chordIndexAtBeat(chords, getPlayheadPosition())), 100);
     return () => clearInterval(id);
   }, [playState, chords]);
@@ -1055,7 +1050,6 @@ export default function DawView({
   }, []);
 
   const startMidi = useCallback((fromBeats = 0, excludeChannel?: number, recAfterBeats?: number): Promise<boolean> => {
-    setNowModalClosed(false); // un nouveau départ réaffiche le modal d'accord
     // Toggle exclusif : la lecture MIDI remplace la lecture WAV (sinon le
     // WAV — et son clic mixé — continue de tourner par-dessus le MIDI).
     if (playState === 'playing') {
@@ -2639,11 +2633,8 @@ const REC_COUNTDOWN_BEATS = 4;
           </div>
           <ChordInput input={input} onChange={onInputChange} cursorRef={inputCursorRef} />
         </CollapsiblePanel>
-        {/* Accord en cours pendant la lecture MIDI (✕ = masquer sans arrêter). */}
-        <ChordNowModal
-          chords={chords} highlighted={navChordIdx} playing={playState === 'playing'}
-          closed={nowModalClosed} onClose={() => setNowModalClosed(true)}
-        />
+        {/* Accord en cours pendant la lecture : rendu UNE SEULE FOIS dans
+            ChordApp (highlight du moteur) — plus ici (doublon). */}
         {/* Rangée 3 — fichiers & vues */}
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Fichiers */}

@@ -1,15 +1,20 @@
 /**
- * ChordNowModal — affichage de l'accord en cours de lecture (mode Live).
+ * ChordNowModal — affichage de l'accord en cours de lecture.
  *
  * Une « modal » circulaire, translucide (fond sombre + flou d'arrière-plan),
- * centrée sur l'écran, avec une TRÈS grosse police : l'utilisateur voit
- * d'un coup d'œil l'accord joué par la séquence (et le suivant, en petit).
- * `pointer-events-none` : ne bloque ni les clics ni la lecture.
+ * avec une TRÈS grosse police : l'utilisateur voit d'un coup d'œil l'accord
+ * joué par la séquence (et le suivant, en petit).
  *
- * Remplaçant de l'ancien affichage du TrackPanel (perdu à sa suppression),
- * avec un design entièrement revu.
+ * Depuis le 15/09 : le cercle est **DÉPLAÇABLE à la souris** (glisser) et
+ * **double-clic = recentrer**. Le fond reste transparent aux clics
+ * (`pointer-events-none` sur la couche plein écran) : seul le cercle capte
+ * les événements (pour le glisser), le ✕ ferme l'affichage sans arrêter la
+ * lecture.
+ *
+ * Rendu UNE SEULE FOIS (dans ChordApp) — un doublon dans DawView provoquait
+ * deux modal superposés pendant la lecture (corrigé le 15/09).
  */
-import { memo } from 'react';
+import { memo, useRef, useState } from 'react';
 import { getChordColor } from '../types/chord';
 
 interface ChordNowModalProps {
@@ -23,30 +28,69 @@ interface ChordNowModalProps {
 }
 
 function ChordNowModal({ chords, highlighted, playing, closed, onClose }: ChordNowModalProps) {
+  // Position (décalage par rapport au centre) — mémorisée tant que le composant est monté.
+  const [pos, setPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const drag = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
+
   const current = !closed && playing && highlighted >= 0 ? chords[highlighted] : undefined;
   const next = playing && highlighted + 1 < chords.length ? chords[highlighted + 1] : undefined;
   if (!current) return null;
 
+  /** Marge (px) pour garder une partie du cercle à l'écran. */
+  const MARGIN = 70;
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    // Ne pas démarrer un glisser depuis le bouton de fermeture.
+    if ((e.target as HTMLElement).closest('button')) return;
+    drag.current = { sx: e.clientX, sy: e.clientY, ox: pos.x, oy: pos.y };
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const maxX = window.innerWidth / 2 - MARGIN;
+    const maxY = window.innerHeight / 2 - MARGIN;
+    const nx = d.ox + (e.clientX - d.sx);
+    const ny = d.oy + (e.clientY - d.sy);
+    setPos({
+      x: Math.max(-maxX, Math.min(maxX, nx)),
+      y: Math.max(-maxY, Math.min(maxY, ny)),
+    });
+  };
+  const onPointerUp = () => { drag.current = null; };
+
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center pointer-events-none">
-      {/* Cercle translucide */}
-      <div className="relative w-72 h-72 sm:w-96 sm:h-96 rounded-full bg-gray-950/50 backdrop-blur-sm border border-gray-700/40 shadow-[0_0_80px_rgba(0,0,0,0.6)] flex flex-col items-center justify-center gap-1.5 px-6">
-        {/* Fermer l'affichage — SANS arrêter la lecture (pointer-events réactivés
-            localement : le reste du modal laisse passer les clics). */}
+      {/* Cercle translucide (DÉPLAÇABLE) */}
+      <div
+        className="relative w-72 h-72 sm:w-96 sm:h-96 rounded-full bg-gray-950/50 backdrop-blur-sm border border-gray-700/40 shadow-[0_0_80px_rgba(0,0,0,0.6)] flex flex-col items-center justify-center gap-1.5 px-6 pointer-events-auto cursor-move touch-none select-none"
+        style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}
+        title="Glisser pour déplacer · double-clic pour recentrer"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onDoubleClick={() => setPos({ x: 0, y: 0 })}
+        data-testid="chord-now-circle"
+      >
+        {/* Fermer l'affichage — SANS arrêter la lecture. */}
         {onClose && (
           <button
             onClick={onClose}
-            className="pointer-events-auto absolute top-4 right-4 w-8 h-8 rounded-full bg-gray-900/80 border border-gray-700 text-gray-400 hover:text-white hover:border-gray-500 transition-colors text-sm"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute top-4 right-4 w-8 h-8 rounded-full bg-gray-900/80 border border-gray-700 text-gray-400 hover:text-white hover:border-gray-500 transition-colors text-sm cursor-pointer"
             title="Fermer l'affichage (la lecture continue)"
             aria-label="Fermer l'affichage de l'accord"
           >
             ✕
           </button>
         )}
-        <div className="text-[10px] uppercase tracking-[0.25em] text-gray-500 select-none">En lecture</div>
+        {/* Poignée visuelle (indice de déplacement) */}
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 text-[10px] text-gray-600" aria-hidden>⠿</div>
+        <div className="text-[10px] uppercase tracking-[0.25em] text-gray-500">En lecture</div>
         {/* Accord courant — très gros */}
         <div
-          className="text-7xl sm:text-8xl font-bold font-mono leading-none select-none"
+          className="text-7xl sm:text-8xl font-bold font-mono leading-none"
           style={{ color: getChordColor(highlighted) }}
           title="Accord joué par la séquence"
         >
@@ -55,7 +99,7 @@ function ChordNowModal({ chords, highlighted, playing, closed, onClose }: ChordN
         {/* Accord suivant (petit, transparent) */}
         {next && (
           <div
-            className="text-xl sm:text-2xl font-mono opacity-40 select-none"
+            className="text-xl sm:text-2xl font-mono opacity-40"
             style={{ color: getChordColor(highlighted + 1) }}
             title="Accord suivant"
           >
@@ -66,6 +110,5 @@ function ChordNowModal({ chords, highlighted, playing, closed, onClose }: ChordN
     </div>
   );
 }
-
 
 export default memo(ChordNowModal);
