@@ -119,6 +119,11 @@ export class DrumSampler {
     return ok;
   }
 
+  /** État du contexte audio (`running` / `suspended`) — diagnostic à l'écran. */
+  get state(): string {
+    return this.ctx.state;
+  }
+
   /** Reprend le contexte audio si nécessaire (les navigateurs le mettent en
    *  « suspended » tant qu'aucun geste utilisateur n'a eu lieu). */
   async resume(): Promise<void> {

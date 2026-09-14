@@ -1113,6 +1113,9 @@ export default function DawView({
   }, [engine, stopMidi]);
 
   const doPlay = useCallback(() => {
+    // Réveil du contexte audio du kit DANS le geste utilisateur (sinon le
+    // navigateur peut garder le contexte « suspended » → batterie muette).
+    void kitSamplerRef.current?.resume();
     if (playState === 'paused') {
       engine.resumePianoRoll();
       setPlayState('playing');
@@ -1264,43 +1267,72 @@ export default function DawView({
     return () => { cancelled = true; };
   }, [drumKit, drumKitRev, engine]);
 
+  /** Diagnostic à l'écran du kit (notes / prêt / contexte audio) — visible
+   *  à côté du bouton 🥁 pendant la lecture. */
+  const [kitDiag, setKitDiag] = useState('');
+  useEffect(() => {
+    if (!drumKit) { setKitDiag(''); return; }
+    const upd = () => {
+      const s = kitSamplerRef.current;
+      setKitDiag(`${kitNotes.length} notes · ${kitBrowserReady ? 'prêt' : 'chargement…'} · audio ${s?.state ?? '—'}`);
+    };
+    upd();
+    const id = window.setInterval(upd, 1000);
+    return () => clearInterval(id);
+  }, [drumKit, kitBrowserReady, kitNotes]);
+
   // Fournit les notes au planificateur.
   useEffect(() => { kitPlayerRef.current?.setNotes(kitNotes); }, [kitNotes]);
 
   // Ticker : programme les notes à venir pendant la lecture.
   // ⚠️ UNIQUEMENT en lecture AUDIO (Web Audio) : pendant ▶ MIDI, c'est le
   // synthé externe qui joue la batterie — sinon les deux se superposent.
+  // AUTO-RÉPARANT : si le kit est encore en cours de chargement au moment du
+  // ▶ Play, on RÉESSAIE jusqu'à ce qu'il soit prêt (avant, il fallait toucher
+  // un réglage pour que le ticker démarre → « batterie muette »).
   useEffect(() => {
     if (playState !== 'playing' || !drumKit || midiPlaying) {
       kitPlayerRef.current?.stop();
       kitSamplerRef.current?.stopAll();
       return;
     }
-    const sampler = kitSamplerRef.current;
-    const player = kitPlayerRef.current;
-    // ⚠️ Le kit peut être ENCORE en cours de chargement au premier ▶ Play :
-    // l'effet est alors rejoué dès que le sampler est prêt (dép. kitBrowserReady),
-    // sinon la batterie restait muette jusqu'à un changement de réglage.
-    if (!sampler || !player) return;
-    void sampler.resume(); // contexte audio (geste utilisateur = le ▶ Play)
-    const spb = 60 / Math.max(40, tempo);
-    // ⚠️ La tête de lecture wrappe DÉJÀ dans [L, R[ (comme le ticker du
-    // playhead) : le planificateur ne doit PAS re-mapper les notes (sinon une
-    // note située AVANT L est replacée en fin de boucle et tout se décale).
-    // La fin de boucle est BORNÉE à la durée réelle (locator droit au-delà de
-    // la dernière mesure) — sinon la position ne wrappe jamais et la batterie
-    // se coupe en fin de morceau.
-    const win = loopOn
-      ? loopWindowSec(locL, locR, tempo, engine.getPianoRollDuration())
-      : { start: 0, end: 0, looping: false };
-    player.start((engine.getPianoRollPositionRaw() * tempo) / 60);
-    const id = setInterval(() => {
-      const raw = engine.getPianoRollPositionRaw();
-      if (raw < 0) return;
-      const sec = win.looping ? wrapLoopPositionSec(raw, win.start, win.end) : raw;
-      player.tick(sec / spb, spb, sampler.currentTime, null);
-    }, 25);
-    return () => { clearInterval(id); sampler.stopAll(); };
+    let intervalId: number | undefined;
+    let retryId: number | undefined;
+    let disposed = false;
+
+    const startTicker = () => {
+      if (disposed) return;
+      const sampler = kitSamplerRef.current;
+      const player = kitPlayerRef.current;
+      if (!sampler || !player || !kitBrowserReady) {
+        // Kit pas encore prêt : nouvel essai dans 200 ms.
+        retryId = window.setTimeout(startTicker, 200);
+        return;
+      }
+      void sampler.resume(); // geste utilisateur = le ▶ Play
+      const spb = 60 / Math.max(40, tempo);
+      // ⚠️ La tête de lecture wrappe DÉJÀ dans [L, R[ (comme le ticker du
+      // playhead) : le planificateur ne doit PAS re-mapper les notes (sinon une
+      // note située AVANT L est replacée en fin de boucle et tout se décale).
+      // Fin de boucle BORNÉE à la durée réelle (locator droit après la fin).
+      const win = loopOn
+        ? loopWindowSec(locL, locR, tempo, engine.getPianoRollDuration())
+        : { start: 0, end: 0, looping: false };
+      player.start((engine.getPianoRollPositionRaw() * tempo) / 60);
+      intervalId = window.setInterval(() => {
+        const raw = engine.getPianoRollPositionRaw();
+        if (raw < 0) return;
+        const sec = win.looping ? wrapLoopPositionSec(raw, win.start, win.end) : raw;
+        player.tick(sec / spb, spb, sampler.currentTime, null);
+      }, 25);
+    };
+    startTicker();
+    return () => {
+      disposed = true;
+      if (intervalId !== undefined) clearInterval(intervalId);
+      if (retryId !== undefined) clearTimeout(retryId);
+      kitSamplerRef.current?.stopAll();
+    };
   }, [playState, drumKit, midiPlaying, kitBrowserReady, tempo, loopOn, locL, locR, engine, kitNotes]);
   // Intervalle de boucle (locators) → moteur Web Audio : loopStart/loopEnd
   // des sources locales (mode « Dans le rendu ») + wrap de position.  // Grille EFFECTIVE (tempo MIDI µs arrondi, comme partout ailleurs) : le
@@ -2608,6 +2640,14 @@ const REC_COUNTDOWN_BEATS = 4;
           >
             🥁
           </button>
+          {drumKit && (
+            <span
+              className="text-[9px] font-mono text-gray-500 whitespace-nowrap"
+              title="Diagnostic du kit : notes de batterie chargées · état du sampler · état du contexte audio"
+            >
+              {kitDiag}
+            </span>
+          )}
           <button
             onClick={() => setShowInstruments(true)}
             title="Instruments — moteur live (Surge/FluidSynth) + rendu par piste"
