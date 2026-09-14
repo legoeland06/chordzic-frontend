@@ -19,7 +19,7 @@ const note = (startTime: number, pitch: number, velocity = 100, duration = 0.25)
   velocity,
 });
 
-const trig = (atBeat: number, pitch = 36, velocity = 100): KitTrigger => ({ atBeat, pitch, velocity });
+const trig = (atBeat: number, pitch = 36, velocity = 100): KitTrigger => ({ channel: 9, atBeat, pitch, velocity });
 
 describe('kitPlayback — extraction des notes', () => {
   it('prend les notes des pistes de percussion, triées', () => {

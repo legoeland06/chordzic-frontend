@@ -182,20 +182,28 @@ describe('AudioEngine.playGrille — RÈGLE LOCATORS (repeat = [L, R[ uniquement
     const sans = JSON.parse(String((renderCall() as [string, RequestInit])[1].body));
     expect(sans.tracks.find((t: { channel: number }) => t.channel === 9).mute).toBe(false);
 
-    // Avec kit MAIS sampler navigateur inactif : les pistes NE sont PAS mutées
-    // (le serveur joue le kit → jamais de silence).
-    engine.setDrumKit('Mon Kit');
+    // Avec kit (PAR PISTE) MAIS sampler navigateur inactif : les pistes NE
+    // sont PAS mutées (le serveur joue le kit → jamais de silence).
+    engine.setTrack(9, { kit: 'Mon Kit' });
     await engine.playGrille(grille, false).catch(() => {});
     const serveur = JSON.parse(String((renderCall() as [string, RequestInit])[1].body));
-    expect(serveur.kit).toBe('Mon Kit');
+    expect(serveur.kits['9']).toBe('Mon Kit');
     expect(serveur.tracks.find((t: { channel: number }) => t.channel === 9).mute).toBe(false);
 
-    // Sampler navigateur ACTIF : les percussions sont muettes côté serveur
-    // (c'est le navigateur qui les joue).
+    // MULTI-KIT : une 2ᵉ piste de percussion peut porter un kit DIFFÉRENT.
+    engine.setTrack(1, { drums: true, kit: 'Autre Kit' });
+    await engine.playGrille(grille, false).catch(() => {});
+    const multi = JSON.parse(String((renderCall() as [string, RequestInit])[1].body));
+    expect(multi.kits['9']).toBe('Mon Kit');
+    expect(multi.kits['1']).toBe('Autre Kit');
+
+    // Sampler navigateur ACTIF sur la piste 9 : elle est muette côté serveur
+    // (c'est le navigateur qui la joue).
     engine.setKitBrowserActive(true);
+    engine.setKitBrowserChannels([9]);
     await engine.playGrille(grille, false).catch(() => {});
     const avec = JSON.parse(String((renderCall() as [string, RequestInit])[1].body));
-    expect(avec.kit).toBe('Mon Kit');
+    expect(avec.kits['9']).toBe('Mon Kit');
     expect(avec.tracks.find((t: { channel: number }) => t.channel === 9).mute).toBe(true);
     expect(avec.tracks.find((t: { channel: number }) => t.channel === 0).mute).toBe(false);
 

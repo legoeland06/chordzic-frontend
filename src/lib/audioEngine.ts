@@ -218,6 +218,10 @@ export class AudioEngine {
   /** Active/désactive le jouage NAVIGATEUR du kit (voir kitBrowserActive). */
   setKitBrowserActive(v: boolean) { this.kitBrowserActive = v; }
   getKitBrowserActive(): boolean { return this.kitBrowserActive; }
+  /** Canaux de percussion réellement joués par le NAVIGATEUR (sampler) → à
+   *  MUTER dans le rendu serveur. Multi-kit : un ou plusieurs canaux. */
+  private browserKitChannels = new Set<number>();
+  setKitBrowserChannels(channels: number[]) { this.browserKitChannels = new Set(channels); }
   /** Valeurs courantes (pour l'UI). */
   getReggaeVars(): ReggaeVarsVals { return { ...this.reggaeVars }; }
   setSig(s: string)            { this.sig = s; this.sendConfig(); }
@@ -341,7 +345,7 @@ export class AudioEngine {
         // (mixé par le serveur).
         tracks: this.tracks.map(t => ({
           channel: t.channel, program: t.program, volume: t.volume,
-          mute: t.mute || (!!this.drumKit && this.kitBrowserActive && (t.channel === 9 || !!t.drums)),
+          mute: t.mute || (this.kitBrowserActive && this.browserKitChannels.has(t.channel)),
             drums: t.drums ?? false,
           effects: t.fx ?? FX_ZERO,
         })),

@@ -20,7 +20,7 @@ import InstrumentPicker from './InstrumentPicker';
 import DrumKitEditor from './DrumKitEditor';
 import { DrumSampler } from '../lib/drumSampler';
 import { KitTrackPlayer, drumChannelsOf, kitNotesFromPianoRolls } from '../lib/kitPlayback';
-import { kitFileUrl, loadKit } from '../lib/drumKitApi';
+import { kitFileUrl, listKits, loadKit } from '../lib/drumKitApi';
 import type { DrumSample } from '../lib/drumKit';
 import ClickControl from './ClickControl';
 import LoopControl from './LoopControl';
@@ -276,6 +276,12 @@ interface DawViewProps {
   drumKitRev?: number;
   /** Change le kit de batterie perso (null = aucun). */
   onDrumKitChange?: (name: string | null) => void;
+  /** 🥁 MULTI-KIT : canal de la piste de percussion CIBLÉE par l'éditeur. */
+  kitTarget?: number;
+  /** Change la piste ciblée par l'éditeur de kit. */
+  onKitTargetChange?: (channel: number) => void;
+  /** 🥁 Assigne un kit perso à UNE piste de percussion (multi-kit). */
+  onTrackKitChange?: (channel: number, name: string | null) => void;
   /** Vrai pendant le bounce (le bouton est désactivé). */
   bouncing: boolean;
 }
@@ -718,7 +724,7 @@ export default function DawView({
   renderInstruments, onRenderInstrumentsChange,
   live, onLiveChange, liveBusy = false, liveError = null,
   onPreviewChord, onPreviewStopChord, onGridInsert,
-  drumKit, onDrumKitChange, drumKitRev = 0,
+  drumKit, onDrumKitChange, drumKitRev = 0, kitTarget = 9, onKitTargetChange, onTrackKitChange,
 }: DawViewProps) {
   // ── Transport local (Play/Pause/Stop/Begin + tête de lecture) ──
   type PlayState = 'idle' | 'playing' | 'paused';
@@ -977,6 +983,11 @@ export default function DawView({
   /** Vrai quand le sampler navigateur a réellement chargé le kit (pads > 0).
    *  Entre dans la signature de rendu (voir contentSig). */
   const [kitBrowserReady, setKitBrowserReady] = useState(false);
+  /** 🥁 Noms des kits perso disponibles (sélecteur du Mixer). */
+  const [drumKitNames, setDrumKitNames] = useState<string[]>([]);
+  useEffect(() => {
+    listKits().then(ks => setDrumKitNames(ks.map(k => k.name))).catch(() => {});
+  }, [drumKitRev]);
 
   const contentSig = useMemo(
     () => JSON.stringify({
@@ -1096,7 +1107,7 @@ export default function DawView({
     // 🥁 Kit navigateur : couper les voix et armer un nouveau départ.
     kitTickActiveRef.current = false;
     kitPlayerRef.current?.stop();
-    kitSamplerRef.current?.stopAll();
+    stopAllKits();
     setPlayState('idle');
     setPlayheadPosition(0);
     setLevels({});
@@ -1119,7 +1130,7 @@ export default function DawView({
   const doPlay = useCallback(() => {
     // Réveil du contexte audio du kit DANS le geste utilisateur (sinon le
     // navigateur peut garder le contexte « suspended » → batterie muette).
-    void kitSamplerRef.current?.resume();
+    resumeAllKits();
     if (playState === 'paused') {
       engine.resumePianoRoll();
       setPlayState('playing');
@@ -1155,7 +1166,7 @@ export default function DawView({
     // 🥁 Kit navigateur : couper les voix ; la reprise recale la frontière.
     kitTickActiveRef.current = false;
     kitPlayerRef.current?.stop();
-    kitSamplerRef.current?.stopAll();
+    stopAllKits();
     setPlayState('paused');
   }, [engine]);
 
@@ -1193,9 +1204,9 @@ export default function DawView({
       // et MÊME wrap que la tête de lecture → cohérence de boucle garantie).
       // Plus de ticker séparé : il dépendait d'effets React (ordre, fermetures)
       // et pouvait ne jamais démarrer (batterie muette jusqu'à un changement).
-      const sampler = kitSamplerRef.current;
+      const sampler = kitSamplersRef.current.values().next().value?.sampler;
       const player = kitPlayerRef.current;
-      if (drumKitRef.current && sampler && player && !midiPlayingRef.current) {
+      if (kitMapRef.current.size > 0 && sampler && player && !midiPlayingRef.current) {
         void sampler.resume();
         const spb = 60 / Math.max(40, tempo);
         const sec = win.looping ? wrapLoopPositionSec(raw, win.start, win.end) : raw;
@@ -1225,14 +1236,26 @@ export default function DawView({
   // ── 🥁 Kit de batterie perso : lecture par le NAVIGATEUR ───────────────
   // Quand un kit est assigné, la piste batterie/percus est MUTÉE dans le
   // rendu (engine) et jouée ici, en Web Audio, calée sur la tête de lecture.
-  const kitSamplerRef = useRef<DrumSampler | null>(null);
   const kitPlayerRef = useRef<KitTrackPlayer | null>(null);
-  const kitPadsRef = useRef<Map<number, DrumSample>>(new Map());
+  /** 🥁 MULTI-KIT : un sampler PAR kit utilisé par les pistes de percussion. */
+  const kitSamplersRef = useRef(new Map<string, { sampler: DrumSampler; pads: Map<number, DrumSample> }>());
   /** Vrai quand les coups du kit sont programmés pour la lecture en cours. */
   const kitTickActiveRef = useRef(false);
-  /** Valeurs LIVE lues par le ticker (évite les fermetures périmées). */
-  const drumKitRef = useRef(drumKit);
-  drumKitRef.current = drumKit;
+  /** Canal → kit de la piste de percussion (lu en LIVE par le déclencheur). */
+  const kitMap = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const t of tracks) if ((t.channel === 9 || t.drums) && t.kit && t.kit.trim()) m.set(t.channel, t.kit.trim());
+    return m;
+  }, [tracks]);
+  const kitMapRef = useRef(kitMap);
+  kitMapRef.current = kitMap;
+  /** Coupe / réveille TOUS les samplers de kit. */
+  const stopAllKits = useCallback(() => {
+    for (const e of kitSamplersRef.current.values()) e.sampler.stopAll();
+  }, []);
+  const resumeAllKits = useCallback(() => {
+    for (const e of kitSamplersRef.current.values()) void e.sampler.resume();
+  }, []);
   const midiPlayingRef = useRef(midiPlaying);
   midiPlayingRef.current = midiPlaying;
   /** Abonnés aux coups joués (l'éditeur fait clignoter les pads). */
@@ -1258,45 +1281,60 @@ export default function DawView({
     [pianoNotes, tracks],
   );
 
-  // Charge le kit (mapping + échantillons décodés) quand il change.
+  // Charge (décode) UN sampler PAR kit utilisé par les pistes de percussion.
   useEffect(() => {
-    if (!drumKit) {
+    const names = [...new Set(kitMap.values())];
+    // Retire les samplers des kits qui ne sont plus utilisés.
+    for (const [name, entry] of kitSamplersRef.current) {
+      if (!names.includes(name)) { entry.sampler.stopAll(); kitSamplersRef.current.delete(name); }
+    }
+    if (names.length === 0) {
       kitPlayerRef.current?.stop();
-      kitSamplerRef.current?.stopAll();
+      setKitBrowserReady(false);
       return;
     }
     let cancelled = false;
     (async () => {
-      try {
-        if (!kitSamplerRef.current) {
-          // ⚠️ MÊME contexte audio que la lecture (même sortie, même horloge) :
-          // un contexte séparé pouvait sortir sur une autre sortie audio →
-          // « les notes partent mais on ne les entend pas ».
+      for (const name of names) {
+        if (cancelled) return;
+        if (kitSamplersRef.current.has(name)) continue;
+        try {
+          // ⚠️ MÊME contexte audio que la lecture (même sortie, même horloge).
           const s = new DrumSampler(engine.ensureAudioContext());
-          // Notifie les abonnés (éditeur) à chaque coup joué.
           s.onTrigger = (note: number) => { for (const cb of hitSubsRef.current) cb(note); };
-          kitSamplerRef.current = s;
+          const kit = await loadKit(name);
+          if (cancelled) return;
+          await s.loadKit(kit, f => kitFileUrl(name, f));
+          if (cancelled) return;
+          kitSamplersRef.current.set(name, {
+            sampler: s,
+            pads: new Map(kit.samples.map(x => [x.note, x])),
+          });
+        } catch {
+          /* kit indisponible : rendu serveur conservé (non muté) */
         }
-        const sampler = kitSamplerRef.current;
-        const kit = await loadKit(drumKit);
-        if (cancelled) return;
-        kitPadsRef.current = new Map(kit.samples.map(s => [s.note, s]));
-        await sampler.loadKit(kit, f => kitFileUrl(drumKit, f));
-        if (cancelled) return;
-        setKitBrowserReady(sampler.loadedPads > 0);
-        if (!kitPlayerRef.current) {
-          kitPlayerRef.current = new KitTrackPlayer((n, when) => {
-            const pad = kitPadsRef.current.get(n.pitch);
-            // Volume MASTER appliqué aussi (le sampler reflète toute la chaîne).
-            sampler.noteOn(n.pitch, pad, n.velocity / 127, when, masterVolRef.current / 127);
-          }, 0.4);
-        }
-      } catch {
-        /* kit indisponible : on retombe sur le rendu serveur (non muté) */
+      }
+      if (!cancelled) {
+        setKitBrowserReady([...kitSamplersRef.current.values()].some(e => e.sampler.loadedPads > 0));
       }
     })();
     return () => { cancelled = true; };
-  }, [drumKit, drumKitRev, engine]);
+  }, [kitMap, drumKitRev, engine]);
+
+  // Crée le planificateur UNE fois : il route chaque coup vers le sampler du
+  // kit de SA piste (multi-kit).
+  useEffect(() => {
+    if (kitPlayerRef.current) return;
+    kitPlayerRef.current = new KitTrackPlayer((n, when) => {
+      const name = kitMapRef.current.get(n.channel);
+      if (!name) return;
+      const entry = kitSamplersRef.current.get(name);
+      if (!entry) return;
+      const pad = entry.pads.get(n.pitch);
+      // Volume MASTER appliqué aussi (le sampler reflète toute la chaîne).
+      entry.sampler.noteOn(n.pitch, pad, n.velocity / 127, when, masterVolRef.current / 127);
+    }, 0.4);
+  }, []);
 
   /** Diagnostic à l'écran du kit (notes / prêt / contexte audio) — visible
    *  à côté du bouton 🥁 pendant la lecture. */
@@ -1304,7 +1342,7 @@ export default function DawView({
   useEffect(() => {
     if (!drumKit) { setKitDiag(''); return; }
     const upd = () => {
-      const s = kitSamplerRef.current;
+      const s = kitSamplersRef.current.get(drumKit)?.sampler;
       const n = kitNotes.length;
       const warn = n === 0 || s?.state !== 'running';
       setKitDiag(`${n === 0 ? '⚠️ 0' : n} notes batterie · ${kitBrowserReady ? 'prêt' : 'chargement…'} · audio ${s?.state ?? '—'}${warn ? ' ⚠️' : ''}`);
@@ -1323,8 +1361,10 @@ export default function DawView({
   // silence**, même si le piano roll batterie est vide ou en cours de
   // pré-remplissage. Source unique de vérité pour `kitBrowserActive`.
   useEffect(() => {
-    engine.setKitBrowserActive(kitBrowserReady && kitNotes.length > 0);
-  }, [engine, kitBrowserReady, kitNotes]);
+    const active = kitBrowserReady && kitNotes.length > 0;
+    engine.setKitBrowserActive(active);
+    engine.setKitBrowserChannels(active ? [...kitMap.keys()] : []);
+  }, [engine, kitBrowserReady, kitNotes, kitMap]);
   // Intervalle de boucle (locators) → moteur Web Audio : loopStart/loopEnd
   // des sources locales (mode « Dans le rendu ») + wrap de position.  // Grille EFFECTIVE (tempo MIDI µs arrondi, comme partout ailleurs) : le
   // WAV et le clic sont échantillonnés sur floor(60e6/tempo) µs/noire — une
@@ -2625,8 +2665,12 @@ const REC_COUNTDOWN_BEATS = 4;
           </button>
           <button onClick={() => setShowPorts(true)} title="Ports MIDI & Audio — choisir vers quoi brancher l'application" className={tBtn}><Settings className="w-3.5 h-3.5" /></button>
           <button
-            onClick={() => setShowDrumKit(true)}
-            title="Kit de batterie perso (🥁) — importer tes échantillons (wav/mp3/flac…), les mapper sur les pads MIDI et les écouter"
+            onClick={() => {
+              const perc = tracks.filter(t => t.channel === 9 || t.drums);
+              if (!perc.some(t => t.channel === kitTarget) && perc[0]) onKitTargetChange?.(perc[0].channel);
+              setShowDrumKit(true);
+            }}
+            title="Kit de batterie perso (🥁) — importer tes échantillons (wav/mp3/flac…), les mapper sur les pads MIDI et les écouter (piste ciblée dans le Mixer)"
             className={`${tBtn} ${drumKit ? 'text-amber-300 border-amber-500/50' : ''}`}
           >
             🥁
@@ -2734,14 +2778,27 @@ const REC_COUNTDOWN_BEATS = 4;
                   title="Renommer la piste"
                   spellCheck={false}
                 />
-                {(t.channel === 9 || !!t.drums) && drumKit && (
-                  <button
-                    onClick={() => setShowDrumKit(true)}
-                    className="mx-auto text-[9px] text-amber-300 truncate max-w-full hover:underline"
-                    title="Kit de batterie perso assigné — cliquer pour l'éditer"
-                  >
-                    🥁 {drumKit}
-                  </button>
+                {(t.channel === 9 || !!t.drums) && (
+                  <>
+                    <button
+                      onClick={() => { onKitTargetChange?.(t.channel); setShowDrumKit(true); }}
+                      className="mx-auto text-[9px] text-amber-300 truncate max-w-full hover:underline"
+                      title="Kit de batterie perso de CETTE piste — cliquer pour l'éditer"
+                    >
+                      🥁 {t.kit ? t.kit : 'Aucun kit perso'}
+                    </button>
+                    <select
+                      value={t.kit ?? ''}
+                      onChange={(e) => onTrackKitChange?.(t.channel, e.target.value || null)}
+                      className="w-full bg-gray-900 text-[10px] rounded border border-gray-700 outline-none px-1 py-0.5 text-gray-300"
+                      title="Kit de batterie perso de cette piste (parmi tes kits sauvegardés)"
+                    >
+                      <option value="">— Kit GM (FluidSynth) —</option>
+                      {drumKitNames.map(n => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                    </select>
+                  </>
                 )}
                 {t.channel === 9 || !!t.drums ? (
                   <select
@@ -3567,6 +3624,7 @@ const REC_COUNTDOWN_BEATS = 4;
       {/* Modal 🥁 Kit de batterie perso (sampler maison) */}
       {showDrumKit && (
         <DrumKitEditor
+          key={kitTarget}
           currentKit={drumKit ?? null}
           onKitChange={onDrumKitChange}
           subscribeHits={subscribeHits}

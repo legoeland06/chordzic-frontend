@@ -14,6 +14,8 @@ import type { PianoNote } from './pianoRollTypes';
 
 /** Une note de percussion à déclencher par le sampler. */
 export interface KitTrigger {
+  /** Canal MIDI de la piste de percussion (routage multi-kit). */
+  channel: number;
   /** Note MIDI (table GM : 36 kick, 38 snare, 42/46 charley…). */
   pitch: number;
   /** Vélocité 0-127. */
@@ -49,6 +51,7 @@ export function kitNotesFromPianoRolls(
     const vol = t?.volume ?? 127;
     for (const n of pianoNotes?.[ch] ?? []) {
       out.push({
+        channel: ch,
         pitch: n.pitch,
         velocity: Math.max(0, Math.min(127, Math.round((n.velocity * vol) / 127))),
         atBeat: n.startTime,

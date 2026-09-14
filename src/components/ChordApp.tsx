@@ -438,9 +438,12 @@ export default function ChordApp() {
   const [groove, setGroove] = useState<'ternaire' | 'binaire'>('ternaire');
   /** VARIABILITÉ du style reggae (panneau UI) — défauts = historique. */
   const [reggaeVars, setReggaeVars] = useState<ReggaeVarsVals>({ ...REGGAE_DEFAULTS });
-  /** KIT DE BATTERIE PERSO (🥁) assigné à la piste Drums (canal 9) — nom de
-   *  kit côté serveur. Édité par DrumKitEditor (v1 : import/mapping/écoute). */
-  const [drumKit, setDrumKit] = useState<string | null>(null);
+  /** 🥁 MULTI-KIT : canal de la piste de percussion CIBLÉE par l'éditeur de
+   *  kit. Le kit est stocké PAR PISTE (`tracks[].kit`) ; `drumKit` ci-dessous
+   *  est le kit de la piste ciblée. */
+  const [kitTarget, setKitTarget] = useState<number>(9);
+  /** Kit de la piste de percussion ciblée (null = kit GM habituel). */
+  const drumKit = tracks.find(t => t.channel === kitTarget)?.kit ?? null;
   /** Révision du kit : incrémentée à chaque SAUVEGARDE → force le sampler
    *  navigateur à recharger le mapping (niveaux des pads pris en compte). */
   const [drumKitRev, setDrumKitRev] = useState(0);
@@ -449,8 +452,21 @@ export default function ChordApp() {
   const [nowModalClosed, setNowModalClosed] = useState(false);
   // Synchronise l'engine avec la variabilité (déclare APRÈS le state).
   useEffect(() => { engineRef.current?.setReggaeVars(reggaeVars); }, [reggaeVars]);
-  // Synchronise l'engine avec le KIT DE BATTERIE perso (🥁).
-  useEffect(() => { engineRef.current?.setDrumKit(drumKit); }, [drumKit]);
+  // 🥁 MULTI-KIT : assigne un kit perso à UNE piste de percussion.
+  const setTrackKit = (channel: number, name: string | null) => {
+    setLocalTracks(ts => ts.map(t => (t.channel === channel ? { ...t, kit: name } : t)));
+    engineRef.current?.setTrack(channel, { kit: name });
+    setDrumKitRev(r => r + 1);
+  };
+  /** Carte canal→kit des pistes de percussion (multi-kit) — pour les payloads
+   *  de rendu qui contournent le moteur (export de section, bounce). */
+  const kitsFromTracks = () => {
+    const out: Record<number, string> = {};
+    for (const t of tracks) {
+      if ((t.channel === 9 || t.drums) && t.kit && t.kit.trim()) out[t.channel] = t.kit.trim();
+    }
+    return out;
+  };
   // Synchronise l'engine avec le groove (déclaré APRÈS le state).
   useEffect(() => { engineRef.current?.setGroove(groove); }, [groove]);
   const [sig, setSig] = useState('4/4');
@@ -779,11 +795,20 @@ export default function ChordApp() {
     hydrateAudioTracks(audioTracksFromDoc(doc as GrilleDoc));
     // Les pistes de la grille REMPLACENT celles du projet courant (les
     // pistes orphelines de la session précédente sont retirées).
-    if (doc.tracks && doc.tracks.length > 0) applyLoadedTracks(doc.tracks);
+    // 🥁 MULTI-KIT — MIGRATION : l'ancien kit global (`drumKit`) du document
+    // s'applique à CHAQUE piste de percussion qui n'a pas de kit propre
+    // (rétro-compatibilité des grilles existantes).
+    if (doc.tracks && doc.tracks.length > 0) {
+      const loaded = doc.tracks.map(tr => ({
+        ...tr,
+        kit: tr.kit ?? ((tr.channel === 9 || tr.drums) ? (doc.drumKit ?? null) : null),
+      }));
+      applyLoadedTracks(loaded);
+    }
+    if (doc.drumKit) setDrumKitRev(r => r + 1);
     if (doc.pattern) setDrumPattern(doc.pattern);
     if (doc.groove) setGroove(doc.groove);
     if (doc.reggaeVars) setReggaeVars(clampReggaeVars(doc.reggaeVars));
-    if (doc.drumKit) setDrumKit(doc.drumKit);
     if (doc.use432Hz !== undefined) setUse432(doc.use432Hz);
     if (doc.loopOn !== undefined) setLoopOn(doc.loopOn);
     if (doc.walkingBass !== undefined) setWalkingBass(doc.walkingBass);
@@ -1501,7 +1526,7 @@ export default function ChordApp() {
       pattern: drumPattern, walking: walkingBass, groove,
       ...(structure.length > 0 ? { structure } : {}),
       reggae: reggaeVars,
-      ...(drumKit ? { kit: drumKit } : {}),
+      kits: kitsFromTracks(),
       master_vol: volume,
       tracks: tracksToApi(tracks, { banks: false }),
       ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
@@ -1634,7 +1659,7 @@ export default function ChordApp() {
         sequence, tempo, pattern: drumPattern, walking: walkingBass, sig, groove,
         ...(structure.length > 0 ? { structure } : {}),
         reggae: reggaeVars,
-        ...(drumKit ? { kit: drumKit } : {}),
+        kits: kitsFromTracks(),
         tracks: tracksToApi(tracks),
         master_vol: volume,
         custom_notes: customNotes.length > 0 ? customNotes : undefined,
@@ -2023,7 +2048,10 @@ export default function ChordApp() {
             onReggaeVarsChange={setReggaeVars}
             drumKit={drumKit}
             drumKitRev={drumKitRev}
-            onDrumKitChange={(n) => { setDrumKit(n); setDrumKitRev(r => r + 1); }}
+            kitTarget={kitTarget}
+            onKitTargetChange={setKitTarget}
+            onTrackKitChange={setTrackKit}
+            onDrumKitChange={(n) => setTrackKit(kitTarget, n)}
             chords={chords} highlighted={highlighted} dragIdx={dragIdx}
             onClickChord={(c, beats) => { setSelectedChord(c); setSelectedPreviewBeats(beats); }}
             onDragStart={handleDragStart} onDragOver={handleDragOver}
