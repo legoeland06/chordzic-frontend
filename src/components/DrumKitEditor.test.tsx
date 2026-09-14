@@ -151,6 +151,34 @@ describe('DrumKitEditor', () => {
     expect(onKitChange).toHaveBeenCalledWith('Rock');
   });
 
+  it('« ➕ Nouveau » crée un kit VIERGE (tous les pads redeviennent vides)', async () => {
+    const c = mount({ currentKit: 'Rock' });
+    await settle();
+    expect(c.textContent).toContain('kick.wav');
+    const btn = [...c.querySelectorAll('button')].find(b => (b.title ?? '').includes('VIERGE'))!;
+    await act(async () => { (btn as HTMLButtonElement).click(); });
+    await settle();
+    const input = c.querySelector('input[placeholder^="Nom du kit"]') as HTMLInputElement;
+    expect(input.value).toBe('');
+    expect(c.textContent).not.toContain('kick.wav');
+    // Le kit n'est PAS écrasé côté serveur (aucun POST /kit/<nom> déclenché).
+    expect(calls.some(x => x.method === 'POST' && /\/kit\/[^/]+$/.test(x.url))).toBe(false);
+  });
+
+  it('« 📑 Dupliquer » copie le kit côté SERVEUR sous un nouveau nom', async () => {
+    const onKitChange = vi.fn();
+    vi.spyOn(window, 'prompt').mockReturnValue('Rock copie');
+    const c = mount({ currentKit: 'Rock', onKitChange });
+    await settle();
+    const btn = [...c.querySelectorAll('button')].find(b => (b.title ?? '').includes('Dupliquer ce kit'))!;
+    await act(async () => { (btn as HTMLButtonElement).click(); });
+    await settle();
+    const dup = calls.find(x => x.method === 'POST' && x.url.endsWith('/kit/Rock/duplicate'));
+    expect(dup).toBeTruthy();
+    expect(JSON.parse(String(dup!.body))).toEqual({ name: 'Rock copie' });
+    expect(onKitChange).toHaveBeenCalledWith('Rock copie');
+  });
+
   it('les pads s’illuminent sur les coups JOUÉS par la séquence (subscribeHits)', async () => {
     let emit: ((n: number) => void) | null = null;
     const c = mount({

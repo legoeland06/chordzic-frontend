@@ -30,7 +30,7 @@ import {
   type DrumKit,
   type KitInfo,
 } from '../lib/drumKit';
-import { deleteKit, kitFileUrl, listKits, loadKit, saveKit, uploadKitSample } from '../lib/drumKitApi';
+import { deleteKit, duplicateKit, kitFileUrl, listKits, loadKit, saveKit, uploadKitSample } from '../lib/drumKitApi';
 import { DrumSampler } from '../lib/drumSampler';
 import { GM_DRUM_NAMES } from '../lib/drumNames';
 import PadWaveform from './PadWaveform';
@@ -288,6 +288,49 @@ export default function DrumKitEditor({ currentKit, onKitChange, subscribeHits, 
     setDirty(true);
   };
 
+  /** Crée un KIT VIERGE (vide) — pour repartir de zéro sans copier un kit. */
+  const newKit = useCallback(() => {
+    if (dirty && !window.confirm('Abandonner les modifications non sauvegardées ?')) return;
+    setSelected(null);
+    setPeaks(null);
+    setDurMs(0);
+    setKit({ name: '', samples: [] });
+    setName('');
+    setDirty(false);
+    samplerRef.current?.stopAll();
+    say('➕ Nouveau kit vide — importe des échantillons puis nomme-le', 'text-sky-300');
+  }, [dirty, say]);
+
+  /** DUPLIQUE le kit courant (mapping + échantillons) sous un NOUVEAU nom. */
+  const duplicate = useCallback(async () => {
+    if (!validKitName(kit.name)) {
+      say('⚠️ Nomme puis sauvegarde le kit avant de le dupliquer', 'text-amber-400');
+      return;
+    }
+    const input = window.prompt('Nom du nouveau kit :', `${kit.name.trim()} copie`);
+    if (input === null) return;
+    const to = input.trim();
+    if (!validKitName(to)) { say('⚠️ Nom de kit invalide', 'text-amber-400'); return; }
+    if (kits.some(k => k.name === to)) { say('⚠️ Un kit de ce nom existe déjà', 'text-amber-400'); return; }
+    setBusy(true);
+    try {
+      // La copie se fait côté SERVEUR : on sauvegarde d'abord les réglages courants.
+      if (dirty) await saveKit({ ...kit, name: kit.name.trim() });
+      await duplicateKit(kit.name.trim(), to);
+      setKits(await listKits());
+      setSelected(null);
+      setKit(await loadKit(to));
+      setName(to);
+      setDirty(false);
+      onKitChange?.(to);
+      say(`📑 Kit dupliqué → « ${to} »`, 'text-green-400');
+    } catch (e) {
+      say(`❌ ${(e as Error).message}`, 'text-red-400');
+    } finally {
+      setBusy(false);
+    }
+  }, [kit, kits, dirty, onKitChange, say]);
+
   return (
     <div className="fixed inset-0 z-[80] flex items-start justify-center bg-black/70 overflow-y-auto p-3 sm:p-6">
       <div className="w-full max-w-4xl bg-gray-900 rounded-xl border border-gray-700 shadow-2xl">
@@ -335,6 +378,21 @@ export default function DrumKitEditor({ currentKit, onKitChange, subscribeHits, 
           </select>
           <span className="text-[11px] text-gray-500">{kitSummary(kit)}</span>
           <div className="ml-auto flex items-center gap-2">
+            <button
+              onClick={newKit}
+              className="px-2.5 py-1 rounded text-xs bg-sky-900/40 border border-sky-700/50 text-sky-300 hover:bg-sky-800/40 flex items-center gap-1"
+              title="Créer un kit VIERGE (vide)"
+            >
+              ➕ Nouveau
+            </button>
+            <button
+              onClick={duplicate}
+              disabled={busy || !validKitName(kit.name)}
+              className="px-2.5 py-1 rounded text-xs bg-indigo-900/40 border border-indigo-700/50 text-indigo-300 hover:bg-indigo-800/40 disabled:opacity-40 flex items-center gap-1"
+              title="Dupliquer ce kit (mapping + échantillons)"
+            >
+              📑 Dupliquer
+            </button>
             <button
               onClick={save}
               disabled={busy || !validKitName(kit.name)}
