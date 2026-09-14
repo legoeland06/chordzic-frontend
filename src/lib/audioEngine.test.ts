@@ -137,6 +137,34 @@ describe('AudioEngine.playGrille — RÈGLE LOCATORS (repeat = [L, R[ uniquement
     await p.catch(() => {});
     vi.unstubAllGlobals();
   });
+
+  it('transmet le KIT DE BATTERIE perso (🥁) aux rendus', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const engine = new AudioEngine();
+    expect(engine.getDrumKit()).toBeNull();
+    engine.setDrumKit('Mon Kit');
+    expect(engine.getDrumKit()).toBe('Mon Kit');
+
+    const p = engine.playGrille({ titre: 'T', tempo: 120, chords: [parseChord('4:Cm7')] }, false);
+    await new Promise(r => setTimeout(r, 10));
+    const playCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play'));
+    const body = JSON.parse(String((playCall as [string, RequestInit])[1].body));
+    expect(body.kit).toBe('Mon Kit');
+
+    // `null` → le champ disparaît du body (aucun kit perso).
+    engine.setDrumKit(null);
+    const p2 = engine.playGrille({ titre: 'T', tempo: 120, chords: [parseChord('4:Cm7')] }, false);
+    await new Promise(r => setTimeout(r, 10));
+    const calls = fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/play'));
+    const body2 = JSON.parse(String((calls[calls.length - 1] as [string, RequestInit])[1].body));
+    expect('kit' in body2).toBe(false);
+
+    await engine.stop();
+    await p.catch(() => {});
+    await p2.catch(() => {});
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('AudioEngine — config & pistes (sendConfig → POST /config)', () => {

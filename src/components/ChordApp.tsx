@@ -446,6 +446,8 @@ export default function ChordApp() {
   const [nowModalClosed, setNowModalClosed] = useState(false);
   // Synchronise l'engine avec la variabilité (déclare APRÈS le state).
   useEffect(() => { engineRef.current?.setReggaeVars(reggaeVars); }, [reggaeVars]);
+  // Synchronise l'engine avec le KIT DE BATTERIE perso (🥁).
+  useEffect(() => { engineRef.current?.setDrumKit(drumKit); }, [drumKit]);
   // Synchronise l'engine avec le groove (déclaré APRÈS le state).
   useEffect(() => { engineRef.current?.setGroove(groove); }, [groove]);
   const [sig, setSig] = useState('4/4');

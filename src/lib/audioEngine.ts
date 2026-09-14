@@ -77,6 +77,9 @@ export class AudioEngine {
   private groove: 'ternaire' | 'binaire' = 'ternaire';
   /** Variabilité du style reggae (panneau UI) — envoyée à chaque requête. */
   private reggaeVars: ReggaeVarsVals = { ...REGGAE_DEFAULTS };
+  /** Kit de batterie PERSO (🥁) assigné à la piste Drums — envoyé aux rendus
+   *  (le serveur mixe alors ses échantillons à la place de FluidSynth). */
+  private drumKit: string | null = null;
   private walking = false;
   private tempo = 120;
   private sig = "4/4";
@@ -191,6 +194,9 @@ export class AudioEngine {
   /** Règle les paramètres de variabilité reggae (déclenche une régénération
    *  côté appelant : le pré-remplissage est relancé quand ils changent). */
   setReggaeVars(v: ReggaeVarsVals) { this.reggaeVars = { ...v }; }
+  /** Kit de batterie perso (🥁) — null = kit GM FluidSynth habituel. */
+  setDrumKit(name: string | null) { this.drumKit = name && name.trim() ? name.trim() : null; }
+  getDrumKit(): string | null { return this.drumKit; }
   /** Valeurs courantes (pour l'UI). */
   getReggaeVars(): ReggaeVarsVals { return { ...this.reggaeVars }; }
   setSig(s: string)            { this.sig = s; this.sendConfig(); }
@@ -208,7 +214,7 @@ export class AudioEngine {
             drums: t.drums ?? false,
           effects: t.fx ?? FX_ZERO,
         })),
-        pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars,
+        pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, kit: this.drumKit ?? undefined,
         walking: this.walking,
         sig: this.sig,
         ...extra,
@@ -254,7 +260,7 @@ export class AudioEngine {
       await this.stop();
       await this.browserSynth.playChordPreview(chord, this.tempo, {
         tempo: this.tempo,
-        pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, walking: this.walking,
+        pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, kit: this.drumKit ?? undefined, walking: this.walking,
         sig: this.sig,
         master_vol: this.masterVol,
         tracks: this.tracks.map(t => ({
@@ -276,7 +282,7 @@ export class AudioEngine {
           // bouclées [0, 16[ — le générateur-hôte varie sur 4 mesures.
           seq: Array.from({ length: 4 }, () => ({ notes: noteNames, beats: 4.0 })),
           tempo: this.tempo, sig: this.sig,
-          pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, walking: this.walking,
+          pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, kit: this.drumKit ?? undefined, walking: this.walking,
           loop_enabled: true,
           master_vol: this.masterVol,
           tracks: this.tracks.map(t => ({
@@ -306,7 +312,7 @@ export class AudioEngine {
 
     if (this._browserAudio) {
       await this.browserSynth.playGrille(grille, this.tempo, loop, {
-        tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, walking: this.walking, sig: this.sig,
+        tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, kit: this.drumKit ?? undefined, walking: this.walking, sig: this.sig,
         master_vol: this.masterVol,
         tracks: this.tracks.map(t => ({
           channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
@@ -336,7 +342,7 @@ export class AudioEngine {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sequence, tempo: this.tempo, sig: this.sig,
-            pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, walking: this.walking, loop_enabled: loop || false,
+            pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, kit: this.drumKit ?? undefined, walking: this.walking, loop_enabled: loop || false,
             // RÈGLE GLOBALE (Eric) : le repeat se réfère UNIQUEMENT aux
             // locators [L, R[ — sans eux, le serveur boucle le morceau complet.
             ...(loopInterval ? { loop_start: loopInterval.start, loop_end: loopInterval.end } : {}),
@@ -411,7 +417,7 @@ export class AudioEngine {
       notes: chordToNoteNames(c), beats: 4.0 / c.time,
     }));
     return this.browserSynth.getPianoNotes(sequence, this.tempo, {
-      tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, walking: this.walking, sig: this.sig,
+      tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, kit: this.drumKit ?? undefined, walking: this.walking, sig: this.sig,
       // Structure (balises + annotations) → le générateur place ses
       // transitions aux changements de section et aux annotations.
       structure: grille.structure,
@@ -442,7 +448,7 @@ export class AudioEngine {
     const customChannels = [0, 2, 3, 4, 9];
     await this.browserSynth.playPianoRollChannel(customNotes, customChannels, tempo, {
       tempo: this.tempo,
-      pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, walking: this.walking, sig: this.sig,
+      pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, kit: this.drumKit ?? undefined, walking: this.walking, sig: this.sig,
       master_vol: this.masterVol,
       tracks: this.tracks.map(t => ({
         channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
