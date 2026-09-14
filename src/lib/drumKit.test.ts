@@ -5,10 +5,12 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PAD,
   KIT_ALLOWED_EXTS,
+  KIT_PAD_GROUPS,
   defaultChokeGroup,
   extOf,
   isEmptyKit,
   isAllowedAudio,
+  kitPadNotes,
   kitSummary,
   parseKit,
   parseSample,
@@ -139,5 +141,39 @@ describe('drumKit — édition immuable', () => {
     expect(kitSummary({ name: 'V', samples: [] })).toBe('aucun pad');
     expect(isEmptyKit({ name: 'V', samples: [] })).toBe(true);
     expect(isEmptyKit(base)).toBe(false);
+  });
+});
+
+describe('drumKit — COUVERTURE des pads (bug « assignations MIDI fausses »)', () => {
+  /** Notes réellement émises par le générateur (relevé empirique via
+   *  POST /render-notes, tous styles + fills/breaks) :
+   *   - canal 9 (batterie) : rock/pop/bossa 36-38-42, reggae 36-37-38-42-44-46-49-52-53-55,
+   *     jazz 36-38-40-43-44-46-47-49-51-59, fills (toms 45-47-48-50, crash 57),
+   *     breaks (49/57 + toms + 38) ;
+   *   - canal 1 (Percus) : 56, 58, 60, 61, 62, 63, 64, 69 (+70,75,76,77 selon variantes).
+   *  Chaque note DOIT avoir un pad assignable dans l'éditeur. */
+  const NOTES_GENEREES = [
+    36, 37, 38, 40, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 55, 57, 59,
+    56, 58, 60, 61, 62, 63, 64, 69, 70, 75, 76, 77,
+  ];
+
+  it('chaque note émise par l’arrangement a un pad dans l’éditeur', () => {
+    const pads = kitPadNotes();
+    const manquants = NOTES_GENEREES.filter(n => !pads.includes(n));
+    expect(manquants).toEqual([]);
+  });
+
+  it('les pads sont uniques et triés, et couvrent les groupes GM', () => {
+    const pads = kitPadNotes();
+    expect(new Set(pads).size).toBe(pads.length);
+    expect([...pads].sort((a, b) => a - b)).toEqual(pads);
+    // Les familles attendues sont présentes.
+    expect(KIT_PAD_GROUPS.map(g => g.label)).toEqual([
+      'Grosse caisse', 'Caisse claire', 'Charley', 'Cymbales', 'Toms', 'Percussions',
+    ]);
+    // Ride 2 (59, utilisé par le JAZZ) et Vibraslap/Cabasa (58/69, percus) présents.
+    expect(pads).toContain(59);
+    expect(pads).toContain(58);
+    expect(pads).toContain(69);
   });
 });

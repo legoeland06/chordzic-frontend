@@ -60,15 +60,25 @@ export const DEFAULT_PAD: Omit<DrumSample, 'note' | 'file'> = {
   choke: null,
 };
 
-/** Groupes de pads proposés dans l'éditeur (notes GM usuelles). */
+/** Groupes de pads proposés dans l'éditeur (notes GM usuelles).
+ *  ⚠️ Doit couvrir TOUTES les notes que le générateur peut émettre
+ *  (relevé empirique via /render-notes) — sinon des sons joués par
+ *  l'arrangement n'ont pas de pad assignable (test de couverture).
+ *  canal 9 : 36,37,38,40,42,43,44,45,46,47,48,49,50,51,52,53,55,57,59
+ *  canal 1 (Percus) : 56,58,60,61,62,63,64,67,68,69,70,75,76,77 */
 export const KIT_PAD_GROUPS: { label: string; notes: number[] }[] = [
   { label: 'Grosse caisse', notes: [36, 35] },
   { label: 'Caisse claire', notes: [38, 40, 37, 39] },
   { label: 'Charley', notes: [42, 44, 46] },
-  { label: 'Cymbales', notes: [49, 57, 52, 55, 51, 53] },
+  { label: 'Cymbales', notes: [49, 57, 52, 55, 51, 53, 59] },
   { label: 'Toms', notes: [50, 48, 47, 45, 43, 41] },
-  { label: 'Percussions', notes: [56, 54, 70, 75, 60, 61, 62, 63, 64, 76, 77, 81] },
+  { label: 'Percussions', notes: [56, 58, 69, 70, 54, 60, 61, 62, 63, 64, 67, 68, 75, 76, 77, 81] },
 ];
+
+/** Toutes les notes proposées dans l'éditeur (dédupliquées, triées). */
+export function kitPadNotes(): number[] {
+  return [...new Set(KIT_PAD_GROUPS.flatMap(g => g.notes))].sort((a, b) => a - b);
+}
 
 /** Groupe de choke PAR DÉFAUT d'une note (charley / ride / cymbales). */
 export function defaultChokeGroup(note: number): string | null {
