@@ -17,6 +17,7 @@ interface FakeVoice {
   started: number[];
   startOffset: number;
   stopped: number;
+  stopAt: number | null;
 }
 
 function makeCtx() {
@@ -34,14 +35,16 @@ function makeCtx() {
         started: [],
         startOffset: 0,
         stopped: 0,
+        stopAt: null,
       };
       (v as unknown as { connect: () => void }).connect = () => {};
       (v as unknown as { start: (t: number, off?: number) => void }).start = (t: number, off?: number) => {
         v.started.push(t);
         v.startOffset = off ?? 0;
       };
-      (v as unknown as { stop: () => void }).stop = () => {
+      (v as unknown as { stop: (t?: number) => void }).stop = (t?: number) => {
         v.stopped++;
+        v.stopAt = t ?? null;
         v.onended?.();
       };
       voices.push(v);
@@ -169,8 +172,18 @@ describe('DrumSampler — déclenchement', () => {
     expect(voices[1].stopped).toBe(0);
   });
 
-  it('un pad SANS choke ne coupe pas les autres', async () => {
+  it('le choke coupe le précédent À L’INSTANT du nouveau coup (planification en avance)', async () => {
     mockAudioFetch(true);
+    const { ctx, voices } = makeCtx();
+    const s = new DrumSampler(ctx);
+    await s.loadKit(KIT, f => f);
+    // Charley ouvert planifié à 5,0 s ; fermé planifié à 6,0 s.
+    s.noteOn(46, pad(46, { choke: 'hh' }), 1, 5);
+    s.noteOn(42, pad(42, { choke: 'hh' }), 1, 6);
+    expect(voices[0].stopAt).toBe(6); // coupé PILE quand le fermé démarre
+  });
+
+  it('un pad SANS choke ne coupe pas les autres', async () => {    mockAudioFetch(true);
     const { ctx } = makeCtx();
     const s = new DrumSampler(ctx);
     await s.loadKit(KIT, f => f);

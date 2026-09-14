@@ -91,9 +91,11 @@ export function kitPadNotes(): number[] {
   return [...new Set(KIT_PAD_GROUPS.flatMap(g => g.notes))].sort((a, b) => a - b);
 }
 
-/** Groupe de choke PAR DÉFAUT d'une note (charley / ride / cymbales). */
+/** Groupe de choke PAR DÉFAUT d'une note (charley / ride / cymbales).
+ *  ⚠️ Charley = 42 (fermé), 44 (pédale), 46 (ouvert) UNIQUEMENT — les toms
+ *  43/45 ne doivent PAS être coupés par le charley. */
 export function defaultChokeGroup(note: number): string | null {
-  if (note >= 42 && note <= 46) return 'hh';      // charley fermé / pédale / ouvert
+  if (note === 42 || note === 44 || note === 46) return 'hh';
   if (note === 51 || note === 53 || note === 59) return 'ride';
   if (note === 49 || note === 52 || note === 55 || note === 57) return 'cym';
   return null;
@@ -129,6 +131,12 @@ export function parseSample(raw: unknown): DrumSample | null {
   const file = typeof r.file === 'string' ? r.file : '';
   if (!Number.isFinite(note) || note < 0 || note > 127 || !file) return null;
   const chokeRaw = r.choke;
+  const choke =
+    typeof chokeRaw === 'string' && chokeRaw.trim() !== ''
+      ? chokeRaw.trim()
+      : chokeRaw === null || chokeRaw === undefined
+        ? defaultChokeGroup(note)
+        : null;
   return {
     note,
     file,
@@ -137,12 +145,9 @@ export function parseSample(raw: unknown): DrumSample | null {
     pan: clamp(r.pan, -1, 1, 0),
     tune: clamp(r.tune, -24, 24, 0),
     loop: r.loop === true,
-    choke:
-      typeof chokeRaw === 'string' && chokeRaw.trim() !== ''
-        ? chokeRaw.trim()
-        : chokeRaw === null || chokeRaw === undefined
-          ? defaultChokeGroup(note)
-          : null,
+    // Migration : les toms 43/45 ont pu hériter du groupe « hh » par l'ancien
+    // défaut (plage 42..46) — un tom ne doit pas être coupé par le charley.
+    choke: (note === 43 || note === 45) && choke === 'hh' ? null : choke,
     velSens: clamp(r.velSens, 0, 1, 1),
     startMs: clamp(r.startMs, 0, 2000, 0),
     reverse: r.reverse === true,

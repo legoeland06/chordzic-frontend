@@ -47,6 +47,10 @@ describe('drumKit — extensions & accordage', () => {
   it('groupes de choke par défaut (charley / ride / cymbales)', () => {
     expect(defaultChokeGroup(42)).toBe('hh');
     expect(defaultChokeGroup(46)).toBe('hh');
+    expect(defaultChokeGroup(44)).toBe('hh');
+    // ⚠️ Les toms 43/45 ne sont PAS dans le groupe charley (sinon coupés à tort).
+    expect(defaultChokeGroup(43)).toBeNull();
+    expect(defaultChokeGroup(45)).toBeNull();
     expect(defaultChokeGroup(51)).toBe('ride');
     expect(defaultChokeGroup(49)).toBe('cym');
     expect(defaultChokeGroup(36)).toBeNull();
@@ -97,6 +101,13 @@ describe('drumKit — parseSample', () => {
   it('CHOKE_GROUPS propose « aucun » + les familles', () => {
     expect(CHOKE_GROUPS[0].value).toBe('');
     expect(CHOKE_GROUPS.map(g => g.value)).toContain('hh');
+  });
+
+  it('migre le choke « hh » hérité sur les toms 43/45 (ancien défaut trop large)', () => {
+    expect(parseSample({ note: 43, file: 'a.wav', choke: 'hh' })!.choke).toBeNull();
+    expect(parseSample({ note: 45, file: 'a.wav', choke: 'hh' })!.choke).toBeNull();
+    expect(parseSample({ note: 43, file: 'a.wav' })!.choke).toBeNull(); // défaut = aucun
+    expect(parseSample({ note: 42, file: 'a.wav' })!.choke).toBe('hh'); // le charley reste
   });
 
   it('rejette les entrées invalides', () => {

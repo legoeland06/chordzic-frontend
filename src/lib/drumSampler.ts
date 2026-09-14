@@ -159,10 +159,12 @@ export class DrumSampler {
     const ctx = this.ctx as AudioContext & { resume?: () => Promise<void> };
     if (ctx.state === 'suspended') void ctx.resume?.();
 
-    // Choke : un pad du même groupe coupe les voix du groupe.
-    if (sample.choke) this.stopChokeGroup(sample.choke);
-
+    // Choke : un pad du même groupe coupe les voix du groupe — COUPÉ à
+    // l'instant exact du nouveau coup (sinon l'ancien charley est tronqué
+    // trop tôt quand on planifie en avance).
     const t = when ?? ctx.currentTime;
+    if (sample.choke) this.stopChokeGroup(sample.choke, t);
+
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = playbackRateFor(sample.tune);
@@ -184,10 +186,11 @@ export class DrumSampler {
     return true;
   }
 
-  /** Coupe toutes les voix du groupe de choke donné. */
-  stopChokeGroup(group: string): void {
+  /** Coupe toutes les voix du groupe de choke donné (à l'instant `when` si
+   *  fourni — pour couper pile quand le nouveau coup démarre). */
+  stopChokeGroup(group: string, when?: number): void {
     for (const v of [...this.voices]) {
-      if (v.choke === group) this.stopVoice(v);
+      if (v.choke === group) this.stopVoice(v, when);
     }
   }
 
@@ -205,9 +208,10 @@ export class DrumSampler {
     this.voices = [];
   }
 
-  private stopVoice(v: Voice): void {
+  private stopVoice(v: Voice, when?: number): void {
     try {
-      v.source.stop();
+      if (when !== undefined) v.source.stop(when);
+      else v.source.stop();
     } catch {
       /* déjà arrêtée */
     }

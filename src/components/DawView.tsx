@@ -1238,8 +1238,10 @@ export default function DawView({
   useEffect(() => { kitPlayerRef.current?.setNotes(kitNotes); }, [kitNotes]);
 
   // Ticker : programme les notes à venir pendant la lecture.
+  // ⚠️ UNIQUEMENT en lecture AUDIO (Web Audio) : pendant ▶ MIDI, c'est le
+  // synthé externe qui joue la batterie — sinon les deux se superposent.
   useEffect(() => {
-    if (playState !== 'playing' || !drumKit) {
+    if (playState !== 'playing' || !drumKit || midiPlaying) {
       kitPlayerRef.current?.stop();
       kitSamplerRef.current?.stopAll();
       return;
@@ -1256,7 +1258,7 @@ export default function DawView({
       player.tick((raw * tempo) / 60, spb, sampler.currentTime, loop);
     }, 25);
     return () => { clearInterval(id); sampler.stopAll(); };
-  }, [playState, drumKit, tempo, locL, locR, engine, kitNotes]);
+  }, [playState, drumKit, midiPlaying, tempo, locL, locR, engine, kitNotes]);
 
   // Intervalle de boucle (locators) → moteur Web Audio : loopStart/loopEnd
   // des sources locales (mode « Dans le rendu ») + wrap de position.  // Grille EFFECTIVE (tempo MIDI µs arrondi, comme partout ailleurs) : le
