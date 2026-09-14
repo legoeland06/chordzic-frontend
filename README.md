@@ -28,15 +28,14 @@ cible) et **🎚 Mixer**.
 Le cœur de l'interface : un **piano 88 touches (A0 → C8)** aligné sur l'étendue
 réelle du clavier MIDI (Roland), dont les touches s'illument en bleu **en direct**
 quand vous jouez. **Cliquable** : un appui sur une touche (souris ou doigt, multi-touches)
-envoie sa note au Roland (note-on / note-off comme un vrai clavier). Commun aux deux
-modes : en **Live** il reconnaît l'accord plaqué
-(affiché en très gros) et l'insère dans la grille ; en **Navig** il l'insère en
-notes dans la piste cible, illumine au contenu de la piste jouée et fait sonner
-le Roland avec l'instrument de la piste (program change + sustain). Le piano
-s'adapte toujours à la largeur de l'écran. Vue **🎼 Live** il insère l'accord dans
-la grille ; vue **🎹 Piano** il l'insère en notes dans la piste cible, illumine au
-contenu de la piste jouée et fait sonner le Roland avec l'instrument de la piste
-(program change + sustain).
+envoie sa note au Roland (note-on / note-off comme un vrai clavier). Selon la
+**vue** du panneau : en **🎼 Live** il reconnaît l'accord plaqué (affiché en très
+gros) et l'insère dans la **grille** ; en **🎹 Piano** il l'insère en **notes**
+dans la piste cible, illumine au contenu de la piste jouée et fait sonner le
+Roland avec l'instrument de la piste (program change + sustain). Le piano
+s'adapte toujours à la largeur de l'écran.
+
+En **🎼 Live** comme en **🎹 Piano**, un **badge 🎛️ cliquable** sur le panneau
 affiche le son actuellement choisi pour le Roland (ex : « 🔌 Roland GM »,
 « 🎸 Surge — DX EP », « 🎹 FluidSynth — Electric Piano 1 ») : un clic ouvre le
 sélecteur d'instruments (moteur live 3 sources) et le nouveau son s'entend
@@ -55,16 +54,16 @@ sélecteur pour réessayer.
   touches s'illument en bleu quand vous jouez — reconnaissance d'accords en temps réel
   (accord affiché en très gros + notes en clair), insertion dans la grille (clic, « + Grille »,
   ou **⏱ timer d'auto-insertion** 1-5 s)
-- **🎛️ Son du Roland en direct (Live et Navig)** : badge cliquable sur le panneau (son actuel affiché) →
+- **🎛️ Son du Roland en direct (panneau supérieur)** : badge cliquable sur le panneau (son actuel affiché) →
   sélecteur d'instruments (moteur live : Roland GM / Surge XT / FluidSynth) — le pianiste
-  change de son sans quitter le mode Live et l'entend dès qu'il joue ; ⏳ pendant le
+  change de son sans quitter la vue et l'entend dès qu'il joue ; ⏳ pendant le
   chargement, ⚠️ + message en cas d'erreur
 - **🎯 Accord en lecture** : modal circulaire translucide montrant l'accord joué par la séquence
 - Réglages musicaux (LiveSettingsBar) : volume master, 432 Hz, Loop, Walking Bass, Pattern,
   Mesure, Tempo
 - Mode serveur (MIDI → FluidSynth) ; la sortie du synthé se fait via **▶ MIDI**
 
-### 🧱 Grille d'accords — capsules groupées (mode Live)
+### 🧱 Grille d'accords — capsules groupées (vue 🎼 Live)
 
 La grille d'accords (chordPanel) est affichée en **capsules carrées** (bords
 arrondis) côte à côte, **groupées par la structure du champ d'édition** :
@@ -103,16 +102,16 @@ arrondis) côte à côte, **groupées par la structure du champ d'édition** :
   fusion/largeurs `sameRun`/`runBounds`/`capsuleWidthPx`
   (`src/lib/chordCapsule.ts`).
 
-![ChordPanel — grille en capsules + clavier (mode Live)](screenshots/pianoKeyboard_chordPanel.png)
-*Le chordPanel (mode Live) : grille d'accords en capsules et piano cliquable*
+![ChordPanel — grille en capsules + clavier (vue 🎼 Live)](screenshots/pianoKeyboard_chordPanel.png)
+*Le chordPanel (vue 🎼 Live) : grille d'accords en capsules et piano cliquable*
 
 ![Modal de détail d'un accord](screenshots/chordDetails.png)
 *Modal de détail : propriétés, durée de la capsule, clavier, notes — « ▶ Jouer » génère la capsule entière*
 
 ### 📝 Champ d'édition des accords — commentaires, balises & complétion
 
-Le champ texte des accords (mode Live) est parsé **ligne par ligne** et
-accepte, en plus des accords (`4:Cm7 2:FM7 4:G7 4:C`) :
+Le champ texte des accords (éditeur 📝 « Accords & structure ») est parsé
+**ligne par ligne** et accepte, en plus des accords (`4:Cm7 2:FM7 4:G7 4:C`) :
 
 - **Commentaires** : toute ligne commençant par `**` (ex: les lyrics) est
   ignorée par le parseur — aucune erreur, pratique pour garder les paroles
@@ -135,6 +134,12 @@ accepte, en plus des accords (`4:Cm7 2:FM7 4:G7 4:C`) :
 - **Règles** : une ligne SANS balise = ligne d'accords (une ligne invalide
   reste une erreur signalée) ; une ligne AVEC balise = contenu texte de la
   section (jamais parsé comme accord).
+- **🪄 Réorganiser la structure** (bouton au-dessus du champ) : reformate pour
+  la lisibilité — indente selon les balises, ferme explicitement les plages
+  ouvertes, et **recoupe les lignes à 8 accords maximum par ligne** (règle du
+  14/09/2026) : les accords en trop passent à la ligne, à la même indentation,
+  dans l'ordre. Les lignes de texte / paroles `**` ne sont jamais touchées
+  (`src/lib/structureFormat.ts`, `MAX_CHORDS_PER_LINE`).
 
 ### 📄 PDF de présentation du morceau
 
@@ -161,9 +166,10 @@ Génération vectorielle **jsPDF** (`src/lib/grillePdf.ts` — `classifyLine`,
 
 ![Export PDF d'une grille (WalkingOnMyFeets)](screenshots/pdfExportGrille.png)
 *PDF de présentation : titre, métadonnées, rubriques colorées par section (Intro, Couplets, Refrains)*
-### 🕸️ GraphChord — graphe d'accords interactif (mode Live)
+### 🕸️ GraphChord — graphe d'accords interactif (vues 🎼 Live et 🎹 Piano)
 
-Bouton **🕸️** dans le bandeau du PianoLivePanel (mode Live uniquement) : un
+Bouton **🕸️** dans le bandeau du PianoLivePanel (disponible dans les vues 🎼 Live
+et 🎹 Piano) : un
 réseau animé de **24 triades** (12 fondamentales × majeur/mineur) reliées par
 leurs notes communes, pour insérer des accords **au clic souris**.
 
@@ -180,7 +186,7 @@ leurs notes communes, pour insérer des accords **au clic souris**.
   l'instrumentation** dans le **style contextuel** courant (groove,
   signature, walking, pistes, volume) — par le moteur MIDI du serveur
   (`POST /play` avec `seq` → `generate_notes`, le même moteur que le
-  Navig). Un anneau de progression entoure le nœud pendant le chrono ; la
+  DAW). Un anneau de progression entoure le nœud pendant le chrono ; la
   boucle s'arrête dès qu'on **quitte le nœud, sort du canvas, ou rollDown**
   (molette ↓ — ce survol ne redéclenche pas).
 - **Clic** sur un accord = insertion dans la grille (1 ronde).
@@ -206,10 +212,11 @@ liens en courbes de Bézier, zoom/pan interpolés).
   ajout/suppression/réordonnancement des pistes
 - **Pistes horizontales** avec mini-vumètres, locators L/R draggables (boucle [L, R[), tête de
   lecture (scrub au clic)
-- **Règle GLOBALE (locators / repeat)** : quel que soit le mode (Live MIDI,
-  Navig MIDI, Navig WAV, mode séparé), le **repeat se réfère UNIQUEMENT à la
-  position exacte des locators [L, R[** — jamais au morceau complet quand un
-  intervalle est défini ; sans locators, le repeat boucle le morceau entier.
+- **Règle GLOBALE (locators / repeat)** : quel que soit le moteur de lecture
+  (MIDI live, Navig MIDI, Navig WAV, mode séparé), le **repeat se réfère
+  UNIQUEMENT à la position exacte des locators [L, R[** — jamais au morceau
+  complet quand un intervalle est défini ; sans locators, le repeat boucle
+  le morceau entier.
 - Lecture **▶ Play** = rendu audio interne (FluidSynth, silencieux) ; **▶ MIDI** = toutes les
   pistes sur le port choisi (Roland)
 - **Barre de transport STICKY** : la rangée de transport (▶ Play/■ Stop,
@@ -217,24 +224,24 @@ liens en courbes de Bézier, zoom/pan interpolés).
   Play reste accessible en manipulant les pistes ; le reste des réglages
   (clic & boucles, fichiers…) défile normalement sous la barre
 
-![Grille d'accords en mode Live](screenshots/grille_accords_texte_modeLive.png)
-*Grille d'accords en saisie texte (mode Live)*
+![Grille d'accords en vue 🎼 Live](screenshots/grille_accords_texte_modeLive.png)
+*Grille d'accords en saisie texte (vue 🎼 Live)*
 
-![Vue piste en mode Navigateur](screenshots/trackView_modeNavig.png)
-*Vue d'une piste (mode Navigateur)*
+![Vue piste dans la vue DAW](screenshots/trackView_modeNavig.png)
+*Vue d'une piste (vue DAW)*
 
-![Table de mixage en mode Navigateur](screenshots/controlPanel_tableMixage_modeNavig.png)
-*Table de mixage (mode Navigateur)*
+![Table de mixage (vue DAW)](screenshots/controlPanel_tableMixage_modeNavig.png)
+*Table de mixage (vue 🎚 Mixer du panneau supérieur)*
 
-![Panneau des pistes (mode Navig)](screenshots/trackPanel.png)
+![Panneau des pistes (vue DAW)](screenshots/trackPanel.png)
 *Panneau des pistes : pistes MIDI + pistes audio (REC ●), réordonnables au drag*
 
-![Piano Roll intégré (mode Navig)](screenshots/pianoRollIntegre.png)
+![Piano Roll intégré (vue DAW)](screenshots/pianoRollIntegre.png)
 *Piano Roll intégré d'une piste — édition des notes dans la lane agrandie*
 
 ### 🎛️ Sélecteur d'instruments (moteur live + rendu par piste)
 
-Le bouton **🎛️** (barre du transport Navig, surligné dès qu'un instrument ou le
+Le bouton **🎛️** (barre de transport du DAW, surligné dès qu'un instrument ou le
 moteur live est actif) ouvre le sélecteur complet :
 
 ![Sélecteur d'instruments (moteur live)](screenshots/instrumentChecker.png)
@@ -414,7 +421,7 @@ de lecture (🖥 navigateur et 🖧 serveur).
 - **Persistance complète** : grille, tempo, mesure, pistes, notes des piano rolls, pattern,
   432 Hz, boucle sample, **volume, locators [L, R[ et nom du projet** — restaurés par
   Load, Import et l'autosave (F5)
-- **Import** : accepte les projets Navig (grille vide + notes), restaure tous les réglages
+- **Import** : accepte les projets sans accords (grille vide + notes), restaure tous les réglages
   (dont la boucle sample) ; la **migration** des anciennes grilles locales est sans perte
   (collisions de noms conservées en local, jamais purgées)
 - **Export ✂ [L, R[ → MP3** : conversion navigateur (320 kbit/s), nom
@@ -427,7 +434,7 @@ de lecture (🖥 navigateur et 🖧 serveur).
 
 ## 🎙️ Pistes audio (enregistrement d'instrument)
 
-Le mode **Navig** sait enregistrer l'instrument branché (ex. **Roland FP-60X
+Le DAW sait enregistrer l'instrument branché (ex. **Roland FP-60X
 en USB** — interface audio : le son du piano arrive par le même câble, 24
 bits) sur de vraies **pistes audio**, à la suite des pistes MIDI.
 
@@ -495,7 +502,7 @@ src/
 │                 # LivePiano, LiveSettingsBar, ControlBar, ChordNowModal,
 │                 # LoopControl, ClickControl, PostProdView, PlayheadLine,
 │                 # TransportReadout, HelpModal, GraphChord (graphe
-│                 # d'accords interactif mode Live)…
+│                 # d'accords interactif)…
 │                 # mpe/         # MPE Modules : MpeMenu (menu du bouton 🎛),
 │                 #              # registry (modules), SeaboardModal, MpeStrip,
 │                 #              # PushPadGrid (module Push 3 — pads)
@@ -574,9 +581,19 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*527 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*776 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
+
+- **v2.11.0 (14/09/2026)** — 🧩 **Un seul mode, des vues** : l'application
+  n'a plus qu'**un mode** (la vue **DAW**) ; le « Live » devient une **vue**
+  du panneau supérieur : **🎼 Live** (reconnaissance → insertion dans la
+  GRILLE), **🎹 Piano** (reconnaissance → insertion dans la PISTE cible) et
+  **🎚 Mixer** — la bascule 🖥 Live / 📱 Navig. est supprimée. · 🕸️
+  **GraphChord** : la pré-écoute (survol > 4 s) fonctionne désormais dans
+  **les deux vues** (elle n'était branchée qu'en Live). · 🪄 **Réorganiser la
+  structure** : **au plus 8 accords par ligne** (recoupe des lignes trop
+  longues, même indentation, ordre préservé ; texte et paroles intouchés).
 
 - **v2.10.0 (08/09/2026)** — 🧱 **Capsules & structure** : la grille du
   mode Live s'affiche en capsules groupées par les balises du champ

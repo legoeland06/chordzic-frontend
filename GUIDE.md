@@ -16,7 +16,7 @@ chordj            # lance tout : FluidSynth + backend :4000 + frontend dev :5176
 ```
 
 1. Ouvrez **http://localhost:4000**.
-2. Choisissez la **sortie MIDI** (⚙ dans le mode Navig, ou via `chordj midi-port`) :
+2. Choisissez la **sortie MIDI** (bouton **⚙** de la barre de transport, ou via `chordj midi-port`) :
    - **FluidSynth** (défaut) : le PC joue lui-même — aucune autre config.
    - **Roland / clavier MIDI** : branché en USB, il reçoit les notes et sonne.
 3. Écrivez ou jouez des accords → **▶ Play** (ou **▶ MIDI**) pour entendre
@@ -27,16 +27,24 @@ chordj            # lance tout : FluidSynth + backend :4000 + frontend dev :5176
 
 ---
 
-## 2. Les deux modes
+## 2. Vue unique — trois vues de panneau
 
-| | 🎸 **Live** | 📱 **Navig** |
-|---|---|---|
-| Idéal pour | composer / jouer la grille | arranger / enregistrer |
-| Cœur | grille d'accords + reconnaissance MIDI | vue DAW : pistes, piano rolls, mixeur |
-| Lecture | **▶ Play** (moteur serveur) | **▶ Play** (rendu WAV Web Audio) + **▶ MIDI** |
-| En plus | GraphChord, capsules groupées | pistes **audio** (REC), locators, samples |
+chordZIC n'a plus qu'**un seul mode** : l'application **est** la vue **DAW**.
+Le « Live » n'est plus un mode mais une **vue**. Le panneau supérieur
+(rétractable via le chevron ▲/▼ — la reconnaissance d'accords continue même
+replié) propose **trois vues** :
 
-Bascule : bouton **📱 Navig.** (mode Live) / **🖥 Live** (barre de transport Navig).
+| | 🎼 **Live** | 🎹 **Piano** | 🎚 **Mixer** |
+|---|---|---|---|
+| Rôle | reconnaissance d'accords → **insertion dans la GRILLE** | reconnaissance → **insertion dans la PISTE** cible (notes) | faders, instruments, MUTE, effets |
+| Idéal pour | composer / jouer la grille | arranger / enregistrer | mixer les pistes |
+
+En dessous : la **grille d'accords** (capsules), l'**éditeur de texte**
+(📝 Accords & structure), les **pistes horizontales**, les **locators [L, R[**,
+la barre de **transport sticky**, l'**export/PDF**, le **bounce PostProd**.
+
+Lecture : **▶ Play** (rendu WAV lu par le navigateur) et **▶ MIDI** (toutes les
+pistes sur le port MIDI choisi, ex. Roland).
 
 ---
 
@@ -59,8 +67,12 @@ Format : `durée:Accord` séparés par des espaces.
 - **autocomplétion** : tapez `4:Cm` + `Tab` → menu des qualités.
 - **commentaires / paroles** : toute ligne commençant par `**` est ignorée
   par le parseur (aucune erreur).
+- **🪄 Réorganiser la structure** (bouton au-dessus du champ) : reformate pour
+  la lisibilité — indente selon les balises, ferme explicitement les plages
+  ouvertes et **recoupe les lignes trop longues à 8 accords maximum par ligne**
+  (règle du 14/09/2026 ; les paroles et le texte ne sont jamais touchés).
 
-![ChordPanel — grille en capsules + clavier (mode Live)](screenshots/pianoKeyboard_chordPanel.png)
+![ChordPanel — grille en capsules + clavier (vue 🎼 Live)](screenshots/pianoKeyboard_chordPanel.png)
 
 ### Balises de structure
 
@@ -90,7 +102,7 @@ parsées comme des accords, peuvent se répéter, et structurent l'affichage
 
 ## 4. Le ChordPanel — capsules groupées
 
-La grille (mode Live) s'affiche en **capsules** côte à côte, intelligentes :
+La grille (vue 🎼 Live) s'affiche en **capsules** côte à côte, intelligentes :
 
 - **Largeur = durée** : la capsule de base vaut 4 temps (une mesure) ;
   `2:Dm` = moitié moins large, `4:G` = quart, `1:Cm7x4` = 4× une mesure.
@@ -124,10 +136,10 @@ Piano **88 touches (A0 → C8)** aligné sur l'étendue réelle de votre clavier
 MIDI (Roland) ; les touches s'illuminent quand vous jouez. Cliquable
 (souris/doigt, multi-touches) et MIDI.
 
-- **Mode Live** : l'accord plaqué est reconnu (affiché en très gros) et
+- **Vue 🎼 Live** : l'accord plaqué est reconnu (affiché en très gros) et
   inséré dans la grille au clic / « + Grille » / **timer d'auto-insertion**
   (1-5 s).
-- **Mode Navig** : l'accord reconnu est inséré en **notes** dans la piste
+- **Vue 🎹 Piano** : l'accord reconnu est inséré en **notes** dans la piste
   cible, le piano illumine le contenu joué, et le Roland sonne avec
   l'instrument de la piste (program change + sustain).
 
@@ -135,20 +147,20 @@ MIDI (Roland) ; les touches s'illuminent quand vous jouez. Cliquable
 
 ---
 
-## 6. GraphChord — graphe d'accords (mode Live)
+## 6. GraphChord — graphe d'accords (vues 🎼 Live et 🎹 Piano)
 
 Bouton 🕸️ : graphe des **24 triades** cliquables. **Molette ↑** sur une
 triade → ses **variantes** (Cm → Cm7, Cm6, Cm9, Cm11…) arrivent au premier
-plan ; **clic** = insertion dans la grille. **Survol > 4 s** = pré-écoute de
-l'accord en boucle (4 mesures, arrangement complet) ; sortez du nœud pour
-arrêter.
+plan ; **clic** = insertion (grille en vue 🎼 Live, notes de la piste en vue
+🎹 Piano). **Survol > 4 s** = pré-écoute de l'accord en boucle (4 mesures,
+arrangement complet) ; sortez du nœud pour arrêter.
 
 ![GraphChord — graphe des triades et variantes](screenshots/chordGrapheExtends.png)
 *GraphChord : variantes d'une triade au premier plan (ambre) après un rollUp à la molette*
 
 ---
 
-## 7. Mode Navig — la vue DAW
+## 7. La vue DAW (mode unique)
 
 - **Barre de transport sticky** : la rangée ▶ Play/■ Stop reste collée en
   haut de l'écran au scroll — Play toujours accessible en manipulant les
@@ -159,11 +171,11 @@ arrêter.
 - **Piano Roll** : dessinez/éditez les notes (snap, quantiser, vélocité,
   durée, undo Ctrl+Z…).
 
-![Panneau des pistes (mode Navig)](screenshots/trackPanel.png)
+![Panneau des pistes (vue DAW)](screenshots/trackPanel.png)
 
-![Piano Roll intégré (mode Navig)](screenshots/pianoRollIntegre.png)
+![Piano Roll intégré (vue DAW)](screenshots/pianoRollIntegre.png)
 
-- **Table de mixage** (onglet 🎚 Mixer du panneau supérieur) : faders,
+- **Table de mixage** (vue 🎚 Mixer du panneau supérieur) : faders,
   MUTE, effets (reverb/chorus/delay/drive), colonnes audio.
 - **Locators [L, R[** : la boucle de répétition se réfère **toujours** à la
   position exacte des locators (règle globale) — glissez-les sur la règle
@@ -171,7 +183,7 @@ arrêter.
 - **Rendu + lecture** : ▶ Play = rendu WAV interne (FluidSynth) lu par le
   navigateur ; ▶ MIDI = toutes les pistes sur le port choisi (Roland).
 
-![Table de mixage (mode Navigateur)](screenshots/controlPanel_tableMixage_modeNavig.png)
+![Table de mixage (vue DAW)](screenshots/controlPanel_tableMixage_modeNavig.png)
 
 ### Pistes audio (enregistrement de l'instrument)
 
@@ -190,7 +202,7 @@ vraies pistes audio (WAV 24 bits) à la suite des pistes MIDI.
 
 ## 8. Instruments — ce que vous entendez
 
-Badge 🎛️ (panneau Live/Navig) → sélecteur d'instruments, **moteur live**
+Badge 🎛️ (panneau supérieur) → sélecteur d'instruments, **moteur live**
 3 sources :
 
 - 🔌 **Roland GM** (thru — son interne du piano, défaut)
@@ -199,7 +211,7 @@ Badge 🎛️ (panneau Live/Navig) → sélecteur d'instruments, **moteur live**
 
 ![Sélecteur d'instruments (moteur live)](screenshots/instrumentChecker.png)
 
-En **Navig**, chaque piste peut aussi avoir son **instrument de rendu**
+Chaque piste peut aussi avoir son **instrument de rendu**
 (SFZ / Surge / SoundFont) pour l'export WAV. **Pistes drums** : kit GM
 (percussion), piste **Percus** automatique générée (reggae/jazz).
 
@@ -207,7 +219,7 @@ En **Navig**, chaque piste peut aussi avoir son **instrument de rendu**
 
 ## 9. Samples, pads & expression
 
-- **Boucle sample** (Navig) : échantillon recadré exactement sur la mesure,
+- **Boucle sample** : échantillon recadré exactement sur la mesure,
   offset mémorisé, mixé au rendu.
 - **Push 3 — pads** : 8×8 pads échantillonnés (import wav/mp3/ogg/flac avec
   tempo détecté, retrigger, boucle, métronome quantifié).
