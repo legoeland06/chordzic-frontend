@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CHORD_SECTION_TAGS,
+  isAnnotationWord,
   durationLabel,
   grilleGroups,
   isCommentLine,
@@ -399,5 +400,26 @@ describe('parseGrille — structure (balises + annotations `**`) envoyée au gé
   it('une balise de SECTION reste une balise (pas une plage)', () => {
     const g = parseGrille('<Couplet>\n1:C 1:C\n</Couplet>', 120);
     expect(g.structure).toEqual([{ beat: 0, tag: 'Couplet' }]);
+  });
+});
+
+describe('** GIMIC — annotation de figure de piano (14/09)', () => {
+  it('fait partie du vocabulaire des annotations (mot entier, casse ignorée)', () => {
+    expect(isAnnotationWord('GIMIC')).toBe(true);
+    expect(isAnnotationWord('gimic')).toBe(true);
+    expect(isAnnotationWord('GIMMICK')).toBe(true);
+    expect(isAnnotationWord('STAB')).toBe(true);
+    // Les paroles libres restent ignorées (aucune action musicale).
+    expect(isAnnotationWord('Bébé je t’aime')).toBe(false);
+  });
+
+  it('est transmise au serveur comme événement de structure', () => {
+    const g = parseGrille('1:Dm 1:Dm\n** GIMIC\n1:Am 1:Am', 133);
+    expect(g.structure).toEqual([{ beat: 8, mark: 'GIMIC', depth: 0 }]);
+  });
+
+  it('s’utilise aussi en balise encadrante <GIMIC> … </GIMIC>', () => {
+    const g = parseGrille('1:C 1:C\n<GIMIC>\n1:F 1:G\n</GIMIC>', 120);
+    expect(g.structure).toEqual([{ beat: 8, mark: 'GIMIC', end_beat: 16, depth: 0 }]);
   });
 });
