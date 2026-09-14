@@ -182,8 +182,17 @@ describe('AudioEngine.playGrille — RÈGLE LOCATORS (repeat = [L, R[ uniquement
     const sans = JSON.parse(String((renderCall() as [string, RequestInit])[1].body));
     expect(sans.tracks.find((t: { channel: number }) => t.channel === 9).mute).toBe(false);
 
-    // Avec kit : la batterie est muette côté serveur (le sampler navigateur joue).
+    // Avec kit MAIS sampler navigateur inactif : les pistes NE sont PAS mutées
+    // (le serveur joue le kit → jamais de silence).
     engine.setDrumKit('Mon Kit');
+    await engine.playGrille(grille, false).catch(() => {});
+    const serveur = JSON.parse(String((renderCall() as [string, RequestInit])[1].body));
+    expect(serveur.kit).toBe('Mon Kit');
+    expect(serveur.tracks.find((t: { channel: number }) => t.channel === 9).mute).toBe(false);
+
+    // Sampler navigateur ACTIF : les percussions sont muettes côté serveur
+    // (c'est le navigateur qui les joue).
+    engine.setKitBrowserActive(true);
     await engine.playGrille(grille, false).catch(() => {});
     const avec = JSON.parse(String((renderCall() as [string, RequestInit])[1].body));
     expect(avec.kit).toBe('Mon Kit');

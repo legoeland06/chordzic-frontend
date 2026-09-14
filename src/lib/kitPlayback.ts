@@ -38,13 +38,15 @@ const EPS = 1e-9;
 export function kitNotesFromPianoRolls(
   pianoNotes: Record<number, PianoNote[]> | null | undefined,
   drumChannels: number[],
-  /** Volume de piste (0-127) par canal — le FADER doit agir en lecture
-   *  navigateur (le sampler ne voit que les vélocités des notes). */
-  volumes?: Record<number, number>,
+  /** État de PISTE par canal — le sampler doit refléter le MIXEUR : une piste
+   *  MUTÉE ne joue pas, et le volume du canal pondère les vélocités. */
+  mix?: Record<number, { volume: number; mute?: boolean }>,
 ): KitTrigger[] {
   const out: KitTrigger[] = [];
   for (const ch of drumChannels) {
-    const vol = volumes?.[ch] ?? 127;
+    const t = mix?.[ch];
+    if (t?.mute) continue; // piste muette → silence (comme le rendu serveur)
+    const vol = t?.volume ?? 127;
     for (const n of pianoNotes?.[ch] ?? []) {
       out.push({
         pitch: n.pitch,

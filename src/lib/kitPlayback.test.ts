@@ -50,12 +50,26 @@ describe('kitPlayback — extraction des notes', () => {
   it('pondère les vélocités par le VOLUME DE PISTE (le fader agit)', () => {
     const rolls = { 9: [note(0, 36, 100), note(1, 42, 64)] };
     // Volume 127 → inchangé ; volume 64 → environ la moitié.
-    const plein = kitNotesFromPianoRolls(rolls, [9], { 9: 127 });
+    const plein = kitNotesFromPianoRolls(rolls, [9], { 9: { volume: 127 } });
     expect(plein.map(t => t.velocity)).toEqual([100, 64]);
-    const moitie = kitNotesFromPianoRolls(rolls, [9], { 9: 64 });
+    const moitie = kitNotesFromPianoRolls(rolls, [9], { 9: { volume: 64 } });
     expect(moitie.map(t => t.velocity)).toEqual([50, 32]);
     // Sans carte de volumes : 127 par défaut (comportement historique).
     expect(kitNotesFromPianoRolls(rolls, [9]).map(t => t.velocity)).toEqual([100, 64]);
+  });
+
+  it('piste MUTÉE = aucune note jouée par le sampler (comme le rendu serveur)', () => {
+    const rolls = { 9: [note(0, 36, 100)], 1: [note(1, 60, 100)] };
+    const out = kitNotesFromPianoRolls(rolls, [9, 1], {
+      9: { volume: 90, mute: true },
+      1: { volume: 80, mute: false },
+    });
+    expect(out.map(t => t.pitch)).toEqual([60]); // seul le canal 1 (non muet) joue
+    // Tout muet → rien du tout.
+    expect(kitNotesFromPianoRolls(rolls, [9, 1], {
+      9: { volume: 90, mute: true },
+      1: { volume: 80, mute: true },
+    })).toEqual([]);
   });
 });
 

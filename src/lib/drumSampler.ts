@@ -152,8 +152,15 @@ export class DrumSampler {
   }
 
   /** Déclenche une note. `velocity` 0..1 (défaut 1). Retourne false si le pad
-   *  n'est pas mappé/chargé. `sample` = réglages du pad (gain/pan/tune/choke). */
-  noteOn(note: number, sample: DrumSample | undefined, velocity = 1, when?: number): boolean {
+   *  n'est pas mappé/chargé. `sample` = réglages du pad (gain/pan/tune/choke).
+   *  `extraGain` : gain GLOBAL supplémentaire (master volume, etc.). */
+  noteOn(
+    note: number,
+    sample: DrumSample | undefined,
+    velocity = 1,
+    when?: number,
+    extraGain = 1,
+  ): boolean {
     const buffer = this.buffers.get(note);
     if (!buffer || !sample) return false;
     const ctx = this.ctx as AudioContext & { resume?: () => Promise<void> };
@@ -171,7 +178,11 @@ export class DrumSampler {
     if (sample.loop) src.loop = true;
     // Niveau : vélocité pondérée par la SENSIBILITÉ du pad (velSens), × gain.
     const vel = Math.max(0, Math.min(1, velocity));
-    const { gain, input } = this.chain(ctx, velocityGain(vel, sample.velSens ?? 1) * sample.gain, sample.pan);
+    const { gain, input } = this.chain(
+      ctx,
+      velocityGain(vel, sample.velSens ?? 1) * sample.gain * Math.max(0, extraGain),
+      sample.pan,
+    );
     input.connect(ctx.destination);
     src.connect(gain);
 

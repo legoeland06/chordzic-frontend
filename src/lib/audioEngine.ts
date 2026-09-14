@@ -80,6 +80,11 @@ export class AudioEngine {
   /** Kit de batterie PERSO (🥁) assigné à la piste Drums — envoyé aux rendus
    *  (le serveur mixe alors ses échantillons à la place de FluidSynth). */
   private drumKit: string | null = null;
+  /** Vrai quand le NAVIGATEUR joue réellement le kit (sampler chargé et
+   *  lecture audio en cours) : alors SEULEMENT on mute les pistes de
+   *  percussion dans le rendu serveur. Sinon (kit non chargé, ▶ MIDI…), le
+   *  serveur joue le kit → jamais de silence. */
+  private kitBrowserActive = false;
   private walking = false;
   private tempo = 120;
   private sig = "4/4";
@@ -197,6 +202,9 @@ export class AudioEngine {
   /** Kit de batterie perso (🥁) — null = kit GM FluidSynth habituel. */
   setDrumKit(name: string | null) { this.drumKit = name && name.trim() ? name.trim() : null; }
   getDrumKit(): string | null { return this.drumKit; }
+  /** Active/désactive le jouage NAVIGATEUR du kit (voir kitBrowserActive). */
+  setKitBrowserActive(v: boolean) { this.kitBrowserActive = v; }
+  getKitBrowserActive(): boolean { return this.kitBrowserActive; }
   /** Valeurs courantes (pour l'UI). */
   getReggaeVars(): ReggaeVarsVals { return { ...this.reggaeVars }; }
   setSig(s: string)            { this.sig = s; this.sendConfig(); }
@@ -320,7 +328,7 @@ export class AudioEngine {
         // (mixé par le serveur).
         tracks: this.tracks.map(t => ({
           channel: t.channel, program: t.program, volume: t.volume,
-          mute: t.mute || (!!this.drumKit && (t.channel === 9 || !!t.drums)),
+          mute: t.mute || (!!this.drumKit && this.kitBrowserActive && (t.channel === 9 || !!t.drums)),
             drums: t.drums ?? false,
           effects: t.fx ?? FX_ZERO,
         })),

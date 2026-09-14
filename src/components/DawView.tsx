@@ -1191,15 +1191,19 @@ export default function DawView({
   const kitSamplerRef = useRef<DrumSampler | null>(null);
   const kitPlayerRef = useRef<KitTrackPlayer | null>(null);
   const kitPadsRef = useRef<Map<number, DrumSample>>(new Map());
+  /** Volume master courant (lu par le déclencheur du kit — chaîne complète). */
+  const masterVolRef = useRef(volume);
+  masterVolRef.current = volume;
 
   /** Notes de percussion à jouer (piano rolls du DAW, canaux de percussion),
-   *  vélocités pondérées par le VOLUME DE PISTE (le fader agit en lecture). */
+   *  vélocités pondérées par le VOLUME DE PISTE — et piste MUTÉE = silencieuse
+   *  (le sampler doit refléter le mixeur). */
   const kitNotes = useMemo(
     () =>
       kitNotesFromPianoRolls(
         pianoNotes,
         drumChannelsOf(tracks),
-        Object.fromEntries(tracks.map(t => [t.channel, t.volume])),
+        Object.fromEntries(tracks.map(t => [t.channel, { volume: t.volume, mute: t.mute }])),
       ),
     [pianoNotes, tracks],
   );
@@ -1221,10 +1225,15 @@ export default function DawView({
         kitPadsRef.current = new Map(kit.samples.map(s => [s.note, s]));
         await sampler.loadKit(kit, f => kitFileUrl(drumKit, f));
         if (cancelled) return;
+        // Le sampler est PRÊT : le navigateur joue le kit → on peut muter les
+        // percussions dans le rendu serveur (sinon doublon). Si aucun pad n'a
+        // pu être chargé, on laisse le SERVEUR jouer le kit (jamais de silence).
+        engine.setKitBrowserActive(sampler.loadedPads > 0);
         if (!kitPlayerRef.current) {
           kitPlayerRef.current = new KitTrackPlayer((n, when) => {
             const pad = kitPadsRef.current.get(n.pitch);
-            sampler.noteOn(n.pitch, pad, n.velocity / 127, when);
+            // Volume MASTER appliqué aussi (le sampler reflète toute la chaîne).
+            sampler.noteOn(n.pitch, pad, n.velocity / 127, when, masterVolRef.current / 127);
           }, 0.25);
         }
       } catch {
@@ -1232,7 +1241,7 @@ export default function DawView({
       }
     })();
     return () => { cancelled = true; };
-  }, [drumKit]);
+  }, [drumKit, engine]);
 
   // Fournit les notes au planificateur.
   useEffect(() => { kitPlayerRef.current?.setNotes(kitNotes); }, [kitNotes]);
