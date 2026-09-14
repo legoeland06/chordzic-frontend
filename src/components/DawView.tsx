@@ -1285,16 +1285,22 @@ export default function DawView({
     if (!sampler || !player) return;
     void sampler.resume(); // contexte audio (geste utilisateur = le ▶ Play)
     const spb = 60 / Math.max(40, tempo);
-    const loop = locR > locL ? { start: locL, end: locR } : null;
+    // ⚠️ La tête de lecture wrappe DÉJÀ dans [L, R[ (comme le ticker du
+    // playhead) : le planificateur ne doit PAS re-mapper les notes (sinon une
+    // note située AVANT L est replacée en fin de boucle et tout se décale).
+    const loopStartSec = locR > locL ? (locL * 60) / Math.max(40, tempo) : 0;
+    const loopEndSec = locR > locL ? (locR * 60) / Math.max(40, tempo) : 0;
     player.start((engine.getPianoRollPositionRaw() * tempo) / 60);
     const id = setInterval(() => {
       const raw = engine.getPianoRollPositionRaw();
       if (raw < 0) return;
-      player.tick((raw * tempo) / 60, spb, sampler.currentTime, loop);
+      const sec = loopOn && loopEndSec > loopStartSec
+        ? wrapLoopPositionSec(raw, loopStartSec, loopEndSec)
+        : raw;
+      player.tick(sec / spb, spb, sampler.currentTime, null);
     }, 25);
     return () => { clearInterval(id); sampler.stopAll(); };
-  }, [playState, drumKit, midiPlaying, tempo, locL, locR, engine, kitNotes]);
-
+  }, [playState, drumKit, midiPlaying, tempo, loopOn, locL, locR, engine, kitNotes]);
   // Intervalle de boucle (locators) → moteur Web Audio : loopStart/loopEnd
   // des sources locales (mode « Dans le rendu ») + wrap de position.  // Grille EFFECTIVE (tempo MIDI µs arrondi, comme partout ailleurs) : le
   // WAV et le clic sont échantillonnés sur floor(60e6/tempo) µs/noire — une

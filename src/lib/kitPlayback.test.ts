@@ -121,6 +121,25 @@ describe('kitPlayback — KitTrackPlayer', () => {
     expect(fired).toEqual([0.4]);
   });
 
+  it('BOUCLE : la position wrappe, les notes ne sont PAS re-mappées (bug « il manque 1 temps »)', () => {
+    // Boucle [4, 8[ : la tête wrappe (comme dans l'app). Les notes sont en
+    // temps absolus ; une note AVANT L (beat 3) ne doit JAMAIS être jouée
+    // dans la boucle, et chaque note doit sortir UNE fois par tour.
+    const fired: number[] = [];
+    const p = new KitTrackPlayer(n => fired.push(n.atBeat), 0.25);
+    p.setNotes([trig(3), trig(4), trig(5), trig(6), trig(7)]);
+    p.start(4);
+    const wrap = (s: number) => 4 + ((s - 4) % 4); // wrapLoopPositionSec [4,8[
+    for (let tour = 0; tour < 2; tour++) {
+      for (let k = 0; k <= 4.0001; k += 0.05) {
+        const pos = wrap(4 + k);
+        p.tick(pos, 0.5, (tour * 4 + k) * 0.5, null);
+      }
+    }
+    expect(fired).toEqual([4, 5, 6, 7, 4, 5, 6, 7]);
+    expect(fired).not.toContain(3);
+  });
+
   it('AVEC avance (lookahead) : chaque note n’est jouée qu’UNE fois', () => {
     // 🔴 Régression « deux charleys décalés de quelques ms » : la fenêtre
     // recouvrait la précédente → re-déclenchement du même coup.
