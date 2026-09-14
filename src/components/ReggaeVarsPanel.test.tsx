@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import ReggaeVarsPanel from './ReggaeVarsPanel';
-import { REGGAE_DEFAULTS, REGGAE_FIELDS, REGGAE_PRESETS, type ReggaeVarsVals } from '../lib/reggaeVars';
+import { REGGAE_DEFAULTS, REGGAE_FIELDS, REGGAE_GROUPS, REGGAE_PRESETS, type ReggaeVarsVals } from '../lib/reggaeVars';
 
 describe('ReggaeVarsPanel', () => {
   let root: Root;
@@ -29,15 +29,30 @@ describe('ReggaeVarsPanel', () => {
     return onChange;
   }
 
-  it('rend un slider par paramètre et affiche les presets', () => {
+  it('rend UN ONGLET à la fois (tous les groupes listés) + les presets', () => {
     mount();
-    expect(container.querySelectorAll('input[type="range"]').length).toBe(REGGAE_FIELDS.length);
+    // Seul le 1er groupe (Structure) est affiché → ses slides seulement.
+    const first = REGGAE_GROUPS[0];
+    const expected = REGGAE_FIELDS.filter(f => f.group === first).length;
+    expect(container.querySelectorAll('input[type="range"]').length).toBe(expected);
     const txt = container.textContent ?? '';
+    // Les 5 onglets sont bien listés.
+    for (const g of REGGAE_GROUPS) expect(txt).toContain(g);
     for (const p of REGGAE_PRESETS) expect(txt).toContain(p.label);
     expect(txt).toContain('Variabilité reggae');
     // Historique (défauts) → badge « historique », pas de bouton Réinitialiser.
     expect(txt).toContain('historique');
     expect([...container.querySelectorAll('button')].some(b => (b.textContent ?? '').includes('Réinitialiser'))).toBe(false);
+  });
+
+  it('changer d’onglet affiche les réglages de CE thème', () => {
+    mount();
+    // « Basse » a des champs propres (ex. « Variété de la basse »).
+    const basseTab = [...container.querySelectorAll('button')].find(b => (b.textContent ?? '').includes('Basse'))!;
+    act(() => { basseTab.click(); });
+    const labels = [...container.querySelectorAll('input[type="range"]')].map(i => i.getAttribute('aria-label'));
+    expect(labels).toContain('Variété de la basse');
+    expect(labels).not.toContain('Respirations'); // champ de Structure, masqué
   });
 
   it('un preset appelle onChange avec SES valeurs', () => {

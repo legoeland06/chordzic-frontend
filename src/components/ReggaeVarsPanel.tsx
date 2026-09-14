@@ -1,14 +1,14 @@
 /**
  * ReggaeVarsPanel — UX de réglage de la VARIABILITÉ du style reggae
- * (demande Eric 14/09/2026 ; refonte visuelle 15/09/2026).
+ * (demande Eric 14/09/2026 ; refonte visuelle + ONGLETS 15/09/2026).
  *
- * Regroupe les paramètres exposés par le serveur (`reggae::ReggaeVars`) en
- * CARTES par thème (Structure / Charley / Ornements / Motifs / Basse), avec
- * PRESETS (Sobre / Historique / Varié / Max), repère de valeur par défaut sur
- * chaque slider, et remise à zéro par réglage. Les défauts = comportement
- * historique (alignés sur le serveur via GET /reggae-vars).
+ * Les paramètres du serveur (`reggae::ReggaeVars`) sont répartis en ONGLETS
+ * par thème (Structure / Charley / Ornements / Motifs / Basse) pour gagner de
+ * la place — un thème visible à la fois. PRESETS (Sobre / Historique / Varié /
+ * Max), repère de valeur par défaut sur chaque jauge, et remise à zéro par
+ * réglage. Les défauts = comportement historique (GET /reggae-vars).
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   REGGAE_FIELDS, REGGAE_GROUPS, REGGAE_PRESETS, REGGAE_DEFAULTS,
   isReggaeDefault, type ReggaeVarsVals,
@@ -25,39 +25,41 @@ const sig = (v: ReggaeVarsVals) => REGGAE_FIELDS.map(f => v[f.key]).join(',');
 /** Habillage par thème : icône, couleur d'accent (jauge + titre + pouce). */
 const GROUP_STYLE: Record<string, {
   icon: string; track: string; text: string; dot: string; ring: string; thumb: string;
+  tabActive: string;
 }> = {
   Structure: {
     icon: '🏗️', track: '#38bdf8', text: 'text-sky-300', dot: 'bg-sky-400',
     ring: 'border-sky-500/30 bg-sky-500/5',
+    tabActive: 'text-sky-200 border-sky-400 bg-sky-500/10',
     thumb: '[&::-webkit-slider-thumb]:bg-sky-400 [&::-moz-range-thumb]:bg-sky-400',
   },
   Charley: {
     icon: '🎩', track: '#34d399', text: 'text-emerald-300', dot: 'bg-emerald-400',
     ring: 'border-emerald-500/30 bg-emerald-500/5',
+    tabActive: 'text-emerald-200 border-emerald-400 bg-emerald-500/10',
     thumb: '[&::-webkit-slider-thumb]:bg-emerald-400 [&::-moz-range-thumb]:bg-emerald-400',
   },
   Ornements: {
     icon: '✨', track: '#fbbf24', text: 'text-amber-300', dot: 'bg-amber-400',
     ring: 'border-amber-500/30 bg-amber-500/5',
+    tabActive: 'text-amber-200 border-amber-400 bg-amber-500/10',
     thumb: '[&::-webkit-slider-thumb]:bg-amber-400 [&::-moz-range-thumb]:bg-amber-400',
   },
   Motifs: {
     icon: '🎼', track: '#a78bfa', text: 'text-violet-300', dot: 'bg-violet-400',
     ring: 'border-violet-500/30 bg-violet-500/5',
+    tabActive: 'text-violet-200 border-violet-400 bg-violet-500/10',
     thumb: '[&::-webkit-slider-thumb]:bg-violet-400 [&::-moz-range-thumb]:bg-violet-400',
   },
   Basse: {
     icon: '🎸', track: '#fb7185', text: 'text-rose-300', dot: 'bg-rose-400',
     ring: 'border-rose-500/30 bg-rose-500/5',
+    tabActive: 'text-rose-200 border-rose-400 bg-rose-500/10',
     thumb: '[&::-webkit-slider-thumb]:bg-rose-400 [&::-moz-range-thumb]:bg-rose-400',
   },
 };
 
-const DEFAULT_STYLE = {
-  icon: '🎛️', track: '#9ca3af', text: 'text-gray-300', dot: 'bg-gray-400',
-  ring: 'border-gray-700 bg-gray-800/40',
-  thumb: '[&::-webkit-slider-thumb]:bg-gray-300 [&::-moz-range-thumb]:bg-gray-300',
-};
+const DEFAULT_STYLE = GROUP_STYLE.Charley;
 
 /** Affichage de la valeur (unité). */
 function unitSuffix(unit?: string): string {
@@ -70,6 +72,10 @@ function ReggaeVarsPanel({ vars, onChange }: ReggaeVarsPanelProps) {
   const current = useMemo(() => sig(vars), [vars]);
   const modified = !isReggaeDefault(vars);
   const nbModified = REGGAE_FIELDS.filter(f => vars[f.key] !== REGGAE_DEFAULTS[f.key]).length;
+  const [tab, setTab] = useState<string>(REGGAE_GROUPS[0]);
+
+  const gs = GROUP_STYLE[tab] ?? DEFAULT_STYLE;
+  const fields = REGGAE_FIELDS.filter(f => f.group === tab);
 
   return (
     <div className="rounded-xl border border-gray-800 bg-gradient-to-b from-gray-900/80 to-gray-950/60 shadow-inner">
@@ -120,92 +126,99 @@ function ReggaeVarsPanel({ vars, onChange }: ReggaeVarsPanelProps) {
         </div>
       </div>
 
-      {/* ── Cartes par thème ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 p-2.5">
+      {/* ── Onglets par thème ── */}
+      <div className="flex flex-wrap items-end gap-1 px-2.5 pt-2 border-b border-gray-800/80">
         {REGGAE_GROUPS.map(group => {
-          const gs = GROUP_STYLE[group] ?? DEFAULT_STYLE;
-          const fields = REGGAE_FIELDS.filter(f => f.group === group);
-          const gmod = fields.filter(f => vars[f.key] !== REGGAE_DEFAULTS[f.key]).length;
+          const g2 = GROUP_STYLE[group] ?? DEFAULT_STYLE;
+          const active = tab === group;
+          const gmod = REGGAE_FIELDS.filter(f => f.group === group && vars[f.key] !== REGGAE_DEFAULTS[f.key]).length;
           return (
-            <div key={group} className={`rounded-lg border ${gs.ring} px-2.5 py-2 min-w-0`}>
-              <div className="flex items-center gap-1.5 mb-1.5">
-                <span className="text-xs">{gs.icon}</span>
-                <span className={`text-[10px] font-bold uppercase tracking-wider ${gs.text}`}>{group}</span>
-                {gmod > 0 && (
-                  <span className={`ml-auto w-1.5 h-1.5 rounded-full ${gs.dot}`} title={`${gmod} réglage(s) modifié(s)`} />
-                )}
-              </div>
-              <div className="space-y-2">
-                {fields.map(f => {
-                  const val = vars[f.key];
-                  const def = REGGAE_DEFAULTS[f.key];
-                  const mod = val !== def;
-                  const pct = ((val - f.min) / (f.max - f.min)) * 100;
-                  const pctDef = ((def - f.min) / (f.max - f.min)) * 100;
-                  return (
-                    <label key={f.key} className="block group/slider" title={f.hint || f.label}>
-                      <div className="flex items-center justify-between gap-1.5 mb-0.5">
-                        <span className={`text-[11px] truncate ${mod ? 'text-amber-300' : 'text-gray-400'}`}>
-                          {f.label}
-                        </span>
-                        <span className="flex items-center gap-1 shrink-0">
-                          {mod && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                onChange({ ...vars, [f.key]: def });
-                              }}
-                              className="text-[10px] text-amber-400/70 hover:text-amber-200 leading-none"
-                              title={`Valeur par défaut : ${def}${unitSuffix(f.unit)}`}
-                            >
-                              ↺
-                            </button>
-                          )}
-                          <span className="text-[11px] tabular-nums font-semibold text-gray-200 min-w-[2.4rem] text-right">
-                            {val}
-                            <span className="text-gray-500 font-normal">{unitSuffix(f.unit)}</span>
-                          </span>
-                        </span>
-                      </div>
-                      <div className="relative h-3.5 flex items-center">
-                        <input
-                          type="range"
-                          min={f.min}
-                          max={f.max}
-                          step={1}
-                          value={val}
-                          onChange={(e) => onChange({ ...vars, [f.key]: Number(e.target.value) })}
-                          aria-label={f.label}
-                          className={`w-full h-1.5 appearance-none rounded-full cursor-pointer
-                            [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
-                            [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-gray-950
-                            [&::-webkit-slider-thumb]:shadow-[0_0_0_2px_rgba(255,255,255,0.12)]
-                            [&::-webkit-slider-thumb]:transition-transform hover:[&::-webkit-slider-thumb]:scale-110
-                            [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:rounded-full
-                            [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-gray-950 ${gs.thumb}`}
-                          style={{
-                            background: `linear-gradient(to right, ${gs.track} 0%, ${gs.track} ${pct}%, #1f2937 ${pct}%, #1f2937 100%)`,
-                          }}
-                        />
-                        {/* Repère de la valeur PAR DÉFAUT (historique). */}
-                        <span
-                          className="absolute top-1/2 -translate-y-1/2 w-px h-2.5 bg-gray-500/70 pointer-events-none"
-                          style={{ left: `calc(${pctDef}% - 0.5px)` }}
-                          title={`Défaut : ${def}`}
-                        />
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
+            <button
+              key={group}
+              onClick={() => setTab(group)}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 -mb-px rounded-t-lg text-[11px] font-medium border-b-2 transition-colors ${
+                active ? g2.tabActive : 'text-gray-400 border-transparent hover:text-gray-200 hover:bg-gray-800/30'
+              }`}
+              title={`${group}${gmod > 0 ? ` — ${gmod} réglage(s) modifié(s)` : ''}`}
+            >
+              <span>{g2.icon}</span>
+              {group}
+              {gmod > 0 && <span className={`w-1.5 h-1.5 rounded-full ${g2.dot}`} />}
+            </button>
           );
         })}
       </div>
 
+      {/* ── Contenu de l'onglet actif ── */}
+      <div className={`border-x border-b ${gs.ring} rounded-b-lg rounded-tr-lg px-3 py-2.5`}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2.5">
+          {fields.map(f => {
+            const val = vars[f.key];
+            const def = REGGAE_DEFAULTS[f.key];
+            const mod = val !== def;
+            const pct = ((val - f.min) / (f.max - f.min)) * 100;
+            const pctDef = ((def - f.min) / (f.max - f.min)) * 100;
+            return (
+              <label key={f.key} className="block min-w-0" title={f.hint || f.label}>
+                <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                  <span className={`text-[11px] truncate ${mod ? 'text-amber-300' : 'text-gray-400'}`}>
+                    {f.label}
+                  </span>
+                  <span className="flex items-center gap-1 shrink-0">
+                    {mod && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onChange({ ...vars, [f.key]: def });
+                        }}
+                        className="text-[10px] text-amber-400/70 hover:text-amber-200 leading-none"
+                        title={`Valeur par défaut : ${def}${unitSuffix(f.unit)}`}
+                      >
+                        ↺
+                      </button>
+                    )}
+                    <span className="text-[11px] tabular-nums font-semibold text-gray-200 min-w-[2.4rem] text-right">
+                      {val}
+                      <span className="text-gray-500 font-normal">{unitSuffix(f.unit)}</span>
+                    </span>
+                  </span>
+                </div>
+                <div className="relative h-3.5 flex items-center">
+                  <input
+                    type="range"
+                    min={f.min}
+                    max={f.max}
+                    step={1}
+                    value={val}
+                    onChange={(e) => onChange({ ...vars, [f.key]: Number(e.target.value) })}
+                    aria-label={f.label}
+                    className={`w-full h-1.5 appearance-none rounded-full cursor-pointer
+                      [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
+                      [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-gray-950
+                      [&::-webkit-slider-thumb]:shadow-[0_0_0_2px_rgba(255,255,255,0.12)]
+                      [&::-webkit-slider-thumb]:transition-transform hover:[&::-webkit-slider-thumb]:scale-110
+                      [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:rounded-full
+                      [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-gray-950 ${gs.thumb}`}
+                    style={{
+                      background: `linear-gradient(to right, ${gs.track} 0%, ${gs.track} ${pct}%, #1f2937 ${pct}%, #1f2937 100%)`,
+                    }}
+                  />
+                  {/* Repère de la valeur PAR DÉFAUT (historique). */}
+                  <span
+                    className="absolute top-1/2 -translate-y-1/2 w-px h-2.5 bg-gray-500/70 pointer-events-none"
+                    style={{ left: `calc(${pctDef}% - 0.5px)` }}
+                    title={`Défaut : ${def}`}
+                  />
+                </div>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+
       {/* ── Pied : rappel ── */}
-      <p className="text-[10px] text-gray-500 px-3 pb-2.5 leading-snug">
+      <p className="text-[10px] text-gray-500 px-3 py-2 leading-snug">
         Le socle one-drop et les repères de phrase restent invariants : ces réglages ne changent que la
         <b className="text-gray-400"> densité </b>et la<b className="text-gray-400"> couleur </b>du jeu.
         Le repère gris sur chaque jauge indique la valeur historique · <b className="text-gray-400">↺</b> remet un réglage seul.
