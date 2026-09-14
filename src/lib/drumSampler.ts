@@ -38,6 +38,29 @@ const DEFAULT_CHAIN: ChainFactory = (ctx, gainValue, pan) => {
   return { gain, input: gain };
 };
 
+/** Niveau de référence visé pour un échantillon (crête) — miroir du serveur
+ *  (`kits::KIT_PEAK`) : évite que des samples à pleine échelle saturent le mix
+ *  et garde une échelle cohérente entre lecture navigateur et export. */
+export const KIT_PEAK = 0.6;
+
+/** Ramène la crête d'un AudioBuffer à `KIT_PEAK` (no-op si silence). */
+function normalizeBufferPeak(buf: AudioBuffer, peak = KIT_PEAK): void {
+  let max = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < d.length; i++) {
+      const a = Math.abs(d[i]);
+      if (a > max) max = a;
+    }
+  }
+  if (max <= 1e-6) return;
+  const k = peak / max;
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < d.length; i++) d[i] *= k;
+  }
+}
+
 /** Copie INVERSÉE d'un AudioBuffer (reverse) — Web Audio n'a pas de lecture
  *  inversée native : on retourne les échantillons à la construction. */
 function reversedBuffer(ctx: AudioContext, buf: AudioBuffer): AudioBuffer {
@@ -81,6 +104,8 @@ export class DrumSampler {
         if (!resp.ok) continue;
         const arr = await resp.arrayBuffer();
         let buf = await this.ctx.decodeAudioData(arr);
+        // Niveau de référence (crête) : cohérent avec le rendu serveur.
+        normalizeBufferPeak(buf);
         if (s.reverse) buf = reversedBuffer(this.ctx, buf);
         this.buffers.set(s.note, buf);
         ok++;
@@ -89,6 +114,31 @@ export class DrumSampler {
       }
     }
     return ok;
+  }
+
+  /** Durée (s) de l'échantillon d'un pad (0 si non chargé). */
+  durationOf(note: number): number {
+    return this.buffers.get(note)?.duration ?? 0;
+  }
+
+  /** Enveloppe (crêtes normalisées 0..1) d'un pad, pour l'affichage du
+   *  waveform dans l'éditeur. `null` si le pad n'est pas chargé. */
+  getPeaks(note: number, buckets = 120): number[] | null {
+    const buf = this.buffers.get(note);
+    if (!buf || buckets <= 0) return null;
+    const data = buf.getChannelData(0);
+    const per = Math.max(1, Math.floor(data.length / buckets));
+    const out: number[] = [];
+    let max = 0;
+    for (let b = 0; b < buckets; b++) {
+      const start = b * per;
+      const end = Math.min(data.length, start + per);
+      let p = 0;
+      for (let i = start; i < end; i++) p = Math.max(p, Math.abs(data[i]));
+      out.push(p);
+      if (p > max) max = p;
+    }
+    return max > 1e-6 ? out.map(v => v / max) : out;
   }
 
   /** Horloge audio courante (s) — sert à programmer les déclenchements. */

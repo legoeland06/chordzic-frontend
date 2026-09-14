@@ -1192,9 +1192,15 @@ export default function DawView({
   const kitPlayerRef = useRef<KitTrackPlayer | null>(null);
   const kitPadsRef = useRef<Map<number, DrumSample>>(new Map());
 
-  /** Notes de percussion à jouer (piano rolls du DAW, canaux de percussion). */
+  /** Notes de percussion à jouer (piano rolls du DAW, canaux de percussion),
+   *  vélocités pondérées par le VOLUME DE PISTE (le fader agit en lecture). */
   const kitNotes = useMemo(
-    () => kitNotesFromPianoRolls(pianoNotes, drumChannelsOf(tracks)),
+    () =>
+      kitNotesFromPianoRolls(
+        pianoNotes,
+        drumChannelsOf(tracks),
+        Object.fromEntries(tracks.map(t => [t.channel, t.volume])),
+      ),
     [pianoNotes, tracks],
   );
 

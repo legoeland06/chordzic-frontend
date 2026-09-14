@@ -46,6 +46,17 @@ describe('kitPlayback — extraction des notes', () => {
     expect(kitNotesFromPianoRolls({}, [9])).toEqual([]);
     expect(kitNotesFromPianoRolls(undefined, [9])).toEqual([]);
   });
+
+  it('pondère les vélocités par le VOLUME DE PISTE (le fader agit)', () => {
+    const rolls = { 9: [note(0, 36, 100), note(1, 42, 64)] };
+    // Volume 127 → inchangé ; volume 64 → environ la moitié.
+    const plein = kitNotesFromPianoRolls(rolls, [9], { 9: 127 });
+    expect(plein.map(t => t.velocity)).toEqual([100, 64]);
+    const moitie = kitNotesFromPianoRolls(rolls, [9], { 9: 64 });
+    expect(moitie.map(t => t.velocity)).toEqual([50, 32]);
+    // Sans carte de volumes : 127 par défaut (comportement historique).
+    expect(kitNotesFromPianoRolls(rolls, [9]).map(t => t.velocity)).toEqual([100, 64]);
+  });
 });
 
 describe('kitPlayback — dueTriggers', () => {

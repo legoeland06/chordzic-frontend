@@ -38,11 +38,19 @@ const EPS = 1e-9;
 export function kitNotesFromPianoRolls(
   pianoNotes: Record<number, PianoNote[]> | null | undefined,
   drumChannels: number[],
+  /** Volume de piste (0-127) par canal — le FADER doit agir en lecture
+   *  navigateur (le sampler ne voit que les vélocités des notes). */
+  volumes?: Record<number, number>,
 ): KitTrigger[] {
   const out: KitTrigger[] = [];
   for (const ch of drumChannels) {
+    const vol = volumes?.[ch] ?? 127;
     for (const n of pianoNotes?.[ch] ?? []) {
-      out.push({ pitch: n.pitch, velocity: n.velocity, atBeat: n.startTime });
+      out.push({
+        pitch: n.pitch,
+        velocity: Math.max(0, Math.min(127, Math.round((n.velocity * vol) / 127))),
+        atBeat: n.startTime,
+      });
     }
   }
   out.sort((a, b) => a.atBeat - b.atBeat || a.pitch - b.pitch);

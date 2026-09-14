@@ -33,6 +33,7 @@ import {
 import { deleteKit, kitFileUrl, listKits, loadKit, saveKit, uploadKitSample } from '../lib/drumKitApi';
 import { DrumSampler } from '../lib/drumSampler';
 import { GM_DRUM_NAMES } from '../lib/drumNames';
+import PadWaveform from './PadWaveform';
 
 export interface DrumKitEditorProps {
   /** Kit actuellement assigné à la piste Drums (pré-sélectionné). */
@@ -228,6 +229,21 @@ export default function DrumKitEditor({ currentKit, onKitChange, onClose, onStat
   }, [kit.name, onKitChange, say]);
 
   const sel = useMemo(() => (selected === null ? null : sampleForNote(kit, selected) ?? null), [kit, selected]);
+
+  // ── Waveform du pad sélectionné (enveloppe + durée) ────────────────
+  const [peaks, setPeaks] = useState<number[] | null>(null);
+  const [durMs, setDurMs] = useState(0);
+  useEffect(() => {
+    if (selected === null) {
+      setPeaks(null);
+      setDurMs(0);
+      return;
+    }
+    const s = sampler();
+    const p = s?.getPeaks(selected) ?? null;
+    setPeaks(p);
+    setDurMs(s ? s.durationOf(selected) * 1000 : 0);
+  }, [selected, kit, sampler]);
 
   const patch = (p: Partial<Parameters<typeof updateSample>[2]>) => {
     if (selected === null) return;
@@ -434,6 +450,24 @@ export default function DrumKitEditor({ currentKit, onKitChange, onClose, onStat
             <p className="text-[11px] text-gray-500">
               Sélectionne un pad pour régler gain / panoramique / accordage / choke.
             </p>
+          )}
+
+          {/* Waveform du pad + LOCATOR de départ (façon sampler) */}
+          {sel && (
+            <div className="mt-2">
+              {peaks && peaks.length > 0 ? (
+                <PadWaveform
+                  peaks={peaks}
+                  durationMs={durMs}
+                  startMs={sel.startMs}
+                  onChange={ms => patch({ startMs: ms })}
+                />
+              ) : (
+                <p className="text-[11px] text-gray-500">
+                  Waveform disponible quand l’échantillon est chargé (clique ▶ Écouter d’abord).
+                </p>
+              )}
+            </div>
           )}
           {status && <p className="text-[11px] mt-2 text-gray-300">{status}</p>}
         </div>
