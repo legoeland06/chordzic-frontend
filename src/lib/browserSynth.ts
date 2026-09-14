@@ -657,6 +657,17 @@ export class BrowserSynth {
   }
 
   /** Retourne ou crée le AudioContext (et le resume si suspendu). */
+  /** Contexte audio de LECTURE (créé au besoin) — PARTAGÉ avec les autres
+   *  moteurs (ex. le sampler de batterie) pour garantir la MÊME sortie audio et
+   *  la MÊME horloge que le morceau joué (sinon un 2ᵉ contexte peut sortir sur
+   *  une autre sortie : « les notes partent mais on ne les entend pas »). */
+  ensureAudioContext(): AudioContext {
+    if (!this.audioCtx) this.audioCtx = new AudioContext();
+    const ctx = this.audioCtx as AudioContext & { resume?: () => Promise<void> };
+    if (ctx.state === 'suspended') void ctx.resume?.();
+    return this.audioCtx;
+  }
+
   private async getContext(): Promise<AudioContext> {
     if (!this.audioCtx) {
       this.audioCtx = new AudioContext();

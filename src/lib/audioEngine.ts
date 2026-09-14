@@ -481,6 +481,9 @@ export class AudioEngine {
   /** Position (secondes) et durée (secondes) de la lecture locale. */
   getPianoRollPosition(): number { return this.browserSynth.getPosition(); }
   getPianoRollDuration(): number { return this.browserSynth.getDuration(); }
+  /** Contexte audio PARTAGÉ de la lecture (créé au besoin) — à utiliser par les
+   *  autres moteurs (sampler de batterie) pour la même sortie et la même horloge. */
+  ensureAudioContext(): AudioContext { return this.browserSynth.ensureAudioContext(); }
   /** Position brute (sans modulo) : -1 si aucune source active. */
   getPianoRollPositionRaw(): number { return this.browserSynth.getPositionRaw(); }
 

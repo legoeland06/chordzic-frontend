@@ -1269,7 +1269,10 @@ export default function DawView({
     (async () => {
       try {
         if (!kitSamplerRef.current) {
-          const s = new DrumSampler(new AudioContext());
+          // ⚠️ MÊME contexte audio que la lecture (même sortie, même horloge) :
+          // un contexte séparé pouvait sortir sur une autre sortie audio →
+          // « les notes partent mais on ne les entend pas ».
+          const s = new DrumSampler(engine.ensureAudioContext());
           // Notifie les abonnés (éditeur) à chaque coup joué.
           s.onTrigger = (note: number) => { for (const cb of hitSubsRef.current) cb(note); };
           kitSamplerRef.current = s;
@@ -1280,10 +1283,6 @@ export default function DawView({
         kitPadsRef.current = new Map(kit.samples.map(s => [s.note, s]));
         await sampler.loadKit(kit, f => kitFileUrl(drumKit, f));
         if (cancelled) return;
-        // Le sampler est PRÊT : le navigateur joue le kit → on peut muter les
-        // percussions dans le rendu serveur (sinon doublon). Si aucun pad n'a
-        // pu être chargé, on laisse le SERVEUR jouer le kit (jamais de silence).
-        engine.setKitBrowserActive(sampler.loadedPads > 0);
         setKitBrowserReady(sampler.loadedPads > 0);
         if (!kitPlayerRef.current) {
           kitPlayerRef.current = new KitTrackPlayer((n, when) => {
@@ -1306,7 +1305,9 @@ export default function DawView({
     if (!drumKit) { setKitDiag(''); return; }
     const upd = () => {
       const s = kitSamplerRef.current;
-      setKitDiag(`${kitNotes.length} notes · ${kitBrowserReady ? 'prêt' : 'chargement…'} · audio ${s?.state ?? '—'}`);
+      const n = kitNotes.length;
+      const warn = n === 0 || s?.state !== 'running';
+      setKitDiag(`${n === 0 ? '⚠️ 0' : n} notes batterie · ${kitBrowserReady ? 'prêt' : 'chargement…'} · audio ${s?.state ?? '—'}${warn ? ' ⚠️' : ''}`);
     };
     upd();
     const id = window.setInterval(upd, 1000);
@@ -1315,6 +1316,15 @@ export default function DawView({
 
   // Fournit les notes au planificateur (le ticker du playhead les programme).
   useEffect(() => { kitPlayerRef.current?.setNotes(kitNotes); }, [kitNotes]);
+
+  // 🛡️ FILE DE SÉCURITÉ — le navigateur ne prend la batterie QUE s'il a
+  // réellement des coups à jouer (kit chargé ET notes présentes). Sinon le
+  // RENDU SERVEUR garde la batterie (kit mixé côté serveur) → **jamais de
+  // silence**, même si le piano roll batterie est vide ou en cours de
+  // pré-remplissage. Source unique de vérité pour `kitBrowserActive`.
+  useEffect(() => {
+    engine.setKitBrowserActive(kitBrowserReady && kitNotes.length > 0);
+  }, [engine, kitBrowserReady, kitNotes]);
   // Intervalle de boucle (locators) → moteur Web Audio : loopStart/loopEnd
   // des sources locales (mode « Dans le rendu ») + wrap de position.  // Grille EFFECTIVE (tempo MIDI µs arrondi, comme partout ailleurs) : le
   // WAV et le clic sont échantillonnés sur floor(60e6/tempo) µs/noire — une
@@ -2623,8 +2633,8 @@ const REC_COUNTDOWN_BEATS = 4;
           </button>
           {drumKit && (
             <span
-              className="text-[9px] font-mono text-gray-500 whitespace-nowrap"
-              title="Diagnostic du kit : notes de batterie chargées · état du sampler · état du contexte audio"
+              className={`text-[9px] font-mono whitespace-nowrap ${kitNotes.length === 0 ? 'text-amber-400' : 'text-gray-500'}`}
+              title="Diagnostic du kit : notes de batterie jouées au navigateur · état du sampler · état du contexte audio. Si les notes sont 0 ou l'audio non running, c'est le SERVEUR qui joue la batterie (aucun silence)."
             >
               {kitDiag}
             </span>
