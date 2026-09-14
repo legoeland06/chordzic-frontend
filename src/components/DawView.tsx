@@ -1255,7 +1255,7 @@ export default function DawView({
             const pad = kitPadsRef.current.get(n.pitch);
             // Volume MASTER appliqué aussi (le sampler reflète toute la chaîne).
             sampler.noteOn(n.pitch, pad, n.velocity / 127, when, masterVolRef.current / 127);
-          }, 0.25);
+          }, 0.4);
         }
       } catch {
         /* kit indisponible : on retombe sur le rendu serveur (non muté) */
@@ -1278,6 +1278,9 @@ export default function DawView({
     }
     const sampler = kitSamplerRef.current;
     const player = kitPlayerRef.current;
+    // ⚠️ Le kit peut être ENCORE en cours de chargement au premier ▶ Play :
+    // l'effet est alors rejoué dès que le sampler est prêt (dép. kitBrowserReady),
+    // sinon la batterie restait muette jusqu'à un changement de réglage.
     if (!sampler || !player) return;
     void sampler.resume(); // contexte audio (geste utilisateur = le ▶ Play)
     const spb = 60 / Math.max(40, tempo);
@@ -1298,7 +1301,7 @@ export default function DawView({
       player.tick(sec / spb, spb, sampler.currentTime, null);
     }, 25);
     return () => { clearInterval(id); sampler.stopAll(); };
-  }, [playState, drumKit, midiPlaying, tempo, loopOn, locL, locR, engine, kitNotes]);
+  }, [playState, drumKit, midiPlaying, kitBrowserReady, tempo, loopOn, locL, locR, engine, kitNotes]);
   // Intervalle de boucle (locators) → moteur Web Audio : loopStart/loopEnd
   // des sources locales (mode « Dans le rendu ») + wrap de position.  // Grille EFFECTIVE (tempo MIDI µs arrondi, comme partout ailleurs) : le
   // WAV et le clic sont échantillonnés sur floor(60e6/tempo) µs/noire — une
