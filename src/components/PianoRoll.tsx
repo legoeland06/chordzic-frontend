@@ -1870,6 +1870,19 @@ function PianoRoll({
               <Scan className="w-3 h-3" />
             </button>
           </div>
+          {/* Zoom horizontal (boutons) — dans la BARRE, donc disponible en
+              intégré AUSSI (l'en-tête est masqué en intégré : c'était la
+              régression du zoomIn des PianoRoll intégrés). */}
+          <div className="pr-sep" />
+          <div className="pr-group">
+            <button className={btn(false)} onClick={() => applyZoom(zoomRef.current / 1.25)} title="Zoom arrière">
+              −
+            </button>
+            <span className="text-[10px] text-gray-500 w-8 text-center">{Math.round(zoom * 100)}%</span>
+            <button className={btn(false)} onClick={() => applyZoom(zoomRef.current * 1.25)} title="Zoom avant">
+              +
+            </button>
+          </div>
           {onExpand && (
             <>
               <div className="pr-sep" />
@@ -1930,22 +1943,6 @@ function PianoRoll({
             )}
           </div>
           <div className="flex items-center gap-1.5">
-            {/* Zoom controls */}
-            <button
-              onClick={() => applyZoom(zoomRef.current / 1.25)}
-              className="px-3 py-2 sm:px-2 sm:py-1 text-sm sm:text-xs bg-gray-800 text-gray-400 rounded border border-gray-700 hover:bg-gray-700 active:bg-gray-600"
-              title="Zoom arrière"
-            >
-              −
-            </button>
-            <span className="text-[10px] text-gray-500 w-8 text-center">{Math.round(zoom * 100)}%</span>
-            <button
-              onClick={() => applyZoom(zoomRef.current * 1.25)}
-              className="px-3 py-2 sm:px-2 sm:py-1 text-sm sm:text-xs bg-gray-800 text-gray-400 rounded border border-gray-700 hover:bg-gray-700 active:bg-gray-600"
-              title="Zoom avant"
-            >
-              +
-            </button>
             {!embedded && (
             <button
               onClick={() => { stopPlayback(); onClose?.(); }}
