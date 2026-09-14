@@ -47,7 +47,7 @@ import type { SampleLoopCfg } from '../lib/browserSynth';
 import { backendUrl } from '../lib/chordUtils';
 import { getClickSig } from '../lib/clickPrefs';
 import { beatsPerBarOf } from '../lib/grilleDoc';
-import { wrapLoopPositionSec, locBeatToMes, locMesToBeat, computeStartBeats, laneTop } from '../lib/navPosition';
+import { wrapLoopPositionSec, locBeatToMes, locMesToBeat, computeStartBeats, laneTop, loopWindowSec } from '../lib/navPosition';
 import { parseRepeat } from '../types/chord';
 import type { ChordData } from '../types/chord';
 import { moveChord } from '../lib/grilleInput';
@@ -1171,22 +1171,18 @@ export default function DawView({
       const raw = engine.getPianoRollPositionRaw();
       const dur = engine.getPianoRollDuration();
       if (raw < 0 || dur <= 0) return;
-      // Intervalle de boucle (locators) : la tête wrappe dans [L, R[ — même
-      // comportement que la lecture serveur (mode séparé) et le loop Web
-      // Audio (mode « Dans le rendu »).
-      const loopStartSec = locR > locL ? (locL * 60) / Math.max(40, tempo) : 0;
-      const loopEndSec = locR > locL ? (locR * 60) / Math.max(40, tempo) : dur;
-      if (loopOn && loopEndSec > loopStartSec && raw >= loopEndSec - 0.05) {
-        const wrapped = wrapLoopPositionSec(raw, loopStartSec, loopEndSec);
+      // Intervalle de boucle EFFECTIF : la fin est BORNÉE à la durée réelle du
+      // morceau — un locator droit placé APRÈS la dernière mesure ne doit pas
+      // empêcher le wrap (sinon la tête ne boucle plus et tout se décale).
+      const win = loopOn
+        ? loopWindowSec(locL, locR, tempo, dur)
+        : { start: 0, end: dur, looping: false };
+      const endSec = win.looping ? win.end : dur;
+      if (raw >= endSec - 0.05) {
+        // Fin de boucle (wrap vers L) ou fin naturelle du buffer (Stop).
+        if (!win.looping) { doStopRef.current(); return; }
+        const wrapped = wrapLoopPositionSec(raw, win.start, win.end);
         const b = (wrapped * tempo) / 60;
-        setPlayheadPosition(b);
-        refreshLevels(b);
-        return;
-      }
-      if (raw >= dur - 0.05) {
-        // Fin naturelle du buffer (hors boucle)
-        if (!loopOn) { doStopRef.current(); return; }
-        const b = ((raw % dur) * tempo) / 60;
         setPlayheadPosition(b);
         refreshLevels(b);
         return;
@@ -1288,15 +1284,17 @@ export default function DawView({
     // ⚠️ La tête de lecture wrappe DÉJÀ dans [L, R[ (comme le ticker du
     // playhead) : le planificateur ne doit PAS re-mapper les notes (sinon une
     // note située AVANT L est replacée en fin de boucle et tout se décale).
-    const loopStartSec = locR > locL ? (locL * 60) / Math.max(40, tempo) : 0;
-    const loopEndSec = locR > locL ? (locR * 60) / Math.max(40, tempo) : 0;
+    // La fin de boucle est BORNÉE à la durée réelle (locator droit au-delà de
+    // la dernière mesure) — sinon la position ne wrappe jamais et la batterie
+    // se coupe en fin de morceau.
+    const win = loopOn
+      ? loopWindowSec(locL, locR, tempo, engine.getPianoRollDuration())
+      : { start: 0, end: 0, looping: false };
     player.start((engine.getPianoRollPositionRaw() * tempo) / 60);
     const id = setInterval(() => {
       const raw = engine.getPianoRollPositionRaw();
       if (raw < 0) return;
-      const sec = loopOn && loopEndSec > loopStartSec
-        ? wrapLoopPositionSec(raw, loopStartSec, loopEndSec)
-        : raw;
+      const sec = win.looping ? wrapLoopPositionSec(raw, win.start, win.end) : raw;
       player.tick(sec / spb, spb, sampler.currentTime, null);
     }, 25);
     return () => { clearInterval(id); sampler.stopAll(); };

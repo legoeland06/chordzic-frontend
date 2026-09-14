@@ -42,6 +42,31 @@ export function wrapLoopPositionSec(sec: number, loopStartSec: number, loopEndSe
   return loopStartSec + ((sec - loopStartSec) % len);
 }
 
+/**
+ * Fenêtre de boucle EFFECTIVE (secondes) à partir des locators L/R (en temps).
+ *
+ * ⚠️ La fin est BORNÉE à la durée réelle du morceau (`durSec`) : un locator
+ * droit placé APRÈS la dernière mesure (cas courant : caler R sur la fin) ne
+ * doit PAS empêcher le wrap — sinon la position de lecture continue de croître
+ * au-delà du buffer, la tête ne boucle plus, et pour la batterie jouée par le
+ * navigateur **toutes les notes passent derrière le curseur** → coupure/gap en
+ * fin de morceau.
+ *
+ * `looping` = false quand il n'y a pas d'intervalle valide (L ≥ R).
+ */
+export function loopWindowSec(
+  locL: number,
+  locR: number,
+  tempo: number,
+  durSec: number,
+): { start: number; end: number; looping: boolean } {
+  const dur = durSec > 0 ? durSec : 0;
+  if (!(locR > locL) || dur <= 0) return { start: 0, end: dur, looping: false };
+  const start = Math.max(0, (locL * 60) / Math.max(40, tempo));
+  const end = Math.min((locR * 60) / Math.max(40, tempo), dur);
+  return { start, end, looping: end > start + 1e-6 };
+}
+
 /** Position de départ de la lecture quand le repeat boucle [L, R[ :
  * - tête AU-DELÀ de R (ou égale) → retour au locator gauche (la lecture
  *   tomberait dans le vide) ;

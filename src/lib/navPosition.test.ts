@@ -6,6 +6,7 @@ import {
   estimatePositionSec,
   locBeatToMes,
   locMesToBeat,
+  loopWindowSec,
   navStartAtBeats,
   secondsFromBeats,
   wrapLoopPositionSec,
@@ -16,6 +17,35 @@ describe('navPosition — position de lecture mode Navig', () => {
     expect(estimatePositionSec(1000, 1000)).toBe(0);
     expect(estimatePositionSec(1000, 2500)).toBe(1.5);
     expect(estimatePositionSec(1000, 500)).toBe(0); // jamais négatif
+  });
+
+  describe('loopWindowSec — fenêtre de boucle bornée à la durée du morceau', () => {
+    it('locators dans le morceau : L/R convertis en secondes', () => {
+      // 120 BPM → 0,5 s par temps ; morceau de 20 s.
+      const w = loopWindowSec(4, 16, 120, 20);
+      expect(w.start).toBeCloseTo(2, 6);
+      expect(w.end).toBeCloseTo(8, 6);
+      expect(w.looping).toBe(true);
+    });
+
+    it('⚠️ locator droit APRÈS la dernière mesure : fin BORNÉE à la durée', () => {
+      // R = 64 temps = 32 s alors que le morceau fait 16 s : la boucle doit
+      // se replier sur la fin RÉELLE (sinon la tête ne wrappe jamais).
+      const w = loopWindowSec(0, 64, 120, 16);
+      expect(w.end).toBeCloseTo(16, 6);
+      expect(w.looping).toBe(true);
+    });
+
+    it('L ≥ R, ou durée inconnue : pas de boucle', () => {
+      expect(loopWindowSec(8, 8, 120, 20).looping).toBe(false);
+      expect(loopWindowSec(9, 4, 120, 20).looping).toBe(false);
+      expect(loopWindowSec(0, 16, 120, 0).looping).toBe(false);
+    });
+
+    it('R tombant pile sur L après Clamp → pas de boucle (fenêtre vide)', () => {
+      const w = loopWindowSec(30, 64, 120, 15); // L = 15 s = durée
+      expect(w.looping).toBe(false);
+    });
   });
 
   it('convertit beats ↔ secondes au tempo donné', () => {
