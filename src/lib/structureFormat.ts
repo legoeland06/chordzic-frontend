@@ -12,14 +12,47 @@
  *    existantes normalisées, ajoutées si absentes) ;
  *  - FERME explicitement les balises laissées ouvertes ;
  *  - sépare les blocs de premier niveau par une ligne vide ;
- *  - supprime les lignes vides superflues.
+ *  - supprime les lignes vides superflues ;
+ *  - recoupe les lignes d'accords trop longues : AU PLUS 8 ACCORDS PAR LIGNE
+ *    (règle Eric 14/09/2026) — les accords en trop passent à la ligne, à la
+ *    MÊME indentation, dans l'ordre.
  *
  * Le contenu musical (accords, texte) est préservé à l'identique.
  */
-import { isAnnotationWord } from '../types/chord';
+import { isAnnotationWord, isCommentLine } from '../types/chord';
 
 /** Une indentation par niveau d'imbrication. */
 const IND = '    ';
+
+/** Nombre MAXIMUM d'accords par ligne (règle Eric 14/09/2026). */
+export const MAX_CHORDS_PER_LINE = 8;
+
+/** Un token est-il un ACCORD ? Durée optionnelle « 4: », silence « _ »,
+ *  répétition « x8 », basse « /G », qualité quelconque (« m7 », « maj7 »…).
+ *  Un MOT de texte ne commence pas par A–G suivi d'une qualité → false.
+ *  (Test lexical pur : pas d'appel au parseur, donc pas de console.warn sur
+ *  les lignes de texte longues.) */
+const CHORD_TOKEN_RE = /^(?:\d+:)?(?:[A-G][#b]?[A-Za-z0-9()+#°ø/-]*|_)$/;
+
+function isChordToken(tok: string): boolean {
+  return CHORD_TOKEN_RE.test(tok);
+}
+
+/** Recoupe une ligne en lignes d'au plus MAX_CHORDS_PER_LINE accords.
+ *  Renvoyée telle quelle si elle est assez courte, si elle porte une balise
+ *  (« une ligne avec balise = contenu de section », jamais des accords) ou si
+ *  elle contient autre chose que des accords (texte, annotation ponctuelle). */
+function wrapChordLine(line: string): string[] {
+  if (line.includes('<') || isCommentLine(line)) return [line];
+  const tokens = line.split(/\s+/).filter(Boolean);
+  if (tokens.length <= MAX_CHORDS_PER_LINE) return [line];
+  if (!tokens.every(isChordToken)) return [line];
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i += MAX_CHORDS_PER_LINE) {
+    out.push(tokens.slice(i, i + MAX_CHORDS_PER_LINE).join(' '));
+  }
+  return out;
+}
 
 /** Réécrit le champ pour une meilleure lisibilité (contenu des balises décalé). */
 export function reorganizeStructure(input: string): string {
@@ -63,8 +96,9 @@ export function reorganizeStructure(input: string): string {
     if (open.length === 0 && toOpen.length > 0 && out.length > 0 && out[out.length - 1] !== '') {
       out.push('');
     }
-    // 3) La ligne (préservée telle quelle) à la profondeur courante.
-    out.push(`${indent()}${line}`);
+    // 3) La ligne (préservée telle quelle, sauf recoupe > 8 accords) à la
+    //    profondeur courante.
+    for (const l of wrapChordLine(line)) out.push(`${indent()}${l}`);
     // 4) Les OUVERTURES empilent APRÈS (lignes suivantes plus profondes).
     for (const n of toOpen) open.push(n);
   }

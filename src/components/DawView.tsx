@@ -2442,7 +2442,7 @@ const REC_COUNTDOWN_BEATS = 4;
                 window.setTimeout(() => setReorgMsg(''), 2500);
               }}
               className="px-2 py-0.5 rounded text-[11px] border border-gray-700 bg-gray-800/60 text-gray-300 hover:border-gray-500 hover:text-white transition-colors"
-              title="Reformater pour la lisibilité : indentation des imbrications + fermeture explicite des annotations encadrantes"
+              title="Reformater pour la lisibilité : indentation des imbrications, fermeture explicite des annotations encadrantes et au plus 8 accords par ligne"
             >
               🪄 Réorganiser la structure
             </button>

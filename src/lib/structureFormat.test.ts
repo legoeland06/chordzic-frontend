@@ -36,8 +36,7 @@ describe('reorganizeStructure', () => {
   });
 });
 
-describe('reorganizeStructure — lignes inline & normalisation', () => {
-  it('préserve les balises INLINE (<Titre>Ma chanson</Titre>)', () => {
+describe('reorganizeStructure — lignes inline & normalisation', () => {  it('préserve les balises INLINE (<Titre>Ma chanson</Titre>)', () => {
     expect(reorganizeStructure('<Titre>Ma chanson</Titre>\n1:C'))
       .toBe('<Titre>Ma chanson</Titre>\n1:C');
   });
@@ -46,5 +45,57 @@ describe('reorganizeStructure — lignes inline & normalisation', () => {
     const src = '<DRUMS ONLY>\n1:C\n  <SHOT>\n1:F\n</SHOT>\n1:G\n</DRUMS ONLY>';
     expect(reorganizeStructure(src))
       .toBe('<DRUMS ONLY>\n    1:C\n    <SHOT>\n        1:F\n    </SHOT>\n    1:G\n</DRUMS ONLY>');
+  });
+});
+
+describe('reorganizeStructure — AU PLUS 8 ACCORDS PAR LIGNE (règle 14/09/2026)', () => {
+  it('recoupe une ligne de 9 accords en 8 + 1', () => {
+    const src = '1:C 2:D 3:E 4:F 5:G 6:A 7:B 8:C 9:D';
+    expect(reorganizeStructure(src)).toBe('1:C 2:D 3:E 4:F 5:G 6:A 7:B 8:C\n9:D');
+  });
+
+  it('recoupe une ligne longue en plusieurs lignes de 8, ordre préservé', () => {
+    const chords = Array.from({ length: 17 }, (_, i) =>
+      ['1:C', '1:Am', '1:F', '1:G', '2:Bb', '1:Dm', '4:C', '1:_'][i % 8]);
+    const src = chords.join(' ');
+    const out = reorganizeStructure(src).split('\n');
+    expect(out).toHaveLength(3);
+    expect(out[0].split(' ')).toHaveLength(8);
+    expect(out[1].split(' ')).toHaveLength(8);
+    expect(out[2].split(' ')).toHaveLength(1);
+    // Ordre strictement conservé.
+    expect(out.join(' ').split(' ')).toEqual(chords);
+  });
+
+  it('exactement 8 accords → ligne inchangée (idempotent)', () => {
+    const src = '1:C 1:D 1:E 1:F 1:G 1:A 1:B 1:C';
+    expect(reorganizeStructure(src)).toBe(src);
+  });
+
+  it('conserve l’indentation des lignes recoupées dans une balise', () => {
+    const src = '<Couplet>\n1:C 1:D 1:E 1:F 1:G 1:A 1:B 1:C 1:D 1:E\n</Couplet>';
+    expect(reorganizeStructure(src))
+      .toBe('<Couplet>\n    1:C 1:D 1:E 1:F 1:G 1:A 1:B 1:C\n    1:D 1:E\n</Couplet>');
+  });
+
+  it('ne recoupe PAS une ligne de texte (> 8 mots non-accords)', () => {
+    const src = 'un deux trois quatre cinq six sept huit neuf dix';
+    expect(reorganizeStructure(src)).toBe(src);
+  });
+
+  it('ne recoupe PAS un commentaire (paroles **)', () => {
+    const src = '** un deux trois quatre cinq six sept huit neuf';
+    expect(reorganizeStructure(src)).toBe(src);
+  });
+
+  it('recoupe aussi les silences, répétitions et basses (tokens valides)', () => {
+    const src = '1:C 1:_ 1:G/B 2:Fm7x4 1:C 1:_ 1:G/B 2:Fm7x4 1:C';
+    expect(reorganizeStructure(src))
+      .toBe('1:C 1:_ 1:G/B 2:Fm7x4 1:C 1:_ 1:G/B 2:Fm7x4\n1:C');
+  });
+
+  it('idempotent : un texte déjà recoupé ne bouge plus', () => {
+    const src = '1:C 1:D 1:E 1:F 1:G 1:A 1:B 1:C\n1:D 1:E';
+    expect(reorganizeStructure(src)).toBe(src);
   });
 });

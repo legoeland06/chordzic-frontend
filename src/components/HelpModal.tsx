@@ -316,7 +316,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               Les balises de section (<code>&lt;Couplet&gt;</code>…) restent des sections ; les noms d'<b>annotations</b>
               (<code>DRUMS ONLY</code>, <code>NO DRUMS</code>, <code>SHOT</code>, <code>FILL</code>…) deviennent des plages.
               Les plages peuvent <b className="text-white">s'imbriquer</b> — en cas de conflit, la plus <b>interne</b> gagne.
-              Le bouton <b className="text-white">🪄 Réorganiser la structure</b> indente et ferme les plages pour la lisibilité.
+              Le bouton <b className="text-white">🪄 Réorganiser la structure</b> indente et ferme les plages pour la lisibilité, et recoupe les lignes d'accords trop longues (<b className="text-white">au plus 8 accords par ligne</b>).
             </p>
             <p>
               <b className="text-white">Insertion au curseur :</b> les accords insérés depuis le <b>LivePiano</b> ou le
