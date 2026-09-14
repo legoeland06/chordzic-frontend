@@ -203,3 +203,24 @@ describe('moveRange — déplace une plage [start, end[ avant la cible', () => {
     expect(moveRange(items, 2, 99, 0)).toBe(items);
   });
 });
+
+describe('Citations de sections et ÉDITION (drag/✕ sur les capsules)', () => {
+  const grille = (input: string) => parseGrille(input).chords;
+  it('une grille NON éditée garde ses citations', () => {
+    const prev = '<Couplet>\n4:C 4:G\n</Couplet>\n<Couplet/>';
+    const chords = grille(prev);
+    expect(chords).toHaveLength(4); // définition + citation développée
+    const out = structuredInputFromChords(prev, chords, chords);
+    expect(out).toBe(prev);
+  });
+
+  it('éditer la DÉFINITION : la citation est écrite en clair (contenus différents)', () => {
+    const prev = '<Couplet>\n4:C 4:G\n</Couplet>\n<Couplet/>';
+    const chords = grille(prev);
+    const next = chords.filter((_, i) => i !== 1); // supprime le G de la définition
+    const out = structuredInputFromChords(prev, chords, next);
+    expect(out).toBe('<Couplet>\n4:C\n</Couplet>\n<Couplet>\n4:C 4:G\n</Couplet>');
+    // Aucun accord n'est perdu ni dupliqué : 3 accords au total.
+    expect(grille(out).map(c => c.chiffrage)).toEqual(['C', 'C', 'G']);
+  });
+});

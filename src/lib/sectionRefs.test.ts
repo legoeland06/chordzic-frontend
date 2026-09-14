@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isAnnotationWord } from '../types/chord';
 import {
   citationTagOn,
+  collapseDuplicateSections,
   expandSectionCitations,
   isChordLine,
   sectionDefinitions,
@@ -119,5 +120,30 @@ describe('expandSectionCitations — citations de sections (14/09)', () => {
   it('expose les définitions (aide/UI)', () => {
     const defs = sectionDefinitions('<Couplet>\n    1:C 1:F\n</Couplet>', isAnnotationWord);
     expect(defs.get('couplet')).toEqual(['    1:C 1:F']);
+  });
+});
+
+describe('collapseDuplicateSections — retour à la forme citée (après édition)', () => {
+  it('une section identique à une précédente du même tag redevient <Tag/>', () => {
+    const grid = [
+      '<Couplet>', '    1:C 1:F', '</Couplet>',
+      '<Couplet>', '    1:C 1:F', '</Couplet>',
+      '<Refrain>', '    1:G', '</Refrain>',
+    ].join('\n');
+    expect(collapseDuplicateSections(grid, isAnnotationWord).split('\n')).toEqual([
+      '<Couplet>', '    1:C 1:F', '</Couplet>', '<Couplet/>',
+      '<Refrain>', '    1:G', '</Refrain>',
+    ]);
+  });
+
+  it('ne touche pas à des sections de contenus DIFFÉRENTS', () => {
+    const grid = '<Couplet>\n    1:C 1:F\n</Couplet>\n<Couplet>\n    1:C 1:G\n</Couplet>';
+    expect(collapseDuplicateSections(grid, isAnnotationWord)).toBe(grid);
+  });
+
+  it('est l’inverse de l’expansion (aller-retour stable)', () => {
+    const grid = '<Couplet>\n    1:C 1:F\n</Couplet>\n<Couplet/>\n<Couplet/>';
+    const expanded = expandSectionCitations(grid, isAnnotationWord);
+    expect(collapseDuplicateSections(expanded, isAnnotationWord)).toBe(grid);
   });
 });

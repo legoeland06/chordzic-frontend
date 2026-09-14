@@ -517,11 +517,16 @@ export function grilleGroups(input: string): GrilleChordGroup[] {
   const groups: GrilleChordGroup[] = [];
   let current: GrilleChordGroup | null = null;
   let accIdx = 0;
+  // CITATIONS de sections (`<Couplet/>`) : développées ICI AUSSI, sinon la
+  // ligne de citation n'étant pas reconnue comme balise, elle comptait comme
+  // un « accord » → les groupes par balise (et donc le design des capsules)
+  // étaient perdus, et les indices ne correspondaient plus à parseGrille.
+  const source = expandSectionCitations(input, isAnnotationWord);
   const flush = () => {
     if (current && current.indices.length > 0) groups.push(current);
     current = null;
   };
-  for (const rawLine of input.split('\n')) {
+  for (const rawLine of source.split('\n')) {
     const line = rawLine.trim();
     if (!line || isCommentLine(line)) continue;
     // Ligne avec balise(s) = ligne de STRUCTURE (jamais d'accords dessus).

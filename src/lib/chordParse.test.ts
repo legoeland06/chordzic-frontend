@@ -439,3 +439,21 @@ describe('Citations de sections — le parseur développe la DÉFINITION (14/09)
     expect(g.sections?.map(x => x.tag)).toEqual(['Couplet', 'Couplet']);
   });
 });
+
+describe('Capsules groupées par balise — avec une CITATION (14/09)', () => {
+  it('la ligne <Couplet/> ouvre bien un GROUPE (et n’est pas comptée comme accord)', () => {
+    const g = grilleGroups('<Couplet>\n1:C 1:F\n</Couplet>\n<Couplet/>');
+    expect(g.map(x => x.tag)).toEqual(['Couplet', 'Couplet']);
+    expect(g[0].indices).toEqual([0, 1]);
+    expect(g[1].indices).toEqual([2, 3]);
+  });
+
+  it('les indices des groupes correspondent aux accords de parseGrille', () => {
+    const input = '<Couplet>\n1:C 1:F\n</Couplet>\n<Refrain>\n1:G\n</Refrain>\n<Couplet/>';
+    const parsed = parseGrille(input, 120);
+    const groups = grilleGroups(input);
+    const flat = groups.flatMap(x => x.indices);
+    expect(flat).toEqual(parsed.chords.map((_, i) => i));
+    expect(groups.map(x => x.tag)).toEqual(['Couplet', 'Refrain', 'Couplet']);
+  });
+});

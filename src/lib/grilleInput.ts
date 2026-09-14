@@ -7,8 +7,9 @@
  * d'édition (balises <Couplet>…, commentaires **, lignes) quand la grille
  * (mode Live) réordonne/supprime/édite des accords.
  */
+import { collapseDuplicateSections, expandSectionCitations } from './sectionRefs';
 import type { ChordData } from '../types/chord';
-import { parseRepeat } from '../types/chord';
+import { isAnnotationWord, parseRepeat } from '../types/chord';
 
 /** Reconstruit la chaîne de saisie depuis les accords (ordre courant). */
 export function inputFromChords(chords: ChordData[]): string {
@@ -76,12 +77,16 @@ const tagBlockKey = (tag: string, occ: number) => `${tag}${BLOCK_SEP}${occ}`;
  *  une ligne de balise) — la reconstruction ne mélange donc jamais deux
  *  blocs de même tag (Couplet 1 ≠ Couplet 2). */
 export function inputSegments(input: string): InputSegment[] {
+  // Les CITATIONS de sections sont développées AVANT la segmentation : sans
+  // cela, une ligne `<Couplet/>` (non reconnue comme balise) serait comptée
+  // comme un accord → décalage d'indices et corruption à la réécriture.
+  const source = expandSectionCitations(input, isAnnotationWord);
   const segs: InputSegment[] = [];
   const occ = new Map<string, number>();
   let current: { block: string; tag: string | null } | null = null;
   let nullOcc = 0;
   let afterTag = false; // une ligne de balise vient de clore le contexte
-  for (const rawLine of input.split('\n')) {
+  for (const rawLine of source.split('\n')) {
     const line = rawLine.trim();
     if (!line) { segs.push({ kind: 'raw', text: rawLine }); continue; }
     // Ligne avec balise(s) : conservée telle quelle + suivi des sections.
@@ -194,5 +199,6 @@ export function structuredInputFromChords(
     console.warn('structuredInputFromChords : repli aplati (accords non replacés)');
     return inputFromChords(nextChords);
   }
-  return out.join('\n');
+  // Les sections redevenues IDENTIQUES à une autre du même tag redeviennent des CITATIONS (`<Tag/>`) : la forme condensée est préservée après un drag/✕.
+  return collapseDuplicateSections(out.join('\n'), isAnnotationWord);
 }

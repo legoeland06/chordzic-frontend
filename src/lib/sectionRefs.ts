@@ -164,3 +164,50 @@ export function expandSectionCitations(
   }
   return changed ? out.join('\n') : text;
 }
+
+/** Signature du contenu d'une section (lignes significatives, ordre compris). */
+function contentSignature(lines: string[]): string {
+  return lines.map(l => l.trim()).filter(l => l !== '').join('\u0001');
+}
+
+/**
+ * Rétablit les CITATIONS après une réécriture du champ : une section dont le
+ * contenu est IDENTIQUE à celui d'une section précédente de même tag est
+ * remplacée par `<Tag/>`. C'est l'inverse de `expandSectionCitations` (utilisé
+ * après un drag/✕ dans les capsules, qui réécrit la grille en clair).
+ * Ne touche à rien si aucune section n'est dupliquée.
+ */
+export function collapseDuplicateSections(
+  text: string,
+  isAnnotation: (n: string) => boolean = () => false,
+): string {
+  const lines = text.split('\n');
+  const blocks = scanBlocks(lines, isAnnotation);
+  const seen = new Map<string, string>(); // tag → signature
+  const out: string[] = [];
+  let i = 0;
+  let changed = false;
+  for (const b of blocks) {
+    // Lignes avant ce bloc (hors blocs) : recopiées telles quelles.
+    while (i < b.contentStart - 1 && i < lines.length) out.push(lines[i++]);
+    const content = lines.slice(b.contentStart, b.contentEnd);
+    if (!content.some(isChordLine)) {
+      // Bloc vide / balise inline : inchangé.
+      while (i <= b.endLine && i < lines.length) out.push(lines[i++]);
+      continue;
+    }
+    const key = b.tag.toLowerCase();
+    const sig = contentSignature(content);
+    if (seen.get(key) === sig) {
+      // Contenu déjà vu pour ce tag → CITATION.
+      out.push(`<${b.tag}/>`);
+      changed = true;
+    } else {
+      seen.set(key, sig);
+      while (i <= b.endLine && i < lines.length) out.push(lines[i++]);
+    }
+    i = b.endLine + 1;
+  }
+  while (i < lines.length) out.push(lines[i++]);
+  return changed ? out.join('\n') : text;
+}
