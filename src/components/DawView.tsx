@@ -18,6 +18,10 @@ import MidiLinkButton from './MidiLinkButton';
 import MpeMenu from './mpe/MpeMenu';
 import InstrumentPicker from './InstrumentPicker';
 import DrumKitEditor from './DrumKitEditor';
+import { DrumSampler } from '../lib/drumSampler';
+import { KitTrackPlayer, drumChannelsOf, kitNotesFromPianoRolls } from '../lib/kitPlayback';
+import { kitFileUrl, loadKit } from '../lib/drumKitApi';
+import type { DrumSample } from '../lib/drumKit';
 import ClickControl from './ClickControl';
 import LoopControl from './LoopControl';
 import PianoRoll from './PianoRoll';
@@ -1181,9 +1185,75 @@ export default function DawView({
     return () => clearInterval(id);
   }, [playState, engine, tempo, loopOn, refreshLevels, locL, locR]);
 
+  // ── 🥁 Kit de batterie perso : lecture par le NAVIGATEUR ───────────────
+  // Quand un kit est assigné, la piste batterie/percus est MUTÉE dans le
+  // rendu (engine) et jouée ici, en Web Audio, calée sur la tête de lecture.
+  const kitSamplerRef = useRef<DrumSampler | null>(null);
+  const kitPlayerRef = useRef<KitTrackPlayer | null>(null);
+  const kitPadsRef = useRef<Map<number, DrumSample>>(new Map());
+
+  /** Notes de percussion à jouer (piano rolls du DAW, canaux de percussion). */
+  const kitNotes = useMemo(
+    () => kitNotesFromPianoRolls(pianoNotes, drumChannelsOf(tracks)),
+    [pianoNotes, tracks],
+  );
+
+  // Charge le kit (mapping + échantillons décodés) quand il change.
+  useEffect(() => {
+    if (!drumKit) {
+      kitPlayerRef.current?.stop();
+      kitSamplerRef.current?.stopAll();
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        if (!kitSamplerRef.current) kitSamplerRef.current = new DrumSampler(new AudioContext());
+        const sampler = kitSamplerRef.current;
+        const kit = await loadKit(drumKit);
+        if (cancelled) return;
+        kitPadsRef.current = new Map(kit.samples.map(s => [s.note, s]));
+        await sampler.loadKit(kit, f => kitFileUrl(drumKit, f));
+        if (cancelled) return;
+        if (!kitPlayerRef.current) {
+          kitPlayerRef.current = new KitTrackPlayer((n, when) => {
+            const pad = kitPadsRef.current.get(n.pitch);
+            sampler.noteOn(n.pitch, pad, n.velocity / 127, when);
+          }, 0.25);
+        }
+      } catch {
+        /* kit indisponible : on retombe sur le rendu serveur (non muté) */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [drumKit]);
+
+  // Fournit les notes au planificateur.
+  useEffect(() => { kitPlayerRef.current?.setNotes(kitNotes); }, [kitNotes]);
+
+  // Ticker : programme les notes à venir pendant la lecture.
+  useEffect(() => {
+    if (playState !== 'playing' || !drumKit) {
+      kitPlayerRef.current?.stop();
+      kitSamplerRef.current?.stopAll();
+      return;
+    }
+    const sampler = kitSamplerRef.current;
+    const player = kitPlayerRef.current;
+    if (!sampler || !player) return;
+    const spb = 60 / Math.max(40, tempo);
+    const loop = locR > locL ? { start: locL, end: locR } : null;
+    player.start((engine.getPianoRollPositionRaw() * tempo) / 60);
+    const id = setInterval(() => {
+      const raw = engine.getPianoRollPositionRaw();
+      if (raw < 0) return;
+      player.tick((raw * tempo) / 60, spb, sampler.currentTime, loop);
+    }, 25);
+    return () => { clearInterval(id); sampler.stopAll(); };
+  }, [playState, drumKit, tempo, locL, locR, engine, kitNotes]);
+
   // Intervalle de boucle (locators) → moteur Web Audio : loopStart/loopEnd
-  // des sources locales (mode « Dans le rendu ») + wrap de position.
-  // Grille EFFECTIVE (tempo MIDI µs arrondi, comme partout ailleurs) : le
+  // des sources locales (mode « Dans le rendu ») + wrap de position.  // Grille EFFECTIVE (tempo MIDI µs arrondi, comme partout ailleurs) : le
   // WAV et le clic sont échantillonnés sur floor(60e6/tempo) µs/noire — une
   // conversion théorique 60/tempo décalerait le repeat [L, R[ de la grille
   // réelle (~26 µs/noire à 133 BPM) et la contrainte de boucle du sample

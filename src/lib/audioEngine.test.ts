@@ -138,8 +138,7 @@ describe('AudioEngine.playGrille — RÈGLE LOCATORS (repeat = [L, R[ uniquement
     vi.unstubAllGlobals();
   });
 
-  it('transmet le KIT DE BATTERIE perso (🥁) aux rendus', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true } as Response);
+  it('transmet le KIT DE BATTERIE perso (🥁) aux rendus', async () => {    const fetchMock = vi.fn().mockResolvedValue({ ok: true } as Response);
     vi.stubGlobal('fetch', fetchMock);
     const engine = new AudioEngine();
     expect(engine.getDrumKit()).toBeNull();
@@ -163,6 +162,35 @@ describe('AudioEngine.playGrille — RÈGLE LOCATORS (repeat = [L, R[ uniquement
     await engine.stop();
     await p.catch(() => {});
     await p2.catch(() => {});
+    vi.unstubAllGlobals();
+  });
+
+  it('kit assigné : les pistes de PERCUSSION sont MUTÉES dans le rendu (jouées par le navigateur)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(8) } as unknown as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const engine = new AudioEngine();
+    engine.browserAudio = true; // chemin navigateur (playGrille → /render-wav)
+    engine.setTrack(9, { volume: 90, mute: false });
+    engine.setTrack(0, { volume: 60, mute: false });
+
+    const grille = { titre: 'T', tempo: 120, chords: [parseChord('4:Cm7')] };
+    const renderCall = () =>
+      fetchMock.mock.calls.filter(([u]) => String(u).includes('/render-wav')).pop();
+
+    // Sans kit : la batterie n'est PAS mutée.
+    await engine.playGrille(grille, false).catch(() => {});
+    const sans = JSON.parse(String((renderCall() as [string, RequestInit])[1].body));
+    expect(sans.tracks.find((t: { channel: number }) => t.channel === 9).mute).toBe(false);
+
+    // Avec kit : la batterie est muette côté serveur (le sampler navigateur joue).
+    engine.setDrumKit('Mon Kit');
+    await engine.playGrille(grille, false).catch(() => {});
+    const avec = JSON.parse(String((renderCall() as [string, RequestInit])[1].body));
+    expect(avec.kit).toBe('Mon Kit');
+    expect(avec.tracks.find((t: { channel: number }) => t.channel === 9).mute).toBe(true);
+    expect(avec.tracks.find((t: { channel: number }) => t.channel === 0).mute).toBe(false);
+
+    await engine.stop().catch(() => {});
     vi.unstubAllGlobals();
   });
 });

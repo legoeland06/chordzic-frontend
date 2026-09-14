@@ -78,6 +78,11 @@ export class DrumSampler {
     return ok;
   }
 
+  /** Horloge audio courante (s) — sert à programmer les déclenchements. */
+  get currentTime(): number {
+    return this.ctx.currentTime;
+  }
+
   /** Le pad de cette note est-il chargé ? */
   has(note: number): boolean {
     return this.buffers.has(note);

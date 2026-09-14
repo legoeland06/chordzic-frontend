@@ -314,8 +314,13 @@ export class AudioEngine {
       await this.browserSynth.playGrille(grille, this.tempo, loop, {
         tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, kit: this.drumKit ?? undefined, walking: this.walking, sig: this.sig,
         master_vol: this.masterVol,
+        // 🥁 Kit perso assigné : les pistes de PERCUSSION sont jouées par le
+        // sampler NAVIGATEUR (voir kitPlayback.ts) → on les MUTE côté rendu
+        // pour éviter le doublon des drums GM. L'export, lui, garde le kit
+        // (mixé par le serveur).
         tracks: this.tracks.map(t => ({
-          channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
+          channel: t.channel, program: t.program, volume: t.volume,
+          mute: t.mute || (!!this.drumKit && (t.channel === 9 || !!t.drums)),
             drums: t.drums ?? false,
           effects: t.fx ?? FX_ZERO,
         })),

@@ -1,0 +1,127 @@
+/**
+ * Tests du déclenchement du kit par le navigateur (kitPlayback.ts) — logique pure.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import {
+  KitTrackPlayer,
+  drumChannelsOf,
+  dueTriggers,
+  kitNotesFromPianoRolls,
+  type KitTrigger,
+} from './kitPlayback';
+import type { PianoNote } from './pianoRollTypes';
+
+const note = (startTime: number, pitch: number, velocity = 100, duration = 0.25): PianoNote => ({
+  id: `${pitch}-${startTime}`,
+  startTime,
+  pitch,
+  duration,
+  velocity,
+});
+
+const trig = (atBeat: number, pitch = 36, velocity = 100): KitTrigger => ({ atBeat, pitch, velocity });
+
+describe('kitPlayback — extraction des notes', () => {
+  it('prend les notes des pistes de percussion, triées', () => {
+    const rolls = {
+      9: [note(2, 42), note(0, 36)],
+      1: [note(1, 60)],
+      0: [note(0, 64)], // piste mélodique → ignorée
+    };
+    const out = kitNotesFromPianoRolls(rolls, [9, 1]);
+    expect(out.map(t => [t.atBeat, t.pitch])).toEqual([[0, 36], [1, 60], [2, 42]]);
+  });
+
+  it('drumChannelsOf : canal 9 ET pistes `drums`', () => {
+    const tracks = [
+      { channel: 0 },
+      { channel: 9 },
+      { channel: 1, drums: true },
+      { channel: 2, drums: false },
+    ];
+    expect(drumChannelsOf(tracks)).toEqual([9, 1]);
+  });
+
+  it('accepte un piano roll absent', () => {
+    expect(kitNotesFromPianoRolls({}, [9])).toEqual([]);
+    expect(kitNotesFromPianoRolls(undefined, [9])).toEqual([]);
+  });
+});
+
+describe('kitPlayback — dueTriggers', () => {
+  it('sans boucle : notes de ]from, to]', () => {
+    const notes = [trig(0), trig(1), trig(2), trig(3)];
+    expect(dueTriggers(notes, -1, 1).map(t => t.atBeat)).toEqual([0, 1]);
+    expect(dueTriggers(notes, 1, 2).map(t => t.atBeat)).toEqual([2]);
+    expect(dueTriggers(notes, 2, 2)).toEqual([]);
+    expect(dueTriggers(notes, 3, 2)).toEqual([]);
+  });
+
+  it('en boucle : la plage se réfère à [start, end[ et se répète', () => {
+    // Boucle [4, 8[ contenant des notes aux temps 4, 5.5, 7.
+    const notes = [trig(4), trig(5.5), trig(7)];
+    // 1er tour : de 3,5 à 7,5 → 4 et 5.5 et 7
+    expect(dueTriggers(notes, 3.5, 7.5, { start: 4, end: 8 }).map(t => t.atBeat)).toEqual([4, 5.5, 7]);
+    // 2e tour : de 7,5 à 10,5 → 8 (=4+4), 9.5 (=5.5+4)
+    expect(dueTriggers(notes, 7.5, 10.5, { start: 4, end: 8 }).map(t => t.atBeat)).toEqual([8, 9.5]);
+  });
+
+  it('boucle vide (end <= start) → rien', () => {
+    expect(dueTriggers([trig(4)], 0, 16, { start: 8, end: 8 })).toEqual([]);
+  });
+});
+
+describe('kitPlayback — KitTrackPlayer', () => {
+  it('programme chaque note à son instant audio exact (celle du départ incluse)', () => {
+    const fired: Array<{ atBeat: number; when: number }> = [];
+    const p = new KitTrackPlayer((n, when) => fired.push({ atBeat: n.atBeat, when }), 0);
+    p.setNotes([trig(0), trig(1), trig(2)]);
+    p.start(0);
+    // 1er tick : la note du temps 0 part à audioNow (10 s).
+    expect(p.tick(0.5, 0.5, 10)).toBe(1);
+    p.tick(1.0, 0.5, 10.25); // temps 1 → 10,5 s
+    p.tick(1.5, 0.5, 10.5);
+    expect(p.tick(2.0, 0.5, 10.75)).toBe(1); // temps 2
+    expect(fired.map(f => f.when)).toEqual([10, 10.25, 10.75]);
+  });
+
+  it('ne rejoue pas deux fois la même note', () => {
+    const fired: number[] = [];
+    const p = new KitTrackPlayer(n => fired.push(n.atBeat), 0);
+    p.setNotes([trig(0.4)]);
+    p.start(0);
+    p.tick(0.5, 0.5, 0); // la note 0.4 est échue → 1 fois
+    p.tick(0.6, 0.5, 0.1);
+    p.tick(1.0, 0.5, 0.3);
+    expect(fired).toEqual([0.4]);
+  });
+
+  it('détecte le retour de boucle et rejoue les notes après le wrap', () => {
+    const fired: number[] = [];
+    const p = new KitTrackPlayer(n => fired.push(n.atBeat), 0);
+    p.setNotes([trig(1)]);
+    p.start(0);
+    p.tick(2, 0.5, 0);   // passe le temps 1 → joue
+    expect(fired).toEqual([1]);
+    p.tick(1, 0.5, 1);   // retour de boucle (position arrière → reset)
+    p.tick(1.2, 0.5, 1.1);
+    expect(fired).toEqual([1, 1]); // la note du temps 1 repart au nouveau tour
+  });
+
+  it('stop : plus rien ne part', () => {
+    const trigger = vi.fn();
+    const p = new KitTrackPlayer(trigger, 0);
+    p.setNotes([trig(1)]);
+    p.start(0);
+    p.stop();
+    expect(p.tick(2, 0.5, 0)).toBe(0);
+    expect(trigger).not.toHaveBeenCalled();
+  });
+
+  it('sans notes : ne programme rien', () => {
+    const p = new KitTrackPlayer(vi.fn(), 0);
+    p.start(0);
+    expect(p.tick(10, 0.5, 0)).toBe(0);
+    expect(p.noteCount).toBe(0);
+  });
+});
