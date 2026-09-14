@@ -9,7 +9,7 @@
  * Le `AudioContext` et le résolveur d'URL sont INJECTÉS → testable sans
  * navigateur. La v1 lit côté navigateur ; le rendu serveur viendra ensuite.
  */
-import { DrumKit, DrumSample, playbackRateFor } from './drumKit';
+import { DrumKit, DrumSample, playbackRateFor, velocityGain } from './drumKit';
 
 /** Voix en cours de lecture (un pad peut se superposer). */
 interface Voice {
@@ -37,6 +37,18 @@ const DEFAULT_CHAIN: ChainFactory = (ctx, gainValue, pan) => {
   }
   return { gain, input: gain };
 };
+
+/** Copie INVERSÉE d'un AudioBuffer (reverse) — Web Audio n'a pas de lecture
+ *  inversée native : on retourne les échantillons à la construction. */
+function reversedBuffer(ctx: AudioContext, buf: AudioBuffer): AudioBuffer {
+  const out = ctx.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const src = buf.getChannelData(c);
+    const dst = out.getChannelData(c);
+    for (let i = 0; i < src.length; i++) dst[i] = src[src.length - 1 - i];
+  }
+  return out;
+}
 
 export class DrumSampler {
   private buffers = new Map<number, AudioBuffer>();
@@ -68,7 +80,8 @@ export class DrumSampler {
         const resp = await fetch(urlFor(s.file));
         if (!resp.ok) continue;
         const arr = await resp.arrayBuffer();
-        const buf = await this.ctx.decodeAudioData(arr);
+        let buf = await this.ctx.decodeAudioData(arr);
+        if (s.reverse) buf = reversedBuffer(this.ctx, buf);
         this.buffers.set(s.note, buf);
         ok++;
       } catch {
@@ -104,8 +117,9 @@ export class DrumSampler {
     src.buffer = buffer;
     src.playbackRate.value = playbackRateFor(sample.tune);
     if (sample.loop) src.loop = true;
+    // Niveau : vélocité pondérée par la SENSIBILITÉ du pad (velSens), × gain.
     const vel = Math.max(0, Math.min(1, velocity));
-    const { gain, input } = this.chain(ctx, vel * sample.gain, sample.pan);
+    const { gain, input } = this.chain(ctx, velocityGain(vel, sample.velSens ?? 1) * sample.gain, sample.pan);
     input.connect(ctx.destination);
     src.connect(gain);
 
@@ -114,7 +128,9 @@ export class DrumSampler {
       this.voices = this.voices.filter(v => v !== voice);
     };
     this.voices.push(voice);
-    src.start(t);
+    // DÉPART dans l'échantillon (ms) → offset de lecture.
+    const offset = Math.max(0, (sample.startMs ?? 0) / 1000);
+    src.start(t, Math.min(offset, Math.max(0, buffer.duration - 0.001)));
     return true;
   }
 

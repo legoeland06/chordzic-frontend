@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, Upload, Trash2, Save, Play, FileAudio } from 'lucide-react';
 import {
+  CHOKE_GROUPS,
   DEFAULT_PAD,
   KIT_ALLOWED_EXTS,
   KIT_MAX_BYTES,
@@ -44,6 +45,15 @@ export interface DrumKitEditorProps {
 
 /** Nom lisible d'une percussion GM. */
 const padLabel = (note: number) => GM_DRUM_NAMES[note] ?? `Note ${note}`;
+
+/** Bulles d'aide des réglages de pad. */
+const PAD_HELP: Record<string, string> = {
+  gain: 'Niveau du pad (× le volume de la piste)',
+  pan: 'Position stéréo',
+  tune: 'Accordage (demi-tons)',
+  velSens: 'Sensibilité à la vélocité : 0 = toujours à plein niveau, 1 = nuancé comme tu joues',
+  startMs: 'Départ dans l’échantillon (ms) — saute l’attaque',
+};
 
 /** Dossier/nom de kit validé côté client (miroir du serveur). */
 function validKitName(name: string): boolean {
@@ -140,6 +150,9 @@ export default function DrumKitEditor({ currentKit, onKitChange, onClose, onStat
             tune: existing?.tune ?? DEFAULT_PAD.tune,
             loop: existing?.loop ?? false,
             choke: existing?.choke ?? DEFAULT_PAD.choke,
+            velSens: existing?.velSens ?? DEFAULT_PAD.velSens,
+            startMs: existing?.startMs ?? DEFAULT_PAD.startMs,
+            reverse: existing?.reverse ?? DEFAULT_PAD.reverse,
           };
           return withSample(k, s);
         });
@@ -357,8 +370,10 @@ export default function DrumKitEditor({ currentKit, onKitChange, onClose, onStat
                 ['Gain', 'gain', 0, 2, 0.01],
                 ['Pan', 'pan', -1, 1, 0.01],
                 ['Tune', 'tune', -12, 12, 1],
+                ['Vélocité', 'velSens', 0, 1, 0.05],
+                ['Départ', 'startMs', 0, 500, 1],
               ] as const).map(([label, key, min, max, step]) => (
-                <label key={key} className="flex items-center gap-1 text-[11px] text-gray-400">
+                <label key={key} className="flex items-center gap-1 text-[11px] text-gray-400" title={PAD_HELP[key]}>
                   {label}
                   <input
                     type="range"
@@ -372,17 +387,25 @@ export default function DrumKitEditor({ currentKit, onKitChange, onClose, onStat
                   <span className="text-gray-300 w-10 text-right">{(sel[key] as number).toFixed(2)}</span>
                 </label>
               ))}
-              <label className="flex items-center gap-1 text-[11px] text-gray-400">
+              <label className="flex items-center gap-1 text-[11px] text-gray-400" title="Un pad du même groupe coupe les autres">
                 Choke
-                <input
+                <select
                   value={sel.choke ?? ''}
-                  onChange={e => patch({ choke: e.target.value.trim() || null })}
-                  placeholder="—"
-                  className="w-16 px-1 py-0.5 rounded bg-gray-800 border border-gray-700 text-gray-200 text-[11px]"
-                  title="Un pad du même groupe coupe les autres (ex. hh)"
-                />
+                  onChange={e => patch({ choke: e.target.value || null })}
+                  className="px-1 py-0.5 rounded bg-gray-800 border border-gray-700 text-gray-200 text-[11px]"
+                >
+                  {CHOKE_GROUPS.map(g => (
+                    <option key={g.value} value={g.value}>{g.label}</option>
+                  ))}
+                  {sel.choke && !CHOKE_GROUPS.some(g => g.value === sel.choke) && (
+                    <option value={sel.choke}>{sel.choke} (perso)</option>
+                  )}
+                </select>
               </label>
-              <label className="flex items-center gap-1 text-[11px] text-gray-400">
+              <label className="flex items-center gap-1 text-[11px] text-gray-400" title={`Partir après le début : ${sel.startMs} ms`}>
+                {sel.startMs} ms
+              </label>
+              <label className="flex items-center gap-1 text-[11px] text-gray-400" title="Boucle le sample">
                 <input
                   type="checkbox"
                   checked={!!sel.loop}
@@ -390,6 +413,15 @@ export default function DrumKitEditor({ currentKit, onKitChange, onClose, onStat
                   className="accent-sky-500"
                 />
                 Boucle
+              </label>
+              <label className="flex items-center gap-1 text-[11px] text-gray-400" title="Joue le sample à l'envers">
+                <input
+                  type="checkbox"
+                  checked={!!sel.reverse}
+                  onChange={e => patch({ reverse: e.target.checked })}
+                  className="accent-sky-500"
+                />
+                Inversé
               </label>
               <button
                 onClick={() => void audition(sel.note)}

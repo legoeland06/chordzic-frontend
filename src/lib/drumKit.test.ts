@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  CHOKE_GROUPS,
   DEFAULT_PAD,
   KIT_ALLOWED_EXTS,
   KIT_PAD_GROUPS,
@@ -17,6 +18,7 @@ import {
   playbackRateFor,
   sampleForNote,
   updateSample,
+  velocityGain,
   withSample,
   withoutSample,
   type DrumKit,
@@ -71,6 +73,30 @@ describe('drumKit — parseSample', () => {
 
   it('choke: "" → null explicite (pas de choke)', () => {
     expect(parseSample({ note: 42, file: 'a.wav', choke: '' })!.choke).toBeNull();
+  });
+
+  it('réglages avancés : défauts + bornes (velSens, startMs, reverse)', () => {
+    const def = parseSample({ note: 36, file: 'k.wav' })!;
+    expect(def.velSens).toBe(1);
+    expect(def.startMs).toBe(0);
+    expect(def.reverse).toBe(false);
+    const p = parseSample({ note: 36, file: 'k.wav', velSens: 5, startMs: -20, reverse: true })!;
+    expect(p.velSens).toBe(1);   // borné
+    expect(p.startMs).toBe(0);   // borné
+    expect(p.reverse).toBe(true);
+  });
+
+  it('velocityGain : sensibilité 0 = plein niveau, 1 = proportionnel', () => {
+    expect(velocityGain(0.25, 0)).toBe(1);
+    expect(velocityGain(1, 0)).toBe(1);
+    expect(velocityGain(0.25, 1)).toBeCloseTo(0.25, 6);
+    expect(velocityGain(0.5, 0.5)).toBeCloseTo(0.75, 6);
+    expect(velocityGain(2, 1)).toBe(1); // borné
+  });
+
+  it('CHOKE_GROUPS propose « aucun » + les familles', () => {
+    expect(CHOKE_GROUPS[0].value).toBe('');
+    expect(CHOKE_GROUPS.map(g => g.value)).toContain('hh');
   });
 
   it('rejette les entrées invalides', () => {

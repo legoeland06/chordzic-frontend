@@ -50,7 +50,7 @@ describe('drumKitApi', () => {
       seen = { url, init };
       return json({ ok: true });
     });
-    await saveKit({ name: 'Mon Kit', samples: [{ note: 38, file: 's.wav', gain: 1, pan: 0, tune: 0 }] });
+    await saveKit({ name: 'Mon Kit', samples: [{ note: 38, file: 's.wav', gain: 1, pan: 0, tune: 0, velSens: 1, startMs: 0 }] });
     expect(seen!.url).toContain('/kit/Mon%20Kit');
     expect(seen!.init!.method).toBe('POST');
     expect(JSON.parse(String(seen!.init!.body))).toMatchObject({ name: 'Mon Kit' });

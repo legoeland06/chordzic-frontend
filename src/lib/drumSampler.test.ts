@@ -15,6 +15,7 @@ interface FakeVoice {
   loop: boolean;
   onended: (() => void) | null;
   started: number[];
+  startOffset: number;
   stopped: number;
 }
 
@@ -31,10 +32,14 @@ function makeCtx() {
         loop: false,
         onended: null,
         started: [],
+        startOffset: 0,
         stopped: 0,
       };
       (v as unknown as { connect: () => void }).connect = () => {};
-      (v as unknown as { start: (t: number) => void }).start = (t: number) => v.started.push(t);
+      (v as unknown as { start: (t: number, off?: number) => void }).start = (t: number, off?: number) => {
+        v.started.push(t);
+        v.startOffset = off ?? 0;
+      };
       (v as unknown as { stop: () => void }).stop = () => {
         v.stopped++;
         v.onended?.();
@@ -47,7 +52,14 @@ function makeCtx() {
       return g;
     },
     createStereoPanner: () => ({ pan: { value: 0 }, connect: () => {} }),
-    decodeAudioData: async () => ({ duration: 0.5 }),
+    decodeAudioData: async () => ({ duration: 0.5, length: 100, numberOfChannels: 1, sampleRate: 44100, getChannelData: () => new Float32Array(100) }),
+    createBuffer: (_c: number, len: number, sr: number) => ({
+      numberOfChannels: 1,
+      length: len,
+      sampleRate: sr,
+      duration: len / sr,
+      getChannelData: () => new Float32Array(len),
+    }),
   };
   return { ctx: ctx as unknown as AudioContext, voices };
 }
@@ -70,6 +82,8 @@ const pad = (note: number, over: Partial<DrumSample> = {}): DrumSample => ({
   pan: 0,
   tune: 0,
   choke: null,
+  velSens: 1,
+  startMs: 0,
   ...over,
 });
 
@@ -163,6 +177,36 @@ describe('DrumSampler — déclenchement', () => {
     s.noteOn(36, pad(36));
     s.noteOn(36, pad(36));
     expect(s.activeVoices).toBe(2);
+  });
+
+  it('velSens 0 : le niveau ne dépend plus de la vélocité', async () => {
+    mockAudioFetch(true);
+    const { ctx } = makeCtx();
+    const rec = chainRecorder();
+    const s = new DrumSampler(ctx, rec.chain);
+    await s.loadKit(KIT, f => f);
+    s.noteOn(36, pad(36, { velSens: 0 }), 0.2);
+    expect(rec.calls[0].gain).toBeCloseTo(1, 6); // plein niveau malgré 0.2
+    s.noteOn(36, pad(36, { velSens: 1 }), 0.2);
+    expect(rec.calls[1].gain).toBeCloseTo(0.2, 6);
+  });
+
+  it('startMs : démarre l’échantillon avec un décalage (offset)', async () => {
+    mockAudioFetch(true);
+    const { ctx, voices } = makeCtx();
+    const s = new DrumSampler(ctx);
+    await s.loadKit(KIT, f => f);
+    s.noteOn(36, pad(36, { startMs: 120 }));
+    expect(voices[0].startOffset).toBeCloseTo(0.12, 6);
+  });
+
+  it('reverse : le sample est reconstruit à l’envers (createBuffer)', async () => {
+    mockAudioFetch(true);
+    const { ctx } = makeCtx();
+    const s = new DrumSampler(ctx);
+    // Le kit contient un pad inversé → chargement OK (buffer retourné).
+    expect(await s.loadKit({ name: 'K', samples: [pad(36, { reverse: true })] }, f => f)).toBe(1);
+    expect(s.has(36)).toBe(true);
   });
 
   it('noteOff et stopAll coupent les voix', async () => {
