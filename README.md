@@ -224,13 +224,13 @@ liens en courbes de Bézier, zoom/pan interpolés).
   Play reste accessible en manipulant les pistes ; le reste des réglages
   (clic & boucles, fichiers…) défile normalement sous la barre
 
-![Grille d'accords en vue 🎼 Live](screenshots/grille_accords_texte_modeLive.png)
+![Grille d'accords en vue 🎼 Live](screenshots/grille_accords_texte_vueLive.png)
 *Grille d'accords en saisie texte (vue 🎼 Live)*
 
-![Vue piste dans la vue DAW](screenshots/trackView_modeNavig.png)
+![Vue piste dans la vue DAW](screenshots/trackView_vueDAW.png)
 *Vue d'une piste (vue DAW)*
 
-![Table de mixage (vue DAW)](screenshots/controlPanel_tableMixage_modeNavig.png)
+![Table de mixage (vue DAW)](screenshots/controlPanel_tableMixage_vueDAW.png)
 *Table de mixage (vue 🎚 Mixer du panneau supérieur)*
 
 ![Panneau des pistes (vue DAW)](screenshots/trackPanel.png)

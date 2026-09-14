@@ -183,7 +183,7 @@ arrangement complet) ; sortez du nœud pour arrêter.
 - **Rendu + lecture** : ▶ Play = rendu WAV interne (FluidSynth) lu par le
   navigateur ; ▶ MIDI = toutes les pistes sur le port choisi (Roland).
 
-![Table de mixage (vue DAW)](screenshots/controlPanel_tableMixage_modeNavig.png)
+![Table de mixage (vue DAW)](screenshots/controlPanel_tableMixage_vueDAW.png)
 
 ### Pistes audio (enregistrement de l'instrument)
 
