@@ -423,3 +423,19 @@ describe('** GIMIC — annotation de figure de piano (14/09)', () => {
     expect(g.structure).toEqual([{ beat: 8, mark: 'GIMIC', end_beat: 16, depth: 0 }]);
   });
 });
+
+describe('Citations de sections — le parseur développe la DÉFINITION (14/09)', () => {
+  it('les accords de la citation apparaissent dans la grille', () => {
+    const g = parseGrille('<Couplet>\n1:C 1:F\n</Couplet>\n<Couplet/>', 120);
+    expect(g.chords.map(c => c.chiffrage)).toEqual(['C', 'F', 'C', 'F']);
+    expect(g.chords[3].time).toBe(1); // « 1:C » = ronde = 1 mesure
+  });
+
+  it('la position des balises reste cohérente (lecture/export)', () => {
+    const g = parseGrille('<Couplet>\n1:C 1:F\n</Couplet>\n<Couplet/>', 120);
+    // 4 accords d'une mesure chacun → 4 rondes cumulées.
+    expect(g.chords.reduce((a, c) => a + c.time, 0)).toBe(4);
+    // L'expansion se voit dans la STRUCTURE aussi (2 occurrences de Couplet).
+    expect(g.sections?.map(x => x.tag)).toEqual(['Couplet', 'Couplet']);
+  });
+});

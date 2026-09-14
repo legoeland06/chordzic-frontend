@@ -10,6 +10,7 @@
  * Le format d'entrée : `<durée en temps>:<Fondamentale><Qualité>[/<Basse alternative>]`
  */
 
+import { expandSectionCitations } from '../lib/sectionRefs';
 import type { PianoNote } from '../lib/pianoRollTypes';
 
 // ─── Types ──────────────────────────────────────────────────────────────
@@ -384,6 +385,11 @@ function resolveQuality(q: string): number[] {
  */
 export function parseGrille(input: string, tempo: number = 120): GrilleData {
   if (!input.trim()) throw new Error('Grille vide');
+  // CITATIONS de sections (`<Couplet>` écrit seul) : développées AVANT le
+  // parsing → la grille, les capsules, la lecture et le PDF voient le contenu
+  // réel, et modifier la DÉFINITION se répercute partout. Aucun changement si
+  // aucun tag n'a de définition (grilles existantes intactes).
+  const source = expandSectionCitations(input, isAnnotationWord);
   const chords: ChordData[] = [];
   const sections: GrilleSection[] = [];
   const comments: string[] = [];
@@ -395,7 +401,7 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
   let beat = 0;
   let current: GrilleSection | null = null;
 
-  for (const rawLine of input.split('\n')) {
+  for (const rawLine of source.split('\n')) {
     const line = rawLine.trim();
     if (!line) continue;
 
