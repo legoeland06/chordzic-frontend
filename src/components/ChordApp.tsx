@@ -441,6 +441,9 @@ export default function ChordApp() {
   /** KIT DE BATTERIE PERSO (🥁) assigné à la piste Drums (canal 9) — nom de
    *  kit côté serveur. Édité par DrumKitEditor (v1 : import/mapping/écoute). */
   const [drumKit, setDrumKit] = useState<string | null>(null);
+  /** Révision du kit : incrémentée à chaque SAUVEGARDE → force le sampler
+   *  navigateur à recharger le mapping (niveaux des pads pris en compte). */
+  const [drumKitRev, setDrumKitRev] = useState(0);
   /** Modal « accord en cours » masqué par l'utilisateur (✕) — réapparaît au
    *  prochain démarrage de lecture. */
   const [nowModalClosed, setNowModalClosed] = useState(false);
@@ -2017,7 +2020,8 @@ export default function ChordApp() {
             reggaeVars={reggaeVars}
             onReggaeVarsChange={setReggaeVars}
             drumKit={drumKit}
-            onDrumKitChange={setDrumKit}
+            drumKitRev={drumKitRev}
+            onDrumKitChange={(n) => { setDrumKit(n); setDrumKitRev(r => r + 1); }}
             chords={chords} highlighted={highlighted} dragIdx={dragIdx}
             onClickChord={(c, beats) => { setSelectedChord(c); setSelectedPreviewBeats(beats); }}
             onDragStart={handleDragStart} onDragOver={handleDragOver}

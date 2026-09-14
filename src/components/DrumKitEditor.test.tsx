@@ -140,8 +140,7 @@ describe('DrumKitEditor', () => {
     expect(c.textContent).toContain('Format non supporté');
   });
 
-  it('« Sauvegarder » POSTe le mapping et prévient le parent', async () => {
-    const onKitChange = vi.fn();
+  it('« Sauvegarder » POSTe le mapping et prévient le parent', async () => {    const onKitChange = vi.fn();
     const c = mount({ currentKit: 'Rock', onKitChange });
     await settle();
     const btn = [...c.querySelectorAll('button')].find(b => (b.title ?? '').includes('Sauvegarder le kit'))!;
@@ -150,5 +149,28 @@ describe('DrumKitEditor', () => {
     const save = calls.find(x => x.method === 'POST' && /\/kit\/Rock$/.test(x.url));
     expect(save).toBeTruthy();
     expect(onKitChange).toHaveBeenCalledWith('Rock');
+  });
+
+  it('les NIVEAUX de pad édités sont bien ENREGISTRÉS dans le kit', async () => {
+    const c = mount({ currentKit: 'Rock' });
+    await settle();
+    // Sélectionne un pad mappé (kik) puis règle son gain.
+    const pad = [...c.querySelectorAll('div')].find(d => (d.getAttribute('title') ?? '').includes('kick.wav'))!;
+    act(() => { (pad as HTMLElement).click(); });
+    await settle();
+    const gain = [...c.querySelectorAll('input[type="range"]')][0] as HTMLInputElement;
+    expect(gain).toBeTruthy();
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(gain, '0.33');
+      gain.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await settle();
+    const btn = [...c.querySelectorAll('button')].find(b => (b.title ?? '').includes('Sauvegarder le kit'))!;
+    await act(async () => { (btn as HTMLButtonElement).click(); });
+    await settle();
+    const save = calls.find(x => x.method === 'POST' && /\/kit\/Rock$/.test(x.url))!;
+    const body = JSON.parse(String(save.body)) as { samples: Array<{ note: number; gain: number }> };
+    expect(body.samples.find(s => s.note === 36)!.gain).toBeCloseTo(0.33, 6);
   });
 });

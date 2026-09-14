@@ -114,13 +114,22 @@ export default function DrumKitEditor({ currentKit, onKitChange, onClose, onStat
     return samplerRef.current;
   }, []);
 
-  /** (Re)charge les pads du kit courant dans le lecteur. */
+  /** (Re)charge les pads du kit courant dans le lecteur. Stable (lit le kit
+   *  via une ref) pour ne PAS re-décoder à chaque mouvement de slider. */
+  const kitRef = useRef(kit);
+  kitRef.current = kit;
   const reloadSampler = useCallback(async () => {
     const s = sampler();
-    if (s) await s.loadKit(kit, f => kitFileUrl(kit.name, f));
-  }, [kit, sampler]);
+    if (s) await s.loadKit(kitRef.current, f => kitFileUrl(kitRef.current.name, f));
+  }, [sampler]);
 
-  useEffect(() => { void reloadSampler(); }, [reloadSampler]);
+  // Recharge les ÉCHANTILLONS seulement quand la liste des fichiers change
+  // (ajout/retrait/reverse) — pas à chaque réglage de gain/pan/tune.
+  const filesSig = useMemo(
+    () => kit.samples.map(s => `${s.note}:${s.file}:${s.reverse ? 'r' : ''}`).join('|'),
+    [kit.samples],
+  );
+  useEffect(() => { void reloadSampler(); }, [filesSig, kit.name, reloadSampler]);
 
   // ── Import d'un fichier (drag & drop ou sélecteur) ─────────────────────
   const importFile = useCallback(

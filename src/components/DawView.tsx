@@ -271,6 +271,9 @@ interface DawViewProps {
   onGridInsert?: (chord: { label: string }) => void;
   /** Kit de batterie perso (🥁) assigné à la piste Drums (canal 9). */
   drumKit?: string | null;
+  /** Révision du kit (incrémentée à chaque sauvegarde) — force le rechargement
+   *  du mapping/des échantillons par le sampler navigateur. */
+  drumKitRev?: number;
   /** Change le kit de batterie perso (null = aucun). */
   onDrumKitChange?: (name: string | null) => void;
   /** Vrai pendant le bounce (le bouton est désactivé). */
@@ -715,7 +718,7 @@ export default function DawView({
   renderInstruments, onRenderInstrumentsChange,
   live, onLiveChange, liveBusy = false, liveError = null,
   onPreviewChord, onPreviewStopChord, onGridInsert,
-  drumKit, onDrumKitChange,
+  drumKit, onDrumKitChange, drumKitRev = 0,
 }: DawViewProps) {
   // ── Transport local (Play/Pause/Stop/Begin + tête de lecture) ──
   type PlayState = 'idle' | 'playing' | 'paused';
@@ -1241,7 +1244,7 @@ export default function DawView({
       }
     })();
     return () => { cancelled = true; };
-  }, [drumKit, engine]);
+  }, [drumKit, drumKitRev, engine]);
 
   // Fournit les notes au planificateur.
   useEffect(() => { kitPlayerRef.current?.setNotes(kitNotes); }, [kitNotes]);
