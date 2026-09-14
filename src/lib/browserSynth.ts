@@ -89,6 +89,8 @@ export interface RenderOptions {
   /** KIT DE BATTERIE PERSO (🥁) : nom du kit — la piste batterie (canal 9)
    * est alors rendue avec les échantillons du kit au lieu de FluidSynth. */
   kit?: string;
+  /** KITS par canal (multi-kit par piste de percussion) — prioritaire sur `kit`. */
+  kits?: Record<number, string>;
 }
 
 /** Configuration de la boucle sample (mode Navig) : un sample audio de
@@ -703,6 +705,7 @@ export class BrowserSynth {
       if (opts.groove) body.groove = opts.groove;
       if (opts.reggae) body.reggae = opts.reggae;
       if (opts.kit) body.kit = opts.kit;
+      if (opts.kits) body.kits = opts.kits;
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
@@ -757,6 +760,7 @@ export class BrowserSynth {
       if (opts.groove) body.groove = opts.groove;
       if (opts.reggae) body.reggae = opts.reggae;
       if (opts.kit) body.kit = opts.kit;
+      if (opts.kits) body.kits = opts.kits;
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
@@ -878,6 +882,7 @@ export class BrowserSynth {
       if (opts.groove) body.groove = opts.groove;
       if (opts.reggae) body.reggae = opts.reggae;
       if (opts.kit) body.kit = opts.kit;
+      if (opts.kits) body.kits = opts.kits;
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;

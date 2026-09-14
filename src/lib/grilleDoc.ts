@@ -30,6 +30,9 @@ export interface GrilleTrackDoc {
   bank_msb?: number;
   bank_lsb?: number;
   fx?: TrackFx;
+  /** 🥁 Kit de batterie perso de CETTE piste de percussion (absent = kit
+   *  global historique). Multi-kit par piste (Eric 15/09/2026). */
+  kit?: string | null;
 }
 
 /** Document de projet complet et sérialisable (format v3). */
@@ -111,7 +114,7 @@ export interface GrilleState {
   input: string;
   tempo: number;
   sig: string;
-  tracks: Array<{ channel: number; program: number; volume: number; mute: boolean; label: string; drums?: boolean; bankMsb?: number; bankLsb?: number; fx?: TrackFx }>;
+  tracks: Array<{ channel: number; program: number; volume: number; mute: boolean; label: string; drums?: boolean; bankMsb?: number; bankLsb?: number; fx?: TrackFx; kit?: string | null }>;
   pattern: string;
   groove: 'ternaire' | 'binaire';
   use432: boolean;
@@ -209,6 +212,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
       bank_msb: t.bankMsb ?? 0,
       bank_lsb: t.bankLsb ?? 0,
       fx: t.fx ?? FX_ZERO,
+      ...(t.kit ? { kit: t.kit } : {}),
     })),
     pattern: state.pattern,
     groove: state.groove,
