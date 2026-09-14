@@ -1093,6 +1093,10 @@ export default function DawView({
   const doStop = useCallback(() => {
     stopMidi();
     engine.stop();
+    // 🥁 Kit navigateur : couper les voix et armer un nouveau départ.
+    kitTickActiveRef.current = false;
+    kitPlayerRef.current?.stop();
+    kitSamplerRef.current?.stopAll();
     setPlayState('idle');
     setPlayheadPosition(0);
     setLevels({});
@@ -1148,6 +1152,10 @@ export default function DawView({
 
   const doPause = useCallback(() => {
     engine.pausePianoRoll();
+    // 🥁 Kit navigateur : couper les voix ; la reprise recale la frontière.
+    kitTickActiveRef.current = false;
+    kitPlayerRef.current?.stop();
+    kitSamplerRef.current?.stopAll();
     setPlayState('paused');
   }, [engine]);
 
@@ -1181,6 +1189,23 @@ export default function DawView({
         ? loopWindowSec(locL, locR, tempo, dur)
         : { start: 0, end: dur, looping: false };
       const endSec = win.looping ? win.end : dur;
+      // ── 🥁 KIT DE BATTERIE PERSO : programmé PAR CE TICKER (même position
+      // et MÊME wrap que la tête de lecture → cohérence de boucle garantie).
+      // Plus de ticker séparé : il dépendait d'effets React (ordre, fermetures)
+      // et pouvait ne jamais démarrer (batterie muette jusqu'à un changement).
+      const sampler = kitSamplerRef.current;
+      const player = kitPlayerRef.current;
+      if (drumKitRef.current && sampler && player && !midiPlayingRef.current) {
+        void sampler.resume();
+        const spb = 60 / Math.max(40, tempo);
+        const sec = win.looping ? wrapLoopPositionSec(raw, win.start, win.end) : raw;
+        const beat = sec / spb;
+        if (!kitTickActiveRef.current) {
+          player.start(beat);
+          kitTickActiveRef.current = true;
+        }
+        player.tick(beat, spb, sampler.currentTime, null);
+      }
       if (raw >= endSec - 0.05) {
         // Fin de boucle (wrap vers L) ou fin naturelle du buffer (Stop).
         if (!win.looping) { doStopRef.current(); return; }
@@ -1203,6 +1228,13 @@ export default function DawView({
   const kitSamplerRef = useRef<DrumSampler | null>(null);
   const kitPlayerRef = useRef<KitTrackPlayer | null>(null);
   const kitPadsRef = useRef<Map<number, DrumSample>>(new Map());
+  /** Vrai quand les coups du kit sont programmés pour la lecture en cours. */
+  const kitTickActiveRef = useRef(false);
+  /** Valeurs LIVE lues par le ticker (évite les fermetures périmées). */
+  const drumKitRef = useRef(drumKit);
+  drumKitRef.current = drumKit;
+  const midiPlayingRef = useRef(midiPlaying);
+  midiPlayingRef.current = midiPlaying;
   /** Abonnés aux coups joués (l'éditeur fait clignoter les pads). */
   const hitSubsRef = useRef(new Set<(note: number) => void>());
   const subscribeHits = useCallback((cb: (note: number) => void) => {
@@ -1281,59 +1313,8 @@ export default function DawView({
     return () => clearInterval(id);
   }, [drumKit, kitBrowserReady, kitNotes]);
 
-  // Fournit les notes au planificateur.
+  // Fournit les notes au planificateur (le ticker du playhead les programme).
   useEffect(() => { kitPlayerRef.current?.setNotes(kitNotes); }, [kitNotes]);
-
-  // Ticker : programme les notes à venir pendant la lecture.
-  // ⚠️ UNIQUEMENT en lecture AUDIO (Web Audio) : pendant ▶ MIDI, c'est le
-  // synthé externe qui joue la batterie — sinon les deux se superposent.
-  // AUTO-RÉPARANT : si le kit est encore en cours de chargement au moment du
-  // ▶ Play, on RÉESSAIE jusqu'à ce qu'il soit prêt (avant, il fallait toucher
-  // un réglage pour que le ticker démarre → « batterie muette »).
-  useEffect(() => {
-    if (playState !== 'playing' || !drumKit || midiPlaying) {
-      kitPlayerRef.current?.stop();
-      kitSamplerRef.current?.stopAll();
-      return;
-    }
-    let intervalId: number | undefined;
-    let retryId: number | undefined;
-    let disposed = false;
-
-    const startTicker = () => {
-      if (disposed) return;
-      const sampler = kitSamplerRef.current;
-      const player = kitPlayerRef.current;
-      if (!sampler || !player || !kitBrowserReady) {
-        // Kit pas encore prêt : nouvel essai dans 200 ms.
-        retryId = window.setTimeout(startTicker, 200);
-        return;
-      }
-      void sampler.resume(); // geste utilisateur = le ▶ Play
-      const spb = 60 / Math.max(40, tempo);
-      // ⚠️ La tête de lecture wrappe DÉJÀ dans [L, R[ (comme le ticker du
-      // playhead) : le planificateur ne doit PAS re-mapper les notes (sinon une
-      // note située AVANT L est replacée en fin de boucle et tout se décale).
-      // Fin de boucle BORNÉE à la durée réelle (locator droit après la fin).
-      const win = loopOn
-        ? loopWindowSec(locL, locR, tempo, engine.getPianoRollDuration())
-        : { start: 0, end: 0, looping: false };
-      player.start((engine.getPianoRollPositionRaw() * tempo) / 60);
-      intervalId = window.setInterval(() => {
-        const raw = engine.getPianoRollPositionRaw();
-        if (raw < 0) return;
-        const sec = win.looping ? wrapLoopPositionSec(raw, win.start, win.end) : raw;
-        player.tick(sec / spb, spb, sampler.currentTime, null);
-      }, 25);
-    };
-    startTicker();
-    return () => {
-      disposed = true;
-      if (intervalId !== undefined) clearInterval(intervalId);
-      if (retryId !== undefined) clearTimeout(retryId);
-      kitSamplerRef.current?.stopAll();
-    };
-  }, [playState, drumKit, midiPlaying, kitBrowserReady, tempo, loopOn, locL, locR, engine, kitNotes]);
   // Intervalle de boucle (locators) → moteur Web Audio : loopStart/loopEnd
   // des sources locales (mode « Dans le rendu ») + wrap de position.  // Grille EFFECTIVE (tempo MIDI µs arrondi, comme partout ailleurs) : le
   // WAV et le clic sont échantillonnés sur floor(60e6/tempo) µs/noire — une
