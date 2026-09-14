@@ -357,13 +357,14 @@ function PianoLivePanel({
           </button>
         )}
 
-        {/* 🕸️ GraphChord (mode Live) : graphe interactif des 24 triades +
-            variantes — clic sur un accord = insertion dans la grille. */}
-        {mode === 'live' && (
+        {/* 🕸️ GraphChord : graphe interactif des 24 triades + variantes —
+            clic sur un accord = insertion (grille en mode Live, notes de la
+            piste sélectionnée en mode Navig). */}
+        {(
           <button
             onClick={() => setGraphOpen(true)}
             className="shrink-0 text-[10px] px-2 py-1 rounded-md border transition-colors bg-cyan-900/40 border-cyan-700/50 text-cyan-300 hover:bg-cyan-800/40"
-            title="GraphChord — graphe des 24 triades (molette ↑ = variantes) : clic = insérer l'accord dans la grille"
+            title="GraphChord — graphe des 24 triades (molette ↑ = variantes) : clic = insérer l'accord"
           >
             🕸️ GraphChord
           </button>
@@ -400,7 +401,7 @@ function PianoLivePanel({
         <LivePiano activePitches={pianoPitches} onPlayNote={onPlayNote} />
       </div>
 
-      {/* ── GraphChord (mode Live) : graphe interactif — clic = insertion ── */}
+      {/* ── GraphChord : graphe interactif — clic = insertion ── */}
       {graphOpen && (
         <GraphChord onPick={handleGraphPick} onClose={() => setGraphOpen(false)} onPreview={onPreviewChord} onPreviewStop={onPreviewStopChord} />
       )}

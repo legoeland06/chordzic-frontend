@@ -42,4 +42,24 @@ describe('<ChordNowModal />', () => {
     const html = renderToString(<ChordNowModal chords={chords} highlighted={3} playing={true} />);
     expect(html).not.toContain('>Am7<');
   });
+
+  it('masqué quand `closed` (✕) — la lecture peut continuer', () => {
+    const html = renderToString(
+      <ChordNowModal chords={chords} highlighted={0} playing={true} closed onClose={() => {}} />,
+    );
+    expect(html).toBe('');
+  });
+
+  it('expose un bouton fermer cliquable (pointer-events réactivés)', () => {
+    const html = renderToString(
+      <ChordNowModal chords={chords} highlighted={0} playing={true} onClose={() => {}} />,
+    );
+    expect(html).toContain('pointer-events-auto');
+    expect(html).toContain('✕'); // le bouton fermer
+  });
+
+  it('sans onClose, aucun bouton fermer', () => {
+    const html = renderToString(<ChordNowModal chords={chords} highlighted={0} playing={true} />);
+    expect(html).not.toContain('pointer-events-auto');
+  });
 });

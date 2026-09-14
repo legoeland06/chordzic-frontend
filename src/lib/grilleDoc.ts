@@ -17,6 +17,7 @@ import type { TrackFx } from './audioEngine';
 import type { AudioTrackDoc } from './audioClip';
 import { FX_ZERO } from './audioEngine';
 import { DEFAULT_SAMPLE_VOLUME } from './sampleLoop';
+import type { ReggaeVarsVals } from './reggaeVars';
 
 /** Piste sérialisée (format v3, snake_case comme le backend). */
 export interface GrilleTrackDoc {
@@ -39,6 +40,8 @@ export interface GrilleDoc {
   tempo: number;
   sig: string;
   tracks?: GrilleTrackDoc[];
+  /** VARIABILITÉ du style reggae (panneau UI) — absente = défauts. */
+  reggaeVars?: ReggaeVarsVals;
   pattern?: string;
   groove?: 'ternaire' | 'binaire';
   use432Hz?: boolean;
@@ -82,6 +85,8 @@ export interface GrilleEntry {
   tempo?: number;
   sig?: string;
   pianoNotes?: Record<number, PianoNote[]>;
+  /** VARIABILITÉ du style reggae (panneau UI) — absente = défauts. */
+  reggaeVars?: ReggaeVarsVals;
   audioTracks?: AudioTrackDoc[];
   tracks?: GrilleTrackDoc[];
   pattern?: string;
@@ -112,6 +117,7 @@ export interface GrilleState {
   volume: number;
   locL: number;
   locR: number;
+  reggaeVars?: ReggaeVarsVals;
   pianoNotes: Record<number, PianoNote[]>;
   /** Pistes audio (doc sérialisable — buffers/peaks restent hors du state
    * sérialisé, reconstruits au chargement). */
@@ -207,6 +213,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
     volume: state.volume,
     locL: state.locL,
     locR: state.locR,
+    reggaeVars: state.reggaeVars,
     ...(hasPianoNotes ? { pianoNotes: state.pianoNotes } : {}),
     ...(state.audioTracks.length > 0 ? { audioTracks: state.audioTracks } : {}),
     ...extra,

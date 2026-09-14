@@ -25,6 +25,14 @@ import AudioClipEditor from './AudioClipEditor';
 import { sendPianoNote } from '../lib/pianoNote';
 import { fetchDrumMap } from '../lib/drumNames';
 import LiveSettingsBar from './LiveSettingsBar';
+import CollapsiblePanel from './CollapsiblePanel';
+import ReggaeVarsPanel from './ReggaeVarsPanel';
+import ChordGrid from './ChordGrid';
+import ChordInput from './ChordInput';
+import ChordNowModal from './ChordNowModal';
+import { chordIndexAtBeat } from '../lib/chordUtils';
+import { reorganizeStructure } from '../lib/structureFormat';
+import type { ReggaeVarsVals } from '../lib/reggaeVars';
 import PlayheadLine from './PlayheadLine';
 import TransportReadout from './TransportReadout';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard, subscribeProjectClipboard } from '../lib/projectClipboard';
@@ -36,6 +44,7 @@ import { getClickSig } from '../lib/clickPrefs';
 import { beatsPerBarOf } from '../lib/grilleDoc';
 import { wrapLoopPositionSec, locBeatToMes, locMesToBeat, computeStartBeats, laneTop } from '../lib/navPosition';
 import { parseRepeat } from '../types/chord';
+import type { ChordData } from '../types/chord';
 import { moveChord } from '../lib/grilleInput';
 import { PIANO_KEYBOARD_WIDTH, DEFAULT_SNAP_UNIT, SNAP_UNITS, snapToGrid } from '../lib/pianoRollTypes';
 import type { PianoNote } from '../lib/pianoRollTypes';
@@ -176,13 +185,28 @@ interface DawViewProps {
   onSetDrumPattern: (v: string) => void;
   groove: 'ternaire' | 'binaire';
   onSetGroove: (v: 'ternaire' | 'binaire') => void;
+  /** VARIABILITÉ du style reggae (panneau UI, partagé avec le mode Live). */
+  reggaeVars: ReggaeVarsVals;
+  onReggaeVarsChange: (v: ReggaeVarsVals) => void;
+  /** Grille d'accords (capsules) — affichée AUSSI en mode Navig (demande Eric). */
+  chords: ChordData[];
+  highlighted: number;
+  dragIdx: number | null;
+  onClickChord: (c: ChordData, beats: number) => void;
+  onDragStart: (idx: number) => void;
+  onDragOver: (e: React.DragEvent) => void;
+  onDrop: (idx: number) => void;
+  onDragEnd: () => void;
+  onDeleteRun: (indices: number[]) => void;
+  /** Éditeur « Accords & structure » (champ texte) — accessible aussi en Navig. */
+  onInputChange: (v: string) => void;
+  inputCursorRef?: React.MutableRefObject<{ start: number; end: number }>;
   onSetSig: (v: string) => void;
   engine: AudioEngine;                  // lecture / pause / seek
   onPlay: (startAtBeats?: number) => void; // rend le WAV (moteur interne, silencieux) + joue — le son du synthé se fait via ▶ MIDI
   onExtractWav: () => void;
   onTempoChange: (t: number) => void;
   onSetLoop: (v: boolean) => void;
-  onSetLive: () => void;
   onSave: () => void;
   onLoad: () => void;
   onExport: () => void;
@@ -211,6 +235,8 @@ interface DawViewProps {
   mpeActive: boolean;
   /** Exporte la section [L, R[ (locators) en WAV. */
   onExportSection: () => void;
+  /** Génère le PDF de présentation du morceau (lyrics + accords + structure). */
+  onExportPdf: () => void;
   /** Bounce multitrack → ouvre le mode PostProd. */
   onPostProd: () => void;
   /** Instruments du rendu par canal (SFZ/Surge/SF2/VST3) — vide = FluidSynth. */
@@ -228,6 +254,16 @@ interface DawViewProps {
   liveBusy?: boolean;
   /** Dernière erreur du moteur live (badge LivePiano : ⚠️). */
   liveError?: string | null;
+  /** Pré-écoute GraphChord (survol > 4 s sur un accord) — même mécanique
+   *  que le mode Live : l'accord est joué EN BOUCLE (4 mesures) avec toute
+   *  l'instrumentation. Sans ces callbacks, le graphe s'ouvre mais reste
+   *  muet en mode Navig. */
+  onPreviewChord?: (label: string) => void;
+  /** Coupe la pré-écoute GraphChord (fin du survol / rollDown / fermeture). */
+  onPreviewStopChord?: () => void;
+  /** Vue Live : un accord reconnu au clavier est inséré dans la GRILLE
+   *  (champ d'édition) au lieu de la piste sélectionnée. */
+  onGridInsert?: (chord: { label: string }) => void;
   /** Vrai pendant le bounce (le bouton est désactivé). */
   bouncing: boolean;
 }
@@ -653,10 +689,15 @@ export default function DawView({
   onAudioUndoPush, onAudioUndo, onAudioRedo, audioCanUndo, audioCanRedo,
   onUpdateAudioTrack, onRemoveAudioTrack,
   onAddAudioTrack, onAttachAudioBuffers, playing, hasWav, tempo, loopOn, locL, locR, onLocatorsChange, sig, input, engine,
+  onExportPdf,
   volume, onSetVolume, use432, onSet432, walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
   groove, onSetGroove,
+  reggaeVars, onReggaeVarsChange,
+  chords, highlighted, dragIdx,
+  onClickChord, onDragStart, onDragOver, onDrop, onDragEnd, onDeleteRun,
+  onInputChange, inputCursorRef,
   onSetSig,
-  onPlay, onExtractWav, onTempoChange, onSetLoop, onSetLive,
+  onPlay, onExtractWav, onTempoChange, onSetLoop,
   onSave, onLoad, onExport, onImport, onNewProject,
   sampleLoop, onSampleLoopChange,
   onAddTrack, onRemoveTrack, onDuplicateTrack, onUpdateTrack, onReorderTracks, onNotesChange, onPlayMidiAll, onHelp,
@@ -664,6 +705,7 @@ export default function DawView({
   onPostProd, bouncing,
   renderInstruments, onRenderInstrumentsChange,
   live, onLiveChange, liveBusy = false, liveError = null,
+  onPreviewChord, onPreviewStopChord, onGridInsert,
 }: DawViewProps) {
   // ── Transport local (Play/Pause/Stop/Begin + tête de lecture) ──
   type PlayState = 'idle' | 'playing' | 'paused';
@@ -675,6 +717,26 @@ export default function DawView({
    * le bouton ⛶ de la toolbar du PianoRoll intégré. Les deux partagent les
    * MÊMES notes (pianoNotes) : cohérence totale et instantanée. */
   const [modalPianoRoll, setModalPianoRoll] = useState<number | null>(null);
+  /** Panneau « Variabilité reggae » (mode Navig) déployé ? */
+  const [reggaeVarsOpen, setReggaeVarsOpen] = useState(false);
+  /** Panneau « Accords (capsules) » (mode Navig) déployé ? */
+  const [chordGridOpen, setChordGridOpen] = useState(true);
+  /** Panneau « Accords & structure » (champ texte, mode Navig) déployé ? */
+  const [chordInputOpen, setChordInputOpen] = useState(false);
+  /** Retour visuel du bouton « Réorganiser la structure ». */
+  const [reorgMsg, setReorgMsg] = useState('');
+  /** Modal « accord en cours » fermé par ✕ (mode Navig) — remis à false à
+   *  CHAQUE démarrage de lecture (startMidi). */
+  const [nowModalClosed, setNowModalClosed] = useState(false);
+  /** Accord en cours pendant la lecture MIDI (mode Navig) — calculé depuis
+   *  le playhead, pour la grille en capsules ET le modal « accord en cours ». */
+  const [navChordIdx, setNavChordIdx] = useState(-1);
+  useEffect(() => {
+    if (playState !== 'playing') { setNavChordIdx(-1); return; }
+    setNowModalClosed(false); // nouveau départ de lecture → le modal se réaffiche
+    const id = setInterval(() => setNavChordIdx(chordIndexAtBeat(chords, getPlayheadPosition())), 100);
+    return () => clearInterval(id);
+  }, [playState, chords]);
   /** Clavier de piano vertical en marge (portal keys-slot) — rétractable par
    * l'utilisateur (bouton 🎹 de la toolbar), préférence persistée. */
   const [keysVisible, setKeysVisible] = useState(() => {
@@ -692,7 +754,7 @@ export default function DawView({
   /** Panneau supérieur : rétractable, deux onglets — 🎹 Piano (défaut, à la
    * place de la table de mixage) ou 🎚 Mixer. */
   const [panelOpen, setPanelOpen] = useState(true);
-  const [panelTab, setPanelTab] = useState<'piano' | 'mixer'>('piano');
+  const [panelTab, setPanelTab] = useState<'live' | 'piano' | 'mixer'>('piano');
   /** Modal 🎛️ Instruments du rendu (SFZ/VST3 par piste). */
   const [showInstruments, setShowInstruments] = useState(false);
   /** Noms des percussions du kit SFZ assigné au canal drums (null → GM). */
@@ -958,6 +1020,7 @@ export default function DawView({
   }, []);
 
   const startMidi = useCallback((fromBeats = 0, excludeChannel?: number, recAfterBeats?: number): Promise<boolean> => {
+    setNowModalClosed(false); // un nouveau départ réaffiche le modal d'accord
     // Toggle exclusif : la lecture MIDI remplace la lecture WAV (sinon le
     // WAV — et son clic mixé — continue de tourner par-dessus le MIDI).
     if (playState === 'playing') {
@@ -2246,16 +2309,6 @@ const REC_COUNTDOWN_BEATS = 4;
           <span className={tLcdVal}>{sig}</span>
         </div>
 
-        {/* Bascule vers le mode Live — TOUJOURS visible (hors du panneau
-            rétractable du LivePiano), à l'extrême droite du transport */}
-        <button
-          onClick={onSetLive}
-          className="shrink-0 px-2 py-1 text-[10px] font-bold rounded-md border transition-colors ml-auto bg-[#223a5a] text-[#8fb8e8] border-[#2f4a6e] hover:bg-[#2a4a70]"
-          title="Revenir au mode Live (MIDI temps réel)"
-        >
-          🖥 Live
-        </button>
-
         {/* Tempo (réglage) — slider + champ NUMÉRIQUE ÉDITABLE (comme le
             mode Live), fourchette d'acceptation 40-260 BPM. */}
         <div className="flex items-center gap-1 shrink-0">
@@ -2352,12 +2405,62 @@ const REC_COUNTDOWN_BEATS = 4;
             showLoop={false}
           />
         </div>
+        {/* Variabilité du style reggae — même panneau qu'en mode Live. */}
+        <CollapsiblePanel
+          title="🥁 Variabilité reggae"
+          open={reggaeVarsOpen}
+          onToggle={() => setReggaeVarsOpen(v => !v)}
+        >
+          <ReggaeVarsPanel vars={reggaeVars} onChange={onReggaeVarsChange} />
+        </CollapsiblePanel>
+        {/* 🧱 Grille d'accords en capsules — accessible aussi en mode Navig. */}
+        <CollapsiblePanel
+          title="🧱 Accords (capsules)"
+          open={chordGridOpen}
+          onToggle={() => setChordGridOpen(v => !v)}
+        >
+          <ChordGrid
+            chords={chords} input={input} highlighted={navChordIdx} playing={playState === 'playing'}
+            dragIdx={dragIdx} tempo={tempo}
+            onClickChord={onClickChord} onDragStart={onDragStart} onDragOver={onDragOver}
+            onDrop={onDrop} onDragEnd={onDragEnd} onDeleteRun={onDeleteRun}
+          />
+        </CollapsiblePanel>
+        {/* 📝 Éditeur d'accords & structure (champ texte) — aussi en Navig. */}
+        <CollapsiblePanel
+          title="📝 Accords & structure"
+          open={chordInputOpen}
+          onToggle={() => setChordInputOpen(v => !v)}
+        >
+          <div className="flex items-center justify-end gap-2 mb-1">
+            {reorgMsg && <span className="text-[10px] text-blue-300">{reorgMsg}</span>}
+            <button
+              onClick={() => {
+                const out = reorganizeStructure(input);
+                if (out === input) setReorgMsg('Déjà bien formée');
+                else { onInputChange(out); setReorgMsg('✓ Réorganisée'); }
+                window.setTimeout(() => setReorgMsg(''), 2500);
+              }}
+              className="px-2 py-0.5 rounded text-[11px] border border-gray-700 bg-gray-800/60 text-gray-300 hover:border-gray-500 hover:text-white transition-colors"
+              title="Reformater pour la lisibilité : indentation des imbrications + fermeture explicite des annotations encadrantes"
+            >
+              🪄 Réorganiser la structure
+            </button>
+          </div>
+          <ChordInput input={input} onChange={onInputChange} cursorRef={inputCursorRef} />
+        </CollapsiblePanel>
+        {/* Accord en cours pendant la lecture MIDI (✕ = masquer sans arrêter). */}
+        <ChordNowModal
+          chords={chords} highlighted={navChordIdx} playing={playState === 'playing'}
+          closed={nowModalClosed} onClose={() => setNowModalClosed(true)}
+        />
         {/* Rangée 3 — fichiers & vues */}
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Fichiers */}
         <button onClick={onSave} title="Sauvegarder la grille (Save)" className={tBtn}><Save className="w-3.5 h-3.5" /></button>
         <button onClick={onLoad} title="Charger une grille (Load)" className={tBtn}><FolderOpen className="w-3.5 h-3.5" /></button>
         <button onClick={onExport} title="Exporter en JSON" className={tBtn}><Upload className="w-3.5 h-3.5" /></button>
+        <button onClick={onExportPdf} title="Générer le PDF du morceau (lyrics + accords + structure)" className={tBtn}>📄</button>
         <button onClick={onImport} title="Importer un fichier JSON" className={tBtn}><Download className="w-3.5 h-3.5" /></button>
         <button onClick={onNewProject} title="Nouveau projet — repartir de zéro" className={tBtn}><FilePlus2 className="w-3.5 h-3.5" /></button>
 
@@ -2396,6 +2499,13 @@ const REC_COUNTDOWN_BEATS = 4;
           </button>
           <div className="flex gap-1">
             <button
+              onClick={() => setPanelTab('live')}
+              className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${panelTab === 'live' ? 'bg-violet-900/50 text-violet-300 border border-violet-700/50' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
+              title="Live : reconnaissance d'accords au clavier → insertion dans la GRILLE (le morceau), pré-écoute GraphChord"
+            >
+              🎼 Live
+            </button>
+            <button
               onClick={() => setPanelTab('piano')}
               className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${panelTab === 'piano' ? 'bg-sky-900/50 text-sky-300 border border-sky-700/50' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
               title="Piano Live : reconnaissance d'accords + insertion dans la piste sélectionnée"
@@ -2411,6 +2521,20 @@ const REC_COUNTDOWN_BEATS = 4;
             </button>
           </div>
         </div>
+        {panelOpen && panelTab === 'live' && (
+          <PianoLivePanel
+            mode="live"
+            onInsert={onGridInsert ?? (() => {})}
+            onPlayNote={navigPlayNote}
+            live={live}
+            onOpenInstruments={() => setShowInstruments(true)}
+            liveBusy={liveBusy}
+            liveError={liveError}
+            playing={playState === 'playing'}
+            onPreviewChord={onPreviewChord}
+            onPreviewStopChord={onPreviewStopChord}
+          />
+        )}
         {panelOpen && panelTab === 'piano' && (
           <PianoLivePanel
             mode="navig"
@@ -2420,6 +2544,8 @@ const REC_COUNTDOWN_BEATS = 4;
             illuminationEnabled={illumOn}
             onToggleIllumination={toggleIllum}
             onPlayNote={navigPlayNote}
+            onPreviewChord={onPreviewChord}
+            onPreviewStopChord={onPreviewStopChord}
             live={live}
             onOpenInstruments={() => setShowInstruments(true)}
             liveBusy={liveBusy}

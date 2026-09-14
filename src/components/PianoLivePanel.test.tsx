@@ -18,6 +18,19 @@ class MockResizeObserver {
 }
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver = MockResizeObserver;
 
+/** Mock du contexte 2D (jsdom) : méthodes no-op, gradients avec addColorStop. */
+function makeCtxMock(): CanvasRenderingContext2D {
+  const gradient = { addColorStop: () => {} };
+  return new Proxy({} as Record<string, unknown>, {
+    get(_target, prop) {
+      if (prop === 'createRadialGradient' || prop === 'createLinearGradient') return () => gradient;
+      if (prop === 'measureText') return () => ({ width: 0 });
+      if (typeof prop === 'string') return () => {};
+      return undefined;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+}
+
 const THRU: LiveInstrumentState = {
   source: 'thru',
   vst3: { enabled: false, preset: null, error: null },
@@ -187,6 +200,9 @@ describe('PianoLivePanel — bouton GraphChord (mode Live)', () => {
     globalThis.fetch = vi.fn(async () =>
       ({ ok: true, json: async () => ({ device: null, active: [] }) }),
     ) as unknown as typeof fetch;
+    // jsdom n'a pas de canvas 2D → stub no-op (le graphe tourne à vide).
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(makeCtxMock() as never);
   });
 
   afterEach(() => {
@@ -195,7 +211,7 @@ describe('PianoLivePanel — bouton GraphChord (mode Live)', () => {
     vi.restoreAllMocks();
   });
 
-  it("le bouton 🕸️ GraphChord n'existe qu'en mode live", async () => {
+  it("le bouton 🕸️ GraphChord est disponible en Live ET en Navig", async () => {
     ({ root, container } = renderPanel({ mode: 'live', onInsert: () => {} }));
     await settle();
     const btn = [...container.querySelectorAll('button')]
@@ -207,7 +223,7 @@ describe('PianoLivePanel — bouton GraphChord (mode Live)', () => {
     await settle();
     const btnNavig = [...container.querySelectorAll('button')]
       .find(b => b.textContent?.includes('GraphChord'));
-    expect(btnNavig).toBeUndefined();
+    expect(btnNavig).toBeDefined();
   });
 
   it('le clic sur GraphChord ouvre le graphe (titre visible), le ✕ le ferme', async () => {
@@ -224,5 +240,44 @@ describe('PianoLivePanel — bouton GraphChord (mode Live)', () => {
     expect(closeBtn).toBeDefined();
     act(() => { closeBtn!.click(); });
     expect(container.querySelector('canvas')).toBeNull();
+  });
+
+  it('mode Navig : le survol > 4 s d\'un accord déclenche la pré-écoute (onPreview)', async () => {
+    vi.useFakeTimers();
+    try {
+      const onPreview = vi.fn();
+      const onPreviewStop = vi.fn();
+      ({ root, container } = renderPanel({
+        mode: 'navig', targetTrackLabel: 'Lead', onInsert: () => {},
+        onPreviewChord: onPreview, onPreviewStopChord: onPreviewStop,
+      }));
+      await settle();
+      const btn = [...container.querySelectorAll('button')]
+        .find(b => b.textContent?.includes('GraphChord'))!;
+      act(() => { btn.click(); });
+      expect(container.querySelector('canvas')).not.toBeNull();
+
+      // Sans layout jsdom (rect 0), le nœud C est en (0, -215) monde.
+      act(() => {
+        window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: -215 }));
+      });
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(onPreview).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(1500); });
+      expect(onPreview).toHaveBeenCalledTimes(1);
+      expect(onPreview).toHaveBeenCalledWith('C');
+
+      // Sortir du canvas → la boucle s'arrête.
+      act(() => {
+        container.querySelector('canvas')!.dispatchEvent(
+          new MouseEvent('mouseleave', { bubbles: true }),
+        );
+      });
+      expect(onPreviewStop).toHaveBeenCalledTimes(1);
+    } finally {
+      act(() => { root.unmount(); });
+      container?.remove();
+      vi.useRealTimers();
+    }
   });
 });

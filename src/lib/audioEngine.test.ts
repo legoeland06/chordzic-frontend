@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine } from './audioEngine';
 import { parseChord } from '../types/chord';
+import { REGGAE_DEFAULTS } from './reggaeVars';
 
 describe('AudioEngine.playChordLoop — pré-écoute GraphChord', () => {
   const fetchMock = vi.fn();
@@ -113,6 +114,24 @@ describe('AudioEngine.playGrille — RÈGLE LOCATORS (repeat = [L, R[ uniquement
     const playCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play'));
     const body = JSON.parse(String((playCall as [string, RequestInit])[1].body));
     expect(body.structure).toBeUndefined();
+
+    await engine.stop();
+    await p.catch(() => {});
+    vi.unstubAllGlobals();
+  });
+
+  it('transmet les paramètres de variabilité reggae (panneau UI)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+    const engine = new AudioEngine();
+    const rv = { ...REGGAE_DEFAULTS, ghost_rate_b: 80, bass_variety: 150 };
+    engine.setReggaeVars(rv);
+
+    const p = engine.playGrille({ titre: 'T', tempo: 120, chords: [parseChord('4:Cm7')] }, false);
+    await new Promise(r => setTimeout(r, 10));
+    const playCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play'));
+    const body = JSON.parse(String((playCall as [string, RequestInit])[1].body));
+    expect(body.reggae).toEqual(rv);
 
     await engine.stop();
     await p.catch(() => {});

@@ -20,6 +20,18 @@ export function backendUrl(): string {
   return 'http://localhost:4000';
 }
 
+/** Index de l'accord qui contient la position `beats` — durée d'un accord
+ * = 4 / time (même convention que la grille). -1 si hors grille. */
+export function chordIndexAtBeat(chords: { time: number }[], beats: number): number {
+  let acc = 0;
+  for (let i = 0; i < chords.length; i++) {
+    const d = 4 / chords[i].time;
+    if (beats >= acc && beats < acc + d) return i;
+    acc += d;
+  }
+  return -1;
+}
+
 /**
  * Convertit un ChordData en noms de notes MIDI pour l'envoi au backend.
  *

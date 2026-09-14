@@ -348,21 +348,56 @@ describe('parseGrille — structure (balises + annotations `**`) envoyée au gé
     const g = parseGrille('<Intro>\n** DRUMS ONLY\n1:C 1:C\n<Couplet>\n** SHOT\n1:F 1:G\n', 120);
     expect(g.structure).toEqual([
       { beat: 0, tag: 'Intro' },
-      { beat: 0, mark: 'DRUMS ONLY' },
+      { beat: 0, mark: 'DRUMS ONLY', depth: 0 },
       { beat: 8, tag: 'Couplet' },
-      { beat: 8, mark: 'SHOT' },
+      { beat: 8, mark: 'SHOT', depth: 0 },
     ]);
   });
 
-  it('annotation en fin de section + balise suivante (fill de transition)', () => {
+  it('annotation ponctuelle en fin de section + balise suivante', () => {
     const g = parseGrille('1:C 1:C\n** FILL DRUMS\n1:C 1:C\n<Refrain>\n1:F 1:G\n', 120);
     expect(g.structure).toEqual([
-      { beat: 8, mark: 'FILL DRUMS' },
+      { beat: 8, mark: 'FILL DRUMS', depth: 0 },
       { beat: 16, tag: 'Refrain' },
     ]);
   });
 
   it('sans balise ni annotation → structure vide', () => {
     expect(parseGrille('1:C 1:G', 120).structure).toEqual([]);
+  });
+
+  // ── Annotations ENCADRANTES (plages) — demande Eric 14/09 ──
+  it('balise encadrante → PLAGE (end_beat) sur toute la durée', () => {
+    const g = parseGrille('<DRUMS ONLY>\n1:C 1:C\n1:F 1:G\n</DRUMS ONLY>\n1:C 1:G\n', 120);
+    expect(g.structure).toEqual([
+      { beat: 0, mark: 'DRUMS ONLY', end_beat: 16, depth: 0 },
+    ]);
+  });
+
+  it('imbrication : la balise INTERNE a une profondeur supérieure', () => {
+    const g = parseGrille('<DRUMS ONLY>\n1:C 1:C\n<SHOT>\n1:F\n</SHOT>\n1:G\n</DRUMS ONLY>', 120);
+    // Ordre = ordre de FERMETURE (l'imbriquée d'abord).
+    expect(g.structure).toEqual([
+      { beat: 8, mark: 'SHOT', end_beat: 12, depth: 1 },
+      { beat: 0, mark: 'DRUMS ONLY', end_beat: 16, depth: 0 },
+    ]);
+  });
+
+  it('une annotation ponctuelle DANS une plage prend la profondeur +1', () => {
+    const g = parseGrille('<DRUMS ONLY>\n1:C 1:C\n** RIFF\n1:F 1:G\n</DRUMS ONLY>', 120);
+    expect(g.structure).toEqual([
+      { beat: 8, mark: 'RIFF', depth: 1 },
+      { beat: 0, mark: 'DRUMS ONLY', end_beat: 16, depth: 0 },
+    ]);
+  });
+
+  it('plage non fermée → court jusqu\'à la fin de la grille', () => {
+    const g = parseGrille('<NO DRUMS>\n1:C 1:C\n', 120);
+    expect(g.structure).toEqual([{ beat: 0, mark: 'NO DRUMS', end_beat: 8, depth: 0 }]);
+  });
+
+  it('une balise de SECTION reste une balise (pas une plage)', () => {
+    const g = parseGrille('<Couplet>\n1:C 1:C\n</Couplet>', 120);
+    expect(g.structure).toEqual([{ beat: 0, tag: 'Couplet' }]);
   });
 });

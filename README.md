@@ -15,7 +15,13 @@ et export audio.
 
 ---
 
-## Les deux modes
+## Vue unique — « Live » est une vue
+
+Depuis la fusion du 14/09, l'application n'a plus **qu'un seul mode** : la vue
+**DAW** (panneau supérieur + pistes horizontales). Le « Live » n'est plus un mode
+mais une **vue** : le panneau supérieur propose **🎼 Live** (reconnaissance →
+insertion dans la GRILLE), **🎹 Piano** (reconnaissance → insertion dans la PISTE
+cible) et **🎚 Mixer**.
 
 ### 🎹 LivePiano
 
@@ -27,9 +33,10 @@ modes : en **Live** il reconnaît l'accord plaqué
 (affiché en très gros) et l'insère dans la grille ; en **Navig** il l'insère en
 notes dans la piste cible, illumine au contenu de la piste jouée et fait sonner
 le Roland avec l'instrument de la piste (program change + sustain). Le piano
-s'adapte toujours à la largeur de l'écran.
-
-En **mode Live** comme en **Navig**, un **badge 🎛️ cliquable** sur le panneau
+s'adapte toujours à la largeur de l'écran. Vue **🎼 Live** il insère l'accord dans
+la grille ; vue **🎹 Piano** il l'insère en notes dans la piste cible, illumine au
+contenu de la piste jouée et fait sonner le Roland avec l'instrument de la piste
+(program change + sustain).
 affiche le son actuellement choisi pour le Roland (ex : « 🔌 Roland GM »,
 « 🎸 Surge — DX EP », « 🎹 FluidSynth — Electric Piano 1 ») : un clic ouvre le
 sélecteur d'instruments (moteur live 3 sources) et le nouveau son s'entend
@@ -41,8 +48,8 @@ sélecteur pour réessayer.
 ![LivePiano — Do majeur illuminé, fondamentales à l'octave en basse](screenshots/livePiano.png)
 *LivePiano : accord de Do majeur illuminé (C4·E4·G4), fondamentales C2·C3 à l'octave en basse*
 
-### 🎸 Mode Live (saisie d'accords + piano)
-- **Panneau LivePiano rétractable** (chevron ▲/▼ — la reconnaissance d'accords continue même replié)
+### 🎼 Vue Live (saisie d'accords + piano)
+- **Vue Live du panneau supérieur** 🎼 (avec 🎹 Piano et 🎚 Mixer ; rétractable — la reconnaissance d'accords continue même replié)
 - Saisie d'accords avec durée (4, 2, 1, 8, 16 temps) et **silences réels** (`4:_`, `2:_`, `1:_`)
 - **🎹 LivePiano** : piano **88 touches (A0 → C8)** aligné sur le clavier MIDI (Roland) dont les
   touches s'illument en bleu quand vous jouez — reconnaissance d'accords en temps réel
@@ -190,11 +197,11 @@ liens en courbes de Bézier, zoom/pan interpolés).
 ![GraphChord — graphe des 24 triades et variantes](screenshots/chordGrapheExtends.png)
 *GraphChord : le réseau des triades, variantes au premier plan (ambre) après un rollUp*
 
-### 📱 Mode Navig. (vue DAW)
-- Panneau supérieur **🎹 Piano / 🎚 Mixer** (rétractable) : le même LivePiano y insère l'accord
-  reconnu en **notes** dans la piste cible (celle dont le Piano Roll intégré est ouvert),
-  illumine au contenu de la piste jouée (✨, WAV ou MIDI) et transmet au Roland le
-  **program change** de la piste (son de la piste, pédale de sustain relayée)
+### 🖥 Vue DAW (mode unique)
+- Panneau supérieur **🎼 Live / 🎹 Piano / 🎚 Mixer** (rétractable) : 🎼 Live insère au clavier
+  dans la grille, 🎹 Piano insère l'accord reconnu en **notes** dans la piste cible (celle dont
+  le Piano Roll intégré est ouvert), illumine au contenu de la piste jouée (✨, WAV ou MIDI) et
+  transmet au Roland le **program change** de la piste (son de la piste, pédale de sustain relayée)
 - **Table de mixage** : nom, instrument, MUTE, fader-vumètre, effets (reverb/chorus/delay/drive),
   ajout/suppression/réordonnancement des pistes
 - **Pistes horizontales** avec mini-vumètres, locators L/R draggables (boucle [L, R[), tête de

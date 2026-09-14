@@ -8,6 +8,7 @@
  * lib/chordUtils.ts (partagé avec audioEngine.ts).
  */
 import { ChordData, GrilleData } from '../types/chord';
+import type { ReggaeVarsVals } from './reggaeVars';
 import { backendUrl, chordToNoteNames } from './chordUtils';
 import { computeSamplePhase, fitSampleToGrid, measureDurationSec, tempoMicrosPerBeat } from './sampleLoop';
 import { estimatePositionSec, navStartAtBeats, wrapLoopPositionSec } from './navPosition';
@@ -82,6 +83,9 @@ export interface RenderOptions {
    * position en temps — le GÉNÉRATEUR y place ses transitions (fill de fin
    * de section, crash d'attaque, break…). Règle Eric 10/09/2026. */
   structure?: Array<{ beat: number; tag?: string; mark?: string }>;
+  /** VARIABILITÉ du style reggae (densité d'ornements, fills, basse…) —
+   * miroir de `reggae::ReggaeVars` côté serveur. Absent = défauts. */
+  reggae?: ReggaeVarsVals;
 }
 
 /** Configuration de la boucle sample (mode Navig) : un sample audio de
@@ -683,6 +687,7 @@ export class BrowserSynth {
     if (opts) {
       if (opts.pattern) body.pattern = opts.pattern;
       if (opts.groove) body.groove = opts.groove;
+      if (opts.reggae) body.reggae = opts.reggae;
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
@@ -735,6 +740,7 @@ export class BrowserSynth {
     if (opts) {
       if (opts.pattern) body.pattern = opts.pattern;
       if (opts.groove) body.groove = opts.groove;
+      if (opts.reggae) body.reggae = opts.reggae;
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
@@ -854,6 +860,7 @@ export class BrowserSynth {
     if (opts) {
       if (opts.pattern) body.pattern = opts.pattern;
       if (opts.groove) body.groove = opts.groove;
+      if (opts.reggae) body.reggae = opts.reggae;
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;

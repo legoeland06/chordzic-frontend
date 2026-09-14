@@ -1,0 +1,213 @@
+/**
+ * Tests de la FUSION (14/09) : l'application n'a plus qu'UN mode (Navig/DAW) ;
+ * le « Live » est devenu une VUE (onglet 🎼 Live du panneau supérieur).
+ *
+ * Vérifie que :
+ *  - l'onglet 🎼 Live existe et monte le PianoLivePanel en mode `live`
+ *    (insertion dans la GRILLE, pas dans la piste) ;
+ *  - l'onglet 🎹 Piano monte le PianoLivePanel en mode `navig` ;
+ *  - l'insertion depuis la vue Live remonte bien au parent via `onGridInsert`.
+ *
+ * jsdom : ResizeObserver + canvas 2D mockés (PianoRoll), fetch mocké
+ * (polling /live-input → accord Fm tenu).
+ */
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot, Root } from 'react-dom/client';
+import DawView from './DawView';
+import { AudioEngine } from '../lib/audioEngine';
+import { REGGAE_DEFAULTS } from '../lib/reggaeVars';
+import type { LiveInstrumentState } from '../lib/liveInstrument';
+
+class MockResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+(globalThis as { ResizeObserver?: unknown }).ResizeObserver = MockResizeObserver;
+
+function makeCtxMock(): CanvasRenderingContext2D {
+  const gradient = { addColorStop: () => {} };
+  return new Proxy({} as Record<string, unknown>, {
+    get(_t, prop) {
+      if (prop === 'createRadialGradient' || prop === 'createLinearGradient') return () => gradient;
+      if (prop === 'measureText') return () => ({ width: 0 });
+      if (typeof prop === 'string') return () => {};
+      return undefined;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+}
+
+const THRU: LiveInstrumentState = {
+  source: 'thru',
+  vst3: { enabled: false, preset: null, error: null },
+  fluid: { program: null, soundfont: null },
+};
+
+/** Props minimales de DawView (les optionnelles restent par défaut). */
+function baseProps(overrides: Partial<React.ComponentProps<typeof DawView>> = {}) {
+  const noop = () => {};
+  return {
+    tracks: [
+      { channel: 0, label: 'Lead', program: 51, volume: 60, mute: false },
+      { channel: 9, label: 'Drums', program: 1, volume: 90, mute: false },
+    ],
+    pianoNotes: { 0: [], 9: [] },
+    audioTracks: [],
+    onAudioTracksChange: noop,
+    onAudioUndoPush: noop,
+    onAudioUndo: noop,
+    onAudioRedo: noop,
+    audioCanUndo: false,
+    audioCanRedo: false,
+    onUpdateAudioTrack: noop,
+    onRemoveAudioTrack: noop,
+    onAddAudioTrack: noop,
+    onAttachAudioBuffers: noop,
+    playing: false,
+    hasWav: false,
+    tempo: 120,
+    loopOn: false,
+    locL: 0,
+    locR: 16,
+    onLocatorsChange: noop,
+    sig: '4/4',
+    input: '1:Fm9',
+    volume: 100,
+    onSetVolume: noop,
+    use432: false,
+    onSet432: noop,
+    walkingBass: false,
+    onSetWalkingBass: noop,
+    drumPattern: 'reggae',
+    onSetDrumPattern: noop,
+    groove: 'ternaire' as const,
+    onSetGroove: noop,
+    reggaeVars: { ...REGGAE_DEFAULTS },
+    onReggaeVarsChange: noop,
+    chords: [],
+    highlighted: -1,
+    dragIdx: null,
+    onClickChord: noop,
+    onDragStart: noop,
+    onDragOver: noop,
+    onDrop: noop,
+    onDragEnd: noop,
+    onDeleteRun: noop,
+    onInputChange: noop,
+    onSetSig: noop,
+    engine: new AudioEngine(),
+    onPlay: noop,
+    onExtractWav: noop,
+    onTempoChange: noop,
+    onSetLoop: noop,
+    onSave: noop,
+    onLoad: noop,
+    onExport: noop,
+    onImport: noop,
+    onNewProject: noop,
+    sampleLoop: { enabled: false, sample: null, volume: 100, offsetMs: 0 } as never,
+    onSampleLoopChange: noop,
+    onAddTrack: noop,
+    onRemoveTrack: noop,
+    onDuplicateTrack: noop,
+    onUpdateTrack: noop,
+    onReorderTracks: noop,
+    onNotesChange: noop,
+    onPlayMidiAll: async () => true,
+    onHelp: noop,
+    onSelectMpe: noop,
+    mpeActive: false,
+    onExportSection: noop,
+    onExportPdf: noop,
+    onPostProd: noop,
+    renderInstruments: {},
+    onRenderInstrumentsChange: noop,
+    live: THRU,
+    onLiveChange: noop,
+    bouncing: false,
+    ...overrides,
+  };
+}
+
+async function settle() {
+  await act(async () => { await Promise.resolve(); });
+}
+
+function findTab(container: HTMLElement, label: string): HTMLButtonElement {
+  const b = [...container.querySelectorAll('button')].find(x => x.textContent?.includes(label));
+  if (!b) throw new Error(`onglet « ${label} » introuvable`);
+  return b as HTMLButtonElement;
+}
+
+describe('DawView — mode UNIQUE (fusion Live → vue)', () => {
+  let root: Root;
+  let container: HTMLElement;
+
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(makeCtxMock() as never);
+    // accord Fm tenu (F Ab C) → reconnu, insérable.
+    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url).includes('/live-input')) {
+        return new Response(JSON.stringify({ device: 'Roland RD-88', active: [41, 44, 48] }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    act(() => { root?.unmount(); });
+    container?.remove();
+    vi.restoreAllMocks();
+  });
+
+  function mount(props: Partial<React.ComponentProps<typeof DawView>> = {}) {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => { root.render(<DawView {...baseProps(props)} />); });
+    return container;
+  }
+
+  it("expose les onglets 🎼 Live / 🎹 Piano / 🎚 Mixer (un seul mode, des vues)", async () => {
+    const c = mount();
+    await settle();
+    expect(findTab(c, 'Live')).toBeTruthy();
+    expect(findTab(c, 'Piano')).toBeTruthy();
+    expect(findTab(c, 'Mixer')).toBeTruthy();
+  });
+
+  it("la vue 🎼 Live insère l'accord reconnu dans la GRILLE (onGridInsert)", async () => {
+    const onGridInsert = vi.fn();
+    const c = mount({ onGridInsert });
+    await settle();
+
+    act(() => { findTab(c, 'Live').click(); });
+    await settle();
+
+    // mode `live` : le bouton d'insertion s'intitule « + Grille ».
+    const insertBtn = [...c.querySelectorAll('button')]
+      .find(b => b.textContent?.includes('+ Grille')) as HTMLButtonElement | undefined;
+    expect(insertBtn).toBeTruthy();
+
+    act(() => { insertBtn!.click(); });
+    expect(onGridInsert).toHaveBeenCalledTimes(1);
+    expect(onGridInsert.mock.calls[0][0]).toMatchObject({ label: 'Fm' });
+  });
+
+  it("la vue 🎹 Piano insère dans la PISTE (mode navig, bouton « ➕ Piste »)", async () => {
+    const c = mount();
+    await settle();
+    act(() => { findTab(c, 'Piano').click(); });
+    await settle();
+
+    const insertBtn = [...c.querySelectorAll('button')]
+      .find(b => b.textContent?.includes('➕ Piste'));
+    expect(insertBtn).toBeTruthy();
+    // Pas de piste agrandie → aucune piste cible (l'insertion reste bloquée).
+    expect(c.textContent).toContain('aucune piste sélectionnée');
+  });
+});

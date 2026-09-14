@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backendUrl, chordToNoteNames, notesWithOctave } from './chordUtils';
+import { backendUrl, chordIndexAtBeat, chordToNoteNames, notesWithOctave } from './chordUtils';
 import type { ChordData } from '../types/chord';
 
 const chord = (name: string, quality: string, bass: string, midiValues: number[]): ChordData => ({
@@ -49,5 +49,22 @@ describe('chordUtils — affichage piano', () => {
 describe('chordUtils — backendUrl', () => {
   it('sans window (node) → localhost:4000', () => {
     expect(backendUrl()).toBe('http://localhost:4000');
+  });
+});
+
+describe('chordIndexAtBeat — accord en cours (mode Navig)', () => {
+  const g = [{ time: 4 }, { time: 4 }, { time: 2 }, { time: 1 }]; // 1, 1, 2, 4 temps
+  it('trouve l’accord contenant la position (durées 4/time)', () => {
+    expect(chordIndexAtBeat(g, 0)).toBe(0);
+    expect(chordIndexAtBeat(g, 0.99)).toBe(0);
+    expect(chordIndexAtBeat(g, 1)).toBe(1);
+    expect(chordIndexAtBeat(g, 2)).toBe(2);
+    expect(chordIndexAtBeat(g, 3.99)).toBe(2);
+    expect(chordIndexAtBeat(g, 4)).toBe(3);
+    expect(chordIndexAtBeat(g, 7.99)).toBe(3);
+  });
+  it('-1 hors grille', () => {
+    expect(chordIndexAtBeat(g, 8)).toBe(-1);
+    expect(chordIndexAtBeat([], 0)).toBe(-1);
   });
 });

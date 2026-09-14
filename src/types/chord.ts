@@ -44,12 +44,39 @@ export interface GrilleData {
   structure?: GrilleEvent[];
 }
 
-/** Un événement de structure : soit une BALISE (tag), soit une ANNOTATION
- *  (`mark`, ex. « FILL DRUMS », « BREAK »), à une position en TEMPS. */
+/** Un événement de structure : soit une BALISE de section (`tag`), soit une
+ *  ANNOTATION (`mark`), à une position en TEMPS.
+ *  Une annotation ENCADRANTE (`<DRUMS ONLY> … </DRUMS ONLY>`) porte
+ *  `end_beat` (fin de plage, exclusive) et `depth` (imbrication : la plus
+ *  profonde gagne). `** FILL` reste PONCTUELLE (`end_beat` absent). */
 export interface GrilleEvent {
   beat: number;
   tag?: string;
   mark?: string;
+  /** Fin de la PLAGE d'une annotation encadrante (temps, exclusive). */
+  end_beat?: number;
+  /** Profondeur d'imbrication (0 = externe). */
+  depth?: number;
+}
+
+/** Vocabulaire des ANNOTATIONS (miroir du serveur `annot_kind`) : une balise
+ *  dont le nom en fait partie est une ANNOTATION de plage ; sinon
+ *  (`Intro`, `Couplet`, `Refrain`, `Pont`, `Titre`, `Lyrics`…) c'est une
+ *  balise de SECTION. Accents/casse ignorés, mots ENTIERS. */
+export function isAnnotationWord(raw: string): boolean {
+  const s = String(raw).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  const tok = s.split(/[^A-Z0-9]+/).filter(Boolean);
+  const has = (...w: string[]) => w.every(x => tok.includes(x));
+  return (
+    has('FILL') || has('ROLL') || has('BREAK') || has('BREAK2') || has('PECHE')
+    || has('BREAK', 'CYMBAL') || has('CYMBAL', 'BREAK')
+    || has('STOP') || has('TACET') || has('SILENCE')
+    || has('DRUMS', 'ONLY') || has('BATTERIE', 'SEULE') || has('PERCUS', 'ONLY')
+    || has('NO', 'DRUMS') || has('SANS', 'BATT') || has('SANS', 'BATTERIE')
+    || has('BUILD') || has('MONTE') || has('MONTEE') || has('CRESCENDO')
+    || has('DROP') || has('SHOT')
+    || has('SOLO') || has('VAMP') || has('STAB') || has('RIFF')
+  );
 }
 
 // ─── Balises de structure du champ d'édition ────────────────────────────
@@ -360,6 +387,8 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
   const sections: GrilleSection[] = [];
   const comments: string[] = [];
   const structure: GrilleEvent[] = [];
+  /** Pile des ANNOTATIONS ENCADRANTES ouvertes (`<DRUMS ONLY> …`). */
+  const annotStack: { name: string; start: number; depth: number }[] = [];
   /** Position (en temps) du curseur de lecture dans la grille — cumul des
    *  durées des accords déjà lus (sert à placer balises et annotations). */
   let beat = 0;
@@ -380,7 +409,7 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
       // Annotation musicale (`** FILL DRUMS`, `** BREAK`…) : événement de
       // structure à la position courante. Les paroles libres sont filtrées
       // côté serveur (vocabulaire d'annotations connu).
-      structure.push({ beat, mark: text });
+      structure.push({ beat, mark: text, depth: annotStack.length });
       continue;
     }
 
@@ -389,18 +418,30 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
     // section (ex: <Titre>Ma chanson</Titre> ou « 4:G7 4:C </Intro> ») —
     // JAMAIS parsé comme accord. Les lignes sans balise sont des lignes
     // d'ACCORDS (ou une erreur).
-    if (/<\/?[A-Za-z][A-Za-z0-9]*>/.test(line)) {
-      const segRe = /<(\/?)([A-Za-z][A-Za-z0-9]*)>|([^<]+)/g;
+    if (/<\/?[^<>]+>/.test(line)) {
+      const segRe = /<(\/?)([^<>]+)>|([^<]+)/g;
       let m: RegExpExecArray | null;
       while ((m = segRe.exec(line)) !== null) {
         if (m[0].startsWith('<')) {
+          const name = m[2].trim();
+          if (!name) continue;
           if (m[1] === '/') {
-            if (current) { sections.push(current); current = null; }
+            // Fermeture : si une ANNOTATION encadrante de ce nom est ouverte
+            // → on clôt SA PLAGE (end_beat) ; sinon → fermeture de section.
+            const idx = annotStack.map(f => f.name).lastIndexOf(name);
+            if (idx >= 0) {
+              const f = annotStack.splice(idx, 1)[0];
+              structure.push({ beat: f.start, mark: f.name, end_beat: beat, depth: f.depth });
+            } else if (current) { sections.push(current); current = null; }
+          } else if (isAnnotationWord(name)) {
+            // ANNOTATION ENCADRANTE : ouvre une plage (profondeur = entrée de
+            // la pile → la plus interne gagne côté serveur).
+            annotStack.push({ name, start: beat, depth: annotStack.length });
           } else {
+            // Balise de SECTION (Intro, Couplet, Refrain…).
             if (current) sections.push(current);
-            current = { tag: m[2], lines: [] };
-            // Une balise OUVERTE = début de section à la position courante.
-            structure.push({ beat, tag: m[2] });
+            current = { tag: name, lines: [] };
+            structure.push({ beat, tag: name });
           }
         } else {
           const text = m[3].trim();
@@ -426,6 +467,10 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
     }
   }
   if (current) sections.push(current);
+  // Annotations encadrantes jamais fermées → la plage court jusqu'à la fin.
+  for (const f of annotStack) {
+    structure.push({ beat: f.start, mark: f.name, end_beat: beat, depth: f.depth });
+  }
   return { titre: 'Session', tempo, chords, sections, comments, structure };
 }
 

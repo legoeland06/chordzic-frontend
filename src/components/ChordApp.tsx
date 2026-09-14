@@ -8,11 +8,12 @@
  * unique dans un useRef.
  */
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { Sparkles, Music } from 'lucide-react';
+import { Music } from 'lucide-react';
 
 import { parseChord, parseGrille, ChordData, GrilleEvent } from '../types/chord';
 import { downloadGrillePdf } from '../lib/grillePdf';
 import { insertTokenAt } from '../lib/autocomplete';
+import { reorganizeStructure } from '../lib/structureFormat';
 import { hasPlayableContent, hasSaveableContent } from '../lib/playGuard';
 import type { PianoNote } from '../lib/pianoRollTypes';
 import { AudioEngine, TrackConfig, createTrack } from '../lib/audioEngine';
@@ -20,15 +21,7 @@ import type { Renderer } from '../lib/renderMode';
 import type { SampleLoopCfg } from '../lib/browserSynth';
 import { deriveRenderEngine } from '../lib/browserSynth';
 import { DEFAULT_SAMPLE_VOLUME } from '../lib/sampleLoop';
-import ChordInput from './ChordInput';
-import ControlBar from './ControlBar';
-import MidiLinkButton from './MidiLinkButton';
-import LiveSettingsBar from './LiveSettingsBar';
-import ProgressBar from './ProgressBar';
-import ChordGrid from './ChordGrid';
-import PianoLivePanel from './PianoLivePanel';
-import CollapsiblePanel from './CollapsiblePanel';
-import { sendPianoNote } from '../lib/pianoNote';
+import { REGGAE_DEFAULTS, clampReggaeVars, type ReggaeVarsVals } from '../lib/reggaeVars';
 import ChordNowModal from './ChordNowModal';
 import { getMpeModule } from './mpe/registry';
 import ChordDetailModal from './ChordDetailModal';
@@ -77,7 +70,6 @@ import {
   LiveInstrumentState,
   LiveSource,
 } from '../lib/liveInstrument';
-import InstrumentPicker from './InstrumentPicker';
 
 const API_BASE = backendUrl();
 
@@ -106,16 +98,10 @@ export default function ChordApp() {
   const [tempo, setTempo] = useState(120);
   const [volume, setVolume] = useState(127);
   const [use432, setUse432] = useState(false);
-  const [browserAudio, setBrowserAudio] = useState(false);
-  /** Panneau LivePiano rétractable en mode Live (comme le panneau Navig) —
-   * le contenu reste monté : la reco d'accords continue même replié. */
-  const [livePanelOpen, setLivePanelOpen] = useState(true);
-  /** Panneau « Accords & structure » (champ texte) déployé ? — rétractable
-   *  comme le LivePiano ; le contenu reste monté quand replié. */
-  const [chordPanelOpen, setChordPanelOpen] = useState(true);
-  /** Mode Live : sélecteur d'instruments (moteur live) ouvert ? */
-  const [livePickerOpen, setLivePickerOpen] = useState(false);
-  /** Vrai dès qu'un WAV a été rendu en mode Navig (bouton Extract actif). */
+  // Mode UNIQUE (fusion 14/09) : l'application EST la vue Navig/DAW ;
+  // le « Live » est devenu une VUE (onglet) à l'intérieur — plus de bascule de mode.
+  const browserAudio = true;
+  /** Vrai dès qu'un WAV a été rendu (bouton Extract actif). */
   const [hasWav, setHasWav] = useState(false);
   /** Session audio du mode PostProd (bounce multitrack) — null tant qu'aucun bounce. */
   const [postProdSession, setPostProdSession] = useState<PostProdSession | null>(null);
@@ -433,11 +419,6 @@ export default function ChordApp() {
   // pas d'intervalle (boucle complète du morceau).
   const [locL, setLocL] = useState(0);
   const [locR, setLocR] = useState(0);
-  /** LivePiano cliquable (mode Live) : note au Roland, canal auto
-   * (écho configuré, sinon 1). */
-  const livePlayNote = useCallback((pitch: number, on: boolean) => {
-    void sendPianoNote(pitch, on);
-  }, []);
 
   const handleLocatorsChange = useCallback((l: number, r: number) => {
     setLocL(l);
@@ -455,6 +436,13 @@ export default function ChordApp() {
    * Choix LIBRE de l'utilisateur : plus d'auto-bascule à > 180 BPM (le
    * groove effectif est TOUJOURS le groove choisi). */
   const [groove, setGroove] = useState<'ternaire' | 'binaire'>('ternaire');
+  /** VARIABILITÉ du style reggae (panneau UI) — défauts = historique. */
+  const [reggaeVars, setReggaeVars] = useState<ReggaeVarsVals>({ ...REGGAE_DEFAULTS });
+  /** Modal « accord en cours » masqué par l'utilisateur (✕) — réapparaît au
+   *  prochain démarrage de lecture. */
+  const [nowModalClosed, setNowModalClosed] = useState(false);
+  // Synchronise l'engine avec la variabilité (déclare APRÈS le state).
+  useEffect(() => { engineRef.current?.setReggaeVars(reggaeVars); }, [reggaeVars]);
   // Synchronise l'engine avec le groove (déclaré APRÈS le state).
   useEffect(() => { engineRef.current?.setGroove(groove); }, [groove]);
   const [sig, setSig] = useState('4/4');
@@ -616,6 +604,8 @@ export default function ChordApp() {
   // ── Effet : initialisation au montage ─────────────────────────────
   useEffect(() => {
     getEngine();
+    // Mode unique : l'application est la vue Navig/DAW (moteur navigateur).
+    engineRef.current.browserAudio = true;
     for (const t of tracks) engineRef.current.setTrack(t.channel, t);
     engineRef.current?.set432Hz(use432);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -784,6 +774,7 @@ export default function ChordApp() {
     if (doc.tracks && doc.tracks.length > 0) applyLoadedTracks(doc.tracks);
     if (doc.pattern) setDrumPattern(doc.pattern);
     if (doc.groove) setGroove(doc.groove);
+    if (doc.reggaeVars) setReggaeVars(clampReggaeVars(doc.reggaeVars));
     if (doc.use432Hz !== undefined) setUse432(doc.use432Hz);
     if (doc.loopOn !== undefined) setLoopOn(doc.loopOn);
     if (doc.walkingBass !== undefined) setWalkingBass(doc.walkingBass);
@@ -839,6 +830,7 @@ export default function ChordApp() {
         input, tempo, sig, tracks, pattern: drumPattern, groove, use432, loopOn,
         walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
         audioTracks: audioTracks.map(audioTrackToDoc),
+        reggaeVars,
       },
       { savedAt: new Date().toISOString(), autosave: true },
     ));
@@ -974,11 +966,6 @@ export default function ChordApp() {
 
   // ─── Play / Stop / Clear ────────────────────────────────────────
 
-  /** Bascule le mode Navigateur (WAV) / Live (MIDI). */
-  const setNavigMode = (v: boolean) => {
-    setBrowserAudio(v);
-    engineRef.current.browserAudio = v;
-  };
 
   // ── Pré-remplissage Navig : les pistes seed suivent la grille et les
   // paramètres de génération EN CONTINU (même en mode Live — plus besoin
@@ -1020,7 +1007,7 @@ export default function ChordApp() {
     const structure = structureOfInput();
     const key = JSON.stringify({
       chords: chordsFor, tempo, walkingBass, drumPattern,
-      groove, sig, channelsKey, structure,
+      groove, sig, channelsKey, structure, reggae: reggaeVars,
     });
     if (key === prefillKeyRef.current) return;
     const engine = await getEngine();
@@ -1069,7 +1056,7 @@ export default function ChordApp() {
       return changed ? next : prev;
     });
     prefillKeyRef.current = key;
-  }, [getEngine, tempo, walkingBass, drumPattern, groove, sig, channelsKey, tracks, input, structureOfInput]);
+  }, [getEngine, tempo, walkingBass, drumPattern, groove, sig, channelsKey, tracks, input, structureOfInput, reggaeVars]);
 
   // Effet : pré-remplissage à chaque changement de grille/paramètres — dans
   // TOUS les modes (Live compris), pour que les pistes seed soient toujours
@@ -1161,6 +1148,7 @@ export default function ChordApp() {
   const play = useCallback(async (startAtBeats = 0, renderer?: Renderer) => {
     const engine = await getEngine();
     if (!engine) return;
+    setNowModalClosed(false); // un nouveau départ réaffiche le modal d'accord
 
     let chordsToPlay = chords;
     // Re-parser systématiquement si l'input a changé depuis le dernier
@@ -1185,7 +1173,7 @@ export default function ChordApp() {
     if (chordsToPlay.length > 0) {
       const key = JSON.stringify({
         chords: chordsToPlay, tempo, walkingBass, drumPattern,
-        groove, sig, channelsKey, structure,
+        groove, sig, channelsKey, structure, reggae: reggaeVars,
       });
       if (key !== prefillKeyRef.current) {
         const p = prefillChords(chordsToPlay).catch(() => {});
@@ -1254,8 +1242,9 @@ export default function ChordApp() {
   const rebuildInputFromChords = (newChords: ChordData[]) => {
     // Reconstruction STRUCTURÉE (08/09) : les balises/commentaires/lignes du
     // champ d'édition sont préservées — la grille reste groupée après un
-    // réordonnancement ou une suppression.
-    const newInput = structuredInputFromChords(input, chords, newChords);
+    // réordonnancement ou une suppression. Puis RÉ-INDENTATION (14/09) :
+    // l'imbrication des balises est remise en forme pour la lisibilité.
+    const newInput = reorganizeStructure(structuredInputFromChords(input, chords, newChords));
     setInput(newInput); setChords(newChords);
     if (newChords.length > 0) setLastChiffrage(newChords[newChords.length - 1].chiffrage);
     setStatus('🔀 Grille réordonnée'); setStatusColor('text-blue-400');
@@ -1274,6 +1263,13 @@ export default function ChordApp() {
     rebuildInputFromChords(newChords);
   };
 
+  /** Supprime un RUN d'accords depuis la grille en capsules (Live ET Navig). */
+  const handleDeleteRun = useCallback((indices: number[]) => {
+    const gone = new Set(indices);
+    const newChords = chords.filter((_, i) => !gone.has(i));
+    if (newChords.length === 0) clear(); else rebuildInputFromChords(newChords);
+  }, [chords, clear, rebuildInputFromChords]);
+
   // ─── Sauvegarder / Charger ─────────────────────────────────────
 
   /** Construit l'objet grille complet (format v3) — partagé save/export/autosave.
@@ -1283,6 +1279,7 @@ export default function ChordApp() {
       input, tempo, sig, tracks, pattern: drumPattern, groove, use432, loopOn,
       walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
       audioTracks: audioTracks.map(audioTrackToDoc),
+      reggaeVars,
     },
     extra,
   );
@@ -1493,6 +1490,7 @@ export default function ChordApp() {
       tempo, sig,
       pattern: drumPattern, walking: walkingBass, groove,
       ...(structure.length > 0 ? { structure } : {}),
+      reggae: reggaeVars,
       master_vol: volume,
       tracks: tracksToApi(tracks, { banks: false }),
       ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
@@ -1559,6 +1557,7 @@ export default function ChordApp() {
       setStatus('❌ Rien à jouer — entre des accords (Live) ou des notes (Navig)'); setStatusColor('text-red-400');
       return false;
     }
+    setNowModalClosed(false); // un nouveau départ réaffiche le modal d'accord
     const sequence = chords.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time }));
     const customNotes = pianoNotesToCustom(pianoNotes);
     const customChannels = customChannelsOf(pianoNotes);
@@ -1566,6 +1565,7 @@ export default function ChordApp() {
     const body: Record<string, unknown> = {
       sequence, tempo, pattern: drumPattern, walking: walkingBass, sig, groove,
       ...(structure.length > 0 ? { structure } : {}),
+      reggae: reggaeVars,
       loop_enabled: loopOn,
       tracks: tracksToApi(tracks),
       master_vol: volume,
@@ -1622,6 +1622,7 @@ export default function ChordApp() {
       const body: Record<string, unknown> = {
         sequence, tempo, pattern: drumPattern, walking: walkingBass, sig, groove,
         ...(structure.length > 0 ? { structure } : {}),
+        reggae: reggaeVars,
         tracks: tracksToApi(tracks),
         master_vol: volume,
         custom_notes: customNotes.length > 0 ? customNotes : undefined,
@@ -1833,7 +1834,7 @@ export default function ChordApp() {
       const newChords = chords.map((c, i) => (i >= start && i < end ? updated : c));
       setChords(newChords);
       // Reconstruction structurée (08/09) : préserve les balises et lignes.
-      setInput(structuredInputFromChords(input, chords, newChords));
+      setInput(reorganizeStructure(structuredInputFromChords(input, chords, newChords)));
       setLastChiffrage(newChords[newChords.length - 1]?.chiffrage ?? '');
       if (newChords.length > 0 && idx < newChords.length) setSelectedChord(newChords[idx]);
     } catch { /* token invalide : on ignore */ }
@@ -1937,7 +1938,7 @@ export default function ChordApp() {
             onSessionChange={setPostProdSession}
             onStatus={(msg, color = 'text-gray-400') => { setStatus(msg); setStatusColor(color); }}
           />
-        ) : browserAudio ? (
+        ) : (
           <DawView
             tracks={tracks}
             pianoNotes={pianoNotes}
@@ -1963,7 +1964,6 @@ export default function ChordApp() {
             onExtractWav={handleExtractWav}
             onTempoChange={setTempo}
             onSetLoop={setLoopOn}
-            onSetLive={() => setNavigMode(false)}
             onSave={() => setShowSaveModal(true)}
             onLoad={handleOpenLoad}
             onExport={handleExport}
@@ -2000,112 +2000,32 @@ export default function ChordApp() {
             onLiveChange={handleLiveChange}
             liveBusy={liveBusy}
             liveError={liveError}
+            onPreviewChord={previewGraphChord}
+            onPreviewStopChord={stopGraphPreview}
             bouncing={bouncing}
             onSelectMpe={setActiveMpe}
             mpeActive={activeMpe !== null}
             onExportSection={exportSection}
+            onExportPdf={handlePdf}
+            reggaeVars={reggaeVars}
+            onReggaeVarsChange={setReggaeVars}
+            chords={chords} highlighted={highlighted} dragIdx={dragIdx}
+            onClickChord={(c, beats) => { setSelectedChord(c); setSelectedPreviewBeats(beats); }}
+            onDragStart={handleDragStart} onDragOver={handleDragOver}
+            onDrop={handleDrop} onDragEnd={() => setDragIdx(null)}
+            onDeleteRun={handleDeleteRun}
+            onInputChange={setInput}
+            inputCursorRef={inputCursorRef}
+            onGridInsert={handleLiveInsert}
           />
-        ) : (
-          <>
-            {/* Saisie des accords — rétractable (chevron) comme le LivePiano,
-                redimensionnable verticalement ; le parseur ligne par ligne
-                accepte les commentaires ** et les balises de structure. */}
-            <CollapsiblePanel
-              title="📝 Accords & structure"
-              open={chordPanelOpen}
-              onToggle={() => setChordPanelOpen(v => !v)}
-            >
-              <ChordInput input={input} onChange={setInput} cursorRef={inputCursorRef} />
-            </CollapsiblePanel>
-
-            {/* 🎹 Reconnaissance d'accords (mode Live) : piano + badge temps réel + clic = insertion grille.
-                Rétractable (chevron) comme le panneau Navig — le contenu reste
-                monté : la reco continue quand le piano est replié. */}
-            <CollapsiblePanel
-              title="🎹 Piano Live — reconnaissance d'accords"
-              open={livePanelOpen}
-              onToggle={() => setLivePanelOpen(v => !v)}
-            >
-              <PianoLivePanel
-                mode="live"
-                onInsert={handleLiveInsert}
-                onPlayNote={livePlayNote}
-                live={live}
-                onOpenInstruments={() => setLivePickerOpen(true)}
-                liveBusy={liveBusy}
-                liveError={liveError}
-                playing={playing}
-                onPreviewChord={previewGraphChord}
-                onPreviewStopChord={stopGraphPreview}
-              />
-            </CollapsiblePanel>
-
-            {/* Contrôles + TrackPanel */}
-        <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3 mb-2 overflow-x-auto">
-          <ControlBar
-            chords={chords} playing={playing}
-            onPlay={play} onStop={stop} onClear={clear}
-            onSave={() => setShowSaveModal(true)}
-            onLoad={handleOpenLoad}
-            onExport={handleExport} onImport={() => fileInputRef.current?.click()}
-            onNewProject={requestNewProject}
-            onPdf={handlePdf}
-            onExtractWav={handleExtractWav} hasWav={hasWav}
-            rightSlot={
-              <div className="flex items-center gap-1.5">
-                <MidiLinkButton withLabel />
-                <button
-                  onClick={() => setNavigMode(true)}
-                  className="shrink-0 px-2 py-1 text-[10px] font-bold rounded-md border transition-colors bg-violet-900/40 border-violet-700/50 text-violet-300 hover:bg-violet-800/40"
-                  title="Passer en mode Navig (vue DAW : mixeur, pistes, piano roll)"
-                >
-                  📱 Navig.
-                </button>
-              </div>
-            }
-          />
-        </div>
-
-        {/* Réglages musicaux (compact, style Navig) */}
-        <div className="bg-gray-900/60 rounded-lg border border-gray-800/80 px-3 py-2 mb-2">
-          <LiveSettingsBar
-            volume={volume} onSetVolume={setVolume}
-            use432={use432} onSet432={setUse432}
-            loopOn={loopOn} onSetLoop={setLoopOn}
-            walkingBass={walkingBass} onSetWalkingBass={setWalkingBass}
-            drumPattern={drumPattern} onSetDrumPattern={setDrumPattern}
-            groove={groove} onSetGroove={setGroove}
-            sig={sig} onSetSig={setSig}
-            playing={playing}
-            tempo={tempo} onTempoChange={setTempo}
-          />
-        </div>
-
-        <ProgressBar chords={chords} highlighted={highlighted} playing={playing} currentBeat={currentBeat} tempo={tempo} />
-
-        <ChordGrid
-          chords={chords} input={input} highlighted={highlighted} playing={playing} dragIdx={dragIdx} tempo={tempo}
-          onClickChord={(c, beats) => { setSelectedChord(c); setSelectedPreviewBeats(beats); }}
-          onDragStart={handleDragStart} onDragOver={handleDragOver}
-          onDrop={handleDrop} onDragEnd={() => setDragIdx(null)}
-          onDeleteRun={(indices) => {
-            const gone = new Set(indices);
-            const newChords = chords.filter((_, i) => !gone.has(i));
-            newChords.length === 0 ? clear() : rebuildInputFromChords(newChords);
-          }}
-        />
-
-            {chords.length === 0 && (
-              <div className="bg-gray-900 rounded-xl border border-gray-800 p-12 text-center">
-                <Sparkles className="w-12 h-12 text-gray-700 mx-auto mb-4" />
-                <p className="text-gray-500 text-sm">Entre des accords pour commencer</p>
-              </div>
-            )}
-
-            {/* Accord en cours de lecture — modal circulaire translucide */}
-            <ChordNowModal chords={chords} highlighted={highlighted} playing={playing} />
-          </>
         )}
+
+        {/* Modal « accord en cours » — affiché dans les DEUX modes (Live et
+            Navig) : seul le bouton ✕ le masque, la lecture continue. */}
+        <ChordNowModal
+          chords={chords} highlighted={highlighted} playing={playing}
+          closed={nowModalClosed} onClose={() => setNowModalClosed(true)}
+        />
 
         {/* Input fichier caché (import JSON — utilisé dans les deux modes) */}
         <input ref={fileInputRef} type="file" accept=".json" onChange={handleImport} className="hidden" />
@@ -2267,22 +2187,6 @@ export default function ChordApp() {
           const Modal = getMpeModule(activeMpe).modal;
           return <Modal onClose={() => setActiveMpe(null)} />;
         })()}
-
-        {/* Modal 🎛️ Instruments (mode Live) : le pianiste change le son du
-            moteur live — il l'entend immédiatement en jouant sur le Roland. */}
-        {livePickerOpen && (
-          <InstrumentPicker
-            liveOnly
-            channels={[]}
-            value={renderInstruments}
-            onChange={handleRenderInstrumentsChange}
-            live={live}
-            onLiveChange={handleLiveChange}
-            onClose={() => setLivePickerOpen(false)}
-            liveBusy={liveBusy}
-            liveError={liveError}
-          />
-        )}
 
         <div className="text-center mt-4 text-[10px] text-gray-700">
           chordJAVA v2 by Legoeland · Render WAV · {AudioEngine.INSTRUMENTS.length} instruments · {use432 ? 'A=432Hz' : 'A=440Hz'}

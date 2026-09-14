@@ -243,7 +243,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               <li>Saisissez vos accords dans la zone de texte (une grille d'exemple est déjà chargée).</li>
               <li>Cliquez <b className="text-green-400">▶ Jouer</b> pour écouter. <b className="text-red-400">■ Stop</b> arrête.</li>
               <li>Réglez le <b>Tempo</b>, le <b>Pattern</b> (style de batterie) et la <b>Mesure</b>.</li>
-              <li>Activez <b className="text-purple-400">📱 Navig.</b> : vue <b>DAW</b> (panneau piano/mixeur + pistes horizontales) et rendu WAV du PC. <b className="text-amber-400">Extract Wav</b> télécharge le fichier.</li>
+              <li>L'application est la vue <b>DAW</b> (panneau supérieur <b>🎼 Live / 🎹 Piano / 🎚 Mixer</b> + pistes horizontales) et rend le WAV du morceau sur le PC. <b className="text-amber-400">Extract Wav</b> télécharge le fichier.</li>
               <li>Sauvegardez vos grilles avec <b className="text-emerald-400">Save</b>, retrouvez-les avec <b className="text-cyan-400">Load</b>.</li>
             </ol>
             <p className="text-xs text-gray-500">
@@ -298,9 +298,26 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               <div>** NO DRUMS · SANS BATT → batterie muette, mélodique gardé</div>
               <div>** BUILD · MONTE · CRESCENDO → montée (densification)</div>
               <div>** DROP → retour plein + crash · ** SHOT → coup d'arrêt + crash</div>
+              <div>** BREAK2 · CYMBAL BREAK · PÊCHE → caisse claire + crash sur 2 temps, reprise sans cymbales</div>
               <div>** SOLO → lead en avant · ** VAMP → comping seul</div>
               <div>** STAB → accord court accentué · ** RIFF → motif répété au lead</div>
             </div>
+            <p className="mt-2">
+              <b className="text-white">Annotations sur PLUSIEURS mesures :</b> encadrez les accords avec une balise
+              ouvrante ET fermante — l'effet s'applique à <b>toute la plage</b> :
+            </p>
+            <div className="bg-gray-800/60 rounded-lg px-3 py-2 font-mono text-[11px] text-green-300 leading-relaxed whitespace-pre">
+{`<DRUMS ONLY>
+    1:C 1:G
+    1:Am 1:F
+</DRUMS ONLY>`}
+            </div>
+            <p>
+              Les balises de section (<code>&lt;Couplet&gt;</code>…) restent des sections ; les noms d'<b>annotations</b>
+              (<code>DRUMS ONLY</code>, <code>NO DRUMS</code>, <code>SHOT</code>, <code>FILL</code>…) deviennent des plages.
+              Les plages peuvent <b className="text-white">s'imbriquer</b> — en cas de conflit, la plus <b>interne</b> gagne.
+              Le bouton <b className="text-white">🪄 Réorganiser la structure</b> indente et ferme les plages pour la lisibilité.
+            </p>
             <p>
               <b className="text-white">Insertion au curseur :</b> les accords insérés depuis le <b>LivePiano</b> ou le
               <b> GraphChord</b> se placent à la position du curseur dans le champ (respecte l'indentation des balises),
@@ -367,11 +384,12 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
           {/* ── LivePiano ── */}
           <Section id="livepiano" icon="🎹" title="LivePiano" onSpeak={speakSection} speaking={speakingId === 'livepiano'}>
             <p>
-              Le <b className="text-white">LivePiano</b> est le panneau commun aux deux modes : piano 88 touches +
-              reconnaissance d'accords en temps réel + insertion. En mode <b className="text-white">Live</b> il se trouve
-              sous la saisie d'accords, <b>rétractable</b> via le chevron ▲/▼ (la reconnaissance continue de
-              tourner même piano replié) ; en mode <b className="text-white">📱 Navig.</b>, il occupe le panneau
-              supérieur (onglet <b>🎹 Piano</b>, rétractable lui aussi).
+              Le <b className="text-white">LivePiano</b> occupe le <b className="text-white">panneau supérieur</b> de
+              l'application (rétractable via le chevron ▲/▼ — la reconnaissance continue de tourner même panneau replié).
+              Il propose <b className="text-white">trois vues</b> : <b className="text-white">🎼 Live</b> (reconnaissance →
+              insertion dans la GRILLE), <b className="text-white">🎹 Piano</b> (reconnaissance → insertion dans la PISTE
+              cible) et <b className="text-white">🎚 Mixer</b>. Il n'y a plus qu'<b className="text-white">un seul mode</b> :
+              le « Live » est devenu une vue du même écran.
             </p>
             <p className="font-bold text-white mt-3">🎹 Le piano</p>
             <Row k="88 touches" v="Couvre l'étendue réelle du clavier MIDI (A0 → C8) : chaque touche jouée s'illume en bleu en direct (Roland). Le piano s'adapte à la largeur de l'écran (tient toujours sur une ligne)." />
@@ -414,23 +432,23 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               </div>
             </>} />
             <Row k="Accord détecté" v="Le badge affiche l'accord plaqué en TRÈS GROS + ses notes en clair (ex. C · E · G). Règles : 2 notes = stricte ; 3+ = tolérance ; 1 note = la note seule. La basse réelle départage (C6 vs Am7) ; une basse imposée (≥ 1 octave sous le reste) est notée après un / (ex. C/G, Am7/D)." />
-            <p className="font-bold text-white mt-3">📥 Insertion (mode Live — grille)</p>
+            <p className="font-bold text-white mt-3">📥 Insertion (vue 🎼 Live — grille)</p>
             <Row k="+ Grille" v="Insère l'accord détecté dans la grille (1 ronde) : clic sur l'accord ou bouton « + Grille »." />
             <Row k="⏱ Timer" v="Un accord tenu ≥ 3 s (réglable 1/2/3/5 s sur le badge) est inséré automatiquement, sans lâcher le clavier. ⚠️ Pendant la LECTURE (mode Live) l'insertion automatique est SUSPENDUE (tu accompagnes, tu ne composes pas) : le timer repart de zéro à l'arrêt — le dernier accord entendu ne s'injecte jamais tout seul dans la grille après un Stop. Sans clavier MIDI détecté, l'insertion est désactivée." />
-            <p className="font-bold text-white mt-3">📥 Insertion (mode Navig — piste)</p>
+            <p className="font-bold text-white mt-3">📥 Insertion (vue 🎹 Piano — piste)</p>
             <Row k="➕ Piste" v="Insère l'accord en NOTES dans la piste cible — celle dont le Piano Roll intégré est ouvert (mention « → nom de la piste » dans le bandeau). Fin de la piste, durée = 1 mesure. Les notes insérées sont celles réellement jouées (hauteurs exactes, inversions comprises), dans l'ORDRE d'appui." />
             <p className="font-bold text-white mt-3">✨ Illumination (mode Navig)</p>
             <Row k="✨ Piste ON/OFF" v="Pendant la lecture (WAV ou MIDI), les touches s'illument aussi au contenu de la piste jouée (fidèle, même tête de lecture). Le piano s'illume TOUJOURS quand tu joues sur le clavier. Préférence mémorisée." />
             <p className="font-bold text-white mt-3">🎛️ Son de la piste (mode Navig)</p>
             <Row k="Program change" v="Avec une piste sélectionnée et ✨ ON, le Roland reçoit le program change de la piste : tes notes sont renvoyées au clavier sur son canal → tu entends l'instrument de la piste en jouant. La pédale de sustain est relayée (les notes renvoyées durent avec la pédale)." />
             <p className="font-bold text-white mt-3">🔀 Boutons charnières</p>
-            <Row k="📱 Navig. / 🖥 Live" v="En haut du cadre (alignés à la mention « Accord détecté ») : bascule entre les deux modes." />
+            <Row k="🎼 Live / 🎹 Piano / 🎚 Mixer" v="Les trois VUES du panneau supérieur (un seul mode) : 🎼 Live insère au clavier dans la grille, 🎹 Piano insère dans la piste cible, 🎚 Mixer règle les pistes." />
           </Section>
 
           {/* ── GraphChord ── */}
           <Section id="graphchord" icon="🕸️" title="GraphChord" onSpeak={speakSection} speaking={speakingId === 'graphchord'}>
             <p>
-              Le bouton <b className="text-white">🕸️ GraphChord</b> (bandeau du LivePiano, mode <b className="text-white">Live</b>)
+              Le bouton <b className="text-white">🕸️ GraphChord</b> (bandeau du LivePiano, vues 🎼 Live et 🎹 Piano)
               ouvre un <b className="text-white">graphe interactif animé</b> (adapté du « Modèle de Monde
               Interactif ») : insère des accords <b className="text-white">au clic de la souris</b>, sans clavier.
             </p>
@@ -680,7 +698,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="🔌 Clavier" v={<>Bouton de liaison MIDI (ControlBar Live : <b className="text-white">Clavier</b>/<b className="text-white">Coupé</b> · transport Navig : 🔌/⛔) : coupe la communication MIDI avec le Roland comme un <b className="text-white">débranchement physique</b> — le pianiste s'entraîne avec ses propres sons (local control on) sans envoyer de données au PC ; le rebranchement relance la reconnaissance d'accords et l'écho.</>} />
             <Row k="432Hz" v="Accordage A=432 Hz (au lieu de 440 Hz). Désactivé par défaut." />
             <Row k="🎯 Accord en lecture" v={<><b>Modal circulaire translucide</b> (mode Live) : pendant la lecture, l'accord joué par la séquence s'affiche en <b>très gros</b> au centre de l'écran, avec l'accord suivant en petit en dessous (un tiret <code>—</code> pour un silence). Ne bloque pas les clics (transparent aux événements).</>} />
-            <Row k="📱 Navig." v={<><b>Vue DAW</b> : le bouton <b>📱 Navig.</b> (en haut du panneau piano, mode Live) bascule vers le mixeur/piano + les pistes horizontales (voir plus bas) ; en mode Navig, le panneau piano porte le bouton <b>🖥 Live</b> pour revenir. Rendu WAV du PC, permet « Extract Wav » et le travail sur les notes de chaque piste. Le bouton <b className="text-amber-400">🔌 MIDI</b> de la barre de transport joue <b>toutes les pistes</b> sur le port MIDI choisi (ex. Roland), comme le mode Live — <b>tête de lecture synchronisée</b>, arrêt par re-clic (⏹) ou Stop, clic sur une piste pour relancer depuis là. Réglage des ports via <b className="text-amber-400">⚙</b>.</>} />
+            <Row k="Vue DAW (mode unique)" v={<><b>Un seul mode</b> : l'application affiche directement la vue DAW (panneau supérieur 🎼 Live / 🎹 Piano / 🎚 Mixer + pistes horizontales), rend le WAV du PC, permet « Extract Wav » et le travail sur les notes de chaque piste. Le bouton <b className="text-amber-400">🔌 MIDI</b> de la barre de transport joue <b>toutes les pistes</b> sur le port MIDI choisi (ex. Roland) — <b>tête de lecture synchronisée</b>, arrêt par re-clic (⏹) ou Stop, clic sur une piste pour relancer depuis là. Réglage des ports via <b className="text-amber-400">⚙</b>.</>} />
             <Row k="🔁 Loop" v={<>
               Répète la grille en boucle (désactivé pendant la lecture). Avec les{' '}
               <b className="text-white">locators L/R</b> (barre au-dessus des pistes, mode 📱 Navig.), la boucle couvre{' '}
