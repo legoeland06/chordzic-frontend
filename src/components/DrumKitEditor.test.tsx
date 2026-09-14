@@ -151,6 +151,20 @@ describe('DrumKitEditor', () => {
     expect(onKitChange).toHaveBeenCalledWith('Rock');
   });
 
+  it('les pads s’illuminent sur les coups JOUÉS par la séquence (subscribeHits)', async () => {
+    let emit: ((n: number) => void) | null = null;
+    const c = mount({
+      currentKit: 'Rock',
+      subscribeHits: (cb) => { emit = cb; return () => { emit = null; }; },
+    });
+    await settle();
+    const pad = () => [...c.querySelectorAll('div')].find(d =>
+      (d.getAttribute('title') ?? '').includes('kick.wav'));
+    expect(pad()?.getAttribute('data-playing') ?? undefined).toBeUndefined();
+    act(() => { (emit as unknown as (n: number) => void)(36); });
+    expect(pad()?.getAttribute('data-playing')).toBe('true');
+  });
+
   it('les NIVEAUX de pad édités sont bien ENREGISTRÉS dans le kit', async () => {
     const c = mount({ currentKit: 'Rock' });
     await settle();

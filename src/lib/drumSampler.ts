@@ -76,6 +76,9 @@ function reversedBuffer(ctx: AudioContext, buf: AudioBuffer): AudioBuffer {
 export class DrumSampler {
   private buffers = new Map<number, AudioBuffer>();
   private voices: Voice[] = [];
+  /** Callback appelé à CHAQUE coup joué (note MIDI) — sert à faire clignoter
+   *  les pads de l'éditeur pendant la lecture. */
+  onTrigger?: (note: number, velocity: number) => void;
 
   constructor(
     private readonly ctx: AudioContext,
@@ -194,6 +197,7 @@ export class DrumSampler {
     // DÉPART dans l'échantillon (ms) → offset de lecture.
     const offset = Math.max(0, (sample.startMs ?? 0) / 1000);
     src.start(t, Math.min(offset, Math.max(0, buffer.duration - 0.001)));
+    this.onTrigger?.(note, vel);
     return true;
   }
 

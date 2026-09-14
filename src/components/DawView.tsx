@@ -974,13 +974,23 @@ export default function DawView({
     return () => window.removeEventListener('resize', clamp);
   }, [totalBeats]);
 
+  /** Vrai quand le sampler navigateur a réellement chargé le kit (pads > 0).
+   *  Entre dans la signature de rendu (voir contentSig). */
+  const [kitBrowserReady, setKitBrowserReady] = useState(false);
+
   const contentSig = useMemo(
     () => JSON.stringify({
       input, tempo,
       notes: pianoNotes,
       tracks: tracks.map(t => `${t.channel}:${t.program}:${t.volume}:${t.mute}:${t.label}:${JSON.stringify(t.fx ?? FX_ZERO)}`),
+      // ⚠️ LE KIT DOIT ÊTRE DANS LA SIGNATURE : sinon le buffer déjà rendu (avec
+      // les drums GM) est RÉUTILISÉ au ▶ Play alors que le sampler navigateur
+      // joue aussi le kit → DOUBLE batterie (charley décalé de quelques ms).
+      kit: drumKit ?? '',
+      kitRev: drumKitRev,
+      kitAudio: kitBrowserReady,
     }),
-    [input, tempo, pianoNotes, tracks],
+    [input, tempo, pianoNotes, tracks, drumKit, drumKitRev, kitBrowserReady],
   );
 
   // ── Afficheurs (compteurs) ─────────────────────────────────────
@@ -1194,6 +1204,12 @@ export default function DawView({
   const kitSamplerRef = useRef<DrumSampler | null>(null);
   const kitPlayerRef = useRef<KitTrackPlayer | null>(null);
   const kitPadsRef = useRef<Map<number, DrumSample>>(new Map());
+  /** Abonnés aux coups joués (l'éditeur fait clignoter les pads). */
+  const hitSubsRef = useRef(new Set<(note: number) => void>());
+  const subscribeHits = useCallback((cb: (note: number) => void) => {
+    hitSubsRef.current.add(cb);
+    return () => { hitSubsRef.current.delete(cb); };
+  }, []);
   /** Volume master courant (lu par le déclencheur du kit — chaîne complète). */
   const masterVolRef = useRef(volume);
   masterVolRef.current = volume;
@@ -1221,7 +1237,12 @@ export default function DawView({
     let cancelled = false;
     (async () => {
       try {
-        if (!kitSamplerRef.current) kitSamplerRef.current = new DrumSampler(new AudioContext());
+        if (!kitSamplerRef.current) {
+          const s = new DrumSampler(new AudioContext());
+          // Notifie les abonnés (éditeur) à chaque coup joué.
+          s.onTrigger = (note: number) => { for (const cb of hitSubsRef.current) cb(note); };
+          kitSamplerRef.current = s;
+        }
         const sampler = kitSamplerRef.current;
         const kit = await loadKit(drumKit);
         if (cancelled) return;
@@ -1232,6 +1253,7 @@ export default function DawView({
         // percussions dans le rendu serveur (sinon doublon). Si aucun pad n'a
         // pu être chargé, on laisse le SERVEUR jouer le kit (jamais de silence).
         engine.setKitBrowserActive(sampler.loadedPads > 0);
+        setKitBrowserReady(sampler.loadedPads > 0);
         if (!kitPlayerRef.current) {
           kitPlayerRef.current = new KitTrackPlayer((n, when) => {
             const pad = kitPadsRef.current.get(n.pitch);
@@ -3508,6 +3530,7 @@ const REC_COUNTDOWN_BEATS = 4;
         <DrumKitEditor
           currentKit={drumKit ?? null}
           onKitChange={onDrumKitChange}
+          subscribeHits={subscribeHits}
           onClose={() => setShowDrumKit(false)}
         />
       )}

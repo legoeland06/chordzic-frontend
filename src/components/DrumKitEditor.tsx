@@ -40,6 +40,9 @@ export interface DrumKitEditorProps {
   currentKit?: string | null;
   /** Prévient le parent que ce kit est désormais celui de la piste Drums. */
   onKitChange?: (kitName: string | null) => void;
+  /** S'abonne aux coups JOUÉS par le sampler de lecture (le pad s'illumine).
+   *  Retourne la fonction de désabonnement. */
+  subscribeHits?: (cb: (note: number) => void) => () => void;
   onClose: () => void;
   onStatus?: (msg: string, color?: string) => void;
 }
@@ -62,7 +65,7 @@ function validKitName(name: string): boolean {
   return n.length > 0 && n.length <= 48 && !/[\\/]/.test(n) && !n.includes('..');
 }
 
-export default function DrumKitEditor({ currentKit, onKitChange, onClose, onStatus }: DrumKitEditorProps) {
+export default function DrumKitEditor({ currentKit, onKitChange, subscribeHits, onClose, onStatus }: DrumKitEditorProps) {
   const [kits, setKits] = useState<KitInfo[]>([]);
   const [name, setName] = useState(currentKit ?? '');
   const [kit, setKit] = useState<DrumKit>({ name: currentKit ?? '', samples: [] });
@@ -81,6 +84,28 @@ export default function DrumKitEditor({ currentKit, onKitChange, onClose, onStat
     },
     [onStatus],
   );
+
+  /** Pads en cours d'illumination (coup joué à l'instant) — note → timeout. */
+  const [flash, setFlash] = useState<Record<number, number>>({});
+
+  /** Illumine un pad pendant 140 ms (coup joué). */
+  const lightPad = useCallback((note: number) => {
+    setFlash(f => ({ ...f, [note]: (f[note] ?? 0) + 1 }));
+    window.setTimeout(() => {
+      setFlash(f => {
+        const n = { ...f };
+        delete n[note];
+        return n;
+      });
+    }, 140);
+  }, []);
+
+  // Coups joués PENDANT LA LECTURE DE LA SÉQUENCE (sampler du DAW) → le pad
+  // correspondant s'illumine, façon boîte à rythmes.
+  useEffect(() => {
+    if (!subscribeHits) return;
+    return subscribeHits(lightPad);
+  }, [subscribeHits, lightPad]);
 
   // ── Chargement initial : liste des kits (+ kit courant) ────────────────
   useEffect(() => {
@@ -106,13 +131,16 @@ export default function DrumKitEditor({ currentKit, onKitChange, onClose, onStat
   const sampler = useCallback((): DrumSampler | null => {
     if (!samplerRef.current) {
       try {
-        samplerRef.current = new DrumSampler(new AudioContext());
+        const s = new DrumSampler(new AudioContext());
+        // L'écoute dans l'éditeur illumine AUSSI le pad.
+        s.onTrigger = (note: number) => lightPad(note);
+        samplerRef.current = s;
       } catch {
         return null;
       }
     }
     return samplerRef.current;
-  }, []);
+  }, [lightPad]);
 
   /** (Re)charge les pads du kit courant dans le lecteur. Stable (lit le kit
    *  via une ref) pour ne PAS re-décoder à chaque mouvement de slider. */
@@ -341,8 +369,13 @@ export default function DrumKitEditor({ currentKit, onKitChange, onClose, onStat
                       onDrop={e => onDropPad(e, note)}
                       onClick={() => { setSelected(note); if (s) void audition(note); }}
                       className={`w-[112px] h-[74px] rounded-lg border p-1.5 cursor-pointer transition-colors flex flex-col justify-between ${
-                        selected === note ? 'border-sky-500 bg-sky-900/20' : 'border-gray-700 bg-gray-800/50 hover:border-gray-500'
+                        flash[note]
+                          ? 'border-amber-400 bg-amber-500/25 ring-2 ring-amber-400/80'
+                          : selected === note
+                            ? 'border-sky-500 bg-sky-900/20'
+                            : 'border-gray-700 bg-gray-800/50 hover:border-gray-500'
                       }`}
+                      data-playing={flash[note] ? 'true' : undefined}
                       title={s ? `${s.name ?? s.file} — clic pour écouter` : 'Glisse un fichier audio ici (ou clic pour choisir)'}
                     >
                       <div className="text-[10px] text-gray-400 truncate">{padLabel(note)}</div>

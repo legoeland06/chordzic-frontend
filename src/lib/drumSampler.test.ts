@@ -183,6 +183,18 @@ describe('DrumSampler — déclenchement', () => {
     expect(voices[0].stopAt).toBe(6); // coupé PILE quand le fermé démarre
   });
 
+  it('signale chaque coup joué (onTrigger) — pour illuminer les pads', async () => {
+    mockAudioFetch(true);
+    const { ctx } = makeCtx();
+    const hits: Array<[number, number]> = [];
+    const s = new DrumSampler(ctx);
+    s.onTrigger = (n, v) => hits.push([n, v]);
+    await s.loadKit(KIT, f => f);
+    s.noteOn(36, pad(36), 0.5);
+    s.noteOn(46, pad(46, { choke: 'hh' }), 1);
+    expect(hits).toEqual([[36, 0.5], [46, 1]]);
+  });
+
   it('un pad SANS choke ne coupe pas les autres', async () => {    mockAudioFetch(true);
     const { ctx } = makeCtx();
     const s = new DrumSampler(ctx);
