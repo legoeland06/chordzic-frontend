@@ -32,6 +32,7 @@ import { fetchDrumMap } from '../lib/drumNames';
 import LiveSettingsBar from './LiveSettingsBar';
 import CollapsiblePanel from './CollapsiblePanel';
 import ReggaeVarsPanel from './ReggaeVarsPanel';
+import HarmonyAssistant from './HarmonyAssistant';
 import ChordGrid from './ChordGrid';
 import ChordInput from './ChordInput';
 import { chordIndexAtBeat } from '../lib/chordUtils';
@@ -2638,6 +2639,8 @@ const REC_COUNTDOWN_BEATS = 4;
             </button>
           </div>
           <ChordInput input={input} onChange={onInputChange} cursorRef={inputCursorRef} />
+          {/* 🎼 Assistant d'harmonie : tonalité + suites probables (Eric 15/09). */}
+          <HarmonyAssistant chords={chords} onInsert={(label) => onGridInsert?.({ label })} />
         </CollapsiblePanel>
         {/* Accord en cours pendant la lecture : rendu UNE SEULE FOIS dans
             ChordApp (highlight du moteur) — plus ici (doublon). */}

@@ -74,6 +74,31 @@ Format : `durée:Accord` séparés par des espaces.
 
 ![ChordPanel — grille en capsules + clavier (vue 🎼 Live)](screenshots/pianoKeyboard_chordPanel.png)
 
+### 🎼 Assistant d'harmonie
+
+Sous le champ d'édition, le panneau **🎼 Harmonie** analyse les accords déjà
+écrits (et leurs **durées**) pour donner la **tonalité** probable — puis il
+propose les **3 accords suivants les plus probables**, chacun avec son **degré**
+(« vi », « IV », « V »…) et sa raison (relatif mineur, cadence, ii–V…).
+
+- Exemple : tu poses un **C** → il propose **F**, **G7** et **Am**.
+- **Cliquer** sur une proposition l'**insère au curseur** dans le champ
+  (comme GraphChord et le LivePiano).
+- Après un accord **hors tonalité**, la tonalité du contexte est conservée ;
+  en majeur, deux **emprunts** fréquents sont aussi proposés (**bVII**, et la
+  sous-dominante **mineure**) — affichés en ambre.
+- Tonalité peu marquée → le badge est suivi d'un « ? » (propositions
+  indicatives).
+
+**La tonalité sert aussi au générateur** : elle est transmise au serveur
+(champ `tonality`). Le motif du **RIFF** puise alors dans les **degrés de la
+gamme** (il chante, au lieu de rester sur les seules notes de l'accord), et une
+mesure de **BREAK** reçoit une **approche diatonique** sur la fin de la mesure
+qui relance vers l'accord suivant. Sans tonalité identifiable, rien ne change :
+les figures gardent leur comportement habituel.
+
+Tout est calculé localement, aucun aller-retour serveur pour l'analyse.
+
 ### Balises de structure
 
 ```

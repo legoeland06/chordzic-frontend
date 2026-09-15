@@ -29,6 +29,7 @@ import { SaveModal, LoadModal, NewProjectModal } from './SaveLoadModal';
 import { SessionPresetModal } from './SessionPresetModal';
 import { MidiExportModal } from './MidiExportModal';
 import { downloadBlob, exportMidi as exportMidiApi } from '../lib/midiExport';
+import { tonalityPayload } from '../lib/harmony';
 import HelpModal from './HelpModal';
 import DawView from './DawView';
 import PostProdView from './PostProdView';
@@ -467,6 +468,12 @@ export default function ChordApp() {
   const [nowModalClosed, setNowModalClosed] = useState(false);
   // Synchronise l'engine avec la variabilité (déclare APRÈS le state).
   useEffect(() => { engineRef.current?.setReggaeVars(reggaeVars); }, [reggaeVars]);
+  /** TONALITÉ (assistant d'harmonie) — calculée localement sur la grille et
+   *  transmise au générateur : le motif de RIFF puise dans les degrés de la
+   *  gamme et la mesure de BREAK reçoit une approche diatonique. `null` si la
+   *  tonalité n'est pas identifiable (aucun changement de comportement). */
+  const tonality = useMemo(() => tonalityPayload(chords), [chords]);
+  useEffect(() => { engineRef.current?.setTonality(tonality); }, [tonality]);
   // 🥁 MULTI-KIT : assigne un kit perso à UNE piste de percussion.
   const setTrackKit = (channel: number, name: string | null) => {
     setLocalTracks(ts => ts.map(t => (t.channel === channel ? { ...t, kit: name } : t)));
@@ -1071,7 +1078,7 @@ export default function ChordApp() {
     const structure = structureOfInput();
     const key = JSON.stringify({
       chords: chordsFor, tempo, walkingBass, drumPattern,
-      groove, sig, channelsKey, structure, reggae: reggaeVars,
+      groove, sig, channelsKey, structure, reggae: reggaeVars, ...(tonality ? { tonality } : {}),
     });
     if (key === prefillKeyRef.current) return;
     const engine = await getEngine();
@@ -1237,7 +1244,7 @@ export default function ChordApp() {
     if (chordsToPlay.length > 0) {
       const key = JSON.stringify({
         chords: chordsToPlay, tempo, walkingBass, drumPattern,
-        groove, sig, channelsKey, structure, reggae: reggaeVars,
+        groove, sig, channelsKey, structure, reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       });
       if (key !== prefillKeyRef.current) {
         const p = prefillChords(chordsToPlay).catch(() => {});
@@ -1534,7 +1541,7 @@ export default function ChordApp() {
       tempo, sig,
       pattern: drumPattern, walking: walkingBass, groove,
       ...(structure.length > 0 ? { structure } : {}),
-      reggae: reggaeVars,
+      reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       kits: kitsFromTracks(),
       master_vol: volume,
       tracks: tracksToApi(tracks, { banks: false }),
@@ -1732,7 +1739,7 @@ export default function ChordApp() {
       tempo, sig,
       pattern: drumPattern, walking: walkingBass, groove,
       ...(structure.length > 0 ? { structure } : {}),
-      reggae: reggaeVars,
+      reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       kits: kitsFromTracks(),
       master_vol: volume,
       tracks: tracksToApi(tracks, { banks: false }),
@@ -1808,7 +1815,7 @@ export default function ChordApp() {
     const body: Record<string, unknown> = {
       sequence, tempo, pattern: drumPattern, walking: walkingBass, sig, groove,
       ...(structure.length > 0 ? { structure } : {}),
-      reggae: reggaeVars,
+      reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       loop_enabled: loopOn,
       tracks: tracksToApi(tracks),
       master_vol: volume,
@@ -1865,7 +1872,7 @@ export default function ChordApp() {
       const body: Record<string, unknown> = {
         sequence, tempo, pattern: drumPattern, walking: walkingBass, sig, groove,
         ...(structure.length > 0 ? { structure } : {}),
-        reggae: reggaeVars,
+        reggae: reggaeVars, ...(tonality ? { tonality } : {}),
         kits: kitsFromTracks(),
         tracks: tracksToApi(tracks),
         master_vol: volume,

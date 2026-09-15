@@ -175,6 +175,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
     { id: 'sauvegarde', icon: '💾', title: 'Sauvegarde & fichiers', keys: 'save load export import json grilles auto restauration actualisation perte' },
     { id: 'presets', icon: '🎛', title: 'Presets de session', keys: 'preset presets session appliquer enregistrer kit batterie instruments pattern groove walking signature reggae variabilite fx effets volume reggae cool jazz trio rock usine' },
     { id: 'midiexport', icon: '🎼', title: 'Export MIDI', keys: 'midi export smf midifile format 1 multi-pistes multipiste piste sequencer cubase reaper logic daw program change tempo signature canal 9 drums percussion import' },
+    { id: 'harmony', icon: '🎼', title: 'Assistant d’harmonie', keys: 'harmonie tonalite tonalité analyse accord suivant suite probable degre degré majeur mineur cadence dominante sous-dominante relatif emprunt bVII suggestion proposer composer assistant grille' },
     { id: 'copiercoller', icon: '📋', title: 'Copier / coller entre pistes', keys: 'copier coller piste presse-papiers miroir emplacements valeurs' },
     { id: 'boucles', icon: '🎵', title: 'Boucle sample (DAW)', keys: 'boucle échantillon sample offset drums navig' },
     { id: 'pistesaudio', icon: '🎙️', title: 'Pistes audio (enregistrement)', keys: 'audio enregistrer rec stop prise bloc waveform wave déplacer réduire élargir couper supprimer roland micro gain normalisation latence vumètre play-along volée entrée source wav 24' },
@@ -1052,6 +1053,19 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="Multi-pistes (format 1)" v={<>Un seul fichier contenant <b className="text-white">une piste par piste du projet</b>, chacune <b className="text-white">nommée d'après son libellé</b> (Lead, Bass, Nappes, Drums, Accent, Percus…). Le tempo et la signature sont dans une piste conducteur ; chaque piste porte son <b className="text-white">programme</b> et son <b className="text-white">volume</b>. Les percussions sont écrites sur le <b className="text-white">canal 9</b> (kit GM). Le WAV, lui, passe par un format 0 (toutes pistes mêlées) : d'où cette fonction.</>} />
             <Row k="Par piste" v={<>Le bouton <b className="text-white">⬇ .mid</b> de chaque ligne exporte <b className="text-white">cette piste seule</b> (format 0) — pour retravailler une partie sans les autres.</>} />
             <Row k="Ce qu'on exporte" v={<>Le fichier correspond à la <b className="text-white">lecture courante</b> (même seed de session, même groove, mêmes kits). La case <b className="text-white">« inclure les pistes muettes »</b> permet d'emporter aussi ce qui ne joue pas (le mute ne concerne que la lecture).</>} />
+          </Section>
+
+          {/* ── Assistant d'harmonie ── */}
+          <Section id="harmony" icon="🎼" title="Assistant d'harmonie" onSpeak={speakSection} speaking={speakingId === 'harmony'}>
+            <p>
+              Sous le champ d'édition, le panneau <b className="text-white">🎼 Harmonie</b> analyse les accords
+              déjà écrits (et leurs <b className="text-white">durées</b>) pour déduire la <b className="text-white">tonalité</b>
+              probable — puis propose les <b className="text-white">3 accords suivants les plus probables</b>.
+            </p>
+            <Row k="Exemple" v={<>Tu poses un <b className="text-white">C</b> → il propose <b className="text-white">F</b> (IV), <b className="text-white">G7</b> (V) et <b className="text-white">Am</b> (vi). Chaque proposition affiche son <b className="text-white">degré</b> et sa <b className="text-white">raison</b> en infobulle (relatif mineur, cadence, ii–V…).</>} />
+            <Row k="Cliquer = insérer" v={<>Le clic insère l'accord <b className="text-white">au curseur</b> dans le champ d'édition (même mécanique que GraphChord et le LivePiano). Les propositions en <b className="text-amber-300">ambre</b> sont des <b className="text-white">emprunts</b> (bVII, sous-dominante mineure) — fréquents mais hors gamme.</>} />
+            <Row k="Tonalité" v={<>Détectée à partir des notes ET des durées (la fondamentale pèse double, le silence n'existe pas) : « <b className="text-white">C majeur</b> », « <b className="text-white">F mineur</b> »… Un badge suivi d'un <b className="text-white">?</b> signale une tonalité peu marquée (propositions indicatives). Un accord hors tonalité ne renverse pas le contexte.</>} />
+            <Row k="Et pour le générateur" v={<>La tonalité est <b className="text-white">transmise au serveur</b> : le motif de <b className="text-white">RIFF</b> puise dans les <b className="text-white">degrés de la gamme</b> (il chante au lieu de rester sur les notes de l'accord) et une mesure de <b className="text-white">BREAK</b> reçoit une <b className="text-white">approche diatonique</b> sur la fin de la mesure, qui relance vers l'accord suivant. Sans tonalité identifiable, les figures gardent leur comportement habituel.</>} />
           </Section>
 
           {/* ── Kit de batterie perso (sampler maison) ── */}

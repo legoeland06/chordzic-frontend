@@ -616,10 +616,21 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*925 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*954 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
 
+- **v2.16.0 (15/09/2026)** — 🎼 **ASSISTANT D'HARMONIE** (panneau sous le champ
+  d'édition) : analyse des accords et de leurs **durées** pour donner la
+  **tonalité probable** (majeur/mineur, armure dièses/bémols), puis propose les
+  **3 accords suivants les plus probables** avec **degré** et **raison** —
+  « tu poses un C → F, G7, Am ». Le **clic insère au curseur**. Transitions par
+  degrés (I→IV/V/vi, V→I…), emprunts au mode mineur en majeur (bVII, iv),
+  accords chromatiques robustes. Tout est **local et pur** (`lib/harmony.ts` +
+  `components/HarmonyAssistant.tsx`), aucun appel serveur. La **tonalité
+  détectée est transmise au GÉNÉRATEUR** (champ `tonality`) : le motif de
+  **RIFF** puise dans les degrés de la gamme et une mesure de **BREAK** reçoit
+  une **approche diatonique** qui relance (figures accordées à la tonalité).
 - **v2.15.0 (15/09/2026)** — 🎼 **EXPORT MIDI** (bouton 🎼 de la barre d'outils,
   à côté du PDF) : l'arrangement est exporté en fichier `.mid` — **multi-pistes**
   (**SMF format 1** : une piste MTrk par piste du projet, **nommée d'après son
