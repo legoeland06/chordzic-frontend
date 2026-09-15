@@ -27,6 +27,8 @@ import { getMpeModule } from './mpe/registry';
 import ChordDetailModal from './ChordDetailModal';
 import { SaveModal, LoadModal, NewProjectModal } from './SaveLoadModal';
 import { SessionPresetModal } from './SessionPresetModal';
+import { MidiExportModal } from './MidiExportModal';
+import { downloadBlob, exportMidi as exportMidiApi } from '../lib/midiExport';
 import HelpModal from './HelpModal';
 import DawView from './DawView';
 import PostProdView from './PostProdView';
@@ -623,6 +625,12 @@ export default function ChordApp() {
   const [presetBusy, setPresetBusy] = useState(false);
   /** Message d'état de la modale presets (✓ appliqué, ❌ erreur…). */
   const [presetMsg, setPresetMsg] = useState<string | null>(null);
+  // ── EXPORT MIDI (multi-pistes / par piste) ──
+  const [showMidiExport, setShowMidiExport] = useState(false);
+  const [midiBusy, setMidiBusy] = useState(false);
+  const [midiMsg, setMidiMsg] = useState<string | null>(null);
+  /** Exporter aussi les pistes muettes ? (défaut : non — on exporte ce qu'on entend). */
+  const [midiIncludeMuted, setMidiIncludeMuted] = useState(false);
   /** Nom du projet courant (grille chargée/sauvegardée, sans extension) —
    * affiché à côté du titre. null = aucun projet nommé. */
   const [projectName, setProjectName] = useState<string | null>(null);
@@ -1508,6 +1516,83 @@ export default function ChordApp() {
     }
   };
 
+  // ─── EXPORT MIDI (chantier Eric 15/09/2026) ─────────────
+
+  /** Corps de rendu commun à l'export MIDI (même génération que la lecture). */
+  const midiBody = () => {
+    let chordsToExport = chords;
+    if (input !== lastParsedInput.current) {
+      lastParsedInput.current = input;
+      try { chordsToExport = parseGrille(input, tempo).chords; } catch { /* grille conservée */ }
+    }
+    const customNotes = pianoNotesToCustom(pianoNotes);
+    const customChannels = customChannelsOf(pianoNotes);
+    const structure = structureOfInput();
+    const renderEngine = deriveRenderEngine(renderInstruments);
+    return {
+      sequence: chordsToExport.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time })),
+      tempo, sig,
+      pattern: drumPattern, walking: walkingBass, groove,
+      ...(structure.length > 0 ? { structure } : {}),
+      reggae: reggaeVars,
+      kits: kitsFromTracks(),
+      master_vol: volume,
+      tracks: tracksToApi(tracks, { banks: false }),
+      ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
+      ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
+      ...(renderEngine ? { engine: renderEngine } : {}),
+      ...(Object.keys(renderInstruments).length > 0 ? { instruments: renderInstruments } : {}),
+    };
+  };
+
+  const midiSongName = () => projectName ?? 'morceau';
+
+  /** Export MULTI-PISTES (SMF format 1 : une piste MTrk nommée par piste). */
+  const handleExportMidiAll = async () => {
+    setMidiBusy(true);
+    setMidiMsg(null);
+    try {
+      const { blob, filename } = await exportMidiApi(midiBody(), {
+        includeMuted: midiIncludeMuted,
+        filename: midiSongName(),
+      });
+      downloadBlob(blob, filename);
+      setMidiMsg(`✓ ${filename} téléchargé (multi-pistes)`);
+      setStatus('🎼 Export MIDI multi-pistes téléchargé'); setStatusColor('text-green-400');
+    } catch (e) {
+      setMidiMsg(`❌ ${(e as Error).message}`);
+    } finally {
+      setMidiBusy(false);
+    }
+  };
+
+  /** Export d'UNE piste (format 0) — le mute de la piste n'empêche pas l'export. */
+  const handleExportMidiTrack = async (channel: number) => {
+    const label = tracks.find(t => t.channel === channel)?.label;
+    setMidiBusy(true);
+    setMidiMsg(null);
+    try {
+      const { blob, filename } = await exportMidiApi(midiBody(), {
+        channel,
+        includeMuted: true,
+        filename: midiSongName(),
+      });
+      downloadBlob(blob, filename);
+      setMidiMsg(`✓ ${filename} téléchargé${label ? ` (piste « ${label} »)` : ''}`);
+      setStatus('🎼 Export MIDI de la piste téléchargé'); setStatusColor('text-green-400');
+    } catch (e) {
+      setMidiMsg(`❌ ${(e as Error).message}`);
+    } finally {
+      setMidiBusy(false);
+    }
+  };
+
+  /** Ouvre le modal Export MIDI. */
+  const handleOpenMidiExport = () => {
+    setMidiMsg(null);
+    setShowMidiExport(true);
+  };
+
   // ─── Nouveau projet ─────────────────────────────────────────────
 
   /** Vrai si le projet courant ne contient rien (grille vide, aucune note
@@ -2167,6 +2252,7 @@ export default function ChordApp() {
             mpeActive={activeMpe !== null}
             onExportSection={exportSection}
             onExportPdf={handlePdf}
+            onMidiExport={handleOpenMidiExport}
             reggaeVars={reggaeVars}
             onReggaeVarsChange={setReggaeVars}
             drumKit={drumKit}
@@ -2224,6 +2310,20 @@ export default function ChordApp() {
           show={showNewProjectModal}
           onClose={() => setShowNewProjectModal(false)}
           onConfirm={confirmNewProject}
+        />
+
+        {/* EXPORT MIDI — multi-pistes (format 1) ou par piste */}
+        <MidiExportModal
+          show={showMidiExport}
+          onClose={() => setShowMidiExport(false)}
+          tracks={tracks}
+          songName={midiSongName()}
+          includeMuted={midiIncludeMuted}
+          onToggleIncludeMuted={setMidiIncludeMuted}
+          onExportAll={handleExportMidiAll}
+          onExportTrack={handleExportMidiTrack}
+          busy={midiBusy}
+          status={midiMsg}
         />
 
         {/* PRESETS DE SESSION — kit, instruments, pattern, groove, variabilité, FX */}

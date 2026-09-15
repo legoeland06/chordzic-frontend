@@ -288,6 +288,20 @@ reggae**, **FX** et **volumes**.
   Trio »…) : stocké côté serveur dans `~/ChordZIC/presets/*.json`, donc
   partageable et backupable. Suppression toujours confirmée.
 
+### 🎼 Export MIDI
+
+Le bouton **🎼** (à côté du 📄 PDF) exporte l'arrangement en fichier `.mid` :
+
+- **Multi-pistes** (SMF **format 1**) : **une piste par piste du projet**, nommée
+  d'après son libellé (Lead, Bass, Drums…), tempo et signature dans une piste
+  conducteur — le fichier se rouvre tel quel dans un séquenceur/DAW.
+- **Par piste** : le bouton ⬇ de chaque ligne exporte **cette piste seule**
+  (format 0).
+
+Le fichier correspond à la **lecture courante** (même seed de session) ; les
+percussions sont écrites sur le **canal 9** (kit GM) et l'option « inclure les
+pistes muettes » permet d'exporter tout le projet, même ce qui ne joue pas.
+
 ---
 
 ## 12. Raccourcis clavier

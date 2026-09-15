@@ -243,6 +243,8 @@ interface DawViewProps {
   onExportPdf: () => void;
   /** PRESETS DE SESSION (kit, instruments, pattern, groove, variabilité, FX). */
   onPresets: () => void;
+  /** EXPORT MIDI (multi-pistes format 1 / par piste). */
+  onMidiExport: () => void;
   /** Bounce multitrack → ouvre le mode PostProd. */
   onPostProd: () => void;
   /** Instruments du rendu par canal (SFZ/Surge/SF2/VST3) — vide = FluidSynth. */
@@ -710,6 +712,7 @@ export default function DawView({
   onAddAudioTrack, onAttachAudioBuffers, playing, hasWav, tempo, loopOn, locL, locR, onLocatorsChange, sig, input, engine,
   onExportPdf,
   onPresets,
+  onMidiExport,
   volume, onSetVolume, use432, onSet432, walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
   groove, onSetGroove,
   reggaeVars, onReggaeVarsChange,
@@ -2652,6 +2655,13 @@ const REC_COUNTDOWN_BEATS = 4;
         </button>
         <button onClick={onExport} title="Exporter en JSON" className={tBtn}><Upload className="w-3.5 h-3.5" /></button>
         <button onClick={onExportPdf} title="Générer le PDF du morceau (lyrics + accords + structure)" className={tBtn}>📄</button>
+        <button
+          onClick={onMidiExport}
+          title="Exporter l'arrangement en MIDI — un fichier multi-pistes (format 1, une piste nommée par piste) ou une piste à part"
+          className={tBtn}
+        >
+          🎼
+        </button>
         <button onClick={onImport} title="Importer un fichier JSON" className={tBtn}><Download className="w-3.5 h-3.5" /></button>
         <button onClick={onNewProject} title="Nouveau projet — repartir de zéro" className={tBtn}><FilePlus2 className="w-3.5 h-3.5" /></button>
 

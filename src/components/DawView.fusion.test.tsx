@@ -122,6 +122,7 @@ function baseProps(overrides: Partial<React.ComponentProps<typeof DawView>> = {}
     onExportSection: noop,
     onExportPdf: noop,
     onPresets: noop,
+    onMidiExport: noop,
     onPostProd: noop,
     renderInstruments: {},
     onRenderInstrumentsChange: noop,

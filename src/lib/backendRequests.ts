@@ -17,6 +17,8 @@ export interface ApiTrack {
   bank_msb?: number;
   bank_lsb?: number;
   effects: TrackConfig['fx'] extends infer F ? NonNullable<F> : never;
+  /** Libellé de la piste — NOMME les pistes de l'export MIDI (Lead, Drums…). */
+  label?: string;
 }
 
 /**
@@ -34,5 +36,6 @@ export function tracksToApi(tracks: TrackConfig[], opts: { banks?: boolean } = {
     drums: t.drums ?? false,
     ...(withBanks ? { bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0 } : {}),
     effects: t.fx ?? FX_ZERO,
+    ...(t.label ? { label: t.label } : {}),
   }));
 }

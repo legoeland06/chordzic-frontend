@@ -174,6 +174,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
     { id: 'raccourcis', icon: '⌨️', title: 'Raccourcis clavier', keys: 'ctrl z y c x v a suppr espace escape annuler copier coller' },
     { id: 'sauvegarde', icon: '💾', title: 'Sauvegarde & fichiers', keys: 'save load export import json grilles auto restauration actualisation perte' },
     { id: 'presets', icon: '🎛', title: 'Presets de session', keys: 'preset presets session appliquer enregistrer kit batterie instruments pattern groove walking signature reggae variabilite fx effets volume reggae cool jazz trio rock usine' },
+    { id: 'midiexport', icon: '🎼', title: 'Export MIDI', keys: 'midi export smf midifile format 1 multi-pistes multipiste piste sequencer cubase reaper logic daw program change tempo signature canal 9 drums percussion import' },
     { id: 'copiercoller', icon: '📋', title: 'Copier / coller entre pistes', keys: 'copier coller piste presse-papiers miroir emplacements valeurs' },
     { id: 'boucles', icon: '🎵', title: 'Boucle sample (DAW)', keys: 'boucle échantillon sample offset drums navig' },
     { id: 'pistesaudio', icon: '🎙️', title: 'Pistes audio (enregistrement)', keys: 'audio enregistrer rec stop prise bloc waveform wave déplacer réduire élargir couper supprimer roland micro gain normalisation latence vumètre play-along volée entrée source wav 24' },
@@ -1039,6 +1040,18 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="Appliquer" v={<>Un clic sur <b className="text-white">Appliquer</b> réapplique le preset au projet courant : les pistes seed sont <b className="text-white">régénérées dans le nouveau style</b>. La <b className="text-white">grille et les notes ne sont jamais touchées</b>, et les <b className="text-white">pistes absentes du preset sont conservées</b> (fusion par canal) — un preset ne peut donc rien effacer du morceau.</>} />
             <Row k="Presets d'usine" v={<>Trois presets livrés : <b className="text-white">Reggae Cool</b> (reggae binaire, walking, nappes coupées), <b className="text-white">Jazz Trio</b> (jazz ternaire, piano + contrebasse + batterie) et <b className="text-white">Rock</b>. Ils n'imposent aucun kit perso (kit GM par défaut).</>} />
             <Row k="Mes presets" v={<>Le champ du bas (« Enregistrer la session courante ») crée un preset au nom de votre choix (<b className="text-white">Reggae Cool</b>, <b className="text-white">Jazz Trio</b>…). Ils sont stockés côté serveur en JSON dans <code className="text-gray-400">~/ChordZIC/presets/</code>, donc <b className="text-white">partageables et backupables</b>. La suppression (✕) demande toujours une <b className="text-white">confirmation</b>.</>} />
+          </Section>
+
+          {/* ── Export MIDI ── */}
+          <Section id="midiexport" icon="🎼" title="Export MIDI" onSpeak={speakSection} speaking={speakingId === 'midiexport'}>
+            <p>
+              Le bouton <b className="text-white">🎼</b> (barre d'outils, à côté du 📄 PDF) exporte l'arrangement
+              en fichier <code className="text-gray-400">.mid</code> — de quoi rouvrir le morceau dans un
+              séquenceur (Cubase, Reaper, Logic, Ableton…).
+            </p>
+            <Row k="Multi-pistes (format 1)" v={<>Un seul fichier contenant <b className="text-white">une piste par piste du projet</b>, chacune <b className="text-white">nommée d'après son libellé</b> (Lead, Bass, Nappes, Drums, Accent, Percus…). Le tempo et la signature sont dans une piste conducteur ; chaque piste porte son <b className="text-white">programme</b> et son <b className="text-white">volume</b>. Les percussions sont écrites sur le <b className="text-white">canal 9</b> (kit GM). Le WAV, lui, passe par un format 0 (toutes pistes mêlées) : d'où cette fonction.</>} />
+            <Row k="Par piste" v={<>Le bouton <b className="text-white">⬇ .mid</b> de chaque ligne exporte <b className="text-white">cette piste seule</b> (format 0) — pour retravailler une partie sans les autres.</>} />
+            <Row k="Ce qu'on exporte" v={<>Le fichier correspond à la <b className="text-white">lecture courante</b> (même seed de session, même groove, mêmes kits). La case <b className="text-white">« inclure les pistes muettes »</b> permet d'emporter aussi ce qui ne joue pas (le mute ne concerne que la lecture).</>} />
           </Section>
 
           {/* ── Kit de batterie perso (sampler maison) ── */}

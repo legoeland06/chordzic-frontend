@@ -616,10 +616,19 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*910 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*925 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
 
+- **v2.15.0 (15/09/2026)** — 🎼 **EXPORT MIDI** (bouton 🎼 de la barre d'outils,
+  à côté du PDF) : l'arrangement est exporté en fichier `.mid` — **multi-pistes**
+  (**SMF format 1** : une piste MTrk par piste du projet, **nommée d'après son
+  libellé** — Lead, Bass, Drums… — tempo et signature dans une piste conducteur)
+  ou **par piste** (un `.mid` par piste, format 0). Le fichier correspond à la
+  **lecture courante** (même seed de session) ; option « inclure les pistes
+  muettes » ; les percussion sont écrites sur le **canal 9** (kit GM). Nouveau
+  module `lib/midiExport.ts` + `components/MidiExportModal.tsx` ; les libellés de
+  pistes sont transmis au serveur (nommage des pistes du fichier).
 - **v2.14.0 (15/09/2026)** — 🎛 **PRESETS DE SESSION** (bouton 🎛 de la vue DAW,
   à côté de Load) : un preset mémorise le **kit de batterie de chaque piste**, les
   **instruments** de rendu (SFZ/VST3/SF2), le **pattern**, le **groove**, le

@@ -23,7 +23,18 @@ describe('tracksToApi', () => {
       channel: 0, program: 51, volume: 60, mute: true, drums: true,
       bank_msb: 1, bank_lsb: 2,
       effects: { reverb: 0, chorus: 0, delay: 0, drive: 0 },
+      label: 'P0',
     });
+  });
+
+  it('transmet le libellé de la piste (nommage de l’export MIDI)', () => {
+    const api = tracksToApi([track({ channel: 9, label: 'Drums' })]);
+    expect(api[0].label).toBe('Drums');
+  });
+
+  it('sans libellé : champ absent (pas de nom vide envoyé)', () => {
+    const api = tracksToApi([{ ...track({ channel: 0 }), label: '' }]);
+    expect(api[0]).not.toHaveProperty('label');
   });
 
   it('drums et banks par défaut quand absents', () => {
