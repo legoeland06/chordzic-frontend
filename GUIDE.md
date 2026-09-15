@@ -237,7 +237,17 @@ Chaque piste peut aussi avoir son **instrument de rendu**
   réglez gain / pan / accordage / boucle / **choke** / **vélocité** / **départ**
   / **reverse**. Pendant la lecture, la batterie est jouée par le **navigateur**
   (le kit suit le morceau et respecte le mixeur) ; il est aussi mixé aux
-  exports. Sauvegardez le kit : il se **branche sur la piste Drums**.
+  exports.
+- **➕ Nouveau kit / 📑 Dupliquer** : créez un kit **vierge** ou **copiez** le kit
+  courant (mapping + échantillons) sous un nouveau nom.
+- **Un kit PAR piste** : chaque piste de percussion (Drums, Percus…) a **son
+  propre kit**, choisi **dans le Mixer** (sélecteur + bouton 🥁 qui ouvre
+  l'éditeur pour cette piste). Vos anciennes grilles gardent leur kit (migration).
+- **🎛️ Variabilité reggae** : panneau à **onglets** (Structure / Charley /
+  Ornements / Motifs / Basse) avec presets — chaque jauge indique par un repère
+  gris la valeur **historique** ; le **↺** remet un réglage seul.
+- **🪟 Accord en lecture** : le cercle translucide est **déplaçable** à la souris
+  (glisser), **double-clic** pour le recentrer, ✕ pour le masquer.
 
 ---
 

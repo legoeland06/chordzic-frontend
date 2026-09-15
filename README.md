@@ -330,9 +330,18 @@ piste Drums avec **tes propres sons** au lieu du kit standard.
   **mixeur** (mute, volume de piste ET master) et une normalisation
   anti-saturation. Le kit est aussi **mixé aux exports** (section MP3, bounce).
 - **Sauvegarde** : les kits vivent côté serveur (`~/samples/drums/kits/<kit>/`,
-  routes `/kits`, `/kit/<nom>`, `/kit-file/<kit>/<fichier>`) ; sauvegarder un kit
-  le **branche sur la piste Drums**. Un bouton **🔎 Diagnostic** affiche les notes
-  de batterie jouées au navigateur, l'état du sampler et du contexte audio.
+  routes `/kits`, `/kit/<nom>`, `/kit/<nom>/duplicate`, `/kit-file/<kit>/<fichier>`) ;
+  sauvegarder un kit le branche sur la piste ciblée. Un bouton **🔎 Diagnostic**
+  affiche les notes de batterie jouées au navigateur, l'état du sampler et du
+  contexte audio.
+- **➕ Nouveau kit (vierge)** : repart de zéro (pads vides, demande confirmation
+  si des modifications ne sont pas sauvegardées). **📑 Dupliquer** : copie le kit
+  courant (**mapping + échantillons**, côté serveur) sous un nouveau nom.
+- **Plusieurs kits dans un même morceau** : chaque **piste de percussion**
+  (Drums, Percus…) a **son propre kit**, choisi dans le **Mixer** (sélecteur de
+  kit + bouton **🥁** qui ouvre l'éditeur **pour cette piste**). Les grilles
+  existantes (un seul kit global) sont **migrées** : leur kit s'applique à toutes
+  leurs pistes de percussion.
 
 ## 🎛 MPE Modules (expression en direct)
 
@@ -610,6 +619,20 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 *776 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
+
+- **v2.13.0 (15/09/2026)** — 🥁 **KITS MULTIPLES par piste** : chaque piste de
+  percussion porte **son** kit, choisi dans le **Mixer** (sélecteur + bouton 🥁)
+  et l'éditeur édite la piste **ciblée** ; au chargement, l'ancien kit global est
+  **migré** vers chaque piste de percussion (rétro-compatibilité). La lecture par
+  le navigateur utilise **un sampler par kit** (routage par piste, boucle/stop
+  synchronisés, mute par canal côté serveur). · ➕ **Nouveau kit (vierge)** et
+  📑 **Dupliquer** (copie serveur du mapping ET des échantillons). · 🎛️ **Panneau
+  de variabilité reggae** remanié (cartes par thème → **onglets**, jauge avec
+  repère de la valeur historique, reset par réglage) + réglage « Ornements
+  doubles-croches ». · 🥁 **Drums reggae binaire enrichis** : contour dynamique
+  (accents temps 2 & 4) + ornements de charley en **16es**. · 🪟 **Modal « accord
+  en lecture »** : doublon supprimé (un seul) et **déplaçable** à la souris
+  (double-clic recentre).
 
 - **v2.12.0 (14/09/2026)** — 🥁 **Kit de batterie perso** : importe TES
   échantillons (wav/mp3/ogg/flac/m4a/aiff), mappe-les sur les pads MIDI
