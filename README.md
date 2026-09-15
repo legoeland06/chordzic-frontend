@@ -632,7 +632,9 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   doubles-croches ». · 🥁 **Drums reggae binaire enrichis** : contour dynamique
   (accents temps 2 & 4) + ornements de charley en **16es**. · 🪟 **Modal « accord
   en lecture »** : doublon supprimé (un seul) et **déplaçable** à la souris
-  (double-clic recentre).
+  (double-clic recentre). · 🎸 **Annotation `** WB` / `<WB>…</WB>`** :
+  **walking bass LOCALISÉ** sur la (les) mesure(s) concernée(s), même si le
+  walking global du morceau est désactivé.
 
 - **v2.12.0 (14/09/2026)** — 🥁 **Kit de batterie perso** : importe TES
   échantillons (wav/mp3/ogg/flac/m4a/aiff), mappe-les sur les pads MIDI

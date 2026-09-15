@@ -409,6 +409,9 @@ describe('** GIMIC — annotation de figure de piano (14/09)', () => {
     expect(isAnnotationWord('gimic')).toBe(true);
     expect(isAnnotationWord('GIMMICK')).toBe(true);
     expect(isAnnotationWord('STAB')).toBe(true);
+    expect(isAnnotationWord('WB')).toBe(true);
+    expect(isAnnotationWord('WALKING')).toBe(true);
+    expect(isAnnotationWord('WALKING BASS')).toBe(true);
     // Les paroles libres restent ignorées (aucune action musicale).
     expect(isAnnotationWord('Bébé je t’aime')).toBe(false);
   });
