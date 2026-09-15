@@ -273,6 +273,21 @@ imprimé qu'une fois), pagination automatique.
 - **Auto-sauvegarde locale** 💾 : rien n'est perdu en cas d'actualisation ou
   de fermeture (restauration automatique au rechargement).
 
+### 🎛 Presets de session
+
+Le bouton **🎛** (à côté de Load) mémorise la **session** — tout ce qui n'est
+pas le morceau lui-même : **kit de batterie de chaque piste**, **instruments**
+de rendu, **pattern**, **groove**, **walking**, **signature**, **variabilité
+reggae**, **FX** et **volumes**.
+
+- **Appliquer** (presets d'usine *Reggae Cool* / *Jazz Trio* / *Rock*, ou vos
+  propres presets) : la grille et les notes du projet sont **conservées**, et
+  les **pistes absentes du preset aussi** (fusion par canal) — les pistes seed
+  sont **régénérées** dans le nouveau style.
+- **Enregistrer la session courante** sous un nom (« Reggae Cool », « Jazz
+  Trio »…) : stocké côté serveur dans `~/ChordZIC/presets/*.json`, donc
+  partageable et backupable. Suppression toujours confirmée.
+
 ---
 
 ## 12. Raccourcis clavier

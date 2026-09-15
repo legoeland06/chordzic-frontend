@@ -26,6 +26,7 @@ import ChordNowModal from './ChordNowModal';
 import { getMpeModule } from './mpe/registry';
 import ChordDetailModal from './ChordDetailModal';
 import { SaveModal, LoadModal, NewProjectModal } from './SaveLoadModal';
+import { SessionPresetModal } from './SessionPresetModal';
 import HelpModal from './HelpModal';
 import DawView from './DawView';
 import PostProdView from './PostProdView';
@@ -46,6 +47,18 @@ import {
   GrilleEntry,
   GrilleDoc,
 } from '../lib/grilleDoc';
+import {
+  buildSessionPreset,
+  mergePresetTracks,
+  type PresetEntry,
+  type SessionPreset,
+} from '../lib/sessionPreset';
+import {
+  listPresets as listPresetsApi,
+  loadPreset as loadPresetApi,
+  savePreset as savePresetApi,
+  deletePreset as deletePresetApi,
+} from '../lib/presetApi';
 import { moveRange, structuredInputFromChords } from '../lib/grilleInput';
 import { runBounds } from '../lib/chordCapsule';
 import { nextChannel, duplicateTrackConfig } from '../lib/trackChannels';
@@ -602,6 +615,14 @@ export default function ChordApp() {
   const [showExportModal, setShowExportModal] = useState(false);
   /** Modal de confirmation « Nouveau projet » (action destructive). */
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
+  // ── PRESETS DE SESSION (kit, instruments, pattern, groove, variabilité, FX) ──
+  const [showPresets, setShowPresets] = useState(false);
+  /** Presets enregistrés (liste légère serveur, ~/ChordZIC/presets). */
+  const [presets, setPresets] = useState<PresetEntry[]>([]);
+  /** Opération preset en cours (chargement/sauvegarde/suppression). */
+  const [presetBusy, setPresetBusy] = useState(false);
+  /** Message d'état de la modale presets (✓ appliqué, ❌ erreur…). */
+  const [presetMsg, setPresetMsg] = useState<string | null>(null);
   /** Nom du projet courant (grille chargée/sauvegardée, sans extension) —
    * affiché à côté du titre. null = aucun projet nommé. */
   const [projectName, setProjectName] = useState<string | null>(null);
@@ -1386,6 +1407,107 @@ export default function ChordApp() {
     setShowLoadModal(true);
   };
 
+  // ─── PRESETS DE SESSION (chantier Eric 15/09/2026) ──────────────
+
+  /** Session COURANTE → document de preset (kit par piste, instruments,
+   * pattern, groove, walking, signature, 432 Hz, variabilité, FX, volume). */
+  const currentSessionPreset = (name: string): SessionPreset => buildSessionPreset(
+    { pattern: drumPattern, groove, walkingBass, sig, use432, volume, reggaeVars, tracks, renderInstruments },
+    { name },
+  );
+
+  /** Rafraîchit la liste des presets enregistrés (serveur). */
+  const refreshPresets = async () => {
+    try {
+      setPresets(await listPresetsApi());
+    } catch {
+      setPresetMsg('❌ Liste des presets indisponible (serveur injoignable)');
+    }
+  };
+
+  const handleOpenPresets = () => {
+    setPresetMsg(null);
+    setShowPresets(true);
+    void refreshPresets();
+  };
+
+  /** Applique un preset à la SESSION courante. Les paramètres de GÉNÉRATION
+   * (pattern, groove, signature, walking, variabilité, pistes) sont posés
+   * d'abord : le pré-remplissage réagit à ces states et régénère les pistes
+   * seed dans le nouveau style (piège « il faut actualiser la page »).
+   * La GRILLE et les NOTES ne sont jamais touchées ; les pistes absentes du
+   * preset sont conservées (fusion par canal). */
+  const applySessionPreset = (preset: SessionPreset) => {
+    stop();
+    if (preset.pattern) setDrumPattern(preset.pattern);
+    if (preset.groove) setGroove(preset.groove);
+    if (preset.sig) setSig(preset.sig);
+    if (preset.walkingBass !== undefined) setWalkingBass(preset.walkingBass);
+    if (preset.use432Hz !== undefined) {
+      setUse432(preset.use432Hz);
+      engineRef.current?.set432Hz(preset.use432Hz);
+    }
+    if (preset.volume !== undefined) {
+      setVolume(preset.volume);
+      engineRef.current?.setVolume(preset.volume);
+    }
+    if (preset.reggaeVars) setReggaeVars(clampReggaeVars(preset.reggaeVars));
+    if (preset.tracks && preset.tracks.length > 0) {
+      applyLoadedTracks(mergePresetTracks(tracks, preset.tracks));
+    }
+    if (preset.renderInstruments) handleRenderInstrumentsChange(preset.renderInstruments);
+    // Force le sampler navigateur à recharger les kits mémorisés.
+    setDrumKitRev(r => r + 1);
+    setPresetMsg(`✓ Preset « ${preset.name} » appliqué — pistes régénérées dans le style.`);
+    setStatus(`🎛 Preset « ${preset.name} » appliqué`); setStatusColor('text-cyan-300');
+  };
+
+  /** Applique un preset SERVEUR (liste légère → chargement du document). */
+  const handleApplyPresetEntry = async (entry: PresetEntry) => {
+    setPresetBusy(true);
+    setPresetMsg(null);
+    try {
+      const doc = await loadPresetApi(entry.file ?? entry.name);
+      if (!doc) { setPresetMsg(`❌ Preset « ${entry.name} » illisible`); return; }
+      applySessionPreset(doc);
+    } catch {
+      setPresetMsg('❌ Chargement du preset impossible (serveur)');
+    } finally {
+      setPresetBusy(false);
+    }
+  };
+
+  /** Enregistre la session courante sous un nom (crée/écrase le preset). */
+  const handleSavePresetAs = async (name: string) => {
+    setPresetBusy(true);
+    setPresetMsg(null);
+    try {
+      await savePresetApi(name, currentSessionPreset(name));
+      await refreshPresets();
+      setPresetMsg(`💾 Preset « ${name} » enregistré`);
+      setStatus(`💾 Preset de session « ${name} » enregistré`); setStatusColor('text-green-400');
+    } catch {
+      setPresetMsg('❌ Enregistrement du preset impossible (serveur)');
+    } finally {
+      setPresetBusy(false);
+    }
+  };
+
+  /** Supprime un preset enregistré (confirmation gérée par la modale). */
+  const handleDeletePreset = async (file: string) => {
+    setPresetBusy(true);
+    setPresetMsg(null);
+    try {
+      await deletePresetApi(file);
+      await refreshPresets();
+      setPresetMsg('🗑️ Preset supprimé');
+    } catch {
+      setPresetMsg('❌ Suppression du preset impossible (serveur)');
+    } finally {
+      setPresetBusy(false);
+    }
+  };
+
   // ─── Nouveau projet ─────────────────────────────────────────────
 
   /** Vrai si le projet courant ne contient rien (grille vide, aucune note
@@ -2003,6 +2125,7 @@ export default function ChordApp() {
             onSetLoop={setLoopOn}
             onSave={() => setShowSaveModal(true)}
             onLoad={handleOpenLoad}
+            onPresets={handleOpenPresets}
             onExport={handleExport}
             onImport={() => fileInputRef.current?.click()}
             onNewProject={requestNewProject}
@@ -2101,6 +2224,20 @@ export default function ChordApp() {
           show={showNewProjectModal}
           onClose={() => setShowNewProjectModal(false)}
           onConfirm={confirmNewProject}
+        />
+
+        {/* PRESETS DE SESSION — kit, instruments, pattern, groove, variabilité, FX */}
+        <SessionPresetModal
+          show={showPresets}
+          onClose={() => setShowPresets(false)}
+          presets={presets}
+          onApplyFactory={applySessionPreset}
+          onApplyEntry={handleApplyPresetEntry}
+          onSave={handleSavePresetAs}
+          onDelete={handleDeletePreset}
+          busy={presetBusy}
+          status={presetMsg}
+          defaultName={projectName ?? ''}
         />
 
         {/* Choix du type de piste à ajouter : instrument ou drums */}

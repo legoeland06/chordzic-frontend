@@ -173,6 +173,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
     { id: 'pianoroll', icon: '🎹', title: 'Piano Roll', keys: 'note édition sélection créer déplacer redimensionner snap libre quantiser vélocité durée grouper zoom' },
     { id: 'raccourcis', icon: '⌨️', title: 'Raccourcis clavier', keys: 'ctrl z y c x v a suppr espace escape annuler copier coller' },
     { id: 'sauvegarde', icon: '💾', title: 'Sauvegarde & fichiers', keys: 'save load export import json grilles auto restauration actualisation perte' },
+    { id: 'presets', icon: '🎛', title: 'Presets de session', keys: 'preset presets session appliquer enregistrer kit batterie instruments pattern groove walking signature reggae variabilite fx effets volume reggae cool jazz trio rock usine' },
     { id: 'copiercoller', icon: '📋', title: 'Copier / coller entre pistes', keys: 'copier coller piste presse-papiers miroir emplacements valeurs' },
     { id: 'boucles', icon: '🎵', title: 'Boucle sample (DAW)', keys: 'boucle échantillon sample offset drums navig' },
     { id: 'pistesaudio', icon: '🎙️', title: 'Pistes audio (enregistrement)', keys: 'audio enregistrer rec stop prise bloc waveform wave déplacer réduire élargir couper supprimer roland micro gain normalisation latence vumètre play-along volée entrée source wav 24' },
@@ -1022,6 +1023,22 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               la grille sur le serveur, pour la retrouver sur un autre appareil). Pensez à faire un
               <b> Save</b> pour archiver une version importante.
             </p>
+          </Section>
+
+          {/* ── Presets de session ── */}
+          <Section id="presets" icon="🎛" title="Presets de session" onSpeak={speakSection} speaking={speakingId === 'presets'}>
+            <p>
+              Le bouton <b className="text-white">🎛</b> (barre d'outils, à côté de Load) mémorise la
+              <b className="text-white"> session</b> — tout ce qui n'est PAS le morceau :
+              <b className="text-white"> kit de batterie de chaque piste</b>, <b className="text-white">instruments</b> de
+              rendu (SFZ / Surge / SF2), <b className="text-white">pattern</b>, <b className="text-white">groove</b>,
+              <b className="text-white"> walking</b>, <b className="text-white">signature</b>,
+              <b className="text-white"> variabilité reggae</b>, <b className="text-white">FX</b> et
+              <b className="text-white"> volumes</b>.
+            </p>
+            <Row k="Appliquer" v={<>Un clic sur <b className="text-white">Appliquer</b> réapplique le preset au projet courant : les pistes seed sont <b className="text-white">régénérées dans le nouveau style</b>. La <b className="text-white">grille et les notes ne sont jamais touchées</b>, et les <b className="text-white">pistes absentes du preset sont conservées</b> (fusion par canal) — un preset ne peut donc rien effacer du morceau.</>} />
+            <Row k="Presets d'usine" v={<>Trois presets livrés : <b className="text-white">Reggae Cool</b> (reggae binaire, walking, nappes coupées), <b className="text-white">Jazz Trio</b> (jazz ternaire, piano + contrebasse + batterie) et <b className="text-white">Rock</b>. Ils n'imposent aucun kit perso (kit GM par défaut).</>} />
+            <Row k="Mes presets" v={<>Le champ du bas (« Enregistrer la session courante ») crée un preset au nom de votre choix (<b className="text-white">Reggae Cool</b>, <b className="text-white">Jazz Trio</b>…). Ils sont stockés côté serveur en JSON dans <code className="text-gray-400">~/ChordZIC/presets/</code>, donc <b className="text-white">partageables et backupables</b>. La suppression (✕) demande toujours une <b className="text-white">confirmation</b>.</>} />
           </Section>
 
           {/* ── Kit de batterie perso (sampler maison) ── */}

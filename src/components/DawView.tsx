@@ -241,6 +241,8 @@ interface DawViewProps {
   onExportSection: () => void;
   /** Génère le PDF de présentation du morceau (lyrics + accords + structure). */
   onExportPdf: () => void;
+  /** PRESETS DE SESSION (kit, instruments, pattern, groove, variabilité, FX). */
+  onPresets: () => void;
   /** Bounce multitrack → ouvre le mode PostProd. */
   onPostProd: () => void;
   /** Instruments du rendu par canal (SFZ/Surge/SF2/VST3) — vide = FluidSynth. */
@@ -707,6 +709,7 @@ export default function DawView({
   onUpdateAudioTrack, onRemoveAudioTrack,
   onAddAudioTrack, onAttachAudioBuffers, playing, hasWav, tempo, loopOn, locL, locR, onLocatorsChange, sig, input, engine,
   onExportPdf,
+  onPresets,
   volume, onSetVolume, use432, onSet432, walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
   groove, onSetGroove,
   reggaeVars, onReggaeVarsChange,
@@ -2640,6 +2643,13 @@ const REC_COUNTDOWN_BEATS = 4;
         {/* Fichiers */}
         <button onClick={onSave} title="Sauvegarder la grille (Save)" className={tBtn}><Save className="w-3.5 h-3.5" /></button>
         <button onClick={onLoad} title="Charger une grille (Load)" className={tBtn}><FolderOpen className="w-3.5 h-3.5" /></button>
+        <button
+          onClick={onPresets}
+          title="Presets de session — mémorise kit de batterie, instruments, pattern, groove, variabilité reggae et FX (Reggae Cool, Jazz Trio…), et les réapplique au projet courant"
+          className={tBtn}
+        >
+          🎛
+        </button>
         <button onClick={onExport} title="Exporter en JSON" className={tBtn}><Upload className="w-3.5 h-3.5" /></button>
         <button onClick={onExportPdf} title="Générer le PDF du morceau (lyrics + accords + structure)" className={tBtn}>📄</button>
         <button onClick={onImport} title="Importer un fichier JSON" className={tBtn}><Download className="w-3.5 h-3.5" /></button>

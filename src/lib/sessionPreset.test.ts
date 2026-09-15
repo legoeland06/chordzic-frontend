@@ -1,0 +1,183 @@
+/**
+ * Tests des PRESETS DE SESSION : sanitisation des noms, construction depuis la
+ * session courante, fusion des pistes (jamais de suppression), badges,
+ * presets d'usine, validation du parsing.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  buildSessionPreset,
+  entryBadges,
+  FACTORY_PRESETS,
+  mergePresetTracks,
+  parseSessionPreset,
+  presetBadges,
+  presetTrackDoc,
+  presetTrackFromDoc,
+  PRESET_TYPE,
+  sanitizePresetName,
+  type SessionPresetState,
+} from './sessionPreset';
+import { createTrack } from './audioEngine';
+import { REGGAE_DEFAULTS } from './reggaeVars';
+
+const state = (over: Partial<SessionPresetState> = {}): SessionPresetState => ({
+  pattern: 'reggae',
+  groove: 'binaire',
+  walkingBass: true,
+  sig: '4/4',
+  use432: false,
+  volume: 127,
+  reggaeVars: { ...REGGAE_DEFAULTS },
+  tracks: [
+    createTrack(0, { label: 'Lead', program: 27, volume: 55 }),
+    createTrack(9, { label: 'Drums', program: 1, volume: 90, kit: 'ZicKit' }),
+  ],
+  ...over,
+});
+
+describe('sanitizePresetName', () => {
+  it('équivaut à la logique serveur (presets.rs)', () => {
+    expect(sanitizePresetName('Reggae Cool')).toBe('Reggae_Cool');
+    expect(sanitizePresetName('Jazz Trio!')).toBe('Jazz_Trio');
+    expect(sanitizePresetName('  preset  ')).toBe('preset');
+    expect(sanitizePresetName('???')).toBe('preset');
+    expect(sanitizePresetName('a___b')).toBe('a_b');
+    expect(sanitizePresetName('Démo 1')).toBe(sanitizePresetName('Démo_1'));
+  });
+});
+
+describe('buildSessionPreset', () => {
+  it('capture pattern, groove, walking, signature, volume, variabilité, kits', () => {
+    const p = buildSessionPreset(state(), { name: 'Reggae Cool' });
+    expect(p.type).toBe(PRESET_TYPE);
+    expect(p.name).toBe('Reggae Cool');
+    expect(p.pattern).toBe('reggae');
+    expect(p.groove).toBe('binaire');
+    expect(p.walkingBass).toBe(true);
+    expect(p.sig).toBe('4/4');
+    expect(p.volume).toBe(127);
+    expect(p.reggaeVars).toEqual(REGGAE_DEFAULTS);
+    // Pistes sérialisées en snake_case + kit conservé
+    expect(p.tracks?.map(t => t.channel)).toEqual([0, 9]);
+    expect(p.tracks?.[1].kit).toBe('ZicKit');
+    expect(p.tracks?.[1].drums).toBe(false);
+  });
+
+  it('borne la variabilité reggae reçue (valeurs hors bornes)', () => {
+    const p = buildSessionPreset(state({
+      reggaeVars: { ...REGGAE_DEFAULTS, fill_rate: 999, hat_variety: -5 },
+    }));
+    expect(p.reggaeVars?.fill_rate).toBe(100);
+    expect(p.reggaeVars?.hat_variety).toBe(1);
+  });
+
+  it('round-trip : parse(build(x)) rend le même document', () => {
+    const p = buildSessionPreset(state(), { name: 'Test' });
+    const back = parseSessionPreset(JSON.parse(JSON.stringify(p)));
+    expect(back).not.toBeNull();
+    expect(back?.name).toBe('Test');
+    expect(back?.tracks?.length).toBe(2);
+  });
+});
+
+describe('parseSessionPreset', () => {
+  it('refuse un document étranger ou vide', () => {
+    expect(parseSessionPreset(null)).toBeNull();
+    expect(parseSessionPreset('texte')).toBeNull();
+    expect(parseSessionPreset({ type: 'chordJAVA-grille', version: 3 })).toBeNull();
+    // Un preset sans pistes NI pattern/groove n'est pas exploitable
+    expect(parseSessionPreset({ type: PRESET_TYPE, version: 1, name: 'X' })).toBeNull();
+    expect(parseSessionPreset({ type: PRESET_TYPE, version: 1, name: 'X', pattern: 'rock' })).not.toBeNull();
+  });
+});
+
+describe('mergePresetTracks', () => {
+  it('met à jour les pistes présentes sans toucher aux autres', () => {
+    const current = [
+      createTrack(0, { label: 'Lead', program: 51, volume: 60 }),
+      createTrack(3, { label: 'Nappes', program: 48, volume: 60 }),
+      createTrack(9, { label: 'Drums', program: 1, volume: 90, kit: 'ZicKit' }),
+    ];
+    const merged = mergePresetTracks(current, [
+      { channel: 0, program: 27, volume: 55, label: 'Lead' },
+      { channel: 9, program: 1, volume: 80, kit: null },
+    ]);
+    expect(merged.map(t => t.channel)).toEqual([0, 3, 9]);
+    expect(merged[0].program).toBe(27);
+    expect(merged[0].volume).toBe(55);
+    // Nappes conservée telle quelle (absente du preset → jamais supprimée)
+    expect(merged[1].program).toBe(48);
+    expect(merged[1].label).toBe('Nappes');
+    // Kit du preset appliqué (null = pas de kit perso)
+    expect(merged[2].kit).toBeNull();
+  });
+
+  it('ajoute les pistes du preset absentes du projet (kit + drums + banque)', () => {
+    const merged = mergePresetTracks([createTrack(0)], [
+      { channel: 1, label: 'Percus', program: 0, volume: 80, drums: true, kit: 'LegoelandKit', bank_msb: 128 },
+    ]);
+    expect(merged.map(t => t.channel)).toEqual([0, 1]);
+    expect(merged[1].drums).toBe(true);
+    expect(merged[1].kit).toBe('LegoelandKit');
+    expect(merged[1].bankMsb).toBe(128);
+    expect(merged[1].label).toBe('Percus');
+  });
+
+  it('ne modifie rien quand le preset n’a pas de pistes', () => {
+    const current = [createTrack(0, { program: 51 })];
+    expect(mergePresetTracks(current, [])).toEqual(current);
+  });
+});
+
+describe('presetTrackDoc / presetTrackFromDoc', () => {
+  it('sont symétriques (config → doc → config)', () => {
+    const cfg = createTrack(9, { label: 'Drums', program: 1, volume: 88, kit: 'ZicKit', drums: true, bankMsb: 128 });
+    const back = presetTrackFromDoc(presetTrackDoc(cfg));
+    expect(back.channel).toBe(9);
+    expect(back.program).toBe(1);
+    expect(back.volume).toBe(88);
+    expect(back.kit).toBe('ZicKit');
+    expect(back.drums).toBe(true);
+    expect(back.bankMsb).toBe(128);
+  });
+});
+
+describe('badges', () => {
+  it('décrit un preset complet', () => {
+    const p = buildSessionPreset(state(), { name: 'Reggae Cool' });
+    const badges = presetBadges(p);
+    expect(badges).toContain('🥁 reggae');
+    expect(badges).toContain('♫ binaire');
+    expect(badges).toContain('🎸 walking');
+    expect(badges).toContain('2 pistes');
+    expect(badges).toContain('🥁 ZicKit');
+  });
+
+  it('décrit une entrée légère de la liste serveur', () => {
+    const b = entryBadges({ file: 'a.json', name: 'A', pattern: 'jazz', groove: 'ternaire', tracks: 6, kits: ['ZicKit'] });
+    expect(b).toEqual(['🥁 jazz', '♪ ternaire', '6 pistes', '🥁 ZicKit']);
+  });
+});
+
+describe('FACTORY_PRESETS', () => {
+  it('contient Reggae Cool, Jazz Trio et Rock — valides et avec pistes', () => {
+    expect(FACTORY_PRESETS.map(p => p.name)).toEqual(['Reggae Cool', 'Jazz Trio', 'Rock']);
+    for (const p of FACTORY_PRESETS) {
+      expect(p.factory).toBe(true);
+      expect(parseSessionPreset(p)).not.toBeNull();
+      expect(p.tracks?.length).toBeGreaterThan(0);
+      expect(p.pattern).toBeTruthy();
+      expect(p.groove).toBeTruthy();
+    }
+    // Jazz Trio = pattern jazz + walking
+    const jazz = FACTORY_PRESETS.find(p => p.name === 'Jazz Trio');
+    expect(jazz?.pattern).toBe('jazz');
+    expect(jazz?.walkingBass).toBe(true);
+  });
+
+  it('n’impose aucun kit perso (aucune dépendance à un kit serveur)', () => {
+    for (const p of FACTORY_PRESETS) {
+      for (const t of p.tracks ?? []) expect(t.kit ?? null).toBeNull();
+    }
+  });
+});

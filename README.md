@@ -616,10 +616,21 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*776 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*910 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
 
+- **v2.14.0 (15/09/2026)** — 🎛 **PRESETS DE SESSION** (bouton 🎛 de la vue DAW,
+  à côté de Load) : un preset mémorise le **kit de batterie de chaque piste**, les
+  **instruments** de rendu (SFZ/VST3/SF2), le **pattern**, le **groove**, le
+  **walking**, la **signature**, la **variabilité reggae**, les **FX** et les
+  **volumes** — et les réapplique au projet courant d'un clic sur **Appliquer**.
+  Presets d'**usine** livrés (*Reggae Cool*, *Jazz Trio*, *Rock*) + « Enregistrer
+  la session courante » sous le nom de son choix ; stockage serveur JSON dans
+  `~/ChordZIC/presets/` (liste, chargement, suppression confirmée). La **grille et
+  les notes ne sont jamais touchées** et les **pistes absentes du preset sont
+  conservées** (fusion par canal). Nouveau module pur `lib/sessionPreset.ts`
+  (+ `lib/presetApi.ts`).
 - **v2.13.0 (15/09/2026)** — 🥁 **KITS MULTIPLES par piste** : chaque piste de
   percussion porte **son** kit, choisi dans le **Mixer** (sélecteur + bouton 🥁)
   et l'éditeur édite la piste **ciblée** ; au chargement, l'ancien kit global est
