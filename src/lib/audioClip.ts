@@ -15,6 +15,7 @@
  * prise, planification des lectures, migration des anciens formats.
  */
 import type { GrilleDoc } from './grilleDoc';
+import { effectiveMute } from './solo';
 
 /** Clip sérialisé (doc v3). Fenêtre en SECONDES sur le buffer du clip. */
 export interface AudioClipDoc {
@@ -36,6 +37,9 @@ export interface AudioTrackDoc {
   /** Volume 0-100. */
   volume: number;
   mute: boolean;
+  /** SOLO — un seul drapeau par piste ; si AU MOINS une piste (MIDI ou
+   *  audio) est en solo, les autres sont coupées (voir lib/solo.ts). */
+  solo?: boolean;
   /** Panoramique −1 (gauche) … +1 (droite), 0 = centre (absent = centre). */
   pan?: number;
   /** Blocs (prises/fenêtres). Piste vierge = clips vides. */
@@ -534,14 +538,18 @@ export function planClips(
   return out.sort((a, b) => a.delaySec - b.delaySec || a.offsetSec - b.offsetSec);
 }
 
-/** Clips du moteur : chaque clip joue SON buffer (fenêtre). */
+/** Clips du moteur : chaque clip joue SON buffer (fenêtre).
+ *  `opts.solo` : un solo est actif → les pistes NON solo sont coupées
+ *  (indissociable du solo des pistes MIDI — voir lib/solo.ts). */
 export function clipsForEngine(
   audioTracks: AudioTrackState[],
   tempo: number,
+  opts: { solo?: boolean } = {},
 ): EngineAudioClip[] {
+  const soloOn = opts.solo ?? false;
   const out: EngineAudioClip[] = [];
   for (const t of audioTracks) {
-    if (t.mute) continue;
+    if (effectiveMute(t, soloOn)) continue;
     for (const c of t.clips) {
       const dur = clipDurationSec(c);
       if (!c.buffer || dur <= 0) continue;
@@ -617,6 +625,7 @@ export function audioTrackToDoc(t: AudioTrackState): AudioTrackDoc {
     name: t.name,
     volume: t.volume,
     mute: t.mute,
+    ...(t.solo ? { solo: true } : {}),
     ...(pan !== 0 ? { pan: Math.round(pan * 100) / 100 } : {}),
     ...(t.compressor ? { compressor: normalizeCompressor(t.compressor) } : {}),
     clips: t.clips.map(c => ({
@@ -674,6 +683,7 @@ export function audioTracksFromDoc(doc: GrilleDoc): AudioTrackDoc[] {
       name: typeof d.name === 'string' && d.name.trim() ? d.name : 'Audio',
       volume: typeof d.volume === 'number' ? Math.max(0, Math.min(100, d.volume)) : 100,
       mute: !!d.mute,
+      solo: !!d.solo,
       pan: normalizePan(d.pan),
       clips,
       ...(rawComp && typeof rawComp === 'object'

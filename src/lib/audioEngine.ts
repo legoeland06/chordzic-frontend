@@ -18,6 +18,7 @@ import { backendUrl, chordToNoteNames } from './chordUtils';
 import { REGGAE_DEFAULTS, type ReggaeVarsVals } from './reggaeVars';
 import { hasPlayableContent } from './playGuard';
 import { PianoNote } from './pianoRollTypes';
+import { effectiveMute } from './solo';
 
 /** États possibles du moteur audio. */
 export type AudioState = 'idle' | 'playing' | 'stopped';
@@ -29,6 +30,10 @@ export interface TrackConfig {
   program: number;    // Instrument GM (0-127)
   volume: number;     // Volume (0-127)
   mute: boolean;      // Mute
+  /** SOLO — un seul drapeau par piste, calculé au mixage : si AU MOINS une
+   *  piste (MIDI ou AUDIO) est en solo, les pistes non solo sont coupées.
+   *  Le solo prime sur le mute propre de la piste (voir lib/solo.ts). */
+  solo?: boolean;
   /** Piste percussion (kit drums) sur un canal ≠ 9 : banque percussion GM2
    * (bank 128) + kit Standard. Sélecteur d'instrument désactivé. */
   drums?: boolean;
@@ -68,6 +73,7 @@ export function createTrack(channel: number, overrides: Partial<TrackConfig> = {
     program: 0,
     volume: 80,
     mute: false,
+    solo: false,
     fx: { ...FX_ZERO },
     ...overrides,
   };
@@ -99,6 +105,28 @@ export class AudioEngine {
   private browserSynth = new BrowserSynth();
   private _browserAudio = false;
   private masterVol = 127;
+  /** SOLO — vrai si AU MOINS une piste (MIDI **ou** AUDIO) est en solo. Le
+   *  moteur ne connaît pas les pistes audio : c'est ChordApp qui pousse
+   *  l'état global (setSoloActive). Tous les payloads de SON (config, /play,
+   *  render-wav, navig-play-midi, preview) utilisent alors le mute EFFECTIF
+   *  (voir lib/solo.ts). L'aperçu des notes (getPianoNotes) n'est JAMAIS
+   *  filtré : le solo coupe le SON, pas la visibilité. */
+  private soloFlag = false;
+  setSoloActive(v: boolean) {
+    if (this.soloFlag === v) return;
+    this.soloFlag = v;
+    this.sendConfig(); // le serveur doit recevoir les mutes effectifs
+  }
+  getSoloActive(): boolean { return this.soloFlag; }
+  /** Solo actif ? (état poussé par l'app OU drapeau solo d'une piste MIDI) */
+  private soloOn(): boolean {
+    return this.soloFlag || this.tracks.some(t => t.solo);
+  }
+  /** Mute EFFECTIF d'une piste (mute explicite, ou « pas solo » si un solo
+   *  est actif) — utilisé par tous les payloads envoyés au serveur. */
+  private effMute(t: TrackConfig): boolean {
+    return effectiveMute(t, this.soloOn());
+  }
   /** Config instruments libres pour le rendu WAV : {canal: {engine, path}}.
    * Vide → rendu FluidSynth (GM) classique. */
   private renderInstruments: Record<number, import('./browserSynth').RenderInstrument> = {};
@@ -239,7 +267,7 @@ export class AudioEngine {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         tracks: this.tracks.map(t => ({
-          channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
+          channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
             drums: t.drums ?? false,
           effects: t.fx ?? FX_ZERO,
         })),
@@ -295,7 +323,7 @@ export class AudioEngine {
         sig: this.sig,
         master_vol: this.masterVol,
         tracks: this.tracks.map(t => ({
-          channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
+          channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
           drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
         })),
       });
@@ -317,7 +345,7 @@ export class AudioEngine {
           loop_enabled: true,
           master_vol: this.masterVol,
           tracks: this.tracks.map(t => ({
-            channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
+            channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
             drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
           })),
         }),
@@ -351,7 +379,7 @@ export class AudioEngine {
         // (mixé par le serveur).
         tracks: this.tracks.map(t => ({
           channel: t.channel, program: t.program, volume: t.volume,
-          mute: t.mute || (this.kitBrowserActive && this.browserKitChannels.has(t.channel)),
+          mute: this.effMute(t) || (this.kitBrowserActive && this.browserKitChannels.has(t.channel)),
             drums: t.drums ?? false,
           effects: t.fx ?? FX_ZERO,
         })),
@@ -383,7 +411,7 @@ export class AudioEngine {
             // locators [L, R[ — sans eux, le serveur boucle le morceau complet.
             ...(loopInterval ? { loop_start: loopInterval.start, loop_end: loopInterval.end } : {}),
             tracks: this.tracks.map(t => ({
-              channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
+              channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
             drums: t.drums ?? false,
               effects: t.fx ?? FX_ZERO,
             })),
@@ -487,7 +515,7 @@ export class AudioEngine {
       pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, sig: this.sig,
       master_vol: this.masterVol,
       tracks: this.tracks.map(t => ({
-        channel: t.channel, program: t.program, volume: t.volume, mute: t.mute,
+        channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
             drums: t.drums ?? false,
         effects: t.fx ?? FX_ZERO,
       })),

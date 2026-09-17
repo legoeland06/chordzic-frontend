@@ -183,9 +183,32 @@ describe('clipsForEngine — chaque clip joue SON buffer', () => {
     const clips = clipsForEngine([multi], T);
     expect(clips.map(c => [c.id, c.startSec, c.buffer])).toHaveLength(2);
   });
+
+  it('SOLO : opts.solo coupe les pistes non solo (MIDI + audio indissociés)', () => {
+    const normal = track({ id: 'n1' });
+    const solo = track({ id: 's1', solo: true });
+    expect(clipsForEngine([normal, solo], T, { solo: true }).map(c => c.trackId)).toEqual(['s1']);
+    // Sans solo actif : les deux pistes jouent (mute explicites seuls)
+    expect(clipsForEngine([normal, solo], T, { solo: false }).map(c => c.trackId)).toEqual(['n1', 's1']);
+  });
 });
 
 describe('sérialisation / migration doc', () => {
+  it('conserve le drapeau SOLO des pistes audio (doc ↔ état)', () => {
+    const t: AudioTrackState = { id: 'a9', name: 'A', volume: 100, mute: false, solo: true, clips: [] };
+    const doc = audioTrackToDoc(t);
+    expect(doc.solo).toBe(true);
+    const back = audioTracksFromDoc({
+      type: 'chordJAVA-grille', version: 3, input: '', tempo: 120, sig: '4/4',
+      audioTracks: [doc],
+    });
+    expect(back[0].solo).toBe(true);
+  });
+
+  it('sans solo : champ absent (docs existants inchangés)', () => {
+    const t: AudioTrackState = { id: 'a1', name: 'A', volume: 100, mute: false, clips: [] };
+    expect(audioTrackToDoc(t)).not.toHaveProperty('solo');
+  });
   it('extrait les pistes avec clips (file par clip)', () => {
     const tracks = audioTracksFromDoc({
       type: 'chordJAVA-grille', version: 3, input: '', tempo: 120, sig: '4/4',

@@ -59,4 +59,23 @@ describe('tracksToApi', () => {
   it('liste vide → liste vide', () => {
     expect(tracksToApi([])).toEqual([]);
   });
+
+  it('opts.solo : les pistes NON solo sont mutées (solo actif)', () => {
+    const api = tracksToApi([
+      track({ channel: 0, mute: false }),
+      track({ channel: 2, mute: false, solo: true }),
+      track({ channel: 3, mute: true }),
+    ], { solo: true });
+    expect(api.map(t => t.mute)).toEqual([true, false, true]);
+  });
+
+  it('opts.solo : la piste solo s’entend même si son mute explicite est actif', () => {
+    const api = tracksToApi([track({ channel: 2, mute: true, solo: true })], { solo: true });
+    expect(api[0].mute).toBe(false);
+  });
+
+  it('sans opts.solo : mutes explicites inchangés', () => {
+    const api = tracksToApi([track({ channel: 2, mute: true, solo: true })]);
+    expect(api[0].mute).toBe(true);
+  });
 });

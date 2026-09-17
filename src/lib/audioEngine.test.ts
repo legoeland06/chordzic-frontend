@@ -316,3 +316,75 @@ describe('AudioEngine.playGrille — TOUTES LES PISTES JOUENT (règle Eric 01/09
     vi.unstubAllGlobals();
   });
 });
+
+describe('AudioEngine — SOLO (mute effectif des payloads de son)', () => {
+  const fetchMock = vi.fn();
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  it('playChordLoop : une piste en solo coupe TOUTES les autres', async () => {
+    fetchMock.mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const engine = new AudioEngine();
+    engine.setTrack(2, { solo: true });
+    fetchMock.mockClear();
+    await engine.playChordLoop(parseChord('Cm7'));
+
+    const playCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play'));
+    expect(playCall).toBeDefined();
+    const body = JSON.parse(String((playCall as [string, RequestInit])[1].body));
+    for (const t of body.tracks as Array<{ channel: number; mute: boolean }>) {
+      expect(t.mute).toBe(t.channel !== 2);
+    }
+  });
+
+  it('setSoloActive(true) (solo AUDIO) coupe toutes les pistes MIDI', async () => {
+    fetchMock.mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const engine = new AudioEngine();
+    engine.setSoloActive(true);
+    await engine.playChordLoop(parseChord('Cm7'));
+
+    const playCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play'));
+    const body = JSON.parse(String((playCall as [string, RequestInit])[1].body));
+    expect((body.tracks as Array<{ mute: boolean }>).every(t => t.mute === true)).toBe(true);
+  });
+
+  it('sans solo : les mutes explicites sont envoyés tels quels', async () => {
+    fetchMock.mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const engine = new AudioEngine();
+    engine.setTrack(3, { mute: true });
+    fetchMock.mockClear();
+    await engine.playChordLoop(parseChord('Cm7'));
+
+    const playCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play'));
+    const body = JSON.parse(String((playCall as [string, RequestInit])[1].body));
+    for (const t of body.tracks as Array<{ channel: number; mute: boolean }>) {
+      expect(t.mute).toBe(t.channel === 3);
+    }
+  });
+
+  it('setSoloActive déclenche POST /config (le serveur reçoit les mutes effectifs)', () => {
+    fetchMock.mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const engine = new AudioEngine();
+    fetchMock.mockClear();
+    engine.setSoloActive(true);
+    const cfg = fetchMock.mock.calls.find(([u]) => String(u).endsWith('/config'));
+    expect(cfg).toBeDefined();
+    const body = JSON.parse(String((cfg as [string, RequestInit])[1].body));
+    expect((body.tracks as Array<{ mute: boolean }>).every(t => t.mute === true)).toBe(true);
+    // Deuxième appel identique : aucun /config superflu.
+    fetchMock.mockClear();
+    engine.setSoloActive(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
