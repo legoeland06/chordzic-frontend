@@ -208,8 +208,17 @@ liens en courbes de Bézier, zoom/pan interpolés).
   dans la grille, 🎹 Piano insère l'accord reconnu en **notes** dans la piste cible (celle dont
   le Piano Roll intégré est ouvert), illumine au contenu de la piste jouée (✨, WAV ou MIDI) et
   transmet au Roland le **program change** de la piste (son de la piste, pédale de sustain relayée)
-- **Table de mixage** : nom, instrument, MUTE, fader-vumètre, effets (reverb/chorus/delay/drive),
+- **Table de mixage** : nom, instrument, **MUTE**, **SOLO (S)**, fader-vumètre, effets (reverb/chorus/delay/drive),
   ajout/suppression/réordonnancement des pistes
+- **MUTE / SOLO** — chaque piste (MIDI **et** audio) a son **M** et son **S**, dans sa lane comme dans
+  sa colonne de mixeur. Un solo **coupe TOUTES les autres pistes, MIDI comme audio** (les deux sont
+  indissociés), est appliqué à la lecture, à la pré-écoute et aux **exports WAV / MP3 / MIDI** (et au
+  bounce PostProd) : on exporte ce qu'on entend. Les pistes coupées sont estompées (lanes + mixeur).
+- **🚩 Piste Repères** — première bande de la timeline, **au-dessus de toutes les pistes** : intervalles
+  nommés et colorés [début, fin[, déplaçables (bords ou bande entière) avec **snap-to-grid**, **jamais de
+  chevauchement** (bornage par les voisins, largeurs recalculées en direct), édition (nom, début/fin en
+  mesure.temps, couleur, suppression) et **création automatique depuis les balises de structure**
+  (`<Intro>`, `<Couplet>`…) avec une couleur par type de section.
 - **Pistes horizontales** avec mini-vumètres, locators L/R draggables (boucle [L, R[), tête de
   lecture (scrub au clic)
 - **Règle GLOBALE (locators / repeat)** : quel que soit le moteur de lecture
@@ -222,7 +231,10 @@ liens en courbes de Bézier, zoom/pan interpolés).
 - **Barre de transport STICKY** : la rangée de transport (▶ Play/■ Stop,
   locators L/R, tempo…) reste **collée en haut de l'écran au scroll** —
   Play reste accessible en manipulant les pistes ; le reste des réglages
-  (clic & boucles, fichiers…) défile normalement sous la barre
+  (clic & boucles, fichiers…) défile normalement sous la barre. Le **statut
+  du dernier geste** et l'heure de la **💾 auto-sauvegarde** y sont affichés
+  à droite : ces informations (ex-en-tête de page) restent visibles en
+  permanence, même après un long scroll.
 
 ![Grille d'accords en vue 🎼 Live](screenshots/grille_accords_texte_vueLive.png)
 *Grille d'accords en saisie texte (vue 🎼 Live)*
@@ -620,6 +632,20 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.17.0 (18/09/2026)** — 🚩 **PISTE REPÈRES** + 🔇 **SOLO** (pistes MIDI et audio) +
+  **informations figées en haut d'écran**.
+  ① **Piste Repères** : première bande de la timeline, au-dessus de toutes les pistes — intervalles
+  nommés/colorés, déplacement de la bande entière ou de chacun de ses bords avec le **snap-to-grid**
+  courant, **aucun chevauchement possible** (bornage par les voisins), édition complète (nom, début/fin
+  en mesure.temps, couleur, suppression) et **création automatique depuis la structure** :
+  `<Intro>1:Cm 1:Dm</Intro>` → repère « Intro » de **1.1 à 3.1**, une couleur par type de section ;
+  éditer un repère automatique le rend manuel (il n'est plus régénéré). Persisté avec le projet.
+  ② **SOLO** sur toutes les pistes (MIDI **et** audio, indissociés) : bouton **S** dans les lanes et le
+  mixeur, coupe les autres pistes, pris en compte dans les **exports WAV/MP3/MIDI** et le bounce PostProd.
+  ③ Les **informations du haut d'écran** (statut du dernier geste + heure d'auto-sauvegarde) sont
+  **figées dans la barre de transport sticky** (plus de scroll qui les fait disparaître).
+  Modules purs testés : `lib/markers.ts` (32 TU), `lib/solo.ts` (13 TU) + intégrations
+  (`MarkerTrack` 12 TU, mixeur/solo 3 TU, moteur 4 TU, clips audio, backendRequests, doc).
 - **v2.16.0 (15/09/2026)** — 🎼 **ASSISTANT D'HARMONIE** (panneau sous le champ
   d'édition) : analyse des accords et de leurs **durées** pour donner la
   **tonalité probable** (majeur/mineur, armure dièses/bémols), puis propose les

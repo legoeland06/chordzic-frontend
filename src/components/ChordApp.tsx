@@ -10,7 +10,7 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { Music } from 'lucide-react';
 
-import { parseChord, parseGrille, ChordData, GrilleEvent } from '../types/chord';
+import { parseChord, parseGrille, parseRepeat, ChordData, GrilleEvent } from '../types/chord';
 import { downloadGrillePdf } from '../lib/grillePdf';
 import { insertTokenAt } from '../lib/autocomplete';
 import { reorganizeStructure } from '../lib/structureFormat';
@@ -67,6 +67,14 @@ import { runBounds } from '../lib/chordCapsule';
 import { nextChannel, duplicateTrackConfig } from '../lib/trackChannels';
 import { beatsPerBarFromSig, mergeSeedNotes, ownedBars, sameNotes, touchedBars } from '../lib/seedBars';
 import { tracksToApi } from '../lib/backendRequests';
+import { anySolo } from '../lib/solo';
+import {
+  markersFromDoc,
+  markersToDoc,
+  normalizeMarkers,
+  syncMarkers,
+  type MarkerDoc,
+} from '../lib/markers';
 import {
   attachBuffersByFile,
   audioTracksFromDoc,
@@ -648,6 +656,12 @@ export default function ChordApp() {
   const [savedGrilles, setSavedGrilles] = useState<GrilleEntry[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // ── 🚩 PISTE REPÈRES (marqueurs d'intervalle colorés du DAW) ──
+  /** Intervalles nommés [début, fin[ — persistés avec le projet. Les repères
+   *  issus des BALISES de structure (<Intro>, <Couplet>…) sont générés
+   *  automatiquement (voir l'effet de synchronisation plus bas). */
+  const [markers, setMarkers] = useState<MarkerDoc[]>([]);
+
   // ── AudioEngine (instance unique) ─────────────────────────────────
   const engineRef = useRef<AudioEngine>(new AudioEngine());
   // ── PostProdEngine (instance unique — mode PostProd) ──────────────
@@ -691,12 +705,21 @@ export default function ChordApp() {
   };
 
   // ── Pistes audio : synchronisation moteur + hydratation au chargement ──
+  /** SOLO actif (au moins une piste MIDI **ou** AUDIO en solo) : les pistes
+   *  non solo sont coupées au mixage — payloads serveur, exports WAV/MP3/MIDI,
+   *  clips audio et sampler de batterie (voir lib/solo.ts). */
+  const soloOn = useMemo(() => anySolo(tracks, audioTracks), [tracks, audioTracks]);
+
+  /** Le moteur doit connaître l'état de solo : ses payloads (config, /play,
+   *  render-wav, navig-play-midi…) envoient alors les mutes EFFECTIFS. */
+  useEffect(() => { engineRef.current?.setSoloActive(soloOn); }, [soloOn]);
+
   /** Synchronise le moteur avec les pistes audio (positions recalculées au
    * tempo courant). Appelé à chaque changement (pistes, tempo) — en lecture,
    * le moteur resynchronise immédiatement les sources (setAudioClips). */
   useEffect(() => {
-    engineRef.current?.setAudioClips(clipsForEngine(audioTracks, tempo));
-  }, [audioTracks, tempo]);
+    engineRef.current?.setAudioClips(clipsForEngine(audioTracks, tempo, { solo: soloOn }));
+  }, [audioTracks, tempo, soloOn]);
 
   // ── Historique UNDO/REDO de l'édition audio (déplacer, trims, scinder,
   // coller, couper, supprimer les blocs…) — vit ICI pour survivre aux
@@ -853,6 +876,9 @@ export default function ChordApp() {
       setLocL(doc.locL); setLocR(doc.locR);
     }
     if (doc.sampleLoop) applySampleLoop(doc.sampleLoop, doc.sig ?? '', doc.tempo ?? 120);
+    // 🚩 Piste Repères : repères enregistrés (les repères de structure sont
+    // régénérés par l'effet de synchronisation après le chargement).
+    setMarkers(markersFromDoc((doc as GrilleDoc).markers));
     setProjectName(projectNameValue);
   };
 
@@ -902,6 +928,7 @@ export default function ChordApp() {
         audioTracks: audioTracks.map(audioTrackToDoc),
         reggaeVars,
         drumKit: drumKit ?? undefined,
+        markers: markersToDoc(markers),
       },
       { savedAt: new Date().toISOString(), autosave: true },
     ));
@@ -914,7 +941,7 @@ export default function ChordApp() {
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [input, tempo, sig, tracks, pianoNotes, audioTracks, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR]);
+  }, [input, tempo, sig, tracks, pianoNotes, audioTracks, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR, markers]);
 
   // ── FLUSH SYNCHRONE à la fermeture/actualisation : même si le debounce
   // n'a pas encore écrit, le dernier état connu est sauvegardé d'un coup. ──
@@ -1071,6 +1098,35 @@ export default function ChordApp() {
   const structureOfInput = useCallback((): GrilleEvent[] => {
     try { return parseGrille(input, tempo).structure ?? []; } catch { return []; }
   }, [input, tempo]);
+
+  /** 🚩 Durée totale du morceau (beats) — MÊME règle que le DAW : somme des
+   *  durées des accords de la grille + fin des notes, minimum 4 mesures. */
+  const totalBeatsForMarkers = useMemo(() => {
+    let max = 16;
+    let sum = 0;
+    for (const tok of input.split(/\s+/)) {
+      const { base, repeat } = parseRepeat(tok);
+      const m = base.match(/^(\d+):/);
+      if (m) sum += (4 / parseInt(m[1], 10)) * repeat;
+    }
+    if (sum > 0) max = Math.max(max, sum);
+    for (const list of Object.values(pianoNotes)) {
+      for (const n of list) max = Math.max(max, n.startTime + n.duration);
+    }
+    return Math.ceil(max);
+  }, [input, pianoNotes]);
+
+  /** 🚩 REPÈRES DE STRUCTURE : dès que la STRUCTURE du morceau change, les
+   *  intervalles des balises (`<Intro>`, `<Couplet>`…) sont (re)créés —
+   *  l'utilisateur en dispose AVANT même d'en créer lui-même. Ses propres
+   *  repères (créés ou édités à la main) ne sont jamais écrasés. */
+  const structureSig = useMemo(
+    () => JSON.stringify(structureOfInput().filter(e => e.tag).map(e => [e.beat, e.tag])),
+    [structureOfInput],
+  );
+  useEffect(() => {
+    setMarkers(prev => syncMarkers(prev, structureOfInput(), totalBeatsForMarkers));
+  }, [structureSig, totalBeatsForMarkers, structureOfInput]);
 
   /** Régénère les pistes seed pour `chordsFor` (une note par temps, idem
    * render-notes). Retourne tôt si la clé de fraîcheur est inchangée. */
@@ -1344,13 +1400,15 @@ export default function ChordApp() {
   // ─── Sauvegarder / Charger ─────────────────────────────────────
 
   /** Construit l'objet grille complet (format v3) — partagé save/export/autosave.
-   * Inclut désormais volume + locators [L, R[ (restaurés au chargement/F5). */
+   * Inclut désormais volume + locators [L, R[ (restaurés au chargement/F5)
+   * et la piste REPÈRES. */
   const buildGrilleObject = (extra: Record<string, unknown>) => buildGrilleDoc(
     {
       input, tempo, sig, tracks, pattern: drumPattern, groove, use432, loopOn,
       walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
       audioTracks: audioTracks.map(audioTrackToDoc),
       reggaeVars,
+      markers: markersToDoc(markers),
     },
     extra,
   );
@@ -1468,8 +1526,13 @@ export default function ChordApp() {
     }
     if (preset.reggaeVars) setReggaeVars(clampReggaeVars(preset.reggaeVars));
     if (preset.tracks && preset.tracks.length > 0) {
-      applyLoadedTracks(mergePresetTracks(tracks, preset.tracks));
+      // Les presets mémorisent l'instrument/volume/mute/kit — PAS le solo
+      // (état de mixage transitoire) : l'application d'un preset REMET les
+      // solos à zéro (sinon le projet resterait coupé sur une seule piste).
+      applyLoadedTracks(mergePresetTracks(tracks, preset.tracks).map(t => ({ ...t, solo: false })));
     }
+    // Même règle pour les pistes AUDIO (le solo est global MIDI + audio).
+    setAudioTracks(prev => prev.some(t => t.solo) ? prev.map(t => ({ ...t, solo: false })) : prev);
     if (preset.renderInstruments) handleRenderInstrumentsChange(preset.renderInstruments);
     // Force le sampler navigateur à recharger les kits mémorisés.
     setDrumKitRev(r => r + 1);
@@ -1544,7 +1607,7 @@ export default function ChordApp() {
       reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       kits: kitsFromTracks(),
       master_vol: volume,
-      tracks: tracksToApi(tracks, { banks: false }),
+      tracks: tracksToApi(tracks, { banks: false, solo: soloOn }),
       ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
       ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
       ...(renderEngine ? { engine: renderEngine } : {}),
@@ -1645,6 +1708,7 @@ export default function ChordApp() {
     // Piano rolls & édition
     setPianoNotes({});
     setAudioTracks([]); // pistes audio : tout est purgé avec le projet
+    setMarkers([]);     // piste Repères : purgée aussi
     setDragIdx(null);
     // Options musicales
     setDrumPattern('rock');
@@ -1742,7 +1806,7 @@ export default function ChordApp() {
       reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       kits: kitsFromTracks(),
       master_vol: volume,
-      tracks: tracksToApi(tracks, { banks: false }),
+      tracks: tracksToApi(tracks, { banks: false, solo: soloOn }),
       ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
       ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
       section_start: locL,
@@ -1796,7 +1860,7 @@ export default function ChordApp() {
       setStatus(`❌ Conversion MP3 échouée : ${e instanceof Error ? e.message : String(e)}`);
       setStatusColor('text-red-400');
     }
-  }, [locL, locR, chords, input, tempo, sig, drumPattern, walkingBass, volume, tracks, pianoNotes, renderInstruments, projectName, structureOfInput]);
+  }, [locL, locR, chords, input, tempo, sig, drumPattern, walkingBass, volume, tracks, pianoNotes, renderInstruments, projectName, structureOfInput, soloOn]);
 
   /** Lecture MIDI (mode Navig) : joue TOUTES les pistes (grille + notes
    * personnalisées) sur le port MIDI choisi (ex. Roland) — comme le mode Live.
@@ -1817,7 +1881,7 @@ export default function ChordApp() {
       ...(structure.length > 0 ? { structure } : {}),
       reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       loop_enabled: loopOn,
-      tracks: tracksToApi(tracks),
+      tracks: tracksToApi(tracks, { solo: soloOn }),
       master_vol: volume,
       custom_notes: customNotes.length > 0 ? customNotes : undefined,
       custom_channels: customChannels.length > 0 ? customChannels : undefined,
@@ -1851,7 +1915,7 @@ export default function ChordApp() {
       setStatus('❌ MIDI : backend injoignable'); setStatusColor('text-red-400');
       return false;
     }
-  }, [chords, pianoNotes, tempo, drumPattern, walkingBass, sig, tracks, volume, loopOn, locL, locR, input, structureOfInput]);
+  }, [chords, pianoNotes, tempo, drumPattern, walkingBass, sig, tracks, volume, loopOn, locL, locR, input, structureOfInput, soloOn]);
 
   /** Bounce multitrack → mode PostProd.
    * Rend chaque piste en WAV (avec ses effets MIDI) via /render-tracks, décode
@@ -1874,7 +1938,7 @@ export default function ChordApp() {
         ...(structure.length > 0 ? { structure } : {}),
         reggae: reggaeVars, ...(tonality ? { tonality } : {}),
         kits: kitsFromTracks(),
-        tracks: tracksToApi(tracks),
+        tracks: tracksToApi(tracks, { solo: soloOn }),
         master_vol: volume,
         custom_notes: customNotes.length > 0 ? customNotes : undefined,
         custom_channels: customChannels.length > 0 ? customChannels : undefined,
@@ -2276,6 +2340,11 @@ export default function ChordApp() {
             onInputChange={setInput}
             inputCursorRef={inputCursorRef}
             onGridInsert={handleLiveInsert}
+            status={status}
+            statusColor={statusColor}
+            lastAutosaveAt={lastAutosaveAt}
+            markers={markers}
+            onMarkersChange={(m) => setMarkers(normalizeMarkers(m, totalBeatsForMarkers))}
           />
         )}
 

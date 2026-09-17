@@ -57,6 +57,9 @@ import type { RecognizedChord } from '../lib/chordRecognition';
 import { pitchesToPianoNotes } from '../lib/pitchesToNotes';
 import { RecMidiEvent, countdownClicks, recEventsToNotes } from '../lib/recMidi';
 import { tempoMicrosPerBeat } from '../lib/sampleLoop';
+import { anySolo, effectiveMute } from '../lib/solo';
+import { addMarkerAt, type MarkerDoc } from '../lib/markers';
+import MarkerTrack, { MarkerEditor, MARKER_LANE_H } from './MarkerTrack';
 import { applyCarriedBuffers, AUDIO_CLIP_MIN_SEC, importedAudioTrack, importedTrackName, makeAudioTrackId, normalizePan, pasteAudioClips, rebindClipBuffers, snapBeatToGrid, stillUnbuffered, takeClip, withClipBuffer, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
 import {
   ChunkAccumulator,
@@ -74,7 +77,7 @@ import {
 const API_BASE = backendUrl();
 
 // Tag unique de build — BUMPER À CHAQUE DÉPLOIEMENT pour vérifier le cache.
-const AUDIO_BUILD_TAG = 'dbg9-1945';
+const AUDIO_BUILD_TAG = 'dbg10-0135';
 
 // ── Mini-panneau de débogage audio (coin bas droit, hors React) ─────────
 // Journalise les transitions REC/STOP pour diagnostiquer à distance sans F12.
@@ -246,6 +249,14 @@ interface DawViewProps {
   onPresets: () => void;
   /** EXPORT MIDI (multi-pistes format 1 / par piste). */
   onMidiExport: () => void;
+  /** Informations utilisateur de l'en-tête (ex-« Top » droite) — FIGÉES dans
+   *  la barre de transport sticky pour rester visibles au scroll. */
+  status?: string;
+  statusColor?: string;
+  lastAutosaveAt?: number | null;
+  /** 🚩 PISTE REPÈRES (intervalles colorés) — en amont de toutes les pistes. */
+  markers?: MarkerDoc[];
+  onMarkersChange?: (markers: MarkerDoc[]) => void;
   /** Bounce multitrack → ouvre le mode PostProd. */
   onPostProd: () => void;
   /** Instruments du rendu par canal (SFZ/Surge/SF2/VST3) — vide = FluidSynth. */
@@ -731,6 +742,8 @@ export default function DawView({
   live, onLiveChange, liveBusy = false, liveError = null,
   onPreviewChord, onPreviewStopChord, onGridInsert,
   drumKit, onDrumKitChange, drumKitRev = 0, kitTarget = 9, onKitTargetChange, onTrackKitChange,
+  status = '', statusColor = 'text-gray-400', lastAutosaveAt = null,
+  markers, onMarkersChange,
 }: DawViewProps) {
   // ── Transport local (Play/Pause/Stop/Begin + tête de lecture) ──
   type PlayState = 'idle' | 'playing' | 'paused';
@@ -1269,17 +1282,36 @@ export default function DawView({
   const masterVolRef = useRef(volume);
   masterVolRef.current = volume;
 
+  /** SOLO actif (au moins une piste MIDI **ou** AUDIO en solo) : les pistes
+   *  non solo sont coupées au mixage — lanes, mixeur, sampler de batterie et
+   *  tous les payloads de son (voir lib/solo.ts). */
+  const soloOn = useMemo(() => anySolo(tracks, audioTracks), [tracks, audioTracks]);
+
+  /** 🚩 PISTE REPÈRES : liste courante + repère sélectionné (bandeau
+   *  d'édition). Le parent (ChordApp) conserve l'état → sauvegardé. */
+  const markerList = useMemo(() => markers ?? [], [markers]);
+  const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+  const selectedMarker = markerList.find(m => m.id === selectedMarkerId) ?? null;
+  /** Ajoute un repère d'une mesure à la tête de lecture (bouton ➕). */
+  const addMarkerAtPlayhead = useCallback(() => {
+    const { markers: next, marker } = addMarkerAt(markerList, getPlayheadPosition(), {
+      snapUnit: locSnapUnit, snapEnabled: locSnapEnabled,
+      totalBeats, widthBeats: beatsPerBarOf(sig),
+    });
+    if (marker) { onMarkersChange?.(next); setSelectedMarkerId(marker.id); }
+  }, [markerList, locSnapUnit, locSnapEnabled, totalBeats, sig, onMarkersChange]);
+
   /** Notes de percussion à jouer (piano rolls du DAW, canaux de percussion),
-   *  vélocités pondérées par le VOLUME DE PISTE — et piste MUTÉE = silencieuse
-   *  (le sampler doit refléter le mixeur). */
+   *  vélocités pondérées par le VOLUME DE PISTE — et piste MUTÉE (ou coupée
+   *  par un SOLO) = silencieuse (le sampler doit refléter le mixeur). */
   const kitNotes = useMemo(
     () =>
       kitNotesFromPianoRolls(
         pianoNotes,
         drumChannelsOf(tracks),
-        Object.fromEntries(tracks.map(t => [t.channel, { volume: t.volume, mute: t.mute }])),
+        Object.fromEntries(tracks.map(t => [t.channel, { volume: t.volume, mute: effectiveMute(t, soloOn) }])),
       ),
-    [pianoNotes, tracks],
+    [pianoNotes, tracks, soloOn],
   );
 
   // Charge (décode) UN sampler PAR kit utilisé par les pistes de percussion.
@@ -2522,7 +2554,25 @@ const REC_COUNTDOWN_BEATS = 4;
           />
         </div>
 
-        <div className={tSep} />
+        {/* Informations utilisateur (ancien « Top » à droite) FIGÉES ici :
+            statut du dernier geste + horodatage de l'auto-sauvegarde locale
+            — visibles même après un long scroll (demande Eric 18/09). */}
+        <div className="ml-auto flex items-center gap-2 shrink-0 pl-2">
+          <span
+            className={`text-xs font-mono truncate max-w-[46vw] ${statusColor}`}
+            title={status}
+          >
+            {status}
+          </span>
+          {lastAutosaveAt !== null && (
+            <span
+              className="text-[10px] text-emerald-500/90 font-mono shrink-0"
+              title="Auto-sauvegarde locale active : la session est restaurée automatiquement en cas d'actualisation ou de fermeture (localStorage)."
+            >
+              💾 {new Date(lastAutosaveAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+            </span>
+          )}
+        </div>
 
         </div>
       </div>
@@ -2780,7 +2830,7 @@ const REC_COUNTDOWN_BEATS = 4;
           {tracks.map(t => (
             <div
               key={t.channel}
-              className={`shrink-0 w-40 h-[320px] rounded-xl border flex flex-col overflow-hidden ${t.mute ? 'border-gray-800 bg-gray-900/40 opacity-60' : 'border-gray-700/80 bg-gradient-to-b from-gray-800/70 to-gray-900/80'}`}
+              className={`shrink-0 w-40 h-[320px] rounded-xl border flex flex-col overflow-hidden ${effectiveMute(t, soloOn) ? 'border-gray-800 bg-gray-900/40 opacity-60' : 'border-gray-700/80 bg-gradient-to-b from-gray-800/70 to-gray-900/80'}`}
             >
               {/* En-tête : nom + instrument */}
               <div className="px-2 pt-2 pb-1.5 border-b border-gray-800/80 flex flex-col gap-1.5 bg-black/20">
@@ -2884,6 +2934,16 @@ const REC_COUNTDOWN_BEATS = 4;
                   >
                     {t.mute ? 'MUTE' : 'On'}
                   </button>
+                  {/* SOLO — coupe toutes les autres pistes (MIDI ET audio) */}
+                  <button
+                    onClick={() => onUpdateTrack(t.channel, { solo: !t.solo })}
+                    className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${t.solo ? 'bg-amber-400 text-black' : 'bg-gray-700 text-gray-400 hover:bg-gray-600'}`}
+                    title={t.solo
+                      ? 'Couper le solo de cette piste MIDI'
+                      : 'Solo : n’écouter que cette piste MIDI — coupe TOUTES les autres pistes (MIDI et audio)'}
+                  >
+                    S
+                  </button>
                   <button
                     onClick={() => onDuplicateTrack(t.channel)}
                     className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-gray-800 text-gray-500 hover:bg-blue-900/30 hover:text-blue-300"
@@ -2911,7 +2971,7 @@ const REC_COUNTDOWN_BEATS = 4;
             return (
               <div
                 key={t.id}
-                className={`shrink-0 w-40 h-[320px] rounded-xl border flex flex-col overflow-hidden ${t.mute ? 'border-gray-800 bg-gray-900/40 opacity-60' : 'border-cyan-900/60 bg-gradient-to-b from-gray-800/70 to-gray-900/80'}`}
+                className={`shrink-0 w-40 h-[320px] rounded-xl border flex flex-col overflow-hidden ${effectiveMute(t, soloOn) ? 'border-gray-800 bg-gray-900/40 opacity-60' : 'border-cyan-900/60 bg-gradient-to-b from-gray-800/70 to-gray-900/80'}`}
               >
                 {/* En-tête : nom + résumé */}
                 <div className="px-2 pt-2 pb-1.5 border-b border-gray-800/80 flex flex-col gap-1 bg-black/20">
@@ -2994,6 +3054,16 @@ const REC_COUNTDOWN_BEATS = 4;
                       className={`text-[10px] px-2 py-0.5 rounded font-bold ${t.mute ? 'bg-red-900/40 text-red-400' : 'bg-gray-700 text-gray-400'}`}
                     >
                       {t.mute ? 'MUTE' : 'On'}
+                    </button>
+                    {/* SOLO — coupe toutes les autres pistes (MIDI ET audio) */}
+                    <button
+                      onClick={() => onUpdateAudioTrack(t.id, { solo: !t.solo })}
+                      className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${t.solo ? 'bg-amber-400 text-black' : 'bg-gray-700 text-gray-400 hover:bg-gray-600'}`}
+                      title={t.solo
+                        ? 'Couper le solo de cette piste audio'
+                        : 'Solo : n’écouter que cette piste audio — coupe TOUTES les autres pistes (MIDI et audio)'}
+                    >
+                      S
                     </button>
                     <button
                       onClick={() => onRemoveAudioTrack(t.id)}
@@ -3173,6 +3243,22 @@ const REC_COUNTDOWN_BEATS = 4;
                 (colonne droite) au lieu de leur lane (bug « locators sur la
                 ligne de la piste Lead »). */}
             <div className="border-b border-gray-800/60" style={{ height: LOC_BAR_H }} />
+            {/* 🚩 PISTE REPÈRES (en amont des pistes) — nom + ajout à la tête
+                de lecture. Les bandes colorées défilent avec les lanes. */}
+            <div
+              className="flex items-center gap-1 pl-1 pr-1 border-b border-gray-800/60"
+              style={{ height: MARKER_LANE_H }}
+              title="Piste Repères — double-clic dans la piste (à droite) pour créer un repère · glisser les bords pour ajuster · glisser le nom pour déplacer · ➕ = repère d'une mesure à la tête de lecture"
+            >
+              <span className="text-[10px] font-bold text-gray-400 flex-1 truncate">🚩 Repères</span>
+              <button
+                onClick={addMarkerAtPlayhead}
+                className="w-4 h-4 shrink-0 rounded text-[9px] font-bold bg-gray-800 text-gray-500 hover:bg-amber-900/40 hover:text-amber-300"
+                title="Ajouter un repère d'une mesure à la tête de lecture"
+              >
+                ➕
+              </button>
+            </div>
             {tracks.map((t, i) => {
               const isExpanded = expandedCh === t.channel;
               const h = isExpanded ? LANE_PIANOROLL_H : LANE_COMPACT_H;
@@ -3212,7 +3298,7 @@ const REC_COUNTDOWN_BEATS = 4;
                     title={`${isExpanded ? 'Réduire' : 'Agrandir'} : Piano Roll intégré de ${t.label}`}
                   >
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold truncate flex-1" style={{ color: trackColor(t.channel) }}>
+                      <span className="text-xs font-bold truncate flex-1" style={{ color: trackColor(t.channel), opacity: effectiveMute(t, soloOn) ? 0.45 : 1 }}>
                         {trackIcon(t.channel)} {t.label}
                       </span>
                       <MiniVU level={levels[t.channel] ?? 0} />
@@ -3221,10 +3307,21 @@ const REC_COUNTDOWN_BEATS = 4;
                         de CETTE piste est ouvert (sinon : noms épurés) */}
                     {isExpanded && (
                       <span className="text-[9px] text-gray-600">
-                        {(pianoNotes[t.channel] ?? []).length} note{(pianoNotes[t.channel] ?? []).length > 1 ? 's' : ''} · {t.mute ? 'MUTE' : 'On'}
+                        {(pianoNotes[t.channel] ?? []).length} note{(pianoNotes[t.channel] ?? []).length > 1 ? 's' : ''} · {effectiveMute(t, soloOn) ? (t.mute ? 'MUTE' : 'coupé par un solo') : 'On'}
                       </span>
                     )}
                   </div>
+                  {/* SOLO — toujours visible (coupe TOUTES les autres pistes,
+                      MIDI comme audio) */}
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onUpdateTrack(t.channel, { solo: !t.solo }); }}
+                    className={`w-4 h-4 shrink-0 rounded text-[8px] font-bold ${t.solo ? 'bg-amber-400 text-black' : 'bg-gray-800 text-gray-500 hover:bg-gray-700'}`}
+                    title={t.solo
+                      ? 'Couper le solo de cette piste MIDI'
+                      : 'Solo : n’écouter que cette piste MIDI — coupe TOUTES les autres pistes (MIDI et audio)'}
+                  >
+                    S
+                  </button>
                   {/* Dupliquer la piste (visible au survol de la lane) */}
                   <button
                     onClick={(e) => { e.stopPropagation(); onDuplicateTrack(t.channel); }}
@@ -3290,7 +3387,7 @@ const REC_COUNTDOWN_BEATS = 4;
                     title={`${t.name}${(t.clips ?? []).length > 0 ? ` — ${t.clips.length} prise(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' (non sauvegardé)' : ''}` : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper · chaque REC ajoute une prise`}
                   >
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold truncate flex-1" style={{ color: t.mute ? '#375061' : '#26d3ff' }}>
+                      <span className="text-xs font-bold truncate flex-1" style={{ color: t.mute ? '#375061' : '#26d3ff', opacity: soloOn && !t.solo ? 0.45 : 1 }}>
                         🎙️ {t.name}
                       </span>
                     </div>
@@ -3299,7 +3396,7 @@ const REC_COUNTDOWN_BEATS = 4;
                         📋📥M✕) et fait DÉBORDER l'en-tête sur la piste du dessus. */}
                     <span className="text-[8.5px] text-gray-600 truncate">
                       {(t.clips ?? []).length > 0
-                        ? `${(t.clips ?? []).length} prise${(t.clips ?? []).length > 1 ? 's' : ''} · ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' ⚠️ non sauvegardé' : ''}${t.mute ? ' · MUTE' : ''}`
+                        ? `${(t.clips ?? []).length} prise${(t.clips ?? []).length > 1 ? 's' : ''} · ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' ⚠️ non sauvegardé' : ''}${effectiveMute(t, soloOn) ? (t.mute ? ' · MUTE' : ' · coupé par un solo') : ''}`
                         : (t.clips ?? []).some(c => c.file && !c.buffer)
                           ? 'chargement…'
                           : 'vierge — ● REC'}
@@ -3327,6 +3424,16 @@ const REC_COUNTDOWN_BEATS = 4;
                     title={t.mute ? 'Démuter la piste' : 'Muter la piste audio'}
                   >
                     M
+                  </button>
+                  {/* SOLO — coupe TOUTES les autres pistes (MIDI comme audio) */}
+                  <button
+                    onClick={() => onUpdateAudioTrack(t.id, { solo: !t.solo })}
+                    className={`w-4 h-4 shrink-0 rounded text-[8px] font-bold ${t.solo ? 'bg-amber-400 text-black' : 'bg-gray-800 text-gray-500 hover:bg-gray-700'}`}
+                    title={t.solo
+                      ? 'Couper le solo de cette piste audio'
+                      : 'Solo : n’écouter que cette piste audio — coupe TOUTES les autres pistes (MIDI et audio)'}
+                  >
+                    S
                   </button>
                   <button
                     onClick={() => onRemoveAudioTrack(t.id)}
@@ -3373,6 +3480,49 @@ const REC_COUNTDOWN_BEATS = 4;
                 <LocatorHandle side="R" beat={locR} contentW={locContentW} totalBeats={totalBeats} color="#fbbf24" onMove={(x) => moveLocator('R', x)} />
               </div>
             </div>
+            {/* 🚩 PISTE REPÈRES — en amont de toutes les pistes : bandes
+                colorées d'intervalles, mêmes échelle/zoom/scroll que les
+                lanes (double-clic dans une zone libre = nouveau repère). */}
+            <div
+              className="relative overflow-hidden border-b border-gray-800/60 select-none"
+              style={{ height: MARKER_LANE_H }}
+            >
+              <div
+                className="absolute inset-y-0 left-0"
+                style={{ width: locContentW, transform: `translateX(${-lanesScrollLeft}px)` }}
+              >
+                <MarkerTrack
+                  markers={markerList}
+                  totalBeats={totalBeats}
+                  contentWidthPx={locContentW}
+                  beatsPerBar={beatsPerBar}
+                  snapUnit={locSnapUnit}
+                  snapEnabled={locSnapEnabled}
+                  onChange={(m) => onMarkersChange?.(m)}
+                  selectedId={selectedMarkerId}
+                  onSelect={setSelectedMarkerId}
+                />
+              </div>
+            </div>
+            {/* Bandeau d'édition du repère sélectionné — flottant (ne décale
+                PAS les lanes : l'alignement gauche/droite reste parfait). */}
+            {selectedMarker && (
+              <div
+                className="absolute z-40 left-1 right-1"
+                style={{ top: LOC_BAR_H + MARKER_LANE_H + 2, padding: '2px' }}
+              >
+                <MarkerEditor
+                  marker={selectedMarker}
+                  markers={markerList}
+                  totalBeats={totalBeats}
+                  beatsPerBar={beatsPerBar}
+                  snapUnit={locSnapUnit}
+                  snapEnabled={locSnapEnabled}
+                  onChange={(m) => onMarkersChange?.(m)}
+                  onClose={() => setSelectedMarkerId(null)}
+                />
+              </div>
+            )}
             <div ref={lanesScrollRef} className="overflow-x-auto" onScroll={(e) => setLanesScrollLeft(e.currentTarget.scrollLeft)}>
               <div ref={lanesContentRef} style={{ width: Math.max(totalBeats * lanePpb, 1), minWidth: '100%' }}>
                 {tracks.map(t => {
@@ -3479,7 +3629,7 @@ const REC_COUNTDOWN_BEATS = 4;
                 id="pianoroll-keys-slot"
                 className="absolute right-0 z-20 border-l border-gray-800/60"
                 style={{
-                  top: laneTop(expandedIndex, LANE_COMPACT_H, 4, LOC_BAR_H),
+                  top: laneTop(expandedIndex, LANE_COMPACT_H, 4, LOC_BAR_H + MARKER_LANE_H),
                   width: keysVisible ? PIANO_KEYBOARD_WIDTH : 20,
                   height: LANE_PIANOROLL_H + 4,
                 }}

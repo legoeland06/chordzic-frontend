@@ -15,6 +15,7 @@ import type { PianoNote } from './pianoRollTypes';
 import type { SampleLoopCfg } from './browserSynth';
 import type { TrackFx } from './audioEngine';
 import type { AudioTrackDoc } from './audioClip';
+import type { MarkerDoc } from './markers';
 import { FX_ZERO } from './audioEngine';
 import { DEFAULT_SAMPLE_VOLUME } from './sampleLoop';
 import type { ReggaeVarsVals } from './reggaeVars';
@@ -25,6 +26,9 @@ export interface GrilleTrackDoc {
   program?: number;
   volume?: number;
   mute?: boolean;
+  /** SOLO — restauré au chargement (les pistes non solo sont coupées si au
+   *  moins une piste, MIDI ou audio, est en solo). */
+  solo?: boolean;
   label?: string;
   drums?: boolean;
   bank_msb?: number;
@@ -63,6 +67,9 @@ export interface GrilleDoc {
    * piste (v1) ; le fichier WAV vit dans ~/ChordZIC/audio/. Champ optionnel
    * (v3, rétro-compatible : les grilles sans piste audio restent valides). */
   audioTracks?: AudioTrackDoc[];
+  /** 🚩 PISTE REPÈRES (marqueurs d'intervalle colorés) — absente = aucun
+   * repère enregistré (les repères de STRUCTURE sont régénérés au chargement). */
+  markers?: MarkerDoc[];
   name?: string;
   savedAt?: string;
   // Champs legacy v2 (drums/bass/arpeggios/nappes/instrument) — migrés.
@@ -97,6 +104,8 @@ export interface GrilleEntry {
   drumKit?: string;
   audioTracks?: AudioTrackDoc[];
   tracks?: GrilleTrackDoc[];
+  /** 🚩 Repères du projet (piste Repères). */
+  markers?: MarkerDoc[];
   pattern?: string;
   groove?: 'ternaire' | 'binaire';
   use432Hz?: boolean;
@@ -114,7 +123,7 @@ export interface GrilleState {
   input: string;
   tempo: number;
   sig: string;
-  tracks: Array<{ channel: number; program: number; volume: number; mute: boolean; label: string; drums?: boolean; bankMsb?: number; bankLsb?: number; fx?: TrackFx; kit?: string | null }>;
+  tracks: Array<{ channel: number; program: number; volume: number; mute: boolean; solo?: boolean; label: string; drums?: boolean; bankMsb?: number; bankLsb?: number; fx?: TrackFx; kit?: string | null }>;
   pattern: string;
   groove: 'ternaire' | 'binaire';
   use432: boolean;
@@ -132,6 +141,8 @@ export interface GrilleState {
   /** Pistes audio (doc sérialisable — buffers/peaks restent hors du state
    * sérialisé, reconstruits au chargement). */
   audioTracks: AudioTrackDoc[];
+  /** 🚩 Piste Repères (marqueurs d'intervalle) — absente = aucun. */
+  markers?: MarkerDoc[];
 }
 
 /**
@@ -208,6 +219,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
       volume: t.volume,
       mute: t.mute,
       label: t.label,
+      ...(t.solo ? { solo: true } : {}),
       drums: t.drums ?? false,
       bank_msb: t.bankMsb ?? 0,
       bank_lsb: t.bankLsb ?? 0,
@@ -228,6 +240,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
     ...(state.drumKit ? { drumKit: state.drumKit } : {}),
     ...(hasPianoNotes ? { pianoNotes: state.pianoNotes } : {}),
     ...(state.audioTracks.length > 0 ? { audioTracks: state.audioTracks } : {}),
+    ...(state.markers && state.markers.length > 0 ? { markers: state.markers } : {}),
     ...extra,
   };
 }

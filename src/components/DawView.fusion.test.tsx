@@ -213,3 +213,103 @@ describe('DawView — mode UNIQUE (fusion Live → vue)', () => {
     expect(c.textContent).toContain('aucune piste sélectionnée');
   });
 });
+
+describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => {
+  let root: Root;
+  let container: HTMLElement;
+
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(makeCtxMock() as never);
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ device: null, active: [] }), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      })) as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    act(() => { root?.unmount(); });
+    container?.remove();
+    vi.restoreAllMocks();
+  });
+
+  function mount(props: Partial<React.ComponentProps<typeof DawView>> = {}) {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => { root.render(<DawView {...baseProps(props)} />); });
+    return container;
+  }
+
+  /** Boutons « S » (solo) de la vue courante, par TITRE (les lanes compactes
+   *  et le mixeur en exposent chacun un). */
+  const soloButtons = (c: HTMLElement) =>
+    [...c.querySelectorAll('button')].filter(b => b.textContent?.trim() === 'S') as HTMLButtonElement[];
+  const midiSoloButtons = (c: HTMLElement) =>
+    soloButtons(c).filter(b => (b.getAttribute('title') ?? '').includes('piste MIDI'));
+  const audioSoloButtons = (c: HTMLElement) =>
+    soloButtons(c).filter(b => (b.getAttribute('title') ?? '').includes('piste audio'));
+
+  it('le mixeur expose un bouton S pour chaque piste MIDI ET chaque piste audio', async () => {
+    const onUpdateTrack = vi.fn();
+    const onUpdateAudioTrack = vi.fn();
+    const c = mount({
+      onUpdateTrack,
+      onUpdateAudioTrack,
+      audioTracks: [{
+        id: 'a1', name: 'Audio 1', volume: 100, mute: false,
+        clips: [{ id: 'c1', file: 'f.wav', startBeat: 0, srcStartSec: 0, srcEndSec: 1, buffer: null }],
+      }],
+    });
+    await settle();
+    act(() => { findTab(c, 'Mixer').click(); });
+    await settle();
+
+    // 2 pistes MIDI (Lead, Drums) + 1 piste audio — chacune a son bouton S
+    // (lane compacte + colonne de mixeur).
+    expect(midiSoloButtons(c)).toHaveLength(4);
+    expect(audioSoloButtons(c)).toHaveLength(2);
+
+    act(() => { midiSoloButtons(c)[0].click(); });
+    expect(onUpdateTrack).toHaveBeenCalledWith(0, { solo: true });
+
+    act(() => { audioSoloButtons(c)[0].click(); });
+    expect(onUpdateAudioTrack).toHaveBeenCalledWith('a1', { solo: true });
+  });
+
+  it('une piste en solo est mise en valeur, les autres estompées', async () => {
+    const c = mount({
+      tracks: [
+        { channel: 0, label: 'Lead', program: 51, volume: 60, mute: false, solo: true },
+        { channel: 9, label: 'Drums', program: 1, volume: 90, mute: false },
+      ],
+    });
+    await settle();
+    act(() => { findTab(c, 'Mixer').click(); });
+    await settle();
+
+    // Le bouton S de la piste solo est actif (ambre) ; ceux du Drums non.
+    const btns = midiSoloButtons(c);
+    expect(btns).toHaveLength(4); // Lead + Drums × (mixeur + lane)
+    const ambre = btns.filter(b => b.className.includes('bg-amber'));
+    const gris = btns.filter(b => !b.className.includes('bg-amber'));
+    expect(ambre).toHaveLength(2); // les DEUX boutons S de la piste en solo
+    expect(ambre.every(b => (b.getAttribute('title') ?? '').startsWith('Couper le solo'))).toBe(true);
+    expect(gris.every(b => (b.getAttribute('title') ?? '').startsWith('Solo :'))).toBe(true);
+    // La colonne de la piste NON solo est estompée (coupée par le solo).
+    const cols = [...c.querySelectorAll('div.w-40')];
+    expect(cols.length).toBeGreaterThanOrEqual(2);
+    expect(cols[0].className).not.toContain('opacity-60');
+    expect(cols[1].className).toContain('opacity-60');
+  });
+
+  it('statut + auto-sauvegarde FIGÉS dans la barre de transport sticky', async () => {
+    const ts = new Date('2026-09-18T01:23:00').getTime();
+    const c = mount({ status: '✅ Session sauvegardée', statusColor: 'text-green-400', lastAutosaveAt: ts });
+    await settle();
+    // Le statut et l'horodatage sont rendus dans la barre sticky (top-2 z-40).
+    const sticky = c.querySelector('.sticky');
+    expect(sticky).toBeTruthy();
+    expect(sticky!.textContent).toContain('Session sauvegardée');
+    expect(sticky!.textContent).toContain('01:23');
+  });
+});

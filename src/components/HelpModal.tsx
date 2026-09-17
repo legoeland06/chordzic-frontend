@@ -386,6 +386,29 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             </p>
           </Section>
 
+          {/* ── Piste Repères ── */}
+          <Section id="reperes" icon="🚩" title="Piste Repères" onSpeak={speakSection} speaking={speakingId === 'reperes'}>
+            <p>
+              La <b className="text-white">piste Repères</b> est la première bande de la timeline, <b>au-dessus de
+              toutes les pistes</b>. Chaque repère est un <b className="text-white">intervalle nommé et coloré</b>
+              [début, fin[ qui sert de repère visuel de structure (Intro, Couplet, Pont, solo…).
+            </p>
+            <Row k="Créer" v="Double-clic sur une zone libre de la piste (le repère fait une mesure) — ou bouton ➕ du panneau de gauche (repère à la tête de lecture)." />
+            <Row k="Déplacer" v="Glissez le corps du repère (la bande entière suit, largeur conservée) ou l'un de ses deux bords pour ajuster début/fin. Tout passe par le snap-to-grid courant (même réglage que les notes et les locators)." />
+            <Row k="Intervalles" v="Deux repères ne peuvent jamais se chevaucher : chaque déplacement est borné par les voisins et les largeurs se recalculent en direct." />
+            <Row k="Éditer" v="Clic sur un repère : bandeau d'édition (nom du drapeau, début, fin en mesure.temps, couleur libre ou pastilles, suppression 🗑)." />
+            <Row k="Auto (structure)" v="Dès que la grille contient des balises de structure (<Intro>, <Couplet>, <Refrain>…), les repères correspondants sont créés automatiquement (couleur par type de section) — avant même que vous n'en créiez un. Les repères automatiques portent 🚩, les vôtres 📍 ; dès que vous en modifiez un, il devient manuel et n'est plus régénéré." />
+            <p className="text-xs text-gray-500">
+              💡 Exemple : <code className="text-gray-300">&lt;Intro&gt;1:Cm 1:Dm&lt;/Intro&gt;</code> (2 mesures en 4/4)
+              crée un repère « Intro » de <b>1.1</b> à <b>3.1</b>. Modifier la grille met les repères automatiques à jour ;
+              vos repères et vos couleurs sont conservés.
+            </p>
+            <p className="text-xs text-gray-500">
+              💡 La piste Repères est sauvegardée avec le projet (Save / auto-sauvegarde / export JSON) et restaurée au
+              chargement.
+            </p>
+          </Section>
+
           {/* ── LivePiano ── */}
           <Section id="livepiano" icon="🎹" title="LivePiano" onSpeak={speakSection} speaking={speakingId === 'livepiano'}>
             <p>
@@ -548,6 +571,13 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
 
           {/* ── Barre de contrôle ── */}
           <Section id="controles" icon="🎛️" title="Barre de contrôle" onSpeak={speakSection} speaking={speakingId === 'controles'}>
+            <p className="text-xs text-gray-400">
+              La rangée de <b className="text-white">transport</b> (▶ ⏸ ■ ⏮, compteurs Mes./Temps/Durée, locators L/R,
+              tempo, signature) reste <b className="text-white">figée en haut de l'écran</b> quand vous défilez.
+              Le <b className="text-white">statut du dernier geste</b> et l'heure de la <b className="text-white">💾
+              auto-sauvegarde locale</b> — auparavant dans l'en-tête en haut de page — y sont désormais affichés à
+              droite : ils restent visibles en permanence.
+            </p>
             <Row k="▶ Jouer" v="Lance la lecture de la grille entière (désactivé si la grille est vide). L'analyse de la grille est automatique (0,6 s après la frappe) : plus de bouton « Analyser »." />
             <Row k="■ Stop" v="Arrête la lecture." />
             <Row k="Extract Wav" v="Télécharge le dernier rendu WAV en fichier .wav — la boucle sample active y est MIXÉE (mention « sample inclus » dans le statut)." />
@@ -696,6 +726,18 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               humanisé par le seed) et sonne par le kit drums (canal 9).
             </p>
             <p>Les pistes se règlent dans le <b className="text-white">mixeur</b> (onglet 🎚 Mixer) : nom, <b>MUTE</b>, instrument, volume, effets (reverb/chorus/delay/drive).</p>
+            <p>
+              <b className="text-white">MUTE et SOLO</b> — chaque piste a son <b>M</b> (mute) et son <b>S</b> (solo),
+              dans sa <b>lane</b> comme dans sa <b>colonne de mixeur</b>, pour les pistes MIDI <b>et</b> audio.
+              Activer un solo <b className="text-white">coupe TOUTES les autres pistes, MIDI comme audio</b>
+              (les deux sont indissociés — écouter une seule prise audio au milieu d'un arrangement complet,
+              par exemple). Une piste en solo s'entend même si son propre mute est actif.
+            </p>
+            <p className="text-xs text-gray-500">
+              💡 Le solo est appliqué partout : lecture (Navig, Live, MIDI/Roland), pré-écoute, et surtout les{' '}
+              <b>exports WAV / MP3 / MIDI</b> et le bounce PostProd — on exporte exactement ce qu'on entend.
+              Les pistes coupées par un solo sont estompées dans les lanes et le mixeur.
+            </p>
             <Row k="Vol:" v="Volume master (10–127)." />
             <Row k="Groove:" v={<><b>♪/♫ Type rythmique</b> : <b className="text-white">Binaire</b> (croches — skank sur le contretemps) ou <b className="text-white">Ternaire</b> (triolets de croches — le reggae classique, défaut). Toujours respecté, quel que soit le tempo.</>} />
             <Row k="🔌 Clavier" v={<>Bouton de liaison MIDI (barre de transport : 🔌/⛔) : coupe la communication MIDI avec le Roland comme un <b className="text-white">débranchement physique</b> — le pianiste s'entraîne avec ses propres sons (local control on) sans envoyer de données au PC ; le rebranchement relance la reconnaissance d'accords et l'écho.</>} />
