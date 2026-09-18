@@ -29,6 +29,9 @@ export interface ReggaeVarsVals {
   /** Nombre de VARIANTES actives des motifs (1 = toujours la même). */
   fill_variety: number;
   riff_variety: number;
+  /** Humanisation du RIFF (0..100) : micro-timing, dynamique, articulation,
+   *  respiration et ornements (0 = grille exacte). */
+  riff_human: number;
   gimic_variety: number;
   break_variety: number;
   break2_variety: number;
@@ -54,6 +57,7 @@ export const REGGAE_DEFAULTS: ReggaeVarsVals = {
   bass_variety: 100,
   fill_variety: 5,
   riff_variety: 8,
+  riff_human: 70,
   gimic_variety: 4,
   break_variety: 5,
   break2_variety: 4,
@@ -93,6 +97,7 @@ export const REGGAE_FIELDS: ReggaeField[] = [
   { key: 'bass_variety', label: 'Variété de la basse', group: 'Basse', min: 0, max: 300, unit: '%', hint: '100 = relevé R.json · 0 = sobre · >100 = plus libre' },
   { key: 'fill_variety', label: 'Variantes de FILL', group: 'Motifs', min: 1, max: 5, unit: 'var.', hint: 'Nombre de motifs de fill actifs (1 = toujours le même)' },
   { key: 'riff_variety', label: 'Variantes de RIFF', group: 'Motifs', min: 1, max: 8, unit: 'var.' },
+  { key: 'riff_human', label: 'Humanisation du RIFF', group: 'Motifs', min: 0, max: 100, unit: '%', hint: 'Micro-timing, dynamique, articulation, respiration et ornements du lead (0 = grille exacte)' },
   { key: 'gimic_variety', label: 'Figures de GIMIC', group: 'Motifs', min: 1, max: 4, unit: 'fig.' },
   { key: 'break_variety', label: 'Variantes de BREAK', group: 'Motifs', min: 1, max: 5, unit: 'var.' },
   { key: 'break2_variety', label: 'Variantes de BREAK2', group: 'Motifs', min: 1, max: 4, unit: 'var.' },
@@ -111,20 +116,20 @@ export const REGGAE_PRESETS: ReggaePreset[] = [
     pedal_drop_rate: 20, pedal_t1_rate: 5, pedal_t4_rate: 4,
     open_end_rate: 8, open_t1_rate: 5, ghost_rate_a: 10, ghost_rate_b: 20,
     kick_ghost_rate: 30, ride_bell_rate: 4, china_rate: 2, splash_rate: 3, bass_variety: 50,
-    fill_variety: 1, riff_variety: 1, break_variety: 1, break2_variety: 1, gimic_variety: 1 } },
+    fill_variety: 1, riff_variety: 1, riff_human: 25, break_variety: 1, break2_variety: 1, gimic_variety: 1 } },
   { key: 'historique', label: 'Historique', vars: { ...REGGAE_DEFAULTS } },
   { key: 'varie', label: 'Varié', vars: {
     fill_rate: 45, breath_rate: 65, hat_variety: 5, hh16_rate: 55,
     pedal_drop_rate: 60, pedal_t1_rate: 30, pedal_t4_rate: 25,
     open_end_rate: 40, open_t1_rate: 30, ghost_rate_a: 50, ghost_rate_b: 80,
     kick_ghost_rate: 88, ride_bell_rate: 25, china_rate: 20, splash_rate: 25, bass_variety: 150,
-    fill_variety: 4, riff_variety: 6, break_variety: 4, break2_variety: 3, gimic_variety: 3 } },
+    fill_variety: 4, riff_variety: 6, riff_human: 85, break_variety: 4, break2_variety: 3, gimic_variety: 3 } },
   { key: 'max', label: 'Max', vars: {
     fill_rate: 70, breath_rate: 85, hat_variety: 5, hh16_rate: 75,
     pedal_drop_rate: 85, pedal_t1_rate: 50, pedal_t4_rate: 45,
     open_end_rate: 70, open_t1_rate: 55, ghost_rate_a: 80, ghost_rate_b: 100,
     kick_ghost_rate: 100, ride_bell_rate: 50, china_rate: 45, splash_rate: 50, bass_variety: 220,
-    fill_variety: 5, riff_variety: 8, break_variety: 5, break2_variety: 4, gimic_variety: 4 } },
+    fill_variety: 5, riff_variety: 8, riff_human: 100, break_variety: 5, break2_variety: 4, gimic_variety: 4 } },
 ];
 
 /** Les paramètres sont-ils ceux par défaut (historique) ? */

@@ -645,6 +645,17 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.18.6 (18/09/2026)** — 🎸 **HUMANISATION DU RIFF** (demande Eric : « ça manque
+  d'humanisation ») : nouveau curseur **« Humanisation du RIFF »** (panneau 🥁
+  Variabilité reggae, **0-100, défaut 70**) — **micro-timing** (feel de phrase
+  laid-back/pushed + dérive par note ≈ ±25 ms à 120 BPM), **dynamique** (nuance
+  de phrase crescendo/decrescendo/vague + jitter de vélocité par note),
+  **articulation** (durées staccato ↔ tenuto ±30 %, sans chevauchement),
+  **respiration** (un pas non accentué peut être allégé) et **ornements**
+  (appoggiature courte avant un pas accentué). À 0 : grille exacte de la banque.
+  Le jeu reste **déterministe** (le Live rejoue le rendu du Navig). Presets :
+  Sobre 25 % · Historique 70 % · Varié 85 % · Max 100 %. HelpModal à jour.
+
 - **v2.18.5 (18/09/2026)** — 🎼 **PHRASES DE RIFF ENRICHIES** (demande Eric, 5 axes) :
   ① **rythmes et longueurs variés** (phrases de **1, 2 ou 4 mesures**, croches,
   syncopes, doubles-croches en binaire, triolets en ternaire) ; ② **banque

@@ -319,6 +319,17 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
                 <b className="text-white"> différent</b>, une <b className="text-white">approche</b> diatonique (chromatique
                 sans tonalité connue) l'amène.
               </div>
+              <div className="text-gray-400">
+                <b className="text-white">Humanisation du RIFF</b> (curseur du panneau 🥁 Variabilité reggae,
+                défaut <b className="text-white">70 %</b>) : le lead n'est plus mécanique — <b className="text-white">micro-timing</b>
+                (la phrase est posée un peu avant/après le temps, chaque note dérive de quelques millisecondes),
+                <b className="text-white">dynamique</b> (nuance de phrase : crescendo, decrescendo ou vague, + variation
+                de vélocité par note), <b className="text-white">articulation</b> (durées staccato ↔ tenuto),
+                <b className="text-white">respiration</b> (un pas non accentué peut être allégé : le lead respire) et
+                <b className="text-white">ornements</b> (appoggiature courte avant un pas accentué). À
+                <b className="text-white">0</b> le riff retombe pile sur la grille de la banque. Le jeu reste
+                <b className="text-white">déterministe</b> : la lecture Live rejoue exactement le rendu du Navig.
+              </div>
               <div className="text-gray-400">Citations de sections : une balise écrite SEULE (<code>&lt;Couplet&gt;</code> ou <code>&lt;Couplet/&gt;</code>) reprend le contenu de sa DÉFINITION (1re occurrence avec des accords) — plus besoin de copier/coller la paire de balises. Modifier la définition met à jour toutes les citations (affichage, lecture, export, PDF).</div>
             </div>
             <p className="mt-2">
