@@ -645,6 +645,19 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.18.5 (18/09/2026)** — 🎼 **PHRASES DE RIFF ENRICHIES** (demande Eric, 5 axes) :
+  ① **rythmes et longueurs variés** (phrases de **1, 2 ou 4 mesures**, croches,
+  syncopes, doubles-croches en binaire, triolets en ternaire) ; ② **banque
+  catégorisée** (arpège, pédale, syncope, question-réponse, montée, allégée) et
+  **tirage par phrase** ; ③ **geste musical** (accents par pas, crescendo des
+  montées, **octave** de phrase, **approche** diatonique/chromatique avant
+  l'accord suivant) ; ④ **contexte** : FILL/respiration → phrase allégée, fin de
+  phrase / de plage / veille de section → montée ; ⑤ **réserve alignée sur le
+  voicing regroupé** (l'index 0 = la fondamentale, les degrés de la gamme
+  suivent). Le tout dans le nouveau module moteur `riff.rs` (banque + tirage +
+  écriture, 24 phrases) — HelpModal à jour, « Variantes de RIFF » pilote le
+  nombre de motifs actifs.
+
 - **v2.18.4 (18/09/2026)** — 🥁 **GIMIC & RIFF suivent le GROOVE du contexte**
   (demande Eric) : en **ternaire** (♪) leurs contretemps sont **swingués sur le
   3ᵉ triolet** (comme la pompe lead et les ghost notes), en **binaire** (♫) ils
