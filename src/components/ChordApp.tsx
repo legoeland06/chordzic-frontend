@@ -13,6 +13,7 @@ import { Music } from 'lucide-react';
 import { parseChord, parseGrille, parseRepeat, ChordData, GrilleEvent } from '../types/chord';
 import { downloadGrillePdf } from '../lib/grillePdf';
 import { insertTokenAt } from '../lib/autocomplete';
+import { annotationTagPair } from '../lib/annotations';
 import { reorganizeStructure } from '../lib/structureFormat';
 import { hasPlayableContent, hasSaveableContent } from '../lib/playGuard';
 import type { PianoNote } from '../lib/pianoRollTypes';
@@ -2159,6 +2160,26 @@ export default function ChordApp() {
    *  insertions LivePiano/GraphChord s'y font au lieu de la fin du champ. */
   const inputCursorRef = useRef({ start: -1, end: -1 });
 
+  /** 🏷️ Position de caret DEMANDÉE par une insertion d'annotation : le champ
+   *  d'édition (ChordInput) la consomme après le rendu pour placer le curseur
+   *  À L'INTÉRIEUR de la paire de balises insérée. */
+  const inputCaretRef = useRef<number | null>(null);
+
+  /** Insère une ANNOTATION du générateur (panneau 🏷️ Annotations) À LA
+   *  POSITION DU CURSEUR sous forme de paire de balises
+   *  (`<FILL>\n    \n</FILL>`) ; le curseur est ensuite placé DANS la paire
+   *  (l'utilisateur écrit ou colle directement les accords de la plage). */
+  const insertAnnotationTag = useCallback((label: string) => {
+    const { text, cursorOffset } = annotationTagPair(label);
+    const pos = inputCursorRef.current.start;
+    setInput(prev => {
+      const at = pos >= 0 && pos <= prev.length ? pos : prev.length;
+      const needSpace = at > 0 && !/\s$/.test(prev.slice(0, at));
+      inputCaretRef.current = at + (needSpace ? 1 : 0) + cursorOffset;
+      return insertTokenAt(prev, at, text);
+    });
+  }, []);
+
   /** Insère l'accord détecté par le ChordDetector À LA POSITION DU CURSEUR
    *  du champ d'édition (durée par défaut : 1 temps = ronde — une grille
    *  construite en jouant s'écrit en rondes ; éditable ensuite dans la
@@ -2345,6 +2366,8 @@ export default function ChordApp() {
             lastAutosaveAt={lastAutosaveAt}
             markers={markers}
             onMarkersChange={(m) => setMarkers(normalizeMarkers(m, totalBeatsForMarkers))}
+            onInsertAnnotation={insertAnnotationTag}
+            inputCaretRef={inputCaretRef}
           />
         )}
 

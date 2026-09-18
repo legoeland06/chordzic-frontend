@@ -35,6 +35,7 @@ import ReggaeVarsPanel from './ReggaeVarsPanel';
 import HarmonyAssistant from './HarmonyAssistant';
 import ChordGrid from './ChordGrid';
 import ChordInput from './ChordInput';
+import AnnotationsPanel from './AnnotationsPanel';
 import { chordIndexAtBeat } from '../lib/chordUtils';
 import { reorganizeStructure } from '../lib/structureFormat';
 import type { ReggaeVarsVals } from '../lib/reggaeVars';
@@ -257,6 +258,12 @@ interface DawViewProps {
   /** 🚩 PISTE REPÈRES (intervalles colorés) — en amont de toutes les pistes. */
   markers?: MarkerDoc[];
   onMarkersChange?: (markers: MarkerDoc[]) => void;
+  /** 🏷️ Insertion d'une annotation à la position du CURSEUR du champ
+   *  d'édition (paire de balises) — géré par ChordApp (qui connaît le curseur
+   *  et peut repositionner le caret après insertion). */
+  onInsertAnnotation?: (label: string) => void;
+  /** Curseur demandé par le parent pour le champ d'édition (caret à placer). */
+  inputCaretRef?: React.MutableRefObject<number | null>;
   /** Bounce multitrack → ouvre le mode PostProd. */
   onPostProd: () => void;
   /** Instruments du rendu par canal (SFZ/Surge/SF2/VST3) — vide = FluidSynth. */
@@ -744,6 +751,7 @@ export default function DawView({
   drumKit, onDrumKitChange, drumKitRev = 0, kitTarget = 9, onKitTargetChange, onTrackKitChange,
   status = '', statusColor = 'text-gray-400', lastAutosaveAt = null,
   markers, onMarkersChange,
+  onInsertAnnotation, inputCaretRef,
 }: DawViewProps) {
   // ── Transport local (Play/Pause/Stop/Begin + tête de lecture) ──
   type PlayState = 'idle' | 'playing' | 'paused';
@@ -761,6 +769,8 @@ export default function DawView({
   const [chordGridOpen, setChordGridOpen] = useState(true);
   /** Panneau « Accords & structure » (champ texte, mode Navig) déployé ? */
   const [chordInputOpen, setChordInputOpen] = useState(false);
+  /** Panneau Annotations du champ d'édition — s'ouvre au clic dans le champ. */
+  const [annotationsOpen, setAnnotationsOpen] = useState(false);
   /** Retour visuel du bouton « Réorganiser la structure ». */
   const [reorgMsg, setReorgMsg] = useState('');
   /** Accord en cours pendant la lecture — calculé depuis
@@ -2688,7 +2698,21 @@ const REC_COUNTDOWN_BEATS = 4;
               🪄 Réorganiser la structure
             </button>
           </div>
-          <ChordInput input={input} onChange={onInputChange} cursorRef={inputCursorRef} />
+          {/* 🏷️ ANNOTATIONS du générateur — rappel cliquable (insertion au
+              curseur sous forme de paire de balises). Le catalogue vient du
+              SERVEUR (source unique de vérité côté moteur). */}
+          <AnnotationsPanel
+            open={annotationsOpen}
+            onToggle={() => setAnnotationsOpen(v => !v)}
+            onInsert={(label) => onInsertAnnotation?.(label)}
+          />
+          <ChordInput
+            input={input}
+            onChange={onInputChange}
+            cursorRef={inputCursorRef}
+            caretRequestRef={inputCaretRef}
+            onFocus={() => setAnnotationsOpen(true)}
+          />
           {/* 🎼 Assistant d'harmonie : tonalité + suites probables (Eric 15/09). */}
           <HarmonyAssistant chords={chords} onInsert={(label) => onGridInsert?.({ label })} />
         </CollapsiblePanel>

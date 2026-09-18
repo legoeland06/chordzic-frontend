@@ -23,9 +23,11 @@ export const SECTION_TAG_SUGGESTIONS: string[] = CHORD_SECTION_TAGS.flatMap(
 );
 
 /** Balise ouvrante à FERMETURE AUTOMATIQUE ? Toutes sauf `<Titre>` (qui
- *  reste une insertion simple — son contenu est sur la même ligne). */
+ *  reste une insertion simple — son contenu est sur la même ligne).
+ *  Les annotations multi-mots sont acceptées (`<DRUMS ONLY>`, `<BREAK CYMBAL>`) :
+ *  le panneau Annotations insère leurs paires au curseur. */
 export function isAutoClosedTag(suggestion: string): boolean {
-  return /^<[A-Za-z][A-Za-z0-9]*>$/.test(suggestion) && suggestion !== '<Titre>';
+  return /^<[A-Za-z][A-Za-z0-9 ]*>$/.test(suggestion) && suggestion !== '<Titre>';
 }
 
 /** Texte inséré pour une suggestion de balise :

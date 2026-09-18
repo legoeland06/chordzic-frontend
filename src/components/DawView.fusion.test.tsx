@@ -220,10 +220,18 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
 
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(makeCtxMock() as never);
-    globalThis.fetch = vi.fn(async () =>
-      new Response(JSON.stringify({ device: null, active: [] }), {
+    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+      // Panneau 🏷️ Annotations : catalogue servi par le générateur
+      if (String(url).includes('/annotations')) {
+        return new Response(JSON.stringify([
+          { kind: 'FILL', label: 'FILL', category: 'Fills', words: ['FILL', 'ROLL'], effect: 'Fill de batterie.', example: '** FILL' },
+          { kind: 'BREAK', label: 'BREAK', category: 'Coupures', words: ['BREAK'], effect: 'Coupure mélodique.', example: '** BREAK' },
+        ]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({ device: null, active: [] }), {
         status: 200, headers: { 'Content-Type': 'application/json' },
-      })) as unknown as typeof fetch;
+      });
+    }) as unknown as typeof fetch;
   });
 
   afterEach(() => {
@@ -302,8 +310,7 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     expect(cols[1].className).toContain('opacity-60');
   });
 
-  it('statut + auto-sauvegarde FIGÉS dans la barre de transport sticky', async () => {
-    const ts = new Date('2026-09-18T01:23:00').getTime();
+  it('statut + auto-sauvegarde FIGÉS dans la barre de transport sticky', async () => {    const ts = new Date('2026-09-18T01:23:00').getTime();
     const c = mount({ status: '✅ Session sauvegardée', statusColor: 'text-green-400', lastAutosaveAt: ts });
     await settle();
     // Le statut et l'horodatage sont rendus dans la barre sticky (top-2 z-40).
@@ -311,5 +318,34 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     expect(sticky).toBeTruthy();
     expect(sticky!.textContent).toContain('Session sauvegardée');
     expect(sticky!.textContent).toContain('01:23');
+  });
+
+  it('le champ d’édition ouvre le panneau Annotations (catalogue serveur) et insère au clic', async () => {
+    const onInsertAnnotation = vi.fn();
+    const c = mount({ onInsertAnnotation });
+    await settle();
+
+    // Ouvre le panneau « 📝 Accords & structure » (le bouton de bascule ne
+    // porte que le chevron : on le retrouve via le titre voisin)
+    const titleSpan = [...c.querySelectorAll('span')]
+      .find(s => (s.textContent ?? '').includes('Accords & structure'));
+    expect(titleSpan).toBeTruthy();
+    const panelBtn = titleSpan!.closest('div')!.querySelector('button') as HTMLButtonElement;
+    expect(panelBtn).toBeTruthy();
+    act(() => { panelBtn.click(); });
+    await settle();
+
+    const textarea = c.querySelector('textarea') as HTMLTextAreaElement;
+    expect(textarea).toBeTruthy();
+    act(() => { textarea.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+    await settle();
+
+    // Le panneau est visible avec les annotations du serveur
+    expect(c.textContent).toContain('Annotations du générateur');
+    const fillBtn = [...c.querySelectorAll('button')].find(b => b.textContent?.includes('<FILL>')) as HTMLButtonElement;
+    expect(fillBtn).toBeTruthy();
+
+    act(() => { fillBtn.click(); });
+    expect(onInsertAnnotation).toHaveBeenCalledWith('FILL');
   });
 });

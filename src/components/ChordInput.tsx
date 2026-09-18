@@ -11,7 +11,7 @@
  * La logique d'autocomplétion est importée depuis lib/autocomplete.ts
  * pour éviter la duplication avec ChordApp.tsx et ChordDetailModal.tsx.
  */
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { expandTagSuggestion, getCurrentToken, getSuggestions, replaceToken } from '../lib/autocomplete';
 
 interface ChordInputProps {
@@ -21,9 +21,15 @@ interface ChordInputProps {
    * chaque déplacement/clic/saisie. Permet au parent (insertion LivePiano /
    * GraphChord) d'insérer AU CURSEUR au lieu de la fin du champ. */
   cursorRef?: React.MutableRefObject<{ start: number; end: number }>;
+  /** Appelé quand le champ prend le focus (le panneau Annotations s'ouvre). */
+  onFocus?: () => void;
+  /** Position de curseur DEMANDÉE par le parent (insertion d'une annotation) :
+   *  le champ se focalise, place le caret à cette position, puis la ref est
+   *  remise à null. */
+  caretRequestRef?: React.MutableRefObject<number | null>;
 }
 
-export default function ChordInput({ input, onChange, cursorRef }: ChordInputProps) {
+export default function ChordInput({ input, onChange, cursorRef, onFocus, caretRequestRef }: ChordInputProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   /** Synchronise la ref partagée avec la sélection courante du textarea. */
   const syncCursor = useCallback(() => {
@@ -37,6 +43,20 @@ export default function ChordInput({ input, onChange, cursorRef }: ChordInputPro
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [suggestIdx, setSuggestIdx] = useState(0);
   const [suggestToken, setSuggestToken] = useState<{start:number;end:number} | null>(null);
+
+  // Curseur DEMANDÉ par le parent (insertion d'annotation) : on focalise le
+  // champ et on place le caret à la position demandée. Vérifié à CHAQUE rendu
+  // (sans tableau de dépendances) : l'insertion peut réécrire un texte
+  // identique tout en demandant un caret précis.
+  useEffect(() => {
+    const pos = caretRequestRef?.current;
+    if (pos === null || pos === undefined || !inputRef.current) return;
+    if (caretRequestRef) caretRequestRef.current = null;
+    const p = Math.max(0, Math.min(pos, input.length));
+    inputRef.current.focus();
+    inputRef.current.setSelectionRange(p, p);
+    if (cursorRef) cursorRef.current = { start: p, end: p };
+  });
 
   /** Applique la suggestion sélectionnée : remplace le token + repositionne
    *  le curseur. Les balises ouvrantes (sauf <Titre>) insèrent aussi leur
@@ -115,6 +135,7 @@ export default function ChordInput({ input, onChange, cursorRef }: ChordInputPro
         onChange={handleInputChange}
         onSelect={syncCursor}
         onClick={syncCursor}
+        onFocus={onFocus}
         onKeyUp={syncCursor}
         onKeyDown={handleInputKeyDown}
         onBlur={() => {
