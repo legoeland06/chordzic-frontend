@@ -305,6 +305,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               <div>** BREAK2 · CYMBAL BREAK · PÊCHE → caisse claire + crash sur 2 temps, reprise sans cymbales</div>
               <div>** SOLO → lead en avant · ** VAMP → comping seul</div>
               <div>** STAB → accord court accentué · ** RIFF → motif répété au lead · ** GIMIC → figure de piano adaptée à l'accord (plusieurs figures, octaves variées) · ** WB → walking bass LOCALISÉ (aussi <code>&lt;WB&gt;…&lt;/WB&gt;</code> pour une plage)</div>
+              <div>RIFF et GIMIC respectent le <b>type rythmique</b> du contexte : en <b>ternaire</b> (♪) leurs contretemps sont swingués sur le 3<sup>e</sup> triolet, en <b>binaire</b> (♫) ils restent sur la croche.</div>
               <div className="text-gray-400">Citations de sections : une balise écrite SEULE (<code>&lt;Couplet&gt;</code> ou <code>&lt;Couplet/&gt;</code>) reprend le contenu de sa DÉFINITION (1re occurrence avec des accords) — plus besoin de copier/coller la paire de balises. Modifier la définition met à jour toutes les citations (affichage, lecture, export, PDF).</div>
             </div>
             <p className="mt-2">

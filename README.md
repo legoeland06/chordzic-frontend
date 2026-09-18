@@ -645,6 +645,14 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.18.4 (18/09/2026)** — 🥁 **GIMIC & RIFF suivent le GROOVE du contexte**
+  (demande Eric) : en **ternaire** (♪) leurs contretemps sont **swingués sur le
+  3ᵉ triolet** (comme la pompe lead et les ghost notes), en **binaire** (♫) ils
+  restent sur la croche. `gimic_figure(..., binaire)` applique le swing à ses
+  positions (ex. 4/4 : 1.0 → 1.5/2.5 deviennent 1⅔ et 2⅔) et le RIFF swingue
+  la 2ᵉ croche de chaque temps. Cellules, hauteurs et variantes par mesure
+  inchangées.
+
 - **v2.18.3 (18/09/2026)** — 🎹 **VOICING REGROUPÉ des accords plaqués** (demande
   Eric) : « les notes d'un accord doivent rester regroupées dans un intervalle ni
   trop bas (CM7 = C-E-G-B écrasé dans le grave) ni trop haut (B13 dont la 13e
