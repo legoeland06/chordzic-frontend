@@ -645,6 +645,17 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.18.2 (18/09/2026)** — 🎶 **EXTENSIONS DIATONIQUES 9e/6e (option COMMUTABLE)**.
+  Nouveau toggle **« 🎶 Ext. 9e/6e »** de la barre de réglages : quand la
+  tonalité est connue (assistant d'harmonie ou détection, modulations
+  comprises), les instruments d'**ACCORD** — nappes, comping piano, appuis
+  Lead/Accent, stab — enrichissent leur voicing de la **9ᵉ** (puis la **6ᵉ**)
+  **diatonique** de la gamme, placée au-dessus du voicing (jamais en doublon
+  d'une note de l'accord, jamais hors gamme). **Décoché = approche standard**
+  (notes de l'accord). La mélodie, la basse, la pompe et les percussions ne
+  sont jamais enrichies ; le GIMIC garde sa figure de référence. L'option est
+  **sauvegardée avec le projet** (doc v3) et suit la lecture, les aperçus et
+  les **exports** (WAV/MP3/MIDI, bounce).
 - **v2.18.1 (18/09/2026)** — 🎼 **LA (LES) TONALITÉ(S) DU MORCEAU ALIMENTENT TOUS LES
   GÉNÉRATEURS MÉLODIQUES**.
   ① **Source unique de tonalité** : `detect_key_tonality` (tonique + mode) côté

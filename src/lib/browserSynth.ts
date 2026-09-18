@@ -48,6 +48,10 @@ export interface RenderOptions {
   pattern?: string;
   groove?: 'ternaire' | 'binaire';
   walking?: boolean;
+  /** 🎶 Extensions diatoniques 9e/6e des accords (voicings enrichis) — option
+   *  COMMUTABLE : quand la tonalité est connue, les instruments d'accord
+   *  ajoutent la 9e puis la 6e de la gamme. */
+  diatonic_ext?: boolean;
   sig?: string;
   tracks?: TrackCfg[];
   master_vol?: number;
@@ -707,6 +711,7 @@ export class BrowserSynth {
       if (opts.kit) body.kit = opts.kit;
       if (opts.kits) body.kits = opts.kits;
       if (opts.walking !== undefined) body.walking = opts.walking;
+      if (opts.diatonic_ext !== undefined) body.diatonic_ext = opts.diatonic_ext;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
       if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;
@@ -762,6 +767,7 @@ export class BrowserSynth {
       if (opts.kit) body.kit = opts.kit;
       if (opts.kits) body.kits = opts.kits;
       if (opts.walking !== undefined) body.walking = opts.walking;
+      if (opts.diatonic_ext !== undefined) body.diatonic_ext = opts.diatonic_ext;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
       if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;
@@ -884,6 +890,7 @@ export class BrowserSynth {
       if (opts.kit) body.kit = opts.kit;
       if (opts.kits) body.kits = opts.kits;
       if (opts.walking !== undefined) body.walking = opts.walking;
+      if (opts.diatonic_ext !== undefined) body.diatonic_ext = opts.diatonic_ext;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
       if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;

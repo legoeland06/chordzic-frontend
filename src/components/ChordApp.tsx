@@ -450,11 +450,18 @@ export default function ChordApp() {
     setLocR(r);
   }, []);
   const [walkingBass, setWalkingBass] = useState(false);
+  /** 🎶 EXTENSIONS DIATONIQUES 9e/6e des accords (option COMMUTABLE, Eric
+   *  18/09/2026) : quand la tonalité est connue, les instruments d'ACCORD
+   *  (nappes, comping, appuis Lead/Accent, stab) enrichissent leur voicing de
+   *  la 9e (puis la 6e) de la gamme. Décoché = approche standard. */
+  const [diatonicExt, setDiatonicExt] = useState(false);
   // Synchronise l'engine (moteur audio + config serveur) avec le toggle WB.
   // Déclaré AVANT le pré-remplissage Navig : les deux effets dépendent de
   // walkingBass et React les exécute dans l'ordre de déclaration — l'engine
   // connaît toujours le walking courant quand les notes sont régénérées.
   useEffect(() => { engineRef.current?.setWalking(walkingBass); }, [walkingBass]);
+  /** 🎶 Option « extensions 9e/6e » → moteur (payloads de rendu). */
+  useEffect(() => { engineRef.current?.setDiatonicExt(diatonicExt); }, [diatonicExt]);
   const [drumPattern, setDrumPattern] = useState('rock');
   /** GROOVE rythmique : ternaire (triolets) ou binaire (croches) — toggle
    * qui déclenche une régénération complète comme un changement de tempo.
@@ -872,6 +879,7 @@ export default function ChordApp() {
     if (doc.use432Hz !== undefined) setUse432(doc.use432Hz);
     if (doc.loopOn !== undefined) setLoopOn(doc.loopOn);
     if (doc.walkingBass !== undefined) setWalkingBass(doc.walkingBass);
+    if (doc.diatonicExt !== undefined) setDiatonicExt(doc.diatonicExt);
     if (doc.volume !== undefined) setVolume(doc.volume);
     if (doc.locL !== undefined && doc.locR !== undefined) {
       setLocL(doc.locL); setLocR(doc.locR);
@@ -926,6 +934,7 @@ export default function ChordApp() {
       {
         input, tempo, sig, tracks, pattern: drumPattern, groove, use432, loopOn,
         walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
+      diatonicExt,
         audioTracks: audioTracks.map(audioTrackToDoc),
         reggaeVars,
         drumKit: drumKit ?? undefined,
@@ -1407,6 +1416,7 @@ export default function ChordApp() {
     {
       input, tempo, sig, tracks, pattern: drumPattern, groove, use432, loopOn,
       walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
+      diatonicExt,
       audioTracks: audioTracks.map(audioTrackToDoc),
       reggaeVars,
       markers: markersToDoc(markers),
@@ -1603,7 +1613,7 @@ export default function ChordApp() {
     return {
       sequence: chordsToExport.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time })),
       tempo, sig,
-      pattern: drumPattern, walking: walkingBass, groove,
+      pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, groove,
       ...(structure.length > 0 ? { structure } : {}),
       reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       kits: kitsFromTracks(),
@@ -1715,6 +1725,7 @@ export default function ChordApp() {
     setDrumPattern('rock');
     setLoopOn(false);
     setWalkingBass(false);
+    setDiatonicExt(false);
     // Boucle sample
     setSampleLoopState({ enabled: false, sample: '', volume: DEFAULT_SAMPLE_VOLUME, offsetMs: 0 });
     engineRef.current?.setSampleLoop(null);
@@ -1802,7 +1813,7 @@ export default function ChordApp() {
     const body = {
       sequence: chordsToExport.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time })),
       tempo, sig,
-      pattern: drumPattern, walking: walkingBass, groove,
+      pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, groove,
       ...(structure.length > 0 ? { structure } : {}),
       reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       kits: kitsFromTracks(),
@@ -1878,7 +1889,7 @@ export default function ChordApp() {
     const customChannels = customChannelsOf(pianoNotes);
     const structure = structureOfInput();
     const body: Record<string, unknown> = {
-      sequence, tempo, pattern: drumPattern, walking: walkingBass, sig, groove,
+      sequence, tempo, pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, sig, groove,
       ...(structure.length > 0 ? { structure } : {}),
       reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       loop_enabled: loopOn,
@@ -1935,7 +1946,7 @@ export default function ChordApp() {
       const customChannels = customChannelsOf(pianoNotes);
       const structure = structureOfInput();
       const body: Record<string, unknown> = {
-        sequence, tempo, pattern: drumPattern, walking: walkingBass, sig, groove,
+        sequence, tempo, pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, sig, groove,
         ...(structure.length > 0 ? { structure } : {}),
         reggae: reggaeVars, ...(tonality ? { tonality } : {}),
         kits: kitsFromTracks(),
@@ -2325,6 +2336,8 @@ export default function ChordApp() {
             onSet432={setUse432}
             walkingBass={walkingBass}
             onSetWalkingBass={setWalkingBass}
+            diatonicExt={diatonicExt}
+            onSetDiatonicExt={setDiatonicExt}
             drumPattern={drumPattern}
             onSetDrumPattern={setDrumPattern}
             groove={groove}

@@ -371,8 +371,7 @@ describe('AudioEngine — SOLO (mute effectif des payloads de son)', () => {
     }
   });
 
-  it('setSoloActive déclenche POST /config (le serveur reçoit les mutes effectifs)', () => {
-    fetchMock.mockResolvedValue({ ok: true } as Response);
+  it('setSoloActive déclenche POST /config (le serveur reçoit les mutes effectifs)', () => {    fetchMock.mockResolvedValue({ ok: true } as Response);
     vi.stubGlobal('fetch', fetchMock);
 
     const engine = new AudioEngine();
@@ -386,5 +385,26 @@ describe('AudioEngine — SOLO (mute effectif des payloads de son)', () => {
     fetchMock.mockClear();
     engine.setSoloActive(true);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('diatonic_ext : l’option « extensions 9e/6e » part dans TOUS les payloads de rendu', async () => {
+    fetchMock.mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const engine = new AudioEngine();
+    // Par défaut : approche standard (option décochée).
+    await engine.playChordLoop(parseChord('Cm7'));
+    let body = JSON.parse(String((fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play')) as [string, RequestInit])[1].body));
+    expect(body.diatonic_ext).toBe(false);
+
+    engine.setDiatonicExt(true);
+    // Le POST /config (lecture live) reçoit aussi l'option.
+    const cfg = JSON.parse(String((fetchMock.mock.calls.find(([u]) => String(u).endsWith('/config')) as [string, RequestInit])[1].body));
+    expect(cfg.diatonic_ext).toBe(true);
+
+    fetchMock.mockClear();
+    await engine.playChordLoop(parseChord('Cm7'));
+    body = JSON.parse(String((fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play')) as [string, RequestInit])[1].body));
+    expect(body.diatonic_ext).toBe(true);
   });
 });

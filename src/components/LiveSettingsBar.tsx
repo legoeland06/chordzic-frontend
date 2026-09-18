@@ -19,6 +19,10 @@ interface LiveSettingsBarProps {
   onSetLoop: (v: boolean) => void;
   walkingBass: boolean;
   onSetWalkingBass: (v: boolean) => void;
+  /** EXTENSIONS DIATONIQUES 9e/6e des accords (option commutable) — quand la
+   *  tonalité est connue, les instruments d'accord enrichissent leur voicing. */
+  diatonicExt?: boolean;
+  onSetDiatonicExt?: (v: boolean) => void;
   drumPattern: string;
   onSetDrumPattern: (v: string) => void;
   /** GROOVE rythmique : ternaire (triolets) ou binaire (croches) — choix
@@ -58,6 +62,7 @@ const selectCls = 'bg-gray-800/60 text-[10px] px-1.5 py-1 rounded-md border bord
 function LiveSettingsBar({
   volume, onSetVolume, use432, onSet432, loopOn, onSetLoop,
   walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
+  diatonicExt = false, onSetDiatonicExt,
   groove, onSetGroove,
   sig, onSetSig, playing, showLoop = true,
   tempo, onTempoChange,
@@ -110,6 +115,17 @@ function LiveSettingsBar({
       </button>
 
       <div className="w-px h-4 bg-gray-700/60 shrink-0" />
+
+      {/* Extensions diatoniques 9e/6e (option commutable, Eric 18/09) */}
+      {onSetDiatonicExt && (
+        <button
+          onClick={() => onSetDiatonicExt(!diatonicExt)}
+          className={toggleCls(diatonicExt, 'bg-amber-900/40 border-amber-500/50 text-amber-300')}
+          title="Extensions diatoniques : quand la tonalité est connue, les instruments d'ACCORD (nappes, comping, appuis Lead/Accent, stab) ajoutent la 9e (puis la 6e) de la gamme à leur voicing. Décoché = approche standard (notes de l'accord uniquement)"
+        >
+          🎶 Ext. 9e/6e {diatonicExt ? '●' : '○'}
+        </button>
+      )}
 
       {/* Pattern drums */}
       <div className="flex items-center gap-1 shrink-0">

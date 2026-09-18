@@ -57,6 +57,9 @@ export interface GrilleDoc {
   use432Hz?: boolean;
   loopOn?: boolean;
   walkingBass?: boolean;
+  /** 🎶 EXTENSIONS DIATONIQUES 9e/6e des accords (option commutable) —
+   *  absente = approche standard (notes de l'accord uniquement). */
+  diatonicExt?: boolean;
   sampleLoop?: SampleLoopCfg;
   projectName?: string | null;
   volume?: number;
@@ -111,6 +114,7 @@ export interface GrilleEntry {
   use432Hz?: boolean;
   loopOn?: boolean;
   walkingBass?: boolean;
+  diatonicExt?: boolean;
   sampleLoop?: SampleLoopCfg;
   projectName?: string | null;
   volume?: number;
@@ -129,6 +133,8 @@ export interface GrilleState {
   use432: boolean;
   loopOn: boolean;
   walkingBass: boolean;
+  /** 🎶 Extensions diatoniques 9e/6e (option commutable, Eric 18/09/2026). */
+  diatonicExt?: boolean;
   sampleLoop: SampleLoopCfg;
   projectName: string | null;
   volume: number;
@@ -231,6 +237,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
     use432Hz: state.use432,
     loopOn: state.loopOn,
     walkingBass: state.walkingBass,
+    ...(state.diatonicExt ? { diatonicExt: true } : {}),
     sampleLoop: state.sampleLoop,
     projectName: state.projectName,
     volume: state.volume,

@@ -190,6 +190,9 @@ interface DawViewProps {
   onSet432: (v: boolean) => void;
   walkingBass: boolean;
   onSetWalkingBass: (v: boolean) => void;
+  /** 🎶 Extensions diatoniques 9e/6e des accords (option commutable). */
+  diatonicExt?: boolean;
+  onSetDiatonicExt?: (v: boolean) => void;
   drumPattern: string;
   onSetDrumPattern: (v: string) => void;
   groove: 'ternaire' | 'binaire';
@@ -752,6 +755,7 @@ export default function DawView({
   status = '', statusColor = 'text-gray-400', lastAutosaveAt = null,
   markers, onMarkersChange,
   onInsertAnnotation, inputCaretRef,
+  diatonicExt = false, onSetDiatonicExt,
 }: DawViewProps) {
   // ── Transport local (Play/Pause/Stop/Begin + tête de lecture) ──
   type PlayState = 'idle' | 'playing' | 'paused';
@@ -2649,6 +2653,7 @@ const REC_COUNTDOWN_BEATS = 4;
             use432={use432} onSet432={onSet432}
             loopOn={loopOn} onSetLoop={onSetLoop}
             walkingBass={walkingBass} onSetWalkingBass={onSetWalkingBass}
+            diatonicExt={diatonicExt} onSetDiatonicExt={onSetDiatonicExt}
             drumPattern={drumPattern} onSetDrumPattern={onSetDrumPattern}
             groove={groove} onSetGroove={onSetGroove}
             sig={sig} onSetSig={onSetSig}
