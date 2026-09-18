@@ -645,6 +645,27 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.18.1 (18/09/2026)** — 🎼 **LA (LES) TONALITÉ(S) DU MORCEAU ALIMENTENT TOUS LES
+  GÉNÉRATEURS MÉLODIQUES**.
+  ① **Source unique de tonalité** : `detect_key_tonality` (tonique + mode) côté
+  moteur sert désormais de base à `detect_key` (masque de gamme) — plus de
+  divergence entre la détection interne et la tonalité de l'assistant d'harmonie.
+  ② **Modulations** : quand la structure délimite des sections (`<Intro>`,
+  `<Couplet>`…), la tonalité est détectée **section par section** (sur les
+  accords réellement joués) et une **carte des tonalités** (`render::KeyMap`)
+  est construite : chaque générateur consulte la tonalité **en vigueur à sa
+  mesure**. Sans structure (ou sans changement de tonalité), le comportement
+  est inchangé.
+  ③ **Générateurs branchés** : **walking bass** et **basse reggae** (approches
+  diatoniques de la section), **RIFF** du lead (réserve accord + degrés de la
+  gamme de la section), **relance de BREAK** (approche diatonique — elle
+  fonctionne maintenant même sans tonalité fournie, le générateur la détectant
+  lui-même).
+  ④ `cfg.tonality` (assistant d'harmonie) reste prioritaire comme tonalité
+  globale ; elle sert de repli hors sections.
+  Vérifié en réel sur :4000 : sur un morceau Do majeur → Lab majeur, la ligne
+  de basse de la 2ᵉ section reste **entièrement en Lab majeur**, alors qu'elle
+  sort de la gamme sans les balises.
 - **v2.18.0 (18/09/2026)** — 🏷️ **PANNEAU ANNOTATIONS** du champ d'édition +
   🧬 **DUPLICATION DE BLOCS AUDIO**.
   ① Cliquer dans le champ d'édition ouvre le panneau **🏷️ Annotations** : la
