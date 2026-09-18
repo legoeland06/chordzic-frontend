@@ -645,6 +645,18 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.18.3 (18/09/2026)** — 🎹 **VOICING REGROUPÉ des accords plaqués** (demande
+  Eric) : « les notes d'un accord doivent rester regroupées dans un intervalle ni
+  trop bas (CM7 = C-E-G-B écrasé dans le grave) ni trop haut (B13 dont la 13e
+  montait à G#5) — préférer des renversements calculés à chaque accord ».
+  Les instruments d'accord (Lead/pompe, Nappes/comping, Accent, appuis, Stab)
+  jouent désormais un voicing **recalculé à chaque accord** : fondamentale dans
+  la fenêtre **G3 → F#4** (une seule octave possible), ambitus borné à une **9e M**.
+  Empilement par degrés conservé tant que l'ambitus tient (CM7 = C4-E4-G4-B4,
+  m9 = D-F-A-C-E) ; au-delà, **re-empilement compact** (renversement) — B13 :
+  B-C#-D#-F#-G#-A au lieu d'un accord étalé sur presque deux octaves. Le Skank
+  **reggae** garde son registre grave historique ; la basse n'est jamais concernée.
+
 - **v2.18.2 (18/09/2026)** — 🎶 **EXTENSIONS DIATONIQUES 9e/6e (option COMMUTABLE)**.
   Nouveau toggle **« 🎶 Ext. 9e/6e »** de la barre de réglages : quand la
   tonalité est connue (assistant d'harmonie ou détection, modulations

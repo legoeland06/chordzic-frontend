@@ -727,6 +727,15 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               ))}
             </div>
             <p className="text-xs text-gray-500">
+              💡 Les <b>accords plaqués</b> (Lead/pompe, Nappes/comping, Accent, appuis, Stab) sont joués en
+              <b> voicing REGROUPÉ</b> : les notes d'un même accord restent serrées dans le registre médian
+              (fondamentale entre <b>G3</b> et <b>F#4</b>, ambitus borné à une 9e M) — plus d'accord écrasé dans
+              le grave (CM7 = C-E-G-B tout en bas) ni étalé vers l'aigu (B13 dont la 13e montait à G#5).
+              Au-delà de l'ambitus, les notes sont <b>re-empilées en position serrée</b> (renversement) — recalculé
+              à <b>chaque accord</b>. La basse n'est jamais concernée, et le <b>skank reggae</b> garde son registre
+              grave historique.
+            </p>
+            <p className="text-xs text-gray-500">
               💡 Une piste ajoutée n'a pas de rôle automatique : remplissez-la dans son
               <b> Piano Roll</b> (les notes personnalisées jouent en lecture Navig).
             </p>
