@@ -18,6 +18,7 @@ import {
   copyAudioClips,
   cutClipAt,
   cutClipAtSnap,
+  duplicateClipConcat,
   importedAudioTrack,
   importedTrackName,
   makeAudioTrackId,
@@ -193,8 +194,53 @@ describe('clipsForEngine — chaque clip joue SON buffer', () => {
   });
 });
 
-describe('sérialisation / migration doc', () => {
-  it('conserve le drapeau SOLO des pistes audio (doc ↔ état)', () => {
+describe('duplicateClipConcat — concaténation d’un bloc avec lui-même', () => {
+  const clip = (id: string, startBeat = 0, srcStart = 1, srcEnd = 4): AudioClipDoc => ({
+    id, file: 'f1.wav', startBeat, srcStartSec: srcStart, srcEndSec: srcEnd,
+  });
+
+  it('factor 1 : le bloc est DOUBLÉ, copie collée juste après', () => {
+    const src = [clip('a', 8)];
+    const out = duplicateClipConcat(src, 'a', 1, T);
+    expect(out).toHaveLength(2);
+    // 3 s de fenêtre à 120 BPM = 6 beats
+    expect(out[1]).toMatchObject({ startBeat: 14, srcStartSec: 1, srcEndSec: 4, file: 'f1.wav' });
+    expect(out[0]).toEqual(src[0]);
+    expect(out[1].id).not.toBe('a');
+  });
+
+  it('factor N : N copies CONTIGUËS (triple, quadruple…)', () => {
+    const out = duplicateClipConcat([clip('a', 4)], 'a', 3, T);
+    expect(out.map(c => c.startBeat)).toEqual([4, 10, 16, 22]);
+    expect(new Set(out.map(c => c.id)).size).toBe(4);
+  });
+
+  it('les copies conservent la FENÊTRE et le fichier (même contenu)', () => {
+    const out = duplicateClipConcat([clip('a', 0, 2, 5)], 'a', 2, T);
+    for (const c of out) expect([c.file, c.srcStartSec, c.srcEndSec]).toEqual(['f1.wav', 2, 5]);
+  });
+
+  it('conserve les autres blocs de la piste', () => {
+    const src = [clip('a', 0), clip('b', 32)];
+    const out = duplicateClipConcat(src, 'a', 1, T);
+    expect(out.map(c => c.startBeat)).toEqual([0, 32, 6]);
+    expect(out.some(c => c.id === 'b')).toBe(true);
+  });
+
+  it('bloc introuvable ou facteur invalide → même liste (aucun re-render)', () => {
+    const src = [clip('a', 0)];
+    expect(duplicateClipConcat(src, 'zz', 2, T)).toBe(src);
+    expect(duplicateClipConcat(src, 'a', 0, T)).toBe(src);
+    expect(duplicateClipConcat(src, 'a', -3, T)).toBe(src);
+  });
+
+  it('fenêtre nulle → aucun changement', () => {
+    const src = [clip('a', 0, 2, 2)];
+    expect(duplicateClipConcat(src, 'a', 2, T)).toBe(src);
+  });
+});
+
+describe('sérialisation / migration doc', () => {  it('conserve le drapeau SOLO des pistes audio (doc ↔ état)', () => {
     const t: AudioTrackState = { id: 'a9', name: 'A', volume: 100, mute: false, solo: true, clips: [] };
     const doc = audioTrackToDoc(t);
     expect(doc.solo).toBe(true);

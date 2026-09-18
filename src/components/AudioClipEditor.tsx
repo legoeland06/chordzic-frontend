@@ -33,6 +33,7 @@ import {
   clipDurationBeats,
   clipDurationSec,
   cutClipAtSnap,
+  duplicateClipConcat,
   makeAudioTrackId,
   moveClip,
   moveClipSnap,
@@ -109,6 +110,9 @@ export default memo(function AudioClipEditor({
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  /** Menu de MULTIDUPLICATION (clic droit sur un bloc) : facteur à saisir. */
+  const [dupMenu, setDupMenu] = useState<{ clipId: string; x: number; y: number } | null>(null);
+  const [dupFactor, setDupFactor] = useState(2);
   /** Ancre de coupe : dernier clic sur le corps d'un bloc (beat BRUT). */
   const [cutAnchor, setCutAnchor] = useState<{ clipId: string; beatRaw: number } | null>(null);
   const cutAnchorRef = useRef(cutAnchor);
@@ -208,8 +212,33 @@ export default memo(function AudioClipEditor({
   const handleBgPointerDown = (e: React.PointerEvent) => {
     if (dragRef.current) return;
     if ((e.target as HTMLElement | null)?.closest?.('[data-clip-block]')) return;
+    setDupMenu(null);
     const beat = Math.max(0, Math.min(totalBeats, beatAtX(e.clientX)));
     onScrub(beat);
+  };
+
+  /** 🧬 DUPLIQUE un bloc par CONCATÉNATION : `factor` copies collées à la
+   *  suite (le bloc doublé pour factor = 1). Demande Eric 18/09/2026. */
+  const duplicateClip = (clipId: string, factor: number) => {
+    onGestureStart?.();
+    const next = duplicateClipConcat(track.clips, clipId, factor, tempo);
+    if (next !== track.clips) onClipsChange(next);
+    onGestureEnd?.();
+    setDupMenu(null);
+  };
+
+  /** Clic droit sur un bloc → menu de multiduplication (facteur à saisir). */
+  const openDupMenu = (e: React.MouseEvent, clip: AudioClipDoc) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedId(clip.id);
+    const rect = wrapRef.current?.getBoundingClientRect();
+    setDupFactor(2);
+    setDupMenu({
+      clipId: clip.id,
+      x: Math.max(0, (e.clientX - (rect?.left ?? 0))) - 60,
+      y: Math.max(0, (e.clientY - (rect?.top ?? 0)) + 6),
+    });
   };
 
   /** Beat de coupe effectif pour un clip : ancre du clic (aimantée) si elle
@@ -319,8 +348,9 @@ export default memo(function AudioClipEditor({
             className="absolute top-0 z-10"
             style={{ left: x, width: w, height, cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' }}
             onPointerDown={(e) => startDrag(e, clip, null)}
+            onContextMenu={(e) => openDupMenu(e, clip)}
             onDoubleClick={() => setSelectedId(clip.id)}
-            title="Glisser : déplacer · bords : réduire/élargir · clic : sélectionner + point de coupe (✂️ Scinder)"
+            title="Glisser : déplacer · bords : réduire/élargir · clic : sélectionner + point de coupe (✂️ Scinder) · CLIC DROIT : multiduplication (facteur)"
           >
             <div
               className="absolute inset-0 overflow-hidden rounded-sm"
@@ -351,6 +381,14 @@ export default memo(function AudioClipEditor({
                     title="Scinder le bloc EN DEUX à l'endroit cliqué (aimanté à la grille) — sinon au playhead, sinon au centre"
                   >
                     ✂️
+                  </button>
+                  <button
+                    className="text-cyan-200 hover:bg-cyan-900 rounded px-0.5 text-[10px] leading-none"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => { e.stopPropagation(); duplicateClip(clip.id, 1); }}
+                    title="Dupliquer ce bloc : concaténation du bloc avec lui-même (une copie collée juste après) — clic droit sur le bloc pour un facteur"
+                  >
+                    🧬
                   </button>
                   <button
                     className="text-cyan-200 hover:bg-cyan-900 rounded p-0.5"
@@ -415,6 +453,47 @@ export default memo(function AudioClipEditor({
           sx={sx}
           height={height}
         />
+      )}
+
+      {/* Menu de MULTIDUPLICATION (clic droit sur un bloc) : le bloc sera
+          répété N fois À LA SUITE (concaténation). */}
+      {dupMenu && (
+        <div
+          data-dup-menu
+          className="absolute z-40 flex items-center gap-1 rounded-md border border-cyan-700/60 bg-[#0d1117] px-1.5 py-1 shadow-[0_8px_20px_rgba(0,0,0,0.6)]"
+          style={{ left: Math.max(0, dupMenu.x), top: Math.min(dupMenu.y, Math.max(0, height - 24)) }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
+        >
+          <span className="text-[9px] text-cyan-200 font-bold" title="Nombre de copies à coller à la suite du bloc">🧬 ×</span>
+          <input
+            type="number"
+            min={1}
+            max={64}
+            value={dupFactor}
+            onChange={(e) => {
+              const v = parseInt(e.target.value, 10);
+              setDupFactor(Number.isNaN(v) ? 1 : Math.max(1, Math.min(64, v)));
+            }}
+            className="w-10 bg-[#0a0c10] border border-[#1f2733] rounded px-1 py-0.5 text-[10px] font-mono text-cyan-200 outline-none"
+            title="Nombre de copies (1 = le bloc est doublé)"
+            autoFocus
+          />
+          <button
+            onClick={() => duplicateClip(dupMenu.clipId, dupFactor)}
+            className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-900/60 text-cyan-100 hover:bg-cyan-800"
+            title={`Concaténer ${dupFactor} copie${dupFactor > 1 ? 's' : ''} à la suite du bloc`}
+          >
+            Dupliquer
+          </button>
+          <button
+            onClick={() => setDupMenu(null)}
+            className="px-1 rounded text-[10px] font-bold bg-[#1a2230] text-gray-400 hover:text-white"
+            title="Annuler"
+          >
+            ✕
+          </button>
+        </div>
       )}
 
       <PlayheadLine scale={sx} contentWidth={contentWidthPx} />

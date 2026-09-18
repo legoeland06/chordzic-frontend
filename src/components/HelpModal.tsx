@@ -333,6 +333,16 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               LivePiano) et le champ est <b className="text-white">redimensionnable verticalement</b> (tirez le coin
               inférieur droit — 9 lignes par défaut).
             </p>
+            <p>
+              <b className="text-amber-200">🏷️ Panneau Annotations :</b> dès que vous <b className="text-white">cliquez dans
+              le champ</b>, la liste de <b className="text-white">toutes les annotations reconnues par le générateur</b>
+              s'affiche en haut du panneau (avec leur <b className="text-white">effet</b> sur la génération).
+              Chaque entrée est <b className="text-white">cliquable</b> : l'annotation s'insère
+              <b className="text-white"> à l'emplacement du curseur</b> sous forme de paire de balises
+              (<code>&lt;FILL&gt;</code> … <code>&lt;/FILL&gt;</code>), le curseur restant <b className="text-white">à
+              l'intérieur</b> de la paire pour écrire la plage. La liste vient du <b className="text-white">catalogue du
+              moteur</b> (route serveur) : toute nouvelle annotation implémentée y apparaîtra automatiquement.
+            </p>
           </Section>
 
           {/* ── Capsules & structure (vue 🎼 Live) ── */}
@@ -1198,6 +1208,14 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               restaure) · <b className="text-white">clic</b> = sélectionner puis <b className="text-red-400">✂️ Couper</b> au
               playhead (ou au centre) ou <b className="text-red-400">🗑 Supprimer</b> le bloc. Couper scinde le bloc en deux
               (même fichier). Le bloc supprimé, la piste reste (vierge s'il était seul).
+            </p>
+            <p className="mt-2">
+              <b className="text-white">🧬 Dupliquer un bloc :</b> le bouton <b className="text-cyan-300">🧬</b> du bloc
+              sélectionné le <b className="text-white">concatène avec lui-même</b> (une copie collée juste après, bout à bout
+              — le bloc devient deux fois plus long). <b className="text-white">Clic droit</b> sur un bloc ouvre la
+              <b className="text-white"> multiduplication</b> : saisissez le <b className="text-white">facteur</b> (nombre de
+              copies) — le bloc est répété autant de fois à la suite. Les copies sont indépendantes (déplacer, couper,
+              supprimer une copie ne touche pas les autres).
             </p>
             <p className="mt-2">
               <b className="text-white">Barre « 🎙️ Entrée » :</b> source (Roland par défaut, mémorisée) ; vu-mètre — zone

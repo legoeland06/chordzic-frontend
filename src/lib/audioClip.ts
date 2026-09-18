@@ -157,6 +157,36 @@ export function addClip(clips: AudioClipDoc[], clip: AudioClipDoc): AudioClipDoc
   return [...clips, clip];
 }
 
+/**
+ * DUPLIQUE un bloc par CONCATÉNATION (demande Eric 18/09/2026) : le bloc est
+ * répété `factor` fois À LA SUITE de lui-même — les copies se collent bout à
+ * bout (chacune décalée de la DURÉE du bloc), même fichier et même fenêtre.
+ *
+ * `factor` = nombre de copies AJOUTÉES (1 → le bloc est doublé ; 2 → triplé).
+ * Les copies sont de NOUVEAUX clips (identifiants neufs) : elles se déplacent,
+ * se découpent et se suppriment indépendamment du bloc d'origine.
+ *
+ * Renvoie la MÊME liste si le clip est introuvable ou si `factor` < 1.
+ */
+export function duplicateClipConcat(
+  clips: AudioClipDoc[],
+  clipId: string,
+  factor = 1,
+  tempo = 120,
+): AudioClipDoc[] {
+  const src = clips.find(c => c.id === clipId);
+  if (!src) return clips;
+  const n = Math.floor(factor);
+  if (!Number.isFinite(n) || n < 1) return clips;
+  const durBeats = clipDurationBeats(src, tempo);
+  if (!(durBeats > 0)) return clips;
+  const out = [...clips];
+  for (let k = 1; k <= n; k++) {
+    out.push({ ...src, id: makeAudioTrackId(), startBeat: src.startBeat + k * durBeats });
+  }
+  return out;
+}
+
 /** Attache un buffer décodé à un clip (état mémoire, non sérialisé). */
 export function withClipBuffer(c: AudioClipDoc, buffer: AudioBuffer | null): AudioClipState {
   return { ...c, buffer };

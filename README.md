@@ -131,6 +131,15 @@ Le champ texte des accords (éditeur 📝 « Accords & structure ») est parsé
   balises), pas en fin de champ ;
 - **Panneau** : le champ est rétractable (chevron) et redimensionnable
   verticalement (9 lignes par défaut, resize) ;
+- **🏷️ Panneau Annotations** : cliquer dans le champ affiche en haut du
+  panneau la liste **complète des annotations reconnues par le générateur**
+  avec leur **effet** sur la génération (source unique de vérité : catalogue
+  défini dans le moteur Rust, servi par `GET /annotations` — donc toujours à
+  jour des futures implémentations). Chaque entrée est **cliquable** et
+  s'insère **au curseur** sous forme de paire de balises
+  (`<FILL>\n    \n</FILL>`, curseur placé dedans) : le vocabulaire n'est
+  jamais recopié côté frontend (`src/lib/annotations.ts` + composant
+  `AnnotationsPanel`).
 - **Règles** : une ligne SANS balise = ligne d'accords (une ligne invalide
   reste une erreur signalée) ; une ligne AVEC balise = contenu texte de la
   section (jamais parsé comme accord).
@@ -493,6 +502,10 @@ bits) sur de vraies **pistes audio**, à la suite des pistes MIDI.
   (`~/ChordZIC/audio/`) et sauvegardée avec la grille (doc v3 `audioTracks`).
 - **Blocs éditables** : glisser (déplacer), bords (réduire/élargir — fenêtre
   sur le buffer complet), ✂️ couper au playhead, 🗑 supprimer.
+- **🧬 Dupliquer un bloc** : bouton 🧬 du bloc sélectionné = **concaténation du
+  bloc avec lui-même** (une copie collée juste après) ; **clic droit** sur un
+  bloc = **multiduplication** avec **facteur** à saisir (le bloc est répété N
+  fois à la suite). Les copies sont des clips indépendants (`duplicateClipConcat`).
 - **Réordonner les pistes audio** : glisser le nom d'une piste (panneau des
   pistes) pour la déplacer au-dessus / en dessous d'une autre — comme les
   pistes MIDI ; l'ordre est partagé (lanes, mixeur) et le geste s'annule
@@ -632,6 +645,19 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.18.0 (18/09/2026)** — 🏷️ **PANNEAU ANNOTATIONS** du champ d'édition +
+  🧬 **DUPLICATION DE BLOCS AUDIO**.
+  ① Cliquer dans le champ d'édition ouvre le panneau **🏷️ Annotations** : la
+  liste **exhaustive** des annotations reconnues par le générateur, avec leur
+  **effet** (fills/montées, coupures, jeu & rôles, basse). Chaque entrée
+  s'insère **au curseur** en **paire de balises** (`<FILL> … </FILL>`, curseur
+  dedans). Le catalogue est **défini dans le moteur** (Rust,
+  `render::annotations_catalog`, route **`GET /annotations`**) : le frontend ne
+  le duplique pas, et un test Rust échoue si une nouvelle annotation n'y est
+  pas enregistrée → **toujours à jour** des futures implémentations.
+  ② **Duplication de blocs audio** : le bouton **🧬** d'un bloc le **concatène
+  avec lui-même** (copie collée juste après) ; **clic droit** sur un bloc ouvre
+  la **multiduplication** avec un **facteur** à saisir (N copies à la suite).
 - **v2.17.0 (18/09/2026)** — 🚩 **PISTE REPÈRES** + 🔇 **SOLO** (pistes MIDI et audio) +
   **informations figées en haut d'écran**.
   ① **Piste Repères** : première bande de la timeline, au-dessus de toutes les pistes — intervalles
