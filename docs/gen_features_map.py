@@ -228,6 +228,60 @@ DOMAINS = [
         ],
     },
     {
+        "key": "moteur", "x": 570, "y": 430, "w": 500, "h": 330,
+        "color": "#9333ea", "bg": "#faf5ff", "border": "#e9d5ff", "icon": "🎼",
+        "title": "Moteur musical (génération)",
+        "features": [
+            {"label": "🥁 Piste PERCUS automatique", "note": "Une piste de percussions (canal 1, kit drums, vol 80) est générée automatiquement comme la drums reggae : cycle de 8 mesures ternaire/binaire (cabasa, cowbell, bongos, congas, vibraslap, agogo) calqué sur la piste créée à la main dans coolre.json, allégée pendant les FILL/BREAT, humanisée par le seed. Le son sort par le kit drums (le serveur redirige les notes drums ≠ canal 9 vers le canal 9).",
+             "files": [("src/components/ChordApp.tsx", "piste Percus par défaut (canal 1, drums)"), ("src/lib/drumKit.ts", "mapping GM du canal 1"), ("src/lib/sessionPreset.ts", "piste Percus dans les presets d'usine")],
+             "server": [("src/patterns.rs", "percus_hits : cycle de 8 mesures + variantes par seed"), ("src/render.rs", "génération de la piste percussion + redirection drums→canal 9")],
+             "tests": [("src/lib/audioEngine.test.ts", "TOUTES LES PISTES JOUENT (Percus comprise)"), ("src/patterns.rs", "5 tests : socle, variantes, fill/breath", "BE")]},
+            {"label": "🎸 Humanisation du RIFF (0-100)", "note": "Le RIFF n'est plus une grille exacte : micro-timing (feel de phrase + dérive par note), dynamique (nuance crescendo/decrescendo + jitter de vélocité), articulation (staccato ↔ tenuto sans chevauchement), respiration (un pas non accentué peut être allégé) et ornements (appoggiature avant un pas accentué). Déterministe (hseed = mix64(host_seed, phrase)) : le Live rejoue exactement le rendu du Navig. Presets Sobre 25 / Historique 70 / Varié 85 / Max 100.",
+             "files": [("src/components/ReggaeVarsPanel.tsx", "curseur « Humanisation du RIFF » + presets"), ("src/lib/reggaeVars.ts", "valeurs + persistance"), ("src/lib/browserSynth.ts", "transmission au serveur")],
+             "server": [("src/riff.rs", "expand(..., human, seed) : les 5 axes"), ("src/render.rs", "réglage riff_human du RenderCfg")],
+             "tests": [("src/lib/reggaeVars.test.ts", "valeurs/presets"), ("src/riff.rs", "2 tests : human=0 = grille exacte / human=70 = micro-timing", "BE")]},
+            {"label": "🎶 Extensions diatoniques 9e/6e (commutable)", "note": "Option de la barre de réglages : quand la tonalité est connue, les instruments d'ACCORD (nappes, comping, appuis Lead/Accent, stab) enrichissent leur voicing de la 9e (puis la 6e) DIATONIQUE, placée au-dessus et jamais en doublon d'une note de l'accord. La mélodie, la basse, la pompe et les percussions ne sont jamais enrichies. Persisté avec le projet et appliqué à la lecture, aux aperçus et aux exports.",
+             "files": [("src/components/LiveSettingsBar.tsx", "toggle « 🎶 Ext. 9e/6e »"), ("src/lib/audioEngine.ts", "setDiatonicExt + tous les payloads"), ("src/lib/grilleDoc.ts", "persistance (doc v3)")],
+             "server": [("src/render.rs", "diatonic_extension() + harmony_voicing()")],
+             "tests": [("src/lib/grilleDoc.test.ts", "round-trip du réglage"), ("src/render.rs", "3 tests : extension depuis la fondamentale, hors gamme, non-doublon", "BE")]},
+            {"label": "🎹 Voicing regroupé des accords plaqués", "note": "Les accords plaqués (nappes/comping, appuis Lead/Accent, stab, pompe lead) sont recalculés à chaque accord : empilement par degrés tant que l'ambitus tient dans une 9e M, sinon RE-EMPILEMENT COMPACT (renversement), puis translation d'octave pour poser la fondamentale dans la fenêtre G3 → F#4. Le skank reggae garde son registre grave historique (−12) et la basse n'est jamais concernée.",
+             "files": [("src/components/ChordApp.tsx", "aucun changement — côté serveur")],
+             "server": [("src/render.rs", "voicing_regroupe() + constantes VOICING_ROOT_LOW / VOICING_AMBITUS_MAX")],
+             "tests": [("src/render.rs", "3 tests : voicing, suite complète, lead hors reggae", "BE")]},
+            {"label": "🎼 Tonalité par section (KeyMap)", "note": "Quand la structure délimite des sections (balises), la tonalité est détectée SECTION PAR SECTION sur les accords réellement joués et une carte des tonalités est construite : chaque générateur (walking bass, basse reggae, RIFF, relance de BREAK) consulte la tonalité EN VIGUEUR à sa mesure. Sans structure : comportement historique.",
+             "files": [("src/lib/harmony.ts", "tonalité transmise au moteur")],
+             "server": [("src/render.rs", "KeyMap + keymap.at(mes)"), ("src/walking.rs", "detect_key_tonality = source unique"), ("src/host.rs", "relance de BREAK diatonique")],
+             "tests": [("src/render.rs", "4 tests : gammes, sections, relance, repli", "BE")]},
+            {"label": "🏷️ Catalogue d'annotations servi par le moteur", "note": "Cliquer dans le champ d'édition ouvre la liste EXHAUSTIVE des annotations reconnues par le générateur avec leur effet, servie par GET /annotations (catalogue défini dans le moteur Rust) : le frontend ne recopie rien et une annotation non enregistrée fait échouer un test. Chaque entrée s'insère au curseur sous forme de paire de balises.",
+             "files": [("src/components/AnnotationsPanel.tsx", "panneau + insertion au curseur"), ("src/lib/annotations.ts", "appel /annotations")],
+             "server": [("src/render.rs", "annotations_catalog + test de complétude"), ("src/main.rs", "GET /annotations")],
+             "tests": [("src/lib/annotations.test.ts", "catalogue + insertion"), ("src/render.rs", "catalogue complet (échec si annotation non enregistrée)", "BE")]},
+        ],
+    },
+    {
+        "key": "audio", "x": 570, "y": 820, "w": 500, "h": 320,
+        "color": "#0d9488", "bg": "#f0fdfa", "border": "#99f6e4", "icon": "🎙️",
+        "title": "Audio, pistes & repères",
+        "features": [
+            {"label": "🎙️ Pistes audio (REC, blocs éditables, duplication)", "note": "Enregistrement de l'instrument branché (ex. Roland en USB) sur de vraies pistes audio : capture 100 % navigateur (AudioWorklet → WAV 16/24 bits), waveform live, prise AJOUTÉE à l'arrêt ; blocs déplaçables/redimensionnables, ✂️ coupe au playhead, 🧬 duplication (concaténation) et multiduplication au clic droit avec facteur ; réordonnancement des pistes au drag. Barre d'entrée : source, vu-mètre, latence ±5 ms, gain, normalisation.",
+             "files": [("src/lib/recordAudio.ts", "capture AudioWorklet → WAV"), ("src/lib/audioClip.ts", "modèle clips/prises (pur)"), ("src/components/AudioClipEditor.tsx", "édition des blocs"), ("src/components/DawView.tsx", "lanes + barre d'entrée"), ("public/recorder-worklet.js", "worklet servi")],
+             "server": [("src/main.rs", "POST /audio-upload (256 Mo), GET /audio-files|/audio-file/:name, GET/POST /audio-in-latency")],
+             "tests": [("src/lib/audioClip.test.ts", "clips, découpe, duplication"), ("src/lib/recordAudio.test.ts", "encodeur WAV 16/24 bits")]},
+            {"label": "🚩 Piste Repères (intervalles nommés)", "note": "Première bande de la timeline, au-dessus de toutes les pistes : intervalles nommés et colorés [début, fin[, déplaçables (bords ou bande entière) avec snap-to-grid, JAMAIS de chevauchement (bornage par les voisins), édition complète (nom, bornes en mesure.temps, couleur, suppression) et création automatique depuis les balises de structure avec une couleur par type de section.",
+             "files": [("src/lib/markers.ts", "modèle pur (bornes, couleurs, bornage)"), ("src/components/MarkerTrack.tsx", "bande interactive"), ("src/components/DawView.tsx", "intégration en tête de timeline")],
+             "server": [],
+             "tests": [("src/lib/markers.test.ts", "32 tests : bornes, couleurs, chevauchements"), ("src/components/MarkerTrack.test.tsx", "12 tests : drag, édition, auto")]},
+            {"label": "🔇 SOLO (MIDI + audio indissociés)", "note": "Chaque piste (MIDI et audio) a son M et son S, dans sa lane comme dans le mixeur. Un solo coupe TOUTES les autres pistes MIDI ET audio, est appliqué à la lecture, à la pré-écoute et aux exports WAV/MP3/MIDI (et au bounce PostProd) : on exporte ce qu'on entend. Pistes coupées estompées.",
+             "files": [("src/lib/solo.ts", "résolution du solo (pur)"), ("src/components/DawView.tsx", "boutons S dans les lanes et le mixeur"), ("src/lib/audioEngine.ts", "application à la lecture et aux exports")],
+             "server": [],
+             "tests": [("src/lib/solo.test.ts", "13 tests"), ("src/components/DawView.fusion.test.tsx", "solo dans le mixeur")]},
+            {"label": "📌 Transport STICKY + informations persistantes", "note": "La rangée de transport (▶ Play/■ Stop, locators L/R, tempo…) reste COLLÉE en haut de l'écran au scroll : Play reste accessible en manipulant les pistes, et le statut du dernier geste + l'heure de la dernière auto-sauvegarde restent visibles en permanence (ex-en-tête de page).",
+             "files": [("src/components/DawView.tsx", "sticky top-2 z-40 + afficheurs déplacés")],
+             "server": [],
+             "tests": [("src/components/DawView.fusion.test.tsx", "transport sticky / infos")]},
+        ],
+    },
+    {
         "key": "backend", "x": 1100, "y": 820, "w": 500, "h": 320,
         "color": "#dc2626", "bg": "#fef2f2", "border": "#fecaca", "icon": "⚙️",
         "title": "Backend Rust — serveur :4000",
@@ -438,7 +492,8 @@ html = f"""<!DOCTYPE html>
   <h1>🗺️ chordZIC V2 — Carte des fonctionnalités → implémentation</h1>
   <div class="sub">Clique sur une feature ▸ pour voir le code qui l'implémente (fichiers, routes backend, tests) · généré le {_gen_date}</div>
   <div class="legend">
-    <span><span class="sw" style="background:#7c3aed"></span> Cœur</span>
+    <span><span class="sw" style="background:#9333ea"></span> Moteur musical</span>
+    <span><span class="sw" style="background:#0d9488"></span> Audio & repères</span>
     <span><span class="sw" style="background:#2563eb"></span> Interface & modes</span>
     <span><span class="sw" style="background:#0891b2"></span> Saisie / reco</span>
     <span><span class="sw" style="background:#16a34a"></span> Édition & lecture</span>
