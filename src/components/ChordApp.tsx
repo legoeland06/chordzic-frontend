@@ -65,7 +65,7 @@ import {
 } from '../lib/presetApi';
 import { moveRange, structuredInputFromChords } from '../lib/grilleInput';
 import { runBounds } from '../lib/chordCapsule';
-import { nextChannel, duplicateTrackConfig } from '../lib/trackChannels';
+import { changeTrackChannel, nextChannel, duplicateTrackConfig } from '../lib/trackChannels';
 import { beatsPerBarFromSig, mergeSeedNotes, ownedBars, sameNotes, touchedBars } from '../lib/seedBars';
 import { tracksToApi } from '../lib/backendRequests';
 import { anySolo } from '../lib/solo';
@@ -296,6 +296,32 @@ export default function ChordApp() {
       return [...prev, createTrack(channel, cfg)];
     });
     engineRef.current?.setTrack(channel, cfg);
+  };
+
+  /** CHANGE LE CANAL MIDI d'une piste depuis le MIXEUR (demande Eric
+   * 19/09/2026) : la config, les NOTES et l'instrument de rendu suivent le
+   * canal ; le moteur est resynchronisé (retrait de l'ancien canal, pose du
+   * nouveau). Refusé si le canal cible est déjà occupé par une autre piste. */
+  const changeChannel = (from: number, to: number) => {
+    const res = changeTrackChannel(tracks, pianoNotes, renderInstruments, from, to);
+    if (!res) {
+      setStatus(`⚠️ Canal ${to + 1} déjà utilisé par une autre piste`);
+      setStatusColor('text-amber-400');
+      return;
+    }
+    engineRef.current?.removeTrack(from);
+    const moved = res.tracks.find(t => t.channel === to);
+    if (moved) engineRef.current?.setTrack(to, moved);
+    setLocalTracks(res.tracks);
+    setPianoNotes(res.pianoNotes);
+    setRenderInstruments(res.renderInstruments);
+    // Le marqueur « piste éditée à la main » suit la piste
+    if (editedChannelsRef.current.has(from)) {
+      editedChannelsRef.current.delete(from);
+      editedChannelsRef.current.add(to);
+    }
+    setStatus(`🎛️ Piste déplacée sur le canal MIDI ${to + 1}${to === 9 ? ' (percussion GM)' : ''}`);
+    setStatusColor('text-cyan-300');
   };
 
   /** REMPLACE la liste des pistes par celle d'une grille chargée (Load /
@@ -2323,6 +2349,7 @@ export default function ChordApp() {
             onRemoveTrack={requestRemoveTrack}
             onDuplicateTrack={duplicateTrack}
             onUpdateTrack={updateTrack}
+            onTrackChannelChange={changeChannel}
             onReorderTracks={reorderTracks}
             onNotesChange={handlePianoRollChange}
             onPlayMidiAll={playMidiAll}

@@ -841,7 +841,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="Pattern:" v="Style de batterie : 🎸 Rock (défaut), 🎤 Pop, 🌴 Reggae, ⏬ OneDrop, 🌊 Bossa, 🎷 Jazz. Réglable dans le transport." />
             <Row k="Mesure:" v="Signature rythmique : 4/4 (défaut), 3/4, 6/8." />
             <Row k="🎛️ MIDI:" v="Choisit la sortie MIDI : FluidSynth (logiciel) ou Roland (piano numérique) — réglage dans le panneau ⚙ des ports MIDI & Audio." />
-            <Row k="🎹 Roll" v={<><b>Bouton du mixeur</b> (onglet 🎚 Mixer) : sur chaque carte de piste, « 🎹 Roll » ouvre/ferme le <b>Piano Roll intégré</b> de cette piste (équivalent au clic sur son nom dans les pistes). Dans la barre d'outils du Piano Roll intégré, le bouton <b>⛶</b> ouvre le même Piano Roll en <b>modal plein écran</b> (100 % de l'écran, hauteur et largeur — le registre s'étend automatiquement pour remplir toute la hauteur) pour travailler à de meilleures échelles — les deux restent <b>parfaitement synchronisés</b> (mêmes notes, modification instantanée des deux côtés). <b>Sélecteur de piste</b> en haut du modal : sauter d'une piste à l'autre <b>sans fermer</b> (même position de lecture / scroll / zoom — seules les notes changent).</>} />
+            <Row k="🎹 (icône Piano Roll)" v={<><b>Bouton du mixeur</b> (onglet 🎚 Mixer) : sur chaque carte de piste, l'<b>icône 🎹</b> — placée <b>à gauche du titre de la piste</b>, en haut de sa barre de volume — ouvre/ferme le <b>Piano Roll intégré</b> de cette piste (équivalent au clic sur son nom dans les pistes). Elle s'allume en jaune quand la piste est dépliée. Dans la barre d'outils du Piano Roll intégré, le bouton <b>⛶</b> ouvre le même Piano Roll en <b>modal plein écran</b> (100 % de l'écran, hauteur et largeur — le registre s'étend automatiquement pour remplir toute la hauteur) pour travailler à de meilleures échelles — les deux restent <b>parfaitement synchronisés</b> (mêmes notes, modification instantanée des deux côtés). <b>Sélecteur de piste</b> en haut du modal : sauter d'une piste à l'autre <b>sans fermer</b> (même position de lecture / scroll / zoom — seules les notes changent).</>} />
             <Row k="🎹 LivePiano" v={<>
               Le <b>panneau piano</b> (vues 🎼 Live et 🎹 Piano) : 88 touches illuminées en direct, accord détecté en
               gros + notes en clair, insertion grille (vue 🎼 Live) ou notes dans la piste (vue 🎹 Piano), ✨ illumination
@@ -855,8 +855,27 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <p className="font-bold text-white mt-3">Vue DAW (mode unique)</p>
             <p>
               L'<b className="text-white">onglet 🎚 Mixer</b> du panneau supérieur (en haut, à la place du champ texte) : une colonne
-              par piste avec <b>nom modifiable</b>, <b>instrument</b>, <b>MUTE</b> —
-              plus la carte <b>➕ Piste</b> pour ajouter un instrument.
+              par piste. Par défaut les colonnes sont en <b className="text-white">forme RÉDUITE</b>
+              (<b>nom + volume</b> seulement, 72 px) ; le bouton <b className="text-white">« … »</b>
+              <b>élargit la piste</b> pour retrouver la carte complète (instrument, kit, canal MIDI,
+              FX, MUTE, SOLO, duplication, suppression) — re-cliquer replie. La carte
+              <b>➕ Piste</b> ajoute un instrument.
+            </p>
+            <p className="font-bold text-white mt-2">Canal MIDI de la piste (0-15)</p>
+            <p>
+              Sous le nom, un <b className="text-white">sélecteur de canal MIDI</b> propose les{' '}
+              <b>16 canaux</b>. Changer de canal <b>déménage la piste entière</b> : sa configuration,
+              son <b>instrument</b>, son <b>kit</b> et toutes ses <b>notes</b> suivent. Les canaux déjà
+              occupés par une autre piste sont affichés <b>« — occupé »</b> et indisponibles (on ne peut
+              pas superposer deux pistes).
+            </p>
+            <p>
+              Une piste de <b className="text-white">percussion</b> (Drums, Percus…) n'affiche pas de
+              sélecteur : ses notes sortent <b>toujours sur le canal 10 (9, percussion GM — le kit)</b>,
+              on affiche donc son <b>routage</b> « 🥁 Percussion → canal 10 (kit) ». Son canal porteur
+              (9 pour la Drums, 1 pour la Percus) sert uniquement à la garder <b>indépendante</b> :
+              volume, mute et <b>kit</b> propres. Le canal 1 est d'ailleurs <b>réservé à la Percus</b> —
+              les nouveaux instruments mélodiques prennent 5-8 / 10-16.
             </p>
             <p className="font-bold text-white mt-2">Fader-vumètre fusionné</p>
             <p>
@@ -978,7 +997,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
           {/* ── Piano Roll ── */}
           <Section id="pianoroll" icon="🎹" title="Piano Roll" onSpeak={speakSection} speaking={speakingId === 'pianoroll'}>
             <p>
-              Ouvert par le bouton <b className="text-white">🎹 Roll</b> du mixeur, le <b className="text-white">clic sur le nom</b>
+              Ouvert par l'icône <b className="text-white">🎹</b> du mixeur (à gauche du titre de la piste), le <b className="text-white">clic sur le nom</b>
               d'une piste ou son <b className="text-white">chevron ▶</b> (vue DAW).
             </p>
             <p className="font-bold text-white mt-3">Mode ✏️ Édition (défaut)</p>

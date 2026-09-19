@@ -645,6 +645,30 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.19.0 (19/09/2026)** — 🎛️ **CANAL MIDI PAR PISTE (mixeur)** (demande Eric) :
+  sous le nom de chaque colonne du mixeur, un **sélecteur des 16 canaux MIDI**
+  permet de changer le canal d'une piste. Le changement **déménage la piste
+  entière** — configuration, instrument GM, instrument de rendu (SFZ/VST3/SF2),
+  kit de batterie perso et **toutes ses notes** — et resynchronise le moteur
+  (l'ancien canal est retiré, le nouveau posé). Les canaux déjà occupés par une
+  autre piste apparaissent **« — occupé »** et sont désactivés (aucune
+  superposition possible) ; le **canal 10 (9)** est étiqueté **percussion GM**
+  (c'est le canal des pistes Drums/Percus). Logique pure et testée dans
+  `src/lib/trackChannels.ts` (`changeTrackChannel`, `moveChannelKey`,
+  `isChannelTaken`, `channelLabel`, `isPercussion`) — **11 nouveaux tests** (suite : 1063).
+  · Les pistes de **percussion** (Drums, Percus…) n'affichent pas de sélecteur : leurs notes
+  sortent **toujours** sur le **canal 10 (9, percussion GM — le kit)**, on affiche donc leur
+  **routage** (« 🥁 Percussion → canal 10 (kit) ») ; leur canal porteur (9 pour la Drums, 1 pour
+  la Percus) ne sert qu'à les garder indépendantes (volume, mute, kit).
+  · **Colonnes du mixeur en forme RÉDUITE par défaut** : une colonne = **nom + volume** (72 px)
+  au lieu de 160 px ; le bouton **« … »** de chaque piste **élargit sa colonne** pour afficher la
+  carte complète (instrument, kit, canal MIDI, FX, mute, solo, duplication, suppression) — re-cliquer
+  replie. Même principe pour les pistes audio (pan, compresseur). Le bouton Piano Roll est passé en
+  **icône seule 🎹**, placée à gauche du titre de la piste.
+  · **Le canal 1 est réservé à la Percus** : `nextChannel` ne le propose plus aux instruments
+  mélodiques (`MELODIC_CHANNELS` = 5-8 / 10-16), ce qui empêche la récidive du conflit corrigé
+  dans 15 grilles (un instrument mélodique qui prenait le canal 1 chassait la Percus).
+
 - **v2.18.6 (18/09/2026)** — 🎸 **HUMANISATION DU RIFF** (demande Eric : « ça manque
   d'humanisation ») : nouveau curseur **« Humanisation du RIFF »** (panneau 🥁
   Variabilité reggae, **0-100, défaut 70**) — **micro-timing** (feel de phrase

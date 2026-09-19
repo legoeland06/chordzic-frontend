@@ -143,6 +143,16 @@ function findTab(container: HTMLElement, label: string): HTMLButtonElement {
   return b as HTMLButtonElement;
 }
 
+/** Déplie TOUTES les colonnes du mixeur (la forme réduite — nom + volume —
+ * est le défaut depuis le 19/09/2026 : le bouton « … » élargit la piste). */
+function expandAllMixerColumns(container: HTMLElement) {
+  for (;;) {
+    const btn = [...container.querySelectorAll('button[aria-label^="Élargir la piste"]')][0] as HTMLButtonElement | undefined;
+    if (!btn) break;
+    act(() => { btn.click(); });
+  }
+}
+
 describe('DawView — mode UNIQUE (fusion Live → vue)', () => {
   let root: Root;
   let container: HTMLElement;
@@ -271,9 +281,10 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     await settle();
     act(() => { findTab(c, 'Mixer').click(); });
     await settle();
+    expandAllMixerColumns(c);
 
     // 2 pistes MIDI (Lead, Drums) + 1 piste audio — chacune a son bouton S
-    // (lane compacte + colonne de mixeur).
+    // (lane compacte + colonne de mixeur, dépliée par le bouton « … »).
     expect(midiSoloButtons(c)).toHaveLength(4);
     expect(audioSoloButtons(c)).toHaveLength(2);
 
@@ -294,6 +305,7 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     await settle();
     act(() => { findTab(c, 'Mixer').click(); });
     await settle();
+    expandAllMixerColumns(c);
 
     // Le bouton S de la piste solo est actif (ambre) ; ceux du Drums non.
     const btns = midiSoloButtons(c);

@@ -37,7 +37,7 @@ import ChordGrid from './ChordGrid';
 import ChordInput from './ChordInput';
 import AnnotationsPanel from './AnnotationsPanel';
 import { chordIndexAtBeat } from '../lib/chordUtils';
-import { reorganizeStructure } from '../lib/structureFormat';
+import { ALL_MIDI_CHANNELS, channelLabel, isChannelTaken, isPercussion } from '../lib/trackChannels';import { reorganizeStructure } from '../lib/structureFormat';
 import type { ReggaeVarsVals } from '../lib/reggaeVars';
 import PlayheadLine from './PlayheadLine';
 import TransportReadout from './TransportReadout';
@@ -233,6 +233,8 @@ interface DawViewProps {
   /** Duplique une piste (config + notes) sur un canal MIDI libre. */
   onDuplicateTrack: (channel: number) => void;
   onUpdateTrack: (channel: number, cfg: Partial<TrackConfig>) => void;
+  /** CHANGE LE CANAL MIDI d'une piste (sélecteur du mixeur, 16 canaux). */
+  onTrackChannelChange?: (from: number, to: number) => void;
   /** Réordonne les pistes (drag & drop des lanes) — ordre partagé avec la
    * table de mixage et le mode Live. from/to = indices dans `tracks`. */
   onReorderTracks: (from: number, to: number) => void;
@@ -752,6 +754,7 @@ export default function DawView({
   live, onLiveChange, liveBusy = false, liveError = null,
   onPreviewChord, onPreviewStopChord, onGridInsert,
   drumKit, onDrumKitChange, drumKitRev = 0, kitTarget = 9, onKitTargetChange, onTrackKitChange,
+  onTrackChannelChange,
   status = '', statusColor = 'text-gray-400', lastAutosaveAt = null,
   markers, onMarkersChange,
   onInsertAnnotation, inputCaretRef,
@@ -767,6 +770,21 @@ export default function DawView({
    * le bouton ⛶ de la toolbar du PianoRoll intégré. Les deux partagent les
    * MÊMES notes (pianoNotes) : cohérence totale et instantanée. */
   const [modalPianoRoll, setModalPianoRoll] = useState<number | null>(null);
+
+  /**
+   * COLONNES DU MIXEUR DÉPLIÉES (bouton « … ») — demande Eric 19/09/2026 :
+   * les pistes s'affichent par défaut en forme RÉDUITE (nom + volume) et le
+   * bouton « … » élargit la colonne pour retrouver la carte complète
+   * (instrument, kit, canal MIDI, FX, mute, solo, duplication…).
+   * Clés : `midi-<canal>` et `audio-<id>`.
+   */
+  const [mixerWide, setMixerWide] = useState<Set<string>>(new Set());
+  const mixerWideOf = (key: string) => mixerWide.has(key);
+  const toggleMixerWide = (key: string) => setMixerWide(prev => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
   /** Panneau « Variabilité reggae » (mode Navig) déployé ? */
   const [reggaeVarsOpen, setReggaeVarsOpen] = useState(false);
   /** Panneau « Accords (capsules) » (mode Navig) déployé ? */
@@ -2859,18 +2877,76 @@ const REC_COUNTDOWN_BEATS = 4;
           {tracks.map(t => (
             <div
               key={t.channel}
-              className={`shrink-0 w-40 h-[320px] rounded-xl border flex flex-col overflow-hidden ${effectiveMute(t, soloOn) ? 'border-gray-800 bg-gray-900/40 opacity-60' : 'border-gray-700/80 bg-gradient-to-b from-gray-800/70 to-gray-900/80'}`}
+              className={`shrink-0 ${mixerWideOf(`midi-${t.channel}`) ? 'w-40' : 'w-[72px]'} h-[320px] rounded-xl border flex flex-col overflow-hidden ${effectiveMute(t, soloOn) ? 'border-gray-800 bg-gray-900/40 opacity-60' : 'border-gray-700/80 bg-gradient-to-b from-gray-800/70 to-gray-900/80'}`}
             >
               {/* En-tête : nom + instrument */}
+              {mixerWideOf(`midi-${t.channel}`) && (
               <div className="px-2 pt-2 pb-1.5 border-b border-gray-800/80 flex flex-col gap-1.5 bg-black/20">
-                <input
-                  value={t.label}
-                  onChange={(e) => onUpdateTrack(t.channel, { label: e.target.value })}
-                  className="w-full bg-transparent text-center text-xs font-bold outline-none border-b border-transparent focus:border-gray-500 truncate"
-                  style={{ color: trackColor(t.channel) }}
-                  title="Renommer la piste"
-                  spellCheck={false}
-                />
+                <div className="flex items-center gap-1">
+                  {/* 🎹 Piano Roll intégré — ICÔNE SEULE, à gauche du titre
+                      (l'espace symétrique à droite est un cale invisible :
+                      le titre reste centré). */}
+                  <button
+                    onClick={() => toggleExpanded(t.channel)}
+                    className={`shrink-0 w-[18px] h-[18px] flex items-center justify-center text-[11px] leading-none rounded ${expandedCh === t.channel ? 'bg-yellow-900/40 text-yellow-300' : 'bg-gray-700/70 text-gray-300 hover:bg-gray-600'}`}
+                    title={expandedCh === t.channel ? 'Réduire la piste (fermer le Piano Roll intégré)' : 'Ouvrir le Piano Roll intégré de cette piste'}
+                    aria-label="Piano Roll intégré"
+                  >
+                    🎹
+                  </button>
+                  <input
+                    value={t.label}
+                    onChange={(e) => onUpdateTrack(t.channel, { label: e.target.value })}
+                    className="flex-1 min-w-0 bg-transparent text-center text-xs font-bold outline-none border-b border-transparent focus:border-gray-500 truncate"
+                    style={{ color: trackColor(t.channel) }}
+                    title="Renommer la piste"
+                    spellCheck={false}
+                  />
+                  {/* BOUTON « … » : replie la piste (forme condensée : nom + volume).
+                      Même largeur que l'icône 🎹 à gauche → le titre reste centré. */}
+                  <button
+                    onClick={() => toggleMixerWide(`midi-${t.channel}`)}
+                    className="shrink-0 w-[18px] h-[18px] flex items-center justify-center text-[11px] leading-none rounded bg-gray-700/70 text-gray-200 hover:bg-gray-600"
+                    title="Replier la piste (forme condensée : nom + volume)"
+                    aria-label="Réduire la piste"
+                  >
+                    …
+                  </button>
+                </div>
+                {/* 🎛️ CANAL MIDI de la piste (16 canaux) — les canaux déjà
+                    pris par une autre piste sont désactivés. Une piste de
+                    PERCUSSION (drums) n'a pas de canal de son : ses notes
+                    partent TOUJOURS sur le canal 10 (9, kit GM) — on affiche
+                    donc le ROUTAGE, pas le canal porteur. */}
+                {isPercussion(t) ? (
+                  <div
+                    className="w-full text-[10px] rounded border border-gray-700/60 bg-gray-900/60 px-1 py-0.5 text-amber-300/90 text-center truncate"
+                    title={`Piste de percussion : son porteur est le canal ${t.channel + 1}, mais ses notes sortent sur le canal 10 (percussion GM — le kit). Le canal porteur sert uniquement à garder cette piste indépendante (volume, mute, kit).`}
+                  >
+                    🥁 Percussion → canal 10 (kit)
+                  </div>
+                ) : (
+                  <select
+                    value={t.channel}
+                    onChange={(e) => {
+                      const to = parseInt(e.target.value, 10);
+                      if (to !== t.channel) onTrackChannelChange?.(t.channel, to);
+                    }}
+                    disabled={!onTrackChannelChange}
+                    className="w-full bg-gray-900 text-[10px] rounded border border-gray-700 outline-none px-1 py-0.5 text-gray-400 disabled:opacity-50"
+                    title="Canal MIDI de la piste (0-15) — les canaux déjà occupés sont indisponibles"
+                  >
+                    {ALL_MIDI_CHANNELS.map(c => (
+                      <option
+                        key={c}
+                        value={c}
+                        disabled={c !== t.channel && isChannelTaken(tracks, c, t.channel)}
+                      >
+                        {channelLabel(c)}{c !== t.channel && isChannelTaken(tracks, c, t.channel) ? ' — occupé' : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {(t.channel === 9 || !!t.drums) && (
                   <>
                     <button
@@ -2929,34 +3005,54 @@ const REC_COUNTDOWN_BEATS = 4;
                 </select>
                 )}
               </div>
+              )}
+
+              {/* Forme RÉDUITE (par défaut) : nom + bouton « … » + volume */}
+              {!mixerWideOf(`midi-${t.channel}`) && (
+                <div className="px-1 pt-1.5 pb-1 border-b border-gray-800/80 flex flex-col items-center gap-1 bg-black/20">
+                  <span
+                    className="text-[9px] font-bold truncate max-w-full leading-tight"
+                    style={{ color: trackColor(t.channel) }}
+                    title={t.label}
+                  >
+                    {t.label}
+                  </span>
+                  <button
+                    onClick={() => toggleMixerWide(`midi-${t.channel}`)}
+                    className="text-[11px] leading-none px-1.5 py-0.5 rounded bg-gray-700/70 text-gray-200 hover:bg-gray-600"
+                    title="Afficher la piste en grand (instrument, kit, canal MIDI, FX, mute, solo, duplication…)"
+                    aria-label="Élargir la piste"
+                  >
+                    …
+                  </button>
+                </div>
+              )}
 
               {/* Fader-vumètre pleine hauteur, entouré des potards FX */}
               <div className="flex-1 min-h-0 flex items-stretch justify-center gap-1 py-2 bg-black/10">
+                {mixerWideOf(`midi-${t.channel}`) && (
                 <div className="flex flex-col items-center justify-center gap-1">
                   <Knob label="Rv" value={t.fx?.reverb ?? 0} onChange={(v) => onUpdateTrack(t.channel, { fx: { ...(t.fx ?? FX_ZERO), reverb: v } })} />
                   <Knob label="Ch" value={t.fx?.chorus ?? 0} onChange={(v) => onUpdateTrack(t.channel, { fx: { ...(t.fx ?? FX_ZERO), chorus: v } })} />
                 </div>
+                )}
                 <FaderVU
                   volume={t.volume}
                   level={levels[t.channel] ?? 0}
                   onVolume={(v) => onUpdateTrack(t.channel, { volume: v })}
                 />
+                {mixerWideOf(`midi-${t.channel}`) && (
                 <div className="flex flex-col items-center justify-center gap-1">
                   <Knob label="Dl" value={t.fx?.delay ?? 0} onChange={(v) => onUpdateTrack(t.channel, { fx: { ...(t.fx ?? FX_ZERO), delay: v } })} />
                   <Knob label="Dr" value={t.fx?.drive ?? 0} onChange={(v) => onUpdateTrack(t.channel, { fx: { ...(t.fx ?? FX_ZERO), drive: v } })} />
                 </div>
+                )}
               </div>
 
               {/* Bas : mute / supprimer */}
+              {mixerWideOf(`midi-${t.channel}`) && (
               <div className="px-2 pb-2 pt-1.5 border-t border-gray-800/80 bg-black/20 flex flex-col gap-1.5">
                 <div className="flex items-center justify-center gap-1">
-                  <button
-                    onClick={() => toggleExpanded(t.channel)}
-                    className={`text-[10px] px-2 py-0.5 rounded font-bold ${expandedCh === t.channel ? 'bg-yellow-900/40 text-yellow-300' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}
-                    title={expandedCh === t.channel ? 'Réduire la piste (fermer le Piano Roll intégré)' : 'Ouvrir le Piano Roll intégré de cette piste'}
-                  >
-                    🎹 Roll
-                  </button>
                   <button
                     onClick={() => onUpdateTrack(t.channel, { mute: !t.mute })}
                     className={`text-[10px] px-2 py-0.5 rounded font-bold ${t.mute ? 'bg-red-900/40 text-red-400' : 'bg-gray-700 text-gray-400'}`}
@@ -2989,6 +3085,7 @@ const REC_COUNTDOWN_BEATS = 4;
                   </button>
                 </div>
               </div>
+              )}
             </div>
           ))}
           {/* Pistes AUDIO — colonnes du mixeur (fader, mute, suppression) */}
@@ -3000,27 +3097,64 @@ const REC_COUNTDOWN_BEATS = 4;
             return (
               <div
                 key={t.id}
-                className={`shrink-0 w-40 h-[320px] rounded-xl border flex flex-col overflow-hidden ${effectiveMute(t, soloOn) ? 'border-gray-800 bg-gray-900/40 opacity-60' : 'border-cyan-900/60 bg-gradient-to-b from-gray-800/70 to-gray-900/80'}`}
+                className={`shrink-0 ${mixerWideOf(`audio-${t.id}`) ? 'w-40' : 'w-[72px]'} h-[320px] rounded-xl border flex flex-col overflow-hidden ${effectiveMute(t, soloOn) ? 'border-gray-800 bg-gray-900/40 opacity-60' : 'border-cyan-900/60 bg-gradient-to-b from-gray-800/70 to-gray-900/80'}`}
               >
                 {/* En-tête : nom + résumé */}
+                {mixerWideOf(`audio-${t.id}`) && (
                 <div className="px-2 pt-2 pb-1.5 border-b border-gray-800/80 flex flex-col gap-1 bg-black/20">
-                  <input
-                    value={t.name}
-                    onChange={(e) => onUpdateAudioTrack(t.id, { name: e.target.value })}
-                    className="w-full bg-transparent text-center text-xs font-bold outline-none border-b border-transparent focus:border-gray-500 truncate"
-                    style={{ color: t.mute ? '#375061' : '#26d3ff' }}
-                    title="Renommer la piste audio"
-                    spellCheck={false}
-                  />
+                  <div className="flex items-center gap-1">
+                    <span className="shrink-0 w-[18px]" aria-hidden="true" />
+                    <input
+                      value={t.name}
+                      onChange={(e) => onUpdateAudioTrack(t.id, { name: e.target.value })}
+                      className="flex-1 min-w-0 bg-transparent text-center text-xs font-bold outline-none border-b border-transparent focus:border-gray-500 truncate"
+                      style={{ color: t.mute ? '#375061' : '#26d3ff' }}
+                      title="Renommer la piste audio"
+                      spellCheck={false}
+                    />
+                    {/* BOUTON « … » : replie la piste audio (nom + volume) */}
+                    <button
+                      onClick={() => toggleMixerWide(`audio-${t.id}`)}
+                      className="shrink-0 w-[18px] h-[18px] flex items-center justify-center text-[11px] leading-none rounded bg-gray-700/70 text-gray-200 hover:bg-gray-600"
+                      title="Replier la piste audio (forme condensée : nom + volume)"
+                      aria-label="Réduire la piste"
+                    >
+                      …
+                    </button>
+                  </div>
                   <span className="text-center text-[9px] text-gray-500">
                     {clips.length > 0
                       ? `🎙️ ${clips.length} prise${clips.length > 1 ? 's' : ''} · ${totalSec.toFixed(1)} s${clips.some(c => !c.file) ? ' ⚠️' : ''}`
                       : clips.some(c => c.file && !c.buffer) ? '🎙️ chargement…' : '🎙️ vierge — ● REC'}
                   </span>
                 </div>
+                )}
+
+                {/* Forme RÉDUITE (par défaut) : nom + bouton « … » + volume */}
+                {!mixerWideOf(`audio-${t.id}`) && (
+                  <div className="px-1 pt-1.5 pb-1 border-b border-cyan-950/60 flex flex-col items-center gap-1 bg-black/20">
+                    <span
+                      className="text-[9px] font-bold truncate max-w-full leading-tight"
+                      style={{ color: t.mute ? '#375061' : '#26d3ff' }}
+                      title={t.name}
+                    >
+                      {t.name}
+                    </span>
+                    <button
+                      onClick={() => toggleMixerWide(`audio-${t.id}`)}
+                      className="text-[11px] leading-none px-1.5 py-0.5 rounded bg-gray-700/70 text-gray-200 hover:bg-gray-600"
+                      title="Afficher la piste audio en grand (pan, compresseur, mute, solo, suppression…)"
+                      aria-label="Élargir la piste audio"
+                    >
+                      …
+                    </button>
+                  </div>
+                )}
+
                 {/* Fader (volume 0-100) + panoramique + compresseur/limiteur */}
                 <div className="flex-1 min-h-0 flex items-center justify-center gap-1 py-2 bg-black/10">
-                  {/* Pan potentiomètre — TOUJOURS visible (−100 L … C … R +100) */}
+                  {/* Pan potentiomètre — visible en forme ÉLARGIE */}
+                  {mixerWideOf(`audio-${t.id}`) && (
                   <div className="flex flex-col items-center gap-0.5 shrink-0">
                     <Knob
                       label="Pan"
@@ -3029,7 +3163,8 @@ const REC_COUNTDOWN_BEATS = 4;
                       fmt={(v) => (v === 50 ? 'C' : v > 50 ? `R${v - 50}` : `L${50 - v}`)}
                     />
                   </div>
-                  {t.compressor?.enabled && (
+                  )}
+                  {mixerWideOf(`audio-${t.id}`) && t.compressor?.enabled && (
                     <div className="flex flex-col items-center gap-0.5 shrink-0">
                       <Knob
                         label="Seuil"
@@ -3049,7 +3184,7 @@ const REC_COUNTDOWN_BEATS = 4;
                     level={isRec ? (audioRecLevel || 0) / 100 : (audioLevels[t.id] ?? 0)}
                     onVolume={(v) => onUpdateAudioTrack(t.id, { volume: Math.max(0, Math.min(100, Math.round(v * 100 / 127))) })}
                   />
-                  {t.compressor?.enabled && (
+                  {mixerWideOf(`audio-${t.id}`) && t.compressor?.enabled && (
                     <div className="flex flex-col items-center gap-0.5 shrink-0">
                       <Knob
                         label="Ratio"
@@ -3066,6 +3201,7 @@ const REC_COUNTDOWN_BEATS = 4;
                   )}
                 </div>
                 {/* Bas : mute / supprimer */}
+                {mixerWideOf(`audio-${t.id}`) && (
                 <div className="px-2 pb-2 pt-1.5 border-t border-gray-800/80 bg-black/20 flex flex-col gap-1.5">
                   <div className="flex items-center justify-center gap-1">
                     <button
@@ -3103,6 +3239,7 @@ const REC_COUNTDOWN_BEATS = 4;
                     </button>
                   </div>
                 </div>
+                )}
               </div>
             );
           })}

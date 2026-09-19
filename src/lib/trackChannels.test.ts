@@ -3,13 +3,15 @@
  * Couvre la feature « Pistes dynamiques » (ajout instrument/drums).
  */
 import { describe, expect, it } from 'vitest';
-import { AVAILABLE_CHANNELS, duplicateTrackConfig, nextChannel } from './trackChannels';
+import { AVAILABLE_CHANNELS, MELODIC_CHANNELS, duplicateTrackConfig, isPercussion, nextChannel } from './trackChannels';
 import type { TrackConfig } from './audioEngine';
 
 describe('nextChannel', () => {
-  it('premier canal libre pour un instrument', () => {
-    expect(nextChannel([], 'inst')).toBe(1);
+  it('instrument mélodique : premier canal libre, JAMAIS le canal 1 (réservé Percus)', () => {
+    expect(nextChannel([], 'inst')).toBe(5);
+    expect(nextChannel([5, 6], 'inst')).toBe(7);
     expect(nextChannel([1, 5, 6], 'inst')).toBe(7);
+    expect(MELODIC_CHANNELS).not.toContain(1);
   });
 
   it('drums : canal 9 prioritaire s’il est libre', () => {
@@ -23,9 +25,18 @@ describe('nextChannel', () => {
   });
 
   it('tous les canaux utilisés → undefined (message « tous les canaux »)', () => {
-    const all = [...AVAILABLE_CHANNELS];
-    expect(nextChannel(all, 'inst')).toBeUndefined();
+    expect(nextChannel([...MELODIC_CHANNELS], 'inst')).toBeUndefined();
     expect(nextChannel([9, ...AVAILABLE_CHANNELS], 'drums')).toBeUndefined();
+  });
+
+  it('le canal 1 reste offert à une piste de PERCUSSION (porteur de la Percus)', () => {
+    expect(nextChannel([9], 'drums')).toBe(1);
+  });
+
+  it('isPercussion : canal 9 ou indicateur drums', () => {
+    expect(isPercussion({ channel: 9 })).toBe(true);
+    expect(isPercussion({ channel: 1, drums: true })).toBe(true);
+    expect(isPercussion({ channel: 5 })).toBe(false);
   });
 
   it('les canaux 0/2/3/4 (pistes par défaut) ne bloquent pas le canal 9 drums', () => {
@@ -43,9 +54,9 @@ describe('duplicateTrackConfig', () => {
   it('copie la config sur un canal libre et suffixe le libellé', () => {
     const dup = duplicateTrackConfig([lead, drums], lead);
     expect(dup).not.toBeNull();
-    expect(dup!.channel).toBe(1);
+    expect(dup!.channel).toBe(5);
     expect(dup!.track).toMatchObject({
-      channel: 1, label: 'Lead (copie)', program: 16, volume: 114, mute: false,
+      channel: 5, label: 'Lead (copie)', program: 16, volume: 114, mute: false,
     });
   });
 
