@@ -84,6 +84,17 @@ leur `.test.tsx` (jsdom).
    du comportement de la grille (parse, capsules, structure) doit prouver que
    **les balises et commentaires sont préservés**.
 7. **Ne jamais modifier un invariant musical sans validation d'Eric** (voir ci-dessous).
+8. **Aucun secret en clair dans le dépôt** (clé d'API, token, mot de passe) — même
+   dans un dépôt privé : un secret poussé est un secret publié. Le contrôle
+   `scripts/check-secrets.py` (branché sur le `pre-push`) scanne les fichiers **et
+   l'historique**. Leçon du 20/09/2026 : un audit « à l'œil » avait manqué une clé
+   d'API dans un script. Pour une fausse alerte, ajouter l'empreinte à
+   `.secrets-allowlist` **avec une raison écrite** (jamais en masse).
+9. **Ne jamais lire `pianoNotes` sans avoir attendu le pré-remplissage** : le contrat
+   de fraîcheur vit dans `src/lib/prefill.ts` (`prefillFreshnessKey` +
+   `ensurePrefillFresh`). Toute nouvelle voie qui envoie des notes au moteur doit
+   passer par lui — sinon on rejoue le BUG2 du 26/08 (« il faut actualiser la page »).
+   **Ajouter un réglage de génération ⇒ l'ajouter à `prefillFreshnessKey`.**
 
 ## Invariants musicaux (règles d'Eric — non négociables)
 
@@ -108,20 +119,23 @@ leur `.test.tsx` (jsdom).
 1. **`bash scripts/verify.sh`** → typage + tests + build. `--deploy-check` ajoute le
    contrôle « le hash servi sur :4000 est bien le build local ». **Rien ne se livre si
    ce script échoue.**
-2. ⚙️ **Hook installé** : `.git/hooks/pre-push` (via `scripts/install-hooks.sh`) refuse
-   tout push dont `scripts/verify.sh` échoue. Retrait : `rm .git/hooks/pre-push` ;
-   contournement assumé : `git push --no-verify`.
+2. ⚙️ **Hook installé** : `.git/hooks/pre-push` (via `scripts/install-hooks.sh`) :
+   ① refuse un push contenant un SECRET (`scripts/check-secrets.py`, fichiers + historique) ;
+   ② refuse un push dont `scripts/verify.sh` échoue — **renforcé automatiquement** de
+   `--deploy-check` quand le serveur répond sur :4000 (sinon contrôles locaux seulement).
+   ⚠️ Conséquence : pousser une modification du frontend suppose de l'avoir **déployée**.
+   Retrait : `rm .git/hooks/pre-push` ; contournement assumé : `git push --no-verify`.
 3. Déploiement vers :4000 :
    `npm run build` → `rm -rf <server-rs>/frontend_dist && cp -r dist <server-rs>/frontend_dist`
    → **recompiler** le binaire standalone (`cargo build --release --features standalone`
    avec `PATH="$HOME/.cargo/bin:$PATH"`) → redémarrer via `chordj stop` puis `chordj`.
-3. **Vérifier le hash réellement servi** :
+4. **Vérifier le hash réellement servi** :
    `curl -s localhost:4000/ | grep -oE 'assets/index-.*\.js'` doit correspondre au
    dernier build (si le hash est l'ancien : le binaire n'a pas été recompilé) — c'est
    exactement ce que fait `scripts/verify.sh --deploy-check`.
-4. Mettre à jour la doc **dans le même commit** : `README.md` (notes de version),
+5. Mettre à jour la doc **dans le même commit** : `README.md` (notes de version),
    `HelpModal` (doc intégrée), et `docs/features-map.*` si la carte des features change.
-5. Commit : `vX.Y.Z : <description courte en français>` — puis push sur `main`
+6. Commit : `vX.Y.Z : <description courte en français>` — puis push sur `main`
    uniquement après GO d'Eric.
 
 L'éval musicale (rubrique qualité) vit côté serveur :
@@ -133,6 +147,10 @@ l'utilisateur ENTEND (groove, voicings, pompe, appuis).
 - `README.md` — description fonctionnelle détaillée (vue par vue, notes de version).
 - `GUIDE.md` — guide d'utilisation (destiné à l'utilisateur, pas au dev).
 - `docs/features-map.html` — carte des fonctionnalités.
+- `scripts/check-secrets.py` — **garde-fou secrets** (fichiers suivis + historique `git`),
+  `--selftest` pour vérifier qu'il a des dents. Exceptions : `.secrets-allowlist`.
+- `src/lib/prefill.ts` — **contrat de fraîcheur du pré-remplissage** (clé + attente) :
+  c'est lui qui empêche de jouer des notes périmées. Tests : `src/lib/prefill.test.ts`.
 - README du backend — routes API et contrat des payloads (`/play`, `/render-notes`,
   `/render-wav`, `/export-midi`, `/grilles`, `/presets`, `/annotations`…).
 - Grilles de référence : `~/ChordZIC/grilles/` (`Reggae.json`, `Reggae_Cool.json`,

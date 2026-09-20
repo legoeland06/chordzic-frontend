@@ -23,6 +23,7 @@ import type { SampleLoopCfg } from '../lib/browserSynth';
 import { deriveRenderEngine } from '../lib/browserSynth';
 import { DEFAULT_SAMPLE_VOLUME } from '../lib/sampleLoop';
 import { REGGAE_DEFAULTS, clampReggaeVars, type ReggaeVarsVals } from '../lib/reggaeVars';
+import { prefillFreshnessKey, ensurePrefillFresh, type PrefillRefs } from '../lib/prefill';
 import ChordNowModal from './ChordNowModal';
 import { getMpeModule } from './mpe/registry';
 import ChordDetailModal from './ChordDetailModal';
@@ -1122,6 +1123,15 @@ export default function ChordApp() {
   /** Dernier pré-remplissage en vol : le Play l'attend pour ne jamais
    * jouer des notes seed périmées (« il faut actualiser la page »). */
   const prefillPromiseRef = useRef<Promise<void> | null>(null);
+  /** Clé du pré-remplissage EN VOL (une seule requête à la fois pour une clé). */
+  const prefillPendingKeyRef = useRef<string | null>(null);
+  /** État du contrat de fraîcheur (cf. lib/prefill.ts) : pré-remplissage
+   * relancé s'il est périmé, et TOUJOURS attendu avant de lire les notes. */
+  const prefillRefs = useRef<PrefillRefs>({
+    keyRef: prefillKeyRef,
+    promiseRef: prefillPromiseRef,
+    pendingKeyRef: prefillPendingKeyRef,
+  }).current;
   /** Valeur FRAÎCHE de pianoNotes pour le Play (après l'attente du
    * pré-remplissage, la closure du useCallback serait périmée). */
   const pianoNotesRef = useRef(pianoNotes);
@@ -1164,14 +1174,20 @@ export default function ChordApp() {
     setMarkers(prev => syncMarkers(prev, structureOfInput(), totalBeatsForMarkers));
   }, [structureSig, totalBeatsForMarkers, structureOfInput]);
 
+  /** Clé de fraîcheur pour `chordsFor` — UNE SEULE définition, partagée par
+   *  le pré-remplissage, l'effet et la lecture (cf. lib/prefill.ts). Ajouter
+   *  un réglage de génération sans l'ajouter ici casserait le contrat : un
+   *  test le vérifie (prefill.test.ts). */
+  const prefillKeyFor = useCallback((chordsFor: ChordData[]) => prefillFreshnessKey({
+    chords: chordsFor, tempo, walkingBass, drumPattern, groove, sig,
+    channelsKey, structure: structureOfInput(), reggae: reggaeVars, tonality,
+  }), [tempo, walkingBass, drumPattern, groove, sig, channelsKey, structureOfInput, reggaeVars, tonality]);
+
   /** Régénère les pistes seed pour `chordsFor` (une note par temps, idem
    * render-notes). Retourne tôt si la clé de fraîcheur est inchangée. */
   const prefillChords = useCallback(async (chordsFor: ChordData[]) => {
     const structure = structureOfInput();
-    const key = JSON.stringify({
-      chords: chordsFor, tempo, walkingBass, drumPattern,
-      groove, sig, channelsKey, structure, reggae: reggaeVars, ...(tonality ? { tonality } : {}),
-    });
+    const key = prefillKeyFor(chordsFor);
     if (key === prefillKeyRef.current) return;
     const engine = await getEngine();
     // L'engine doit connaître les paramètres de génération courants AVANT
@@ -1226,9 +1242,8 @@ export default function ChordApp() {
   // prêtes quand on passe en Navig ou qu'on lance une lecture.
   useEffect(() => {
     if (chords.length === 0) return;
-    const p = prefillChords(chords).catch(() => {});
-    prefillPromiseRef.current = p;
-  }, [chords, prefillChords]);
+    void ensurePrefillFresh(prefillKeyFor(chords), prefillRefs, () => prefillChords(chords));
+  }, [chords, prefillChords, prefillKeyFor, prefillRefs]);
 
   /** ▶ Jouer du modal détail : GÉNÈRE la capsule entière UNE SEULE FOIS
    *  (pas de boucle) — même algorithme que GraphChord (playChordLoop) : la
@@ -1334,17 +1349,13 @@ export default function ChordApp() {
     // ET à la lecture, sinon les annotations restent sans effet à l'écoute.
     const structure = structureOfInput();
     if (chordsToPlay.length > 0) {
-      const key = JSON.stringify({
-        chords: chordsToPlay, tempo, walkingBass, drumPattern,
-        groove, sig, channelsKey, structure, reggae: reggaeVars, ...(tonality ? { tonality } : {}),
-      });
-      if (key !== prefillKeyRef.current) {
-        const p = prefillChords(chordsToPlay).catch(() => {});
-        prefillPromiseRef.current = p;
-      }
-      if (prefillPromiseRef.current) {
-        try { await prefillPromiseRef.current; } catch {}
-      }
+      // Contrat de fraîcheur (lib/prefill.ts) : pré-remplissage relancé s'il
+      // est périmé, et TOUJOURS attendu — sinon la lecture joue les notes
+      // d'AVANT (« il faut actualiser la page », BUG2 du 26/08).
+      try {
+        await ensurePrefillFresh(prefillKeyFor(chordsToPlay), prefillRefs,
+                                 () => prefillChords(chordsToPlay));
+      } catch { /* jamais bloquant : on joue avec les notes disponibles */ }
     }
 
     // Convertir les pianoNotes (FRAÎCHES après l'attente du pré-remplissage)
@@ -1390,7 +1401,7 @@ export default function ChordApp() {
       setPlaying(false);
       setStatus(`❌ Erreur: ${e.message}`); setStatusColor('text-red-400');
     });
-  }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, locL, locR, prefillChords, channelsKey, groove, structureOfInput]);
+  }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, locL, locR, prefillChords, prefillKeyFor, prefillRefs, channelsKey, groove, structureOfInput]);
 
   const stop = () => {
     if (engineRef.current) engineRef.current.stop();
