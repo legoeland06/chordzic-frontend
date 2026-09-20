@@ -233,7 +233,11 @@ export const FACTORY_PRESETS: SessionPreset[] = [
     factory: true,
     pattern: 'reggae',
     groove: 'binaire',
-    walkingBass: true,
+    // ⚠️ Demande d'Eric (20/09/2026) : Reggae Cool = PAS de walking bass
+    // (le style tient sur la basse reggae « drop » ; le walking est une
+    // couleur jazz). La piste Percus, elle, fait partie du preset (canal 1,
+    // kit) — elle est générée automatiquement dans ce style.
+    walkingBass: false,
     sig: '4/4',
     use432Hz: false,
     volume: 127,

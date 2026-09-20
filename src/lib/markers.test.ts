@@ -15,6 +15,7 @@ import {
   markerAtBeat,
   markersFromDoc,
   markersToDoc,
+  markerTotalBeats,
   moveMarkerEdge,
   moveMarkerWhole,
   nextMarkerColor,
@@ -286,5 +287,39 @@ describe('sérialisation du document', () => {
     ]);
     expect(mixed).toHaveLength(1);
     expect(mixed[0].color).toMatch(/^#[0-9a-f]{6}$/); // couleur invalide → palette
+  });
+});
+
+describe('markerTotalBeats — la fin du morceau ne doit pas « dépasser » (bug du 20/09/2026)', () => {
+  it('REGRESSION : un dépassement d’HUMANISATION (< 1/16) est absorbé', () => {
+    // Mesuré en réel sur une grille de 8 mesures : les drums humanisées
+    // finissent à 32,0146 (au lieu de 32) → les repères s'étiraient à 33
+    // (Math.ceil) et « dépassaient d'un temps » après un Play + actualisation.
+    expect(markerTotalBeats(32, 32.0146)).toBe(32);
+    expect(markerTotalBeats(32, 32.0624)).toBe(32);
+    // Le cas exact du moteur : micro-timing max de la drums (1/48 de temps).
+    expect(markerTotalBeats(32, 32 + 1 / 48)).toBe(32);
+  });
+
+  it('un VRAI dépassement de contenu est conservé (arrondi au temps supérieur)', () => {
+    expect(markerTotalBeats(32, 32.5)).toBe(33);   // note posée après la mesure
+    expect(markerTotalBeats(32, 33)).toBe(33);
+    expect(markerTotalBeats(32.5, 32.5)).toBe(33); // grille avec des croches
+  });
+
+  it('minimum d’affichage et accords seuls', () => {
+    expect(markerTotalBeats(0, 0)).toBe(16);      // 4 mesures par défaut
+    expect(markerTotalBeats(32, 0)).toBe(32);     // 8 mesures sans aucune note
+    expect(markerTotalBeats(31.995, 0)).toBe(32); // accord très légèrement court
+  });
+
+  it('les repères de structure ne dépassent JAMAIS la fin du contenu', () => {
+    const structure = [
+      { beat: 0, tag: 'Intro' }, { beat: 16, tag: 'Couplet' },
+    ] as never;
+    const total = markerTotalBeats(32, 32.0146);
+    const markers = syncMarkers([], structure, total);
+    expect(markers.map(m => m.endBeat)).toEqual([16, 32]);
+    expect(Math.max(...markers.map(m => m.endBeat))).toBeLessThanOrEqual(32);
   });
 });

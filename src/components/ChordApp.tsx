@@ -67,12 +67,19 @@ import {
 import { moveRange, structuredInputFromChords } from '../lib/grilleInput';
 import { runBounds } from '../lib/chordCapsule';
 import { changeTrackChannel, nextChannel, duplicateTrackConfig } from '../lib/trackChannels';
+import {
+  PERCUS_CHANNEL,
+  REGGAE_PERCUS_PATCH,
+  REGGAE_TRACK_PATCHES,
+  shouldAddReggaePercus,
+} from '../lib/reggaeAutoConfig';
 import { beatsPerBarFromSig, mergeSeedNotes, ownedBars, sameNotes, touchedBars } from '../lib/seedBars';
 import { tracksToApi } from '../lib/backendRequests';
 import { anySolo } from '../lib/solo';
 import {
   markersFromDoc,
   markersToDoc,
+  markerTotalBeats,
   normalizeMarkers,
   syncMarkers,
   type MarkerDoc,
@@ -151,6 +158,11 @@ export default function ChordApp() {
   ];
 
   const [tracks, setLocalTracks] = useState<TrackConfig[]>(DEFAULT_TRACKS);
+  /** Vue FRAÎCHE des pistes pour les effets qui ne doivent PAS en dépendre
+   *  (sinon ils se relancent à chaque réglage et écrasent les choix de
+   *  l'utilisateur — ex. auto-config Reggae). */
+  const tracksRef = useRef(tracks);
+  tracksRef.current = tracks;
   /** Instruments du rendu par canal (SFZ/VST3) — vide = FluidSynth (GM).
    * Persisté en localStorage (préférence de session, comme le piano ✨). */
   const [renderInstruments, setRenderInstruments] = useState<
@@ -1146,20 +1158,23 @@ export default function ChordApp() {
   }, [input, tempo]);
 
   /** 🚩 Durée totale du morceau (beats) — MÊME règle que le DAW : somme des
-   *  durées des accords de la grille + fin des notes, minimum 4 mesures. */
+   *  durées des accords de la grille + fin des notes, minimum 4 mesures.
+   *  ⚠️ L'arrondi ABSORBE le dépassement d'humanisation (drums/RIFF qui finissent
+   *  une poussière après la dernière mesure) : sans ça, la piste REPÈRES
+   *  s'étirait d'un temps de trop dès qu'il y a des notes générées (bug du
+   *  20/09/2026, visible après un Play puis une actualisation). */
   const totalBeatsForMarkers = useMemo(() => {
-    let max = 16;
     let sum = 0;
     for (const tok of input.split(/\s+/)) {
       const { base, repeat } = parseRepeat(tok);
       const m = base.match(/^(\d+):/);
       if (m) sum += (4 / parseInt(m[1], 10)) * repeat;
     }
-    if (sum > 0) max = Math.max(max, sum);
+    let lastNoteEnd = 0;
     for (const list of Object.values(pianoNotes)) {
-      for (const n of list) max = Math.max(max, n.startTime + n.duration);
+      for (const n of list) lastNoteEnd = Math.max(lastNoteEnd, n.startTime + n.duration);
     }
-    return Math.ceil(max);
+    return markerTotalBeats(sum, lastNoteEnd);
   }, [input, pianoNotes]);
 
   /** 🚩 REPÈRES DE STRUCTURE : dès que la STRUCTURE du morceau change, les
@@ -2130,12 +2145,21 @@ export default function ChordApp() {
       return;
     }
     if (drumPattern === 'reggae') {
-      updateTrack(0, { program: 16, volume: 114 });  // Lead → Drawbar Organ
-      updateTrack(4, { program: 4, volume: 114 });   // Accent → Electric Piano 1
-      updateTrack(2, { program: 32, volume: 109 });  // Bass → Acoustic Bass
-      updateTrack(9, { volume: 127 });                // Drums → vol max
-      updateTrack(3, { program: 0, volume: 80, mute: false }); // Nappes → Acoustic Grand Piano (joue seulement sur accords courts)
+      // Configuration « couleur reggae » (patchs extraits dans
+      // lib/reggaeAutoConfig.ts pour être testables) : instruments, volumes,
+      // boucle — et LA PISTE PERCUS, créée si le projet n'en a pas
+      // (demande d'Eric 20/09/2026 : la percussion va de pair avec ce style).
+      for (const { channel, patch } of REGGAE_TRACK_PATCHES) {
+        updateTrack(channel, patch as Partial<TrackConfig>);
+      }
       setLoopOn(true);                                 // Loop activé
+      // updateTrack AJOUTE la piste si le canal est inconnu — mais seulement
+      // quand c'est sans risque (canal 1 libre ET aucune autre percussion).
+      // Lu par RÉFÉRENCE : l'effet ne doit pas dépendre de `tracks` (sinon il
+      // se relancerait à chaque réglage et écraserait les choix de l'utilisateur).
+      if (shouldAddReggaePercus(tracksRef.current)) {
+        updateTrack(PERCUS_CHANNEL, REGGAE_PERCUS_PATCH as Partial<TrackConfig>);
+      }
     }
     engineRef.current?.setPattern(drumPattern);
   }, [drumPattern]);

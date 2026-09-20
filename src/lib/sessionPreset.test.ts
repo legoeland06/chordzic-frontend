@@ -180,4 +180,28 @@ describe('FACTORY_PRESETS', () => {
       for (const t of p.tracks ?? []) expect(t.kit ?? null).toBeNull();
     }
   });
+
+  it('REGRESSION (20/09/2026) : Reggae Cool = walking OFF + piste PERCUS présente', () => {
+    const reggae = FACTORY_PRESETS.find(p => p.name === 'Reggae Cool')!;
+    // Demande d'Eric : le reggae tient sur la basse « drop », pas sur le walking.
+    expect(reggae.walkingBass).toBe(false);
+    // …et la percussion fait partie du preset (canal 1, kit drums, non muette).
+    const percus = (reggae.tracks ?? []).find(t => t.channel === 1);
+    expect(percus).toBeDefined();
+    expect(percus?.label).toBe('Percus');
+    expect(percus?.drums).toBe(true);
+    expect(percus?.mute).toBe(false);
+  });
+
+  it('Reggae Cool est appliqué SANS perdre la Percus sur un projet qui ne l’a pas', () => {
+    const projetSansPercus = [
+      { channel: 0, label: 'Lead', program: 51, volume: 60, mute: false, drums: false, solo: false, fx: {} },
+      { channel: 2, label: 'Bass', program: 33, volume: 70, mute: false, drums: false, solo: false, fx: {} },
+    ] as never;
+    const reggae = FACTORY_PRESETS.find(p => p.name === 'Reggae Cool')!;
+    const apres = mergePresetTracks(projetSansPercus, reggae.tracks ?? []);
+    const ajoutee = apres.find((t: { channel: number }) => t.channel === 1);
+    expect(ajoutee).toBeDefined();
+    expect((ajoutee as { drums?: boolean }).drums).toBe(true);
+  });
 });

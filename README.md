@@ -645,6 +645,26 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**
+
+  1. **Piste REPÈRES : plus de dépassement d'un temps.** Le dépassement était
+     *systématique* dès qu'il y avait des notes générées (donc après un ▶ Play), et il
+     survivait à l'actualisation (il était sauvegardé) : la fin du morceau était arrondie
+     au temps SUPÉRIEUR, et l'humanisation du moteur (micro-timing du riff ±0,05 temps,
+     drums ±1/48) fait finir une note une poussière après la dernière mesure — mesuré :
+     **32,0146** pour une grille de 8 mesures, que `Math.ceil` transformait en **33**.
+     `markerTotalBeats` (lib/markers.ts) absorbe désormais tout dépassement
+     < **1/16 de temps** (≈ 31 ms à 120 BPM) — large pour l'humanisation, étroit pour du
+     vrai contenu (une note posée au snap 1/4 n'est jamais absorbée). 4 tests, dont un
+     regression-test qui échoue sur l'ancien comportement.
+
+  2. **Preset de session « Reggae Cool » : walking bass À L'ARRÊT, piste Percus
+     garantie.** Le preset n'a plus de walking (le style tient sur la basse « drop ») ;
+     la piste **Percus** (canal 1, kit) en fait partie, et la **configuration reggae
+     automatique** la CRÉE si le projet n'en a pas — jamais si le canal 1 est occupé par
+     une piste mélodique (aucune conversion destructive) ni si une autre percussion
+     existe (pas de doublon). Décisions pures dans `lib/reggaeAutoConfig.ts` + 6 tests.
+
 - **v2.19.0 (19/09/2026)** — 🎛️ **CANAL MIDI PAR PISTE (mixeur)** (demande Eric) :
   sous le nom de chaque colonne du mixeur, un **sélecteur des 16 canaux MIDI**
   permet de changer le canal d'une piste. Le changement **déménage la piste

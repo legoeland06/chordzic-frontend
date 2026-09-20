@@ -37,6 +37,40 @@ export interface MarkerDoc {
 /** Longueur minimale d'un repère (beats) — jamais un intervalle vide. */
 export const MIN_MARKER_BEATS = 0.25;
 
+/**
+ * TOLÉRANCE de « dépassement » de fin de morceau (beats) — BUG du 20/09/2026.
+ *
+ * L'humanisation du moteur (micro-timing du riff ±0,05 temps, drums ±1/48)
+ * fait finir une note une POUSSIÈRE après la dernière mesure : mesuré en réel,
+ * une grille de 8 mesures (32 temps) produit des drums qui finissent à
+ * **32,0146** au lieu de 32. Ce n'est pas du contenu, c'est du jeu.
+ *
+ * Sans cette tolérance, `Math.ceil` transformait ce cheveu en **33** → la piste
+ * REPÈRES s'étirait d'un temps entier de trop (et le dépassement était
+ * « systématique » : dès qu'il y a des notes générées, il apparaît — donc
+ * après un Play, et il survit à l'actualisation puisqu'il est sauvegardé).
+ * 1/16 de temps ≈ 31 ms à 120 BPM : large pour l'humanisation, étroit pour du
+ * vrai contenu (une note posée au snap 1/4 ne sera jamais absorbée).
+ */
+export const MARKER_OVERHANG_TOL_BEATS = 1 / 16;
+
+/**
+ * Longueur du morceau (en beats, ENTIER) pour la piste REPÈRES.
+ *
+ * Prend le plus grand de : longueur des accords, fin de la dernière note,
+ * minimum d'affichage — puis arrondit À L'ENTIER le plus proche EN ABSORBANT
+ * le dépassement d'humanisation (< `MARKER_OVERHANG_TOL_BEATS`).
+ */
+export function markerTotalBeats(
+  chordBeats: number,
+  lastNoteEnd: number,
+  minBeats = 16,
+): number {
+  const total = Math.max(minBeats, chordBeats, lastNoteEnd);
+  const entier = Math.floor(total);
+  return total - entier < MARKER_OVERHANG_TOL_BEATS ? entier : Math.ceil(total);
+}
+
 /** Palette par TYPE de section (les mêmes familles que les rubriques du PDF,
  *  éclaircies pour un fond sombre). */
 export const MARKER_TAG_COLORS: Record<string, string> = {
