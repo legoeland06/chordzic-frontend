@@ -715,6 +715,11 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               jamais de double métronome). Son premier clic est calé à la <b className="text-white">milliseconde</b>{' '}
               sur la grille du morceau (le script attend une date absolue) : si la musique démarre en retard
               après le clic sur REC, le décompte reste pile dessus. Il s'arrête avec la prise.
+              <br />
+              Le rendu du morceau (FluidSynth, 1-3 s) est fait <b className="text-white">AVANT le décompte</b>
+              (« préparation… » sur la piste) : la musique démarre donc <b className="text-white">immédiatement</b>{' '}
+              après les 4 temps du métronome, au lieu d'attendre le rendu (c'était ce décalage qui
+              désalignait musique et métronome).
             </>} />
             <p className="text-xs text-gray-500">
               Le clic est joué par le moteur de rendu (WAV) — retiré du moteur live car les deux horloges audio

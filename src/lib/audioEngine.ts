@@ -368,6 +368,68 @@ export class AudioEngine {
   /**
    * Joue une grille complète d'accords, avec ou sans boucle.
    */
+  /** Options du rendu Navig (partagées par la LECTURE et la PRÉPARATION). */
+  private _navRenderOpts(
+    grille: GrilleData,
+    loop?: boolean,
+    customNotes?: RenderOptions['customNotes'],
+    customChannels?: number[],
+    loopInterval?: { start: number; end: number },
+    startAtBeats?: number,
+    renderer?: Renderer,
+  ): RenderOptions {
+    return {
+      tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, sig: this.sig,
+      master_vol: this.masterVol,
+      // 🥁 Kit perso assigné : les pistes de PERCUSSION sont jouées par le
+      // sampler NAVIGATEUR (voir kitPlayback.ts) → on les MUTE côté rendu
+      // pour éviter le doublon des drums GM. L'export, lui, garde le kit
+      // (mixé par le serveur).
+      tracks: this.tracks.map(t => ({
+        channel: t.channel, program: t.program, volume: t.volume,
+        mute: this.effMute(t) || (this.kitBrowserActive && this.browserKitChannels.has(t.channel)),
+        drums: t.drums ?? false,
+        effects: t.fx ?? FX_ZERO,
+      })),
+      // Structure (balises + annotations `**`) → transitions du générateur
+      // (fill, crash de section, break, shot…) appliquées à la lecture.
+      ...(grille.structure && grille.structure.length > 0 ? { structure: grille.structure } : {}),
+      customNotes,
+      customChannels,
+      ...(loopInterval ? { loopStart: loopInterval.start, loopEnd: loopInterval.end } : {}),
+      ...(startAtBeats && startAtBeats > 0 ? { startAtBeats } : {}),
+      ...(renderer ? { renderer } : {}),
+      // Instruments libres (SFZ/VST3) par canal — activés si au moins un
+      // instrument non-FluidSynth est choisi.
+      ...(this.renderEngine() ? { engine: this.renderEngine() } : {}),
+      ...(Object.keys(this.renderInstruments).length > 0 ? { instruments: this.renderInstruments } : {}),
+    };
+  }
+
+  /**
+   * PRÉPARE le rendu Navig SANS jouer (cache chaud) : le Play suivant, et
+   * surtout le play-along d'un ENREGISTREMENT, démarrent instantanément.
+   * C'est ce qui supprime le « lapse » entre le clic sur ● REC et la musique
+   * (le rendu FluidSynth dure 1-3 s : on le fait AVANT le décompte).
+   * Sans interface audio navigateur (rendu serveur), il n'y a rien à chauffer.
+   */
+  async prepareNavig(
+    grille: GrilleData,
+    loop?: boolean,
+    customNotes?: RenderOptions['customNotes'],
+    customChannels?: number[],
+    loopInterval?: { start: number; end: number },
+    startAtBeats?: number,
+    renderer?: Renderer,
+  ): Promise<void> {
+    if (!hasPlayableContent(grille.chords.length, customNotes?.length ?? 0)) return;
+    if (!this._browserAudio) return;
+    await this.browserSynth.prepareGrille(
+      grille, this.tempo, loop,
+      this._navRenderOpts(grille, loop, customNotes, customChannels, loopInterval, startAtBeats, renderer),
+    );
+  }
+
   async playGrille(grille: GrilleData, loop?: boolean, customNotes?: RenderOptions['customNotes'], customChannels?: number[], loopInterval?: { start: number; end: number }, startAtBeats?: number, renderer?: Renderer): Promise<void> {
     await this.stop();
     const gen = this.playGen;
@@ -377,32 +439,10 @@ export class AudioEngine {
     if (!hasPlayableContent(grille.chords.length, customNotes?.length ?? 0)) { this.playing = false; return; }
 
     if (this._browserAudio) {
-      await this.browserSynth.playGrille(grille, this.tempo, loop, {
-        tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, sig: this.sig,
-        master_vol: this.masterVol,
-        // 🥁 Kit perso assigné : les pistes de PERCUSSION sont jouées par le
-        // sampler NAVIGATEUR (voir kitPlayback.ts) → on les MUTE côté rendu
-        // pour éviter le doublon des drums GM. L'export, lui, garde le kit
-        // (mixé par le serveur).
-        tracks: this.tracks.map(t => ({
-          channel: t.channel, program: t.program, volume: t.volume,
-          mute: this.effMute(t) || (this.kitBrowserActive && this.browserKitChannels.has(t.channel)),
-            drums: t.drums ?? false,
-          effects: t.fx ?? FX_ZERO,
-        })),
-        // Structure (balises + annotations `**`) → transitions du générateur
-        // (fill, crash de section, break, shot…) appliquées à la lecture.
-        ...(grille.structure && grille.structure.length > 0 ? { structure: grille.structure } : {}),
-        customNotes,
-        customChannels,
-        ...(loopInterval ? { loopStart: loopInterval.start, loopEnd: loopInterval.end } : {}),
-        ...(startAtBeats && startAtBeats > 0 ? { startAtBeats } : {}),
-        ...(renderer ? { renderer } : {}),
-        // Instruments libres (SFZ/VST3) par canal — activés si au moins un
-        // instrument non-FluidSynth est choisi.
-        ...(this.renderEngine() ? { engine: this.renderEngine() } : {}),
-        ...(Object.keys(this.renderInstruments).length > 0 ? { instruments: this.renderInstruments } : {}),
-      });
+      await this.browserSynth.playGrille(
+        grille, this.tempo, loop,
+        this._navRenderOpts(grille, loop, customNotes, customChannels, loopInterval, startAtBeats, renderer),
+      );
     } else {
       const sequence = grille.chords.map(c => ({
         notes: chordToNoteNames(c), beats: 4.0 / c.time,

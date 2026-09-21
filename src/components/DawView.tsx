@@ -248,6 +248,10 @@ interface DawViewProps {
   onPlayMidiAll: (startAtBeats?: number, excludeChannel?: number, recAfterBeats?: number) => Promise<boolean>;
   onHelp: () => void;
   /** Menu 🎛 MPE : sélection d'un module de contrôleur MPE. */
+  /** PRÉPARATION du play-along (rendu en cache, SANS lecture) — appelée avant
+   * le décompte d'un REC audio : la musique démarre alors PILE après les
+   * 4 temps (le rendu FluidSynth de 1-3 s est fait AVANT le décompte). */
+  onPrepare?: () => Promise<void>;
   onSelectMpe: (moduleId: string) => void;
   /** Vrai si une modal MPE est ouverte (style du bouton). */
   mpeActive: boolean;
@@ -763,6 +767,7 @@ export default function DawView({
   markers, onMarkersChange,
   onInsertAnnotation, inputCaretRef,
   diatonicExt = false, onSetDiatonicExt,
+  onPrepare,
 }: DawViewProps) {
   // ── Transport local (Play/Pause/Stop/Begin + tête de lecture) ──
   type PlayState = 'idle' | 'playing' | 'paused';
@@ -2102,6 +2107,25 @@ export default function DawView({
     audioRecGenRef.current++;
     window.__audioDbg?.(`→ REC démarré (mode ${liveMode ? 'volée' : 'play-along'}, gen=${audioRecGenRef.current})`);
     setAudioRecState('countdown'); // transitoire : devient 'on' à l'ancre
+    // ── PRÉPARATION (mode play-along) : on CHAUFFE LE RENDU du morceau avant
+    // le décompte. Sans ça, le morceau ne démarrait qu'après le rendu (1-3 s
+    // APRÈS la fin du décompte) → musique et métronome désalignés.
+    if (!liveMode && onPrepare && contentSig !== renderSigRef.current) {
+      setAudioRecStarting(true); // indicateur « préparation… » de la piste
+      try {
+        await onPrepare();
+        // Cache chaud : le play-along démarrera instantanément (doPlay ne
+        // relancera pas de rendu — même signature de contenu).
+        renderSigRef.current = contentSig;
+        renderClickSigRef.current = getClickSig();
+        window.__audioDbg?.('préparation du play-along terminée (cache chaud)');
+      } catch (e) {
+        window.__audioDbg?.('⚠️ préparation du play-along : ' + String(e));
+      }
+      setAudioRecStarting(false);
+      // STOP demandé pendant la préparation → abandon propre.
+      if (audioRecStateRef.current === ('off' as 'off' | 'countdown' | 'on')) return;
+    }
     try {
       const Ctor = window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;

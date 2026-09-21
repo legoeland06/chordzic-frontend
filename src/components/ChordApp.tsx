@@ -1339,7 +1339,7 @@ export default function ChordApp() {
     engine?.stop();
   }, [getEngine]);
 
-  const play = useCallback(async (startAtBeats = 0, renderer?: Renderer) => {
+  const play = useCallback(async (startAtBeats = 0, renderer?: Renderer, prepareOnly = false) => {
     const engine = await getEngine();
     if (!engine) return;
     setNowModalClosed(false); // un nouveau départ réaffiche le modal d'accord
@@ -1399,8 +1399,10 @@ export default function ChordApp() {
     engine.setPattern(drumPattern); engine.setSig(sig);
     engine.onHighlight((idx) => setHighlighted(idx));
 
-    setPlaying(true);
-    setStatus('▶ Lecture...'); setStatusColor('text-green-400');
+    if (!prepareOnly) {
+      setPlaying(true);
+      setStatus('▶ Lecture...'); setStatusColor('text-green-400');
+    }
 
     // Canaux en mode PianoRoll (ouverts/édités) — les autres canaux
     // continuent de jouer en mode classique
@@ -1408,7 +1410,19 @@ export default function ChordApp() {
 
     const grille = { titre: 'Session', tempo, chords: chordsToPlay, structure };
     // En mode Navig (rendu WAV), le WAV sera disponible à l'extraction
-    if (browserAudio) setHasWav(true);
+    if (browserAudio && !prepareOnly) setHasWav(true);
+    if (prepareOnly) {
+      // PRÉPARATION SEULE : rendu mis en cache, AUCUN son, aucune tête de
+      // lecture (voir engine.prepareNavig) — le démarrage suivant est immédiat.
+      await engine.prepareNavig(
+        grille, loopOn,
+        customNotes.length > 0 ? customNotes : undefined,
+        customChannels.length > 0 ? customChannels : undefined,
+        locR > locL ? { start: locL, end: locR } : undefined,
+        startAtBeats, renderer,
+      );
+      return;
+    }
     engine.playGrille(grille, loopOn, customNotes.length > 0 ? customNotes : undefined, customChannels.length > 0 ? customChannels : undefined,
       locR > locL ? { start: locL, end: locR } : undefined, startAtBeats, renderer).then(() => {
       setPlaying(false); setHighlighted(-1);
@@ -1418,6 +1432,11 @@ export default function ChordApp() {
       setStatus(`❌ Erreur: ${e.message}`); setStatusColor('text-red-400');
     });
   }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, locL, locR, prefillChords, prefillKeyFor, prefillRefs, channelsKey, groove, structureOfInput]);
+
+  /** PRÉPARATION du play-along (rendu en cache, SANS lecture) : appelée avant
+   * le décompte d'un enregistrement audio pour que la musique démarre PILE
+   * après les 4 temps (le rendu FluidSynth de 1-3 s est fait AVANT). */
+  const preparePlayAlong = useCallback(() => play(0, undefined, true), [play]);
 
   const stop = () => {
     if (engineRef.current) engineRef.current.stop();
@@ -2374,6 +2393,7 @@ export default function ChordApp() {
             locR={locR}
             onLocatorsChange={handleLocatorsChange}
             onPlay={play}
+            onPrepare={preparePlayAlong}
             onExtractWav={handleExtractWav}
             onTempoChange={setTempo}
             onSetLoop={setLoopOn}

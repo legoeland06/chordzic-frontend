@@ -66,6 +66,9 @@ export interface RenderOptions {
   customChannels?: number[];
   /** Intégrer le clic (métronome) au WAV rendu — synchro parfaite. */
   click_in_render?: boolean;
+  /** RENDU SANS LECTURE : chauffe le cache (le Play/REC suivant démarre
+   *  instantanément — supprime le « lapse » de rendu avant l'enregistrement). */
+  prepareOnly?: boolean;
   /** Locator gauche (beats) — intervalle de boucle [L, R[ (repeat). */
   loopStart?: number;
   /** Locator droit (beats) — intervalle de boucle [L, R[ (repeat). */
@@ -698,12 +701,23 @@ export class BrowserSynth {
     await this._playSequence(sequence, tempo, loop || false, opts);
   }
 
+  /** CHAUFFE LE CACHE sans jouer : rendu + décodage du WAV gardés en mémoire.
+   *  Le démarrage suivant (Play, play-along d'un REC) est alors instantané —
+   *  c'est ce qui supprime le « lapse » de rendu avant un enregistrement. */
+  async prepareGrille(grille: GrilleData, tempo: number, loop?: boolean, opts?: RenderOptions): Promise<void> {
+    const sequence = grille.chords.map(c => ({
+      notes: chordToNoteNames(c), beats: 4.0 / c.time,
+    }));
+    await this._playSequence(sequence, tempo, loop || false, { ...(opts ?? { tempo }), prepareOnly: true });
+  }
+
   /** 1. Appelle /render-wav → 2. décode → 3. joue. */
   private async _playSequence(
     sequence: { notes: string[]; beats: number }[],
     tempo: number, doLoop: boolean, opts?: RenderOptions,
   ): Promise<void> {
     const body: Record<string, unknown> = { sequence, tempo, loop_enabled: doLoop };
+    if (opts?.prepareOnly) body.prepare_only = true;
     if (opts) {
       if (opts.pattern) body.pattern = opts.pattern;
       if (opts.groove) body.groove = opts.groove;
@@ -799,8 +813,11 @@ export class BrowserSynth {
    * main (canaux 1-2) + clic (canaux 3-4) sur l'appareil multicanal → une
    * seule horloge, synchro échantillon-parfaite entre les deux sorties. */
   private async _renderAndPlay(body: Record<string, unknown>, doLoop: boolean): Promise<void> {
+    // Préparation (prepare_only) : on ne joue JAMAIS ici (ni local ni serveur).
+    const prepare = body.prepare_only === true;
     // Mode séparé : le SERVEUR joue tout (double canaux).
     if (body.click_separate) {
+      if (prepare) { this._playing = false; return; }
       const resp = await fetch(`${backendUrl()}/navig-play`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -866,6 +883,12 @@ export class BrowserSynth {
     // Départ décalé (locator gauche) : jouer depuis cet offset (le buffer
     // reste complet — la boucle [L, R[ est appliquée par loopStart/End).
     // Grille EFFECTIVE (tempo MIDI µs arrondi) — la même que le serveur.
+    // Préparation : le buffer est en cache (et recadré pour la boucle), on
+    // s'arrête là — aucun son, aucune tête de lecture.
+    if (prepare) {
+      this._playing = false;
+      return;
+    }
     const startSec = (Number(body.start_at) || 0) * tempoMicrosPerBeat(Number(body.tempo) || 120) / 1e6;
     if (startSec > 0) {
       this.playBufferFrom(startSec, doLoop);
