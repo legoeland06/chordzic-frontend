@@ -58,6 +58,9 @@ import type { PianoNote } from '../lib/pianoRollTypes';
 import type { RecognizedChord } from '../lib/chordRecognition';
 import { pitchesToPianoNotes } from '../lib/pitchesToNotes';
 import { RecMidiEvent, countdownClicks, recEventsToNotes } from '../lib/recMidi';
+import {
+  METRO_COUNT_IN_BEATS, METRO_PREROLL_MS, epochPourDecompte, startMetroRec, stopMetroRec,
+} from '../lib/metroPrefs';
 import { tempoMicrosPerBeat } from '../lib/sampleLoop';
 import { anySolo, effectiveMute } from '../lib/solo';
 import { addMarkerAt, type MarkerDoc } from '../lib/markers';
@@ -1534,6 +1537,9 @@ export default function DawView({
   const audioRecGenRef = useRef(0);
   /** Mode de la session en cours : 'live' (volée) ou 'countdown' (play-along). */
   const audioRecModeRef = useRef<'live' | 'countdown'>('live');
+  /** Vrai si le métronome EXTERNE a été lancé par CETTE prise audio (il faut
+   * alors l'arrêter avec elle — un métronome lancé à la main n'est pas touché). */
+  const audioMetroRef = useRef(false);
   /** Piste audio CIBLE (celle dont le bouton ● REC a été pressé). */
   const [audioRecTarget, setAudioRecTarget] = useState<string | null>(null);
   const audioRecTargetRef = useRef<string | null>(null);
@@ -1935,6 +1941,12 @@ export default function DawView({
     setAudioRecState('off');
     setAudioRecTarget(null);
     audioRecTargetRef.current = null;
+    // Fin de prise : le métronome EXTERNE lancé pour elle s'arrête aussi
+    // (décompte + clic de la prise).
+    if (audioMetroRef.current) {
+      audioMetroRef.current = false;
+      void stopMetroRec();
+    }
     try {
       if (audioCountdownRef.current) { clearTimeout(audioCountdownRef.current); audioCountdownRef.current = null; }
       if (audioTimerRef.current) { clearInterval(audioTimerRef.current); audioTimerRef.current = null; }
@@ -2149,26 +2161,44 @@ export default function DawView({
       // (bug « le décompte ne fonctionne pas »). On l'attend explicitement.
       await ctx.resume().catch(() => {});
       if (liveMode) {
-        // À la volée : pas de précompte (déclenché au 1er chunk ci-dessus).
+        // À la volée : pas de précompte (déclenché au 1er chunk ci-dessus),
+        // mais le MÉTRONOME EXTERNE clique pendant toute la prise.
+        const t = epochPourDecompte(300);
+        if (await startMetroRec({ tempo, sig, targetEpochMs: t })) audioMetroRef.current = true;
         return;
       }
-      // À l'arrêt : décompte 4 clics, puis play-along au 1er temps de la
-      // mesure en cours (startAudioRecSession('countdown') à la fin).
-      const clicks = countdownClicks(tempo, 4);
-      clicks.forEach((ms, i) => {
-        const t = ctx.currentTime + ms / 1000;
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.frequency.value = i === 0 ? 1200 : 800;
-        g.gain.setValueAtTime(0.5, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-        osc.connect(g);
-        g.connect(ctx.destination);
-        osc.start(t);
-        osc.stop(t + 0.1);
-      });
-      const afterLast = clicks[clicks.length - 1] + tempoMicrosPerBeat(Math.max(40, tempo)) / 1000;
-      audioCountdownRef.current = setTimeout(() => { void startAudioRecSession('countdown'); }, afterLast);
+      // À l'arrêt : DÉCOMPTE par le MÉTRONOME EXTERNE (metro1.2.py), puis
+      // play-along au 1er temps de la mesure en cours. Le premier clic est
+      // demandé à une date ABSOLUE (pré-roll = temps de démarrage du script) :
+      // le script s'aligne dessus au ms près et continue de cliquer pendant
+      // toute la prise. Repli : clics Web Audio si le métronome ne démarre pas.
+      const beatMs = tempoMicrosPerBeat(Math.max(40, tempo)) / 1000;
+      const t0 = epochPourDecompte(METRO_PREROLL_MS);
+      const metroOk = await startMetroRec({ tempo, sig, targetEpochMs: t0 });
+      if (metroOk) {
+        audioMetroRef.current = true;
+        const echeance = t0 + METRO_COUNT_IN_BEATS * beatMs;
+        audioCountdownRef.current = setTimeout(
+          () => { void startAudioRecSession('countdown'); },
+          Math.max(0, echeance - Date.now()),
+        );
+      } else {
+        const clicks = countdownClicks(tempo, 4);
+        clicks.forEach((ms, i) => {
+          const t = ctx.currentTime + ms / 1000;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.frequency.value = i === 0 ? 1200 : 800;
+          g.gain.setValueAtTime(0.5, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.1);
+        });
+        const afterLast = clicks[clicks.length - 1] + tempoMicrosPerBeat(Math.max(40, tempo)) / 1000;
+        audioCountdownRef.current = setTimeout(() => { void startAudioRecSession('countdown'); }, afterLast);
+      }
     } catch (e) {
       if (audioStreamRef.current) {
         audioStreamRef.current.getTracks().forEach(t => t.stop());

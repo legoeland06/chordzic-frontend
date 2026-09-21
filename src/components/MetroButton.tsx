@@ -17,12 +17,14 @@
 import { Metronome, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { backendUrl } from '../lib/chordUtils';
+import { METRO_SINK_KEY, METRO_VISUAL_KEY, METRO_VOLUME_KEY } from '../lib/metroPrefs';
 
 const API_BASE = backendUrl();
-/** Préférences locales (mémorisées entre deux sessions). */
-const VISUAL_KEY = 'metro_visual';
-const SINK_KEY = 'metro_sink';
-const VOLUME_KEY = 'metro_volume';
+/** Préférences locales (mémorisées entre deux sessions) — partagées avec les
+ * décomptes d'enregistrement (voir lib/metroPrefs.ts). */
+const VISUAL_KEY = METRO_VISUAL_KEY;
+const SINK_KEY = METRO_SINK_KEY;
+const VOLUME_KEY = METRO_VOLUME_KEY;
 /** Période de surveillance quand le métronome tourne (ms). */
 const POLL_MS = 3000;
 

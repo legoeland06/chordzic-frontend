@@ -32,6 +32,7 @@ import { SessionPresetModal } from './SessionPresetModal';
 import { MidiExportModal } from './MidiExportModal';
 import { downloadBlob, exportMidi as exportMidiApi } from '../lib/midiExport';
 import { tonalityPayload } from '../lib/harmony';
+import { metroRecPayload } from '../lib/metroPrefs';
 import HelpModal from './HelpModal';
 import DawView from './DawView';
 import PostProdView from './PostProdView';
@@ -1957,6 +1958,10 @@ export default function ChordApp() {
       // active l'enregistrement après N beats — MÊME horloge que le
       // play-along (aucun décalage Web Audio vs MIDI).
       ...(recAfterBeats !== undefined ? { rec_after_beats: recAfterBeats } : {}),
+      // MÉTRONOME EXTERNE (metro1.2.py) : en REC, c'est LUI qui fait le
+      // décompte et le clic pendant la prise (le serveur démarre le script à
+      // l'instant exact du 1er temps puis coupe son propre clic).
+      ...(recAfterBeats !== undefined ? { metro_rec: metroRecPayload() } : {}),
       // Locators [L, R[ : le repeat boucle l'intervalle au lieu du morceau
       // complet (le backend ne les utilise que si loop_enabled).
       ...(locR > locL ? { loop_start: locL, loop_end: locR } : {}),

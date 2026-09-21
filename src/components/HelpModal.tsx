@@ -708,6 +708,13 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               les change pas à chaud) et <b className="text-white">mémorisés</b> pour la prochaine fois. C'est un
               programme audio <b className="text-white">indépendant</b> de l'application : aucun lien avec
               l'horloge du morceau — pour la piste de clic calée sur le rendu, voir les modes ci-dessus.
+              <br />
+              <b className="text-amber-300">Enregistrement</b> : le métronome est lancé <b className="text-white">tout seul</b>{' '}
+              dès qu'un ● REC démarre (piste MIDI ou audio, play-along) — il fait le <b className="text-white">décompte
+              de 4 temps</b> puis continue de cliquer pendant toute la prise (le clic interne est alors coupé,
+              jamais de double métronome). Son premier clic est calé à la <b className="text-white">milliseconde</b>{' '}
+              sur la grille du morceau (le script attend une date absolue) : si la musique démarre en retard
+              après le clic sur REC, le décompte reste pile dessus. Il s'arrête avec la prise.
             </>} />
             <p className="text-xs text-gray-500">
               Le clic est joué par le moteur de rendu (WAV) — retiré du moteur live car les deux horloges audio
