@@ -167,7 +167,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
     { id: 'push3', icon: '🥁', title: 'Push 3 — pads', keys: 'push ableton pads sample échantillon import wav mp3 ogg flac retrigger drum machine loop boucle couleur dégradé palette peinture peindre tempo bpm métronome quantifié synchronisé stop lecture navigateur serveur ffplay déclencher' },
     { id: 'controles', icon: '🎛️', title: 'Barre de contrôle', keys: 'analyser jouer stop effacer tempo extract wav pdf' },
     { id: 'pdf', icon: '📄', title: 'PDF de présentation', keys: 'pdf imprimer export document morceau titre tempo style type binaire ternaire structure notes lyrics' },
-    { id: 'clic', icon: '🥁', title: 'Clic & sortie dédiée', keys: 'clic métronome metronome sortie device casque hub usb latence accent synchro' },
+    { id: 'clic', icon: '🥁', title: 'Clic & sortie dédiée', keys: 'clic métronome metronome sortie device casque hub usb latence accent synchro externe standalone tempo script metro1.2 fenêtre visualiseur' },
     { id: 'pistes', icon: '🎚️', title: 'Pistes & réglages', keys: 'piste canal instrument mute volume 432hz navig loop walking pattern mesure reggae groove binaire ternaire percus clavier liaison midi disconnect' },
     { id: 'kitdrum', icon: '🥁', title: 'Kit de batterie perso', keys: 'kit batterie batterie-percu sampler échantillon sample import wav mp3 ogg flac m4a aiff mapping pad note midi grosse caisse caisse claire charley cymbale tom percussion gain pan accordage tune boucle one-shot choke groupe vélocité velocity departure start reverse début attaque waveform enveloppe navigator web audio lecteur diagnostic exporter bounce mixeur' },
     { id: 'pianoroll', icon: '🎹', title: 'Piano Roll', keys: 'note édition sélection créer déplacer redimensionner snap libre quantiser vélocité durée grouper zoom' },
@@ -692,6 +692,19 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               <b className="text-white">en retard</b>, diminuez (−). Lu <b className="text-white">en direct pendant la
               lecture</b> — mode « Sortie » ET lecture MIDI (🔌) — comme le volume : le clic se cale à
               l'oreille sans relancer.
+            </>} />
+            <Row k="🥁 Métronome (script)" v={<>
+              Le bouton <b className="text-amber-400">Métronome</b> (juste à côté du clic) lance le{' '}
+              <b className="text-white">métronome standalone d'Eric</b> —{' '}
+              <code className="text-gray-400">metro1.2.py</code>, via le wrapper{' '}
+              <code className="text-gray-400">tempo</code> (environnement virtuel + priorité temps réel
+              SCHED_FIFO) — sur le <b className="text-white">tempo et la signature DU MORCEAU</b>.
+              Re-cliquer l'arrête : le bouton s'allume en <b className="text-amber-400">ambre</b> pendant la
+              marche et l'état est relu du serveur (il s'éteint aussi si la fenêtre du script est fermée
+              ou le processus interrompu). La case <b className="text-white">fenêtre</b> ouvre le visualiseur
+              du script (compteur de mesures ; tempo et signature modifiables à la souris). C'est un
+              programme audio <b className="text-white">indépendant</b> de l'application : aucun lien avec
+              l'horloge du morceau — pour la piste de clic calée sur le rendu, voir les modes ci-dessus.
             </>} />
             <p className="text-xs text-gray-500">
               Le clic est joué par le moteur de rendu (WAV) — retiré du moteur live car les deux horloges audio

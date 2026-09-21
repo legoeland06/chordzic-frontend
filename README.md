@@ -244,6 +244,13 @@ liens en courbes de Bézier, zoom/pan interpolés).
   du dernier geste** et l'heure de la **💾 auto-sauvegarde** y sont affichés
   à droite : ces informations (ex-en-tête de page) restent visibles en
   permanence, même après un long scroll.
+- **🥁 Bouton Métronome** (rangée « clic & boucles ») : lance le **métronome standalone
+  d'Eric** (`metro1.2.py`, via le wrapper `tempo` — venv + priorité temps réel SCHED_FIFO)
+  sur le **tempo et la signature du morceau** (`POST /metro-start`) ; re-clic = arrêt
+  (`POST /metro-stop`). La case **fenêtre** ouvre le visualiseur du script (compteur de
+  mesures). L'état est relu du serveur (le bouton s'éteint seul si le script s'arrête) ;
+  c'est un programme audio **indépendant** de l'horloge du morceau — la piste de clic
+  calée sur le rendu, c'est le panneau « Clic ».
 
 ![Grille d'accords en vue 🎼 Live](screenshots/grille_accords_texte_vueLive.png)
 *Grille d'accords en saisie texte (vue 🎼 Live)*

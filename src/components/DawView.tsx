@@ -23,6 +23,7 @@ import { KitTrackPlayer, drumChannelsOf, kitNotesFromPianoRolls } from '../lib/k
 import { kitFileUrl, listKits, loadKit } from '../lib/drumKitApi';
 import type { DrumSample } from '../lib/drumKit';
 import ClickControl from './ClickControl';
+import MetroButton from './MetroButton';
 import LoopControl from './LoopControl';
 import PianoRoll from './PianoRoll';
 import PianoLivePanel from './PianoLivePanel';
@@ -2617,6 +2618,10 @@ const REC_COUNTDOWN_BEATS = 4;
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Piste de clic (métronome + sortie dédiée + rendu) */}
         <ClickControl />
+
+        {/* Métronome EXTERNE (script metro1.2.py d'Eric) — tempo + signature du
+            morceau, lancé/arrêté d'un clic (voir MetroButton). */}
+        <MetroButton tempo={tempo} sig={sig} />
 
         {/* Boucle sample (répétée pendant la lecture, offset en direct) */}
         <LoopControl tempo={tempo} sig={sig} cfg={sampleLoop} onChange={onSampleLoopChange} />
