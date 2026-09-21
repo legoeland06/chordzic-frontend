@@ -1,27 +1,34 @@
 /**
- * Bouton MÉTRONOME — lance le métronome standalone d'Eric (`metro1.2.py`,
- * via son wrapper `tempo` : venv + priorité temps réel SCHED_FIFO) sur le
- * TEMPO et la SIGNATURE du morceau, en un clic ; re-cliquer l'arrête.
+ * Bouton MÉTRONOME — lance le métronome standalone d'Eric (`metro1.2.py`) sur
+ * le TEMPO et la SIGNATURE du morceau, avec le VOLUME et la SORTIE AUDIO
+ * choisis ; re-cliquer l'arrête.
  *
- * Le script tourne côté SERVEUR (routes /metro-start|stop|state) : c'est un
- * programme audio INDÉPENDANT, sans synchro avec l'horloge du morceau — pour
- * la piste de clic du rendu (synchro parfaite), c'est le panneau
- * « Piste de clic » (ClickControl).
+ * Le script tourne côté SERVEUR (routes /metro-start|stop|state|devices) :
+ * c'est un programme audio INDÉPENDANT, sans synchro avec l'horloge du morceau
+ * — pour la piste de clic calée sur le rendu, c'est le panneau « Piste de clic »
+ * (ClickControl).
  *
- * Case « fenêtre » : ouvre le visualiseur du script (compteur de mesures) au
- * lancement. Préférence locale (localStorage), mémorisée.
+ * - Case « fenêtre » : visualiseur du script (compteur de mesures).
+ * - Sélecteur « sortie » : sinks PipeWire (piano, casque…) ou « défaut système ».
+ * - Champ numérique « volume » : 0-100 %.
+ * Ces trois réglages sont mémorisés (localStorage) et appliqués AU LANCEMENT
+ * (le script ne les change pas à chaud) → ils sont désactivés pendant la marche.
  */
 import { Metronome, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { backendUrl } from '../lib/chordUtils';
 
 const API_BASE = backendUrl();
-/** Préférence locale : ouvrir la fenêtre du script ? */
+/** Préférences locales (mémorisées entre deux sessions). */
 const VISUAL_KEY = 'metro_visual';
+const SINK_KEY = 'metro_sink';
+const VOLUME_KEY = 'metro_volume';
 /** Période de surveillance quand le métronome tourne (ms). */
 const POLL_MS = 3000;
 
 type Props = { tempo: number; sig: string };
+
+type Sink = { id: number; name: string; label: string };
 
 type MetroInfo = {
   running: boolean;
@@ -30,6 +37,23 @@ type MetroInfo = {
   sig?: string | null;
   visual?: boolean;
 };
+
+/** Lecture localStorage tolérante (mode test/node). */
+function prefs(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function setPref(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* stockage indisponible : la préférence ne vaut que pour la session */
+  }
+}
 
 /**
  * Tempo affiché dans l'info-bulle : « 120 » (entier) ou « 92.5 » — même
@@ -43,12 +67,12 @@ export default function MetroButton({ tempo, sig }: Props) {
   const [running, setRunning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [visual, setVisual] = useState(() => {
-    try {
-      return localStorage.getItem(VISUAL_KEY) !== 'no';
-    } catch {
-      return true;
-    }
+  const [sinks, setSinks] = useState<Sink[]>([]);
+  const [visual, setVisual] = useState(() => prefs(VISUAL_KEY) !== 'no');
+  const [sink, setSink] = useState(() => prefs(SINK_KEY) || '');
+  const [volume, setVolume] = useState(() => {
+    const v = parseInt(prefs(VOLUME_KEY) || '100', 10);
+    return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 100;
   });
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -64,6 +88,14 @@ export default function MetroButton({ tempo, sig }: Props) {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Sorties audio proposées (sinks PipeWire : piano, casque…).
+  useEffect(() => {
+    fetch(`${API_BASE}/metro-devices`)
+      .then((r) => r.json())
+      .then((d: { sinks?: Sink[] }) => setSinks(Array.isArray(d.sinks) ? d.sinks : []))
+      .catch(() => setSinks([]));
+  }, []);
 
   // Surveillance pendant la marche (le script peut mourir seul).
   useEffect(() => {
@@ -82,11 +114,16 @@ export default function MetroButton({ tempo, sig }: Props) {
 
   const toggleVisual = (v: boolean) => {
     setVisual(v);
-    try {
-      localStorage.setItem(VISUAL_KEY, v ? 'yes' : 'no');
-    } catch {
-      /* stockage indisponible : la préférence ne vaut que pour la session */
-    }
+    setPref(VISUAL_KEY, v ? 'yes' : 'no');
+  };
+  const changeSink = (v: string) => {
+    setSink(v);
+    setPref(SINK_KEY, v);
+  };
+  const changeVolume = (v: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(v)));
+    setVolume(clamped);
+    setPref(VOLUME_KEY, String(clamped));
   };
 
   const start = () => {
@@ -95,7 +132,7 @@ export default function MetroButton({ tempo, sig }: Props) {
     fetch(`${API_BASE}/metro-start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bpm: tempo, signature: sig, visual }),
+      body: JSON.stringify({ bpm: tempo, signature: sig, visual, sink, volume }),
     })
       .then(async (r) => {
         const d = (await r.json().catch(() => ({}))) as { error?: string };
@@ -122,10 +159,14 @@ export default function MetroButton({ tempo, sig }: Props) {
   const title = running
     ? `Arrêter le métronome (script metro1.2.py) — lancé à ${bpmLabel(tempo)} BPM, ${sig}`
     : `Lancer le métronome d'Eric (metro1.2.py) sur ce morceau :` +
-      ` ${bpmLabel(tempo)} BPM · ${sig}${visual ? ' · avec fenêtre' : ' · clic seul'}`;
+      ` ${bpmLabel(tempo)} BPM · ${sig} · volume ${volume}%` +
+      `${visual ? ' · avec fenêtre' : ' · clic seul'}`;
+
+  const ctl =
+    'bg-gray-800 text-gray-300 text-[10px] rounded-md px-1 py-1 border border-gray-700 disabled:opacity-50';
 
   return (
-    <div className="flex items-center gap-1.5 max-w-full px-1 py-1 rounded-lg border border-gray-800 bg-gray-900/60">
+    <div className="flex flex-wrap items-center gap-1.5 max-w-full px-1 py-1 rounded-lg border border-gray-800 bg-gray-900/60">
       <button
         type="button"
         onClick={() => (running ? stop() : start())}
@@ -146,6 +187,50 @@ export default function MetroButton({ tempo, sig }: Props) {
         )}
         Métronome
       </button>
+
+      {/* Sortie audio du clic (sinks PipeWire) */}
+      <select
+        value={sink}
+        onChange={(e) => changeSink(e.target.value)}
+        disabled={running}
+        aria-label="Sortie du métronome"
+        title={
+          running
+            ? 'Sortie appliquée au lancement — arrête le métronome pour la changer'
+            : 'Sortie audio du clic (piano, casque…) : « défaut » suit la sortie du système'
+        }
+        className={`${ctl} max-w-[130px]`}
+      >
+        <option value="">Sortie : défaut</option>
+        {sinks.map((s) => (
+          <option key={s.name} value={s.name}>
+            {s.label}
+          </option>
+        ))}
+      </select>
+
+      {/* Volume du clic (spinner) */}
+      <label
+        className="flex items-center gap-1 text-[10px] text-gray-400"
+        title={
+          running
+            ? 'Volume appliqué au lancement — arrête le métronome pour le changer'
+            : 'Volume du clic (0-100 %)'
+        }
+      >
+        <input
+          type="number"
+          min={0}
+          max={100}
+          step={5}
+          value={volume}
+          onChange={(e) => changeVolume(Number(e.target.value))}
+          disabled={running}
+          aria-label="Volume du métronome"
+          className={`${ctl} w-12`}
+        />
+        %
+      </label>
 
       <label
         className="flex items-center gap-1 text-[10px] text-gray-400 cursor-pointer"

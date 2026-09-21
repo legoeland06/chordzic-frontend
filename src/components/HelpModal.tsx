@@ -696,13 +696,16 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="🥁 Métronome (script)" v={<>
               Le bouton <b className="text-amber-400">Métronome</b> (juste à côté du clic) lance le{' '}
               <b className="text-white">métronome standalone d'Eric</b> —{' '}
-              <code className="text-gray-400">metro1.2.py</code>, via le wrapper{' '}
-              <code className="text-gray-400">tempo</code> (environnement virtuel + priorité temps réel
-              SCHED_FIFO) — sur le <b className="text-white">tempo et la signature DU MORCEAU</b>.
-              Re-cliquer l'arrête : le bouton s'allume en <b className="text-amber-400">ambre</b> pendant la
-              marche et l'état est relu du serveur (il s'éteint aussi si la fenêtre du script est fermée
-              ou le processus interrompu). La case <b className="text-white">fenêtre</b> ouvre le visualiseur
-              du script (compteur de mesures ; tempo et signature modifiables à la souris). C'est un
+              <code className="text-gray-400">metro1.2.py</code>, avec la <b className="text-white">priorité
+              temps réel</b> de son wrapper (venv + SCHED_FIFO) — sur le{' '}
+              <b className="text-white">tempo et la signature DU MORCEAU</b>, au <b className="text-white">volume</b>{' '}
+              choisi et sur la <b className="text-white">sortie audio</b> choisie (piano, casque… ou « défaut »
+              du système). Re-cliquer l'arrête : le bouton s'allume en <b className="text-amber-400">ambre</b>{' '}
+              pendant la marche et l'état est relu du serveur (il s'éteint aussi si la fenêtre du script est
+              fermée ou le processus interrompu). La case <b className="text-white">fenêtre</b> ouvre le
+              visualiseur du script (compteur de mesures ; tempo et signature modifiables à la souris).
+              Sortie, volume et fenêtre sont <b className="text-white">appliqués au lancement</b> (le script ne
+              les change pas à chaud) et <b className="text-white">mémorisés</b> pour la prochaine fois. C'est un
               programme audio <b className="text-white">indépendant</b> de l'application : aucun lien avec
               l'horloge du morceau — pour la piste de clic calée sur le rendu, voir les modes ci-dessus.
             </>} />

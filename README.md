@@ -245,12 +245,15 @@ liens en courbes de Bézier, zoom/pan interpolés).
   à droite : ces informations (ex-en-tête de page) restent visibles en
   permanence, même après un long scroll.
 - **🥁 Bouton Métronome** (rangée « clic & boucles ») : lance le **métronome standalone
-  d'Eric** (`metro1.2.py`, via le wrapper `tempo` — venv + priorité temps réel SCHED_FIFO)
-  sur le **tempo et la signature du morceau** (`POST /metro-start`) ; re-clic = arrêt
-  (`POST /metro-stop`). La case **fenêtre** ouvre le visualiseur du script (compteur de
-  mesures). L'état est relu du serveur (le bouton s'éteint seul si le script s'arrête) ;
-  c'est un programme audio **indépendant** de l'horloge du morceau — la piste de clic
-  calée sur le rendu, c'est le panneau « Clic ».
+  d'Eric** (`metro1.2.py`, avec la priorité temps réel de son wrapper — venv +
+  SCHED_FIFO) sur le **tempo et la signature du morceau** (`POST /metro-start`),
+  au **volume** choisi et sur la **sortie audio** choisie (sinks PipeWire : piano,
+  casque… ou « défaut » du système, via `GET /metro-devices`). Re-clic = arrêt
+  (`POST /metro-stop`). La case **fenêtre** ouvre le visualiseur du script.
+  Sortie/volume/fenêtre s'appliquent au lancement et sont mémorisés (localStorage).
+  L'état est relu du serveur (le bouton s'éteint seul si le script s'arrête) ;
+  c'est un programme audio **indépendant** de l'horloge du morceau — la piste de
+  clic calée sur le rendu, c'est le panneau « Clic ».
 
 ![Grille d'accords en vue 🎼 Live](screenshots/grille_accords_texte_vueLive.png)
 *Grille d'accords en saisie texte (vue 🎼 Live)*
