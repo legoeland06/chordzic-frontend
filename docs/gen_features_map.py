@@ -145,7 +145,7 @@ DOMAINS = [
             {"label": "6 patterns batterie + pompe", "note": "Rock/pop/funk… + pompe skank (contretemps 8e) + accent 2&4.",
              "files": [("src/lib/audioEngine.ts", "setPattern")],
              "server": [("src/patterns.rs", "patterns batterie")], "tests": []},
-            {"label": "432 Hz, volume, repeat [L, R[", "note": "Pitch bend 432 Hz, master volume, boucle [L, R[ (locators) avec buffer tronqué à R.",
+            {"label": "432 Hz, volume, repeat [L, R[", "note": "Accordage 432 Hz (RPN Channel Fine Tuning injecté au rendu FluidSynth — lecture et exports), master volume, boucle [L, R[ (locators) avec buffer tronqué à R.",
              "files": [("src/lib/audioEngine.ts", "set432Hz/setVolume"), ("src/components/LoopControl.tsx", "locators"), ("src/lib/browserSynth.ts", "_rebuildLoopBuffer")],
              "server": [("src/midi.rs", "boucle serveur start/end")], "tests": []},
             {"label": "Métronome + extraction + MP3", "note": "Clic paramétrable (sortie dédiée), extraction WAV, export de section [L,R[ en MP3 320 kbit/s.",

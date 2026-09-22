@@ -102,6 +102,9 @@ export class AudioEngine {
   private walking = false;
   /** 🎶 Option « extensions 9e/6e » (voicings d'accords enrichis). */
   private diatonicExt = false;
+  /** ⚖️ Accordage A=432 Hz : propagé à TOUS les rendus (WAV navigateur,
+   *  exports) — le serveur applique un RPN Channel Fine Tuning au rendu. */
+  private use432 = false;
   private tempo = 120;
   private sig = "4/4";
   private browserSynth = new BrowserSynth();
@@ -280,6 +283,7 @@ export class AudioEngine {
         })),
         pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(),
         walking: this.walking, diatonic_ext: this.diatonicExt,
+        use432: this.use432,
         sig: this.sig,
         ...extra,
       }),
@@ -297,7 +301,7 @@ export class AudioEngine {
   }
 
   setProgram(index: number)     { this.setTrack(0, { program: index }); }
-  set432Hz(enabled: boolean)    { this.sendConfig({ use432: enabled }); }
+  set432Hz(enabled: boolean)    { this.use432 = enabled; this.sendConfig(); }
   setVolume(vol: number)        { this.masterVol = vol; this.sendConfig({ master_vol: vol }); }
   /** Tonalité du morceau (assistant d'harmonie) — `null` = inconnue. */
   setTonality(t: { tonic: number; minor: boolean } | null) { this.tonality = t; }
@@ -348,7 +352,7 @@ export class AudioEngine {
           // bouclées [0, 16[ — le générateur-hôte varie sur 4 mesures.
           seq: Array.from({ length: 4 }, () => ({ notes: noteNames, beats: 4.0 })),
           tempo: this.tempo, sig: this.sig,
-          pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt,
+          pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432,
           loop_enabled: true,
           master_vol: this.masterVol,
           tracks: this.tracks.map(t => ({
@@ -379,7 +383,7 @@ export class AudioEngine {
     renderer?: Renderer,
   ): RenderOptions {
     return {
-      tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, sig: this.sig,
+      tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
       master_vol: this.masterVol,
       // 🥁 Kit perso assigné : les pistes de PERCUSSION sont jouées par le
       // sampler NAVIGATEUR (voir kitPlayback.ts) → on les MUTE côté rendu
@@ -453,7 +457,7 @@ export class AudioEngine {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sequence, tempo: this.tempo, sig: this.sig,
-            pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, loop_enabled: loop || false,
+            pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, loop_enabled: loop || false,
             // RÈGLE GLOBALE (Eric) : le repeat se réfère UNIQUEMENT aux
             // locators [L, R[ — sans eux, le serveur boucle le morceau complet.
             ...(loopInterval ? { loop_start: loopInterval.start, loop_end: loopInterval.end } : {}),
@@ -528,7 +532,7 @@ export class AudioEngine {
       notes: chordToNoteNames(c), beats: 4.0 / c.time,
     }));
     return this.browserSynth.getPianoNotes(sequence, this.tempo, {
-      tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, sig: this.sig,
+      tempo: this.tempo, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
       // Structure (balises + annotations) → le générateur place ses
       // transitions aux changements de section et aux annotations.
       structure: grille.structure,
@@ -559,7 +563,7 @@ export class AudioEngine {
     const customChannels = [0, 2, 3, 4, 9];
     await this.browserSynth.playPianoRollChannel(customNotes, customChannels, tempo, {
       tempo: this.tempo,
-      pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, sig: this.sig,
+      pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
       master_vol: this.masterVol,
       tracks: this.tracks.map(t => ({
         channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),

@@ -8,7 +8,7 @@
  * unique dans un useRef.
  */
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { Music } from 'lucide-react';
+import { Music, FilePlus2 } from 'lucide-react';
 
 import { parseChord, parseGrille, parseRepeat, ChordData, GrilleEvent } from '../types/chord';
 import { downloadGrillePdf } from '../lib/grillePdf';
@@ -1685,7 +1685,7 @@ export default function ChordApp() {
     return {
       sequence: chordsToExport.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time })),
       tempo, sig,
-      pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, groove,
+      pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, use432, groove,
       ...(structure.length > 0 ? { structure } : {}),
       reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       kits: kitsFromTracks(),
@@ -1885,7 +1885,7 @@ export default function ChordApp() {
     const body = {
       sequence: chordsToExport.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time })),
       tempo, sig,
-      pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, groove,
+      pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, use432, groove,
       ...(structure.length > 0 ? { structure } : {}),
       reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       kits: kitsFromTracks(),
@@ -1961,7 +1961,7 @@ export default function ChordApp() {
     const customChannels = customChannelsOf(pianoNotes);
     const structure = structureOfInput();
     const body: Record<string, unknown> = {
-      sequence, tempo, pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, sig, groove,
+      sequence, tempo, pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, use432, sig, groove,
       ...(structure.length > 0 ? { structure } : {}),
       reggae: reggaeVars, ...(tonality ? { tonality } : {}),
       loop_enabled: loopOn,
@@ -2022,7 +2022,7 @@ export default function ChordApp() {
       const customChannels = customChannelsOf(pianoNotes);
       const structure = structureOfInput();
       const body: Record<string, unknown> = {
-        sequence, tempo, pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, sig, groove,
+        sequence, tempo, pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, use432, sig, groove,
         ...(structure.length > 0 ? { structure } : {}),
         reggae: reggaeVars, ...(tonality ? { tonality } : {}),
         kits: kitsFromTracks(),
@@ -2349,6 +2349,15 @@ export default function ChordApp() {
                 💾 {new Date(lastAutosaveAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
               </span>
             )}
+            {/* Bouton « Nouveau projet » — placé dans la zone d'informations du
+                header, aux côtés du bouton d'aide (demande Eric 22/09). */}
+            <button
+              onClick={requestNewProject}
+              className="h-8 px-2.5 rounded-lg bg-gray-800 text-gray-300 border border-gray-700 hover:text-white hover:border-gray-500 transition-colors text-[11px] font-semibold shrink-0 flex items-center gap-1.5"
+              title="Nouveau projet — efface la grille, les pistes et les réglages pour repartir de zéro"
+            >
+              <FilePlus2 className="w-3.5 h-3.5" /> Nouveau
+            </button>
             {/* Bouton aide : documentation utilisateur intégrée */}
             <button
               onClick={() => setShowHelp(true)}
@@ -2402,7 +2411,6 @@ export default function ChordApp() {
             onPresets={handleOpenPresets}
             onExport={handleExport}
             onImport={() => fileInputRef.current?.click()}
-            onNewProject={requestNewProject}
             onAddTrack={() => setShowAddTrack(true)}
             sampleLoop={sampleLoop}
             onSampleLoopChange={updateSampleLoop}

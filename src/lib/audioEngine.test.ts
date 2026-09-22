@@ -407,4 +407,25 @@ describe('AudioEngine — SOLO (mute effectif des payloads de son)', () => {
     body = JSON.parse(String((fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play')) as [string, RequestInit])[1].body));
     expect(body.diatonic_ext).toBe(true);
   });
+
+  it('432 Hz : l’option d’accordage part dans TOUS les payloads de rendu', async () => {
+    fetchMock.mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const engine = new AudioEngine();
+    // Par défaut : accordage 440 Hz (option décochée).
+    await engine.playChordLoop(parseChord('Cm7'));
+    let body = JSON.parse(String((fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play')) as [string, RequestInit])[1].body));
+    expect(body.use432).toBe(false);
+
+    engine.set432Hz(true);
+    // Le POST /config (lecture live) reçoit aussi l’option.
+    const cfg = JSON.parse(String((fetchMock.mock.calls.find(([u]) => String(u).endsWith('/config')) as [string, RequestInit])[1].body));
+    expect(cfg.use432).toBe(true);
+
+    fetchMock.mockClear();
+    await engine.playChordLoop(parseChord('Cm7'));
+    body = JSON.parse(String((fetchMock.mock.calls.find(([u]) => String(u).endsWith('/play')) as [string, RequestInit])[1].body));
+    expect(body.use432).toBe(true);
+  });
 });

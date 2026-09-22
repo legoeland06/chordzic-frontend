@@ -52,6 +52,8 @@ export interface RenderOptions {
    *  COMMUTABLE : quand la tonalité est connue, les instruments d'accord
    *  ajoutent la 9e puis la 6e de la gamme. */
   diatonic_ext?: boolean;
+  /** ⚖️ Accordage A=432 Hz (RPN Channel Fine Tuning appliqué au rendu). */
+  use432?: boolean;
   sig?: string;
   tracks?: TrackCfg[];
   master_vol?: number;
@@ -726,6 +728,7 @@ export class BrowserSynth {
       if (opts.kits) body.kits = opts.kits;
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.diatonic_ext !== undefined) body.diatonic_ext = opts.diatonic_ext;
+      if (opts.use432 !== undefined) body.use432 = opts.use432;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
       if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;
@@ -782,6 +785,7 @@ export class BrowserSynth {
       if (opts.kits) body.kits = opts.kits;
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.diatonic_ext !== undefined) body.diatonic_ext = opts.diatonic_ext;
+      if (opts.use432 !== undefined) body.use432 = opts.use432;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
       if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;
@@ -914,6 +918,7 @@ export class BrowserSynth {
       if (opts.kits) body.kits = opts.kits;
       if (opts.walking !== undefined) body.walking = opts.walking;
       if (opts.diatonic_ext !== undefined) body.diatonic_ext = opts.diatonic_ext;
+      if (opts.use432 !== undefined) body.use432 = opts.use432;
       if (opts.sig) body.sig = opts.sig;
       if (opts.tracks) body.tracks = opts.tracks;
       if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;

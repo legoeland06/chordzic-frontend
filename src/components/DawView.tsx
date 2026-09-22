@@ -13,7 +13,7 @@
  *   pause, et se déplace au clic.
  */
 import React, { memo, useRef, useEffect, useMemo, useState, useCallback } from 'react';
-import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, FilePlus2, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors } from 'lucide-react';
+import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors } from 'lucide-react';
 import MidiLinkButton from './MidiLinkButton';
 import MpeMenu from './mpe/MpeMenu';
 import InstrumentPicker from './InstrumentPicker';
@@ -227,8 +227,6 @@ interface DawViewProps {
   onLoad: () => void;
   onExport: () => void;
   onImport: () => void;
-  /** Réinitialise le projet courant (Nouveau projet). */
-  onNewProject: () => void;
   /** Boucle sample (mode Navig) : config + mise à jour (appliquée en direct). */
   sampleLoop: SampleLoopCfg;
   onSampleLoopChange: (patch: Partial<SampleLoopCfg>) => void;
@@ -753,7 +751,7 @@ export default function DawView({
   onInputChange, inputCursorRef,
   onSetSig,
   onPlay, onExtractWav, onTempoChange, onSetLoop,
-  onSave, onLoad, onExport, onImport, onNewProject,
+  onSave, onLoad, onExport, onImport,
   sampleLoop, onSampleLoopChange,
   onAddTrack, onRemoveTrack, onDuplicateTrack, onUpdateTrack, onReorderTracks, onNotesChange, onPlayMidiAll, onHelp,
   onSelectMpe, mpeActive, onExportSection,
@@ -2822,7 +2820,6 @@ const REC_COUNTDOWN_BEATS = 4;
           🎼
         </button>
         <button onClick={onImport} title="Importer un fichier JSON" className={tBtn}><Download className="w-3.5 h-3.5" /></button>
-        <button onClick={onNewProject} title="Nouveau projet — repartir de zéro" className={tBtn}><FilePlus2 className="w-3.5 h-3.5" /></button>
 
         <div className="ml-auto flex items-center gap-1.5">
           <button
