@@ -13,7 +13,8 @@
  *   pause, et se déplace au clic.
  */
 import React, { memo, useRef, useEffect, useMemo, useState, useCallback } from 'react';
-import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors } from 'lucide-react';
+import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors, RotateCcw } from 'lucide-react';
+import { useLayoutPref, resetLayoutPrefs, LAYOUT_DEFAULTS } from '../lib/layoutPrefs';
 import MidiLinkButton from './MidiLinkButton';
 import MpeMenu from './mpe/MpeMenu';
 import InstrumentPicker from './InstrumentPicker';
@@ -793,11 +794,11 @@ export default function DawView({
     return next;
   });
   /** Panneau « Variabilité reggae » (mode Navig) déployé ? */
-  const [reggaeVarsOpen, setReggaeVarsOpen] = useState(false);
+  const [reggaeVarsOpen, setReggaeVarsOpen] = useLayoutPref('reggaeVarsOpen', LAYOUT_DEFAULTS.reggaeVarsOpen);
   /** Panneau « Accords (capsules) » (mode Navig) déployé ? */
-  const [chordGridOpen, setChordGridOpen] = useState(true);
+  const [chordGridOpen, setChordGridOpen] = useLayoutPref('chordGridOpen', LAYOUT_DEFAULTS.chordGridOpen);
   /** Panneau « Accords & structure » (champ texte, mode Navig) déployé ? */
-  const [chordInputOpen, setChordInputOpen] = useState(false);
+  const [chordInputOpen, setChordInputOpen] = useLayoutPref('chordInputOpen', LAYOUT_DEFAULTS.chordInputOpen);
   /** Panneau Annotations du champ d'édition — s'ouvre au clic dans le champ. */
   const [annotationsOpen, setAnnotationsOpen] = useState(false);
   /** Retour visuel du bouton « Réorganiser la structure ». */
@@ -826,8 +827,8 @@ export default function DawView({
   const expandedIndex = tracks.findIndex(t => t.channel === expandedCh);
   /** Panneau supérieur : rétractable, deux onglets — 🎹 Piano (défaut, à la
    * place de la table de mixage) ou 🎚 Mixer. */
-  const [panelOpen, setPanelOpen] = useState(true);
-  const [panelTab, setPanelTab] = useState<'live' | 'piano' | 'mixer'>('piano');
+  const [panelOpen, setPanelOpen] = useLayoutPref('panelOpen', LAYOUT_DEFAULTS.panelOpen);
+  const [panelTab, setPanelTab] = useLayoutPref<'live' | 'piano' | 'mixer'>('panelTab', LAYOUT_DEFAULTS.panelTab);
   /** Modal 🎛️ Instruments du rendu (SFZ/VST3 par piste). */
   const [showInstruments, setShowInstruments] = useState(false);
   const [showDrumKit, setShowDrumKit] = useState(false);
@@ -2872,6 +2873,20 @@ const REC_COUNTDOWN_BEATS = 4;
             title={panelOpen ? 'Rétracter le panneau' : 'Déployer le panneau'}
           >
             {panelOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
+          <button
+            onClick={() => {
+              resetLayoutPrefs();
+              setPanelOpen(LAYOUT_DEFAULTS.panelOpen);
+              setPanelTab(LAYOUT_DEFAULTS.panelTab);
+              setReggaeVarsOpen(LAYOUT_DEFAULTS.reggaeVarsOpen);
+              setChordGridOpen(LAYOUT_DEFAULTS.chordGridOpen);
+              setChordInputOpen(LAYOUT_DEFAULTS.chordInputOpen);
+            }}
+            className="p-1 rounded hover:bg-gray-800 text-gray-500 hover:text-gray-200 transition-colors"
+            title="Réinitialiser la disposition des panneaux (états ouverts/repliés) aux valeurs par défaut"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
           </button>
           <div className="flex gap-1">
             <button

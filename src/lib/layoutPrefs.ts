@@ -1,0 +1,96 @@
+/**
+ * layoutPrefs — préférences de DISPOSITION de l'interface, **persistées par
+ * appareil** (localStorage), sous une seule clé versionnée.
+ *
+ * Objectif (chantier CSS, 23/09/2026) : que la disposition survive à
+ * l'actualisation et s'adapte au zoom / à l'écran du laptop, au lieu d'être
+ * remise à zéro à chaque chargement. Prépare le socle des zones
+ * redimensionnables / réordonnables (react-resizable-panels + reorder maison).
+ *
+ * ⚠️ RÈGLE : on ne persiste QUE des préférences de disposition (états
+ * ouverts/repliés, onglet actif, ordre, tailles) — JAMAIS de données
+ * musicales (elles vivent dans le document de projet).
+ *
+ * Toutes les opérations sont sûres : si localStorage est indisponible (mode
+ * privé, quota, jsdom sans storage), on retombe silencieusement sur l'état en
+ * mémoire sans jamais lever d'exception.
+ */
+
+import { useCallback, useState } from 'react';
+
+const NS = 'chordzic_layout_v1';
+
+/** Lit l'objet complet des préférences (jamais d'exception). */
+export function readLayoutPrefs(): Record<string, unknown> {
+  try {
+    const raw = localStorage.getItem(NS);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Valeur d'une préférence, ou `fallback` si absente/illisible. */
+export function getLayoutPref<T>(key: string, fallback: T): T {
+  const all = readLayoutPrefs();
+  return Object.prototype.hasOwnProperty.call(all, key) ? (all[key] as T) : fallback;
+}
+
+/** Écrit une préférence (fusion avec l'existant). Renvoie `value`. */
+export function setLayoutPref<T>(key: string, value: T): T {
+  try {
+    const all = readLayoutPrefs();
+    all[key] = value;
+    localStorage.setItem(NS, JSON.stringify(all));
+  } catch {
+    /* stockage indisponible : on garde la valeur en mémoire côté React */
+  }
+  return value;
+}
+
+/** Efface TOUTES les préférences de disposition (bouton « Réinitialiser »). */
+export function resetLayoutPrefs(): void {
+  try {
+    localStorage.removeItem(NS);
+  } catch {
+    /* rien à faire */
+  }
+}
+
+/** Valeurs par défaut de la disposition (source unique pour le reset).
+ *  Typées explicitement : les booléens restent `boolean` (sinon `as const`
+ *  les figerait en littéraux et casserait `set(v => !v)`), `panelTab`
+ *  garde son union. */
+export const LAYOUT_DEFAULTS: {
+  panelOpen: boolean;
+  panelTab: 'live' | 'piano' | 'mixer';
+  reggaeVarsOpen: boolean;
+  chordGridOpen: boolean;
+  chordInputOpen: boolean;
+} = {
+  panelOpen: true,
+  panelTab: 'piano',
+  reggaeVarsOpen: false,
+  chordGridOpen: true,
+  chordInputOpen: false,
+};
+
+/**
+ * useState persisté dans les préférences de disposition.
+ * Même signature qu'un useState ; la valeur est relue au montage.
+ */
+export function useLayoutPref<T>(
+  key: string,
+  initial: T,
+): [T, (next: T | ((prev: T) => T)) => void] {
+  const [value, setValue] = useState<T>(() => getLayoutPref(key, initial));
+  const set = useCallback(
+    (next: T | ((prev: T) => T)) => {
+      setValue((prev) => setLayoutPref(key, typeof next === 'function' ? (next as (p: T) => T)(prev) : next));
+    },
+    [key],
+  );
+  return [value, set];
+}
