@@ -15,6 +15,7 @@
 import React, { memo, useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors, RotateCcw } from 'lucide-react';
 import { useLayoutPref, resetLayoutPrefs, LAYOUT_DEFAULTS } from '../lib/layoutPrefs';
+import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import MidiLinkButton from './MidiLinkButton';
 import MpeMenu from './mpe/MpeMenu';
 import InstrumentPicker from './InstrumentPicker';
@@ -2543,15 +2544,22 @@ const REC_COUNTDOWN_BEATS = 4;
   const tLcd = 'flex flex-col items-center justify-center px-2 py-0.5 bg-[#0a0c10] border border-[#1f2733] rounded-md min-w-[3.2rem] shrink-0';
   const tLcdLabel = 'text-[8px] uppercase tracking-widest text-[#5c6472] leading-none';
   const tLcdVal = 'font-mono text-[12px] text-[#d9b25f] leading-tight';
+  /** Séparateur de zones (react-resizable-panels) : barre fine glissable. */
+  const hSep = 'my-0.5 h-1.5 shrink-0 rounded bg-[#1f2733] hover:bg-[#2f6ba8] transition-colors cursor-row-resize';
 
   return (
-    <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3">
+    <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3 flex flex-col h-full min-h-0">
+      {/* ZONES REDIMENSIONNABLES (23/09) : transport / panneau de contrôle /
+          panneau supérieur / timeline, séparés par des poignées glissables ;
+          tailles mémorisées (autoSaveId). Chaque zone défile EN INTERNE. */}
+      <PanelGroup direction="vertical" autoSaveId="chordzic_core_v1" className="flex-1 min-h-0">
+      <Panel id="transport" defaultSize={12} minSize={5} collapsible className="min-h-0">
       {/* ── Barre de transport STICKY — rangée 1 seule : transport
           (play/stop/pause), lecture MIDI, LED, compteurs, locators L/R,
           tempo, retour Live. Reste visible en haut de l'écran au scroll ;
           les rangées 2-3 (clic, boucles, réglages, fichiers) défilent dans
           le panneau dédié ci-dessous (demande Eric 08/09). ── */}
-      <div className="sticky top-2 z-40 flex flex-col gap-1.5 mb-2 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg shadow-[0_10px_30px_rgba(0,0,0,0.55)]">
+      <div data-testid="zone-transport" className="h-full overflow-y-auto flex flex-col gap-1.5 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg">
         {/* Rangée 1 — transport & position */}
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Transport : begin / play / stop / pause */}
@@ -2663,10 +2671,13 @@ const REC_COUNTDOWN_BEATS = 4;
         </div>
       </div>
 
+      </Panel>
+      <PanelResizeHandle className={hSep} />
+      <Panel id="controle" defaultSize={22} minSize={8} collapsible className="min-h-0">
       {/* ── Panneau de contrôle (rangées 2-3) : clic & boucles, réglages
           musicaux, fichiers & vues — défile normalement sous la barre
           sticky de transport ── */}
-      <div className="flex flex-col gap-1.5 mb-3 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg">
+      <div className="h-full overflow-y-auto flex flex-col gap-1.5 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg">
         {/* Rangée 2 — clic & boucles */}
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Piste de clic (métronome + sortie dédiée + rendu) */}
@@ -2863,9 +2874,12 @@ const REC_COUNTDOWN_BEATS = 4;
         </div>
       </div>
 
+      </Panel>
+      <PanelResizeHandle className={hSep} />
+      <Panel id="superieur" defaultSize={22} minSize={6} collapsible className="min-h-0">
       {/* ── Panneau supérieur rétractable : 🎹 Piano (défaut, à la place de
           la table de mixage) ou 🎚 Mixer — deux onglets ── */}
-      <div className="mb-3 pb-3 border-b border-gray-800">
+      <div className="h-full overflow-y-auto pb-3">
         <div className="flex items-center gap-2 mb-2">
           <button
             onClick={() => setPanelOpen(v => !v)}
@@ -3335,8 +3349,11 @@ const REC_COUNTDOWN_BEATS = 4;
         className={expandedCh !== null ? 'border-b border-gray-800 bg-[#0e1016]' : 'hidden'}
       />
 
+      </Panel>
+      <PanelResizeHandle className={hSep} />
+      <Panel id="timeline" defaultSize={40} minSize={10} className="min-h-0">
       {/* ── Pistes horizontales (lanes) ── */}
-      <div>
+      <div className="h-full overflow-y-auto">
         <div className="text-[10px] text-gray-600 uppercase tracking-wider mb-1 flex items-center gap-2">
           <span>🎹 Pistes</span>
           <span className="text-gray-700 normal-case">— clic sur la piste : tête de lecture · clic sur le nom : Piano Roll intégré · chevron : hauteur · glisser le nom : réordonner</span>
@@ -3893,6 +3910,9 @@ const REC_COUNTDOWN_BEATS = 4;
           {audioRecError && <span className="text-red-400">{audioRecError}</span>}
         </div>
       )}
+      </Panel>
+      </PanelGroup>
+
       {/* ── Modal réglages : ports MIDI & Audio ── */}
       {showPorts && (
         <div

@@ -321,14 +321,16 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     expect(cols[1].className).toContain('opacity-60');
   });
 
-  it('statut + auto-sauvegarde FIGÉS dans la barre de transport sticky', async () => {    const ts = new Date('2026-09-18T01:23:00').getTime();
+  it('statut + auto-sauvegarde FIGÉS dans la zone de transport', async () => {
+    const ts = new Date('2026-09-18T01:23:00').getTime();
     const c = mount({ status: '✅ Session sauvegardée', statusColor: 'text-green-400', lastAutosaveAt: ts });
     await settle();
-    // Le statut et l'horodatage sont rendus dans la barre sticky (top-2 z-40).
-    const sticky = c.querySelector('.sticky');
-    expect(sticky).toBeTruthy();
-    expect(sticky!.textContent).toContain('Session sauvegardée');
-    expect(sticky!.textContent).toContain('01:23');
+    // Le statut et l'horodatage sont rendus dans la ZONE de transport, toujours
+    // visible (c'est un panneau de premier niveau depuis le 23/09).
+    const zone = c.querySelector('[data-testid="zone-transport"]');
+    expect(zone).toBeTruthy();
+    expect(zone!.textContent).toContain('Session sauvegardée');
+    expect(zone!.textContent).toContain('01:23');
   });
 
   it('le champ d’édition ouvre le panneau Annotations (catalogue serveur) et insère au clic', async () => {

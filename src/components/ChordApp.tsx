@@ -2320,13 +2320,15 @@ export default function ChordApp() {
   }, [input, projectName, tempo, sig, groove, drumPattern]);
 
   return (
-    <div className="min-h-screen bg-gray-950 flex items-start justify-center px-4 sm:px-6 py-4">
+    <div className="h-screen bg-gray-950 flex justify-center px-4 sm:px-6 py-4 overflow-hidden">
       {/* Pleine largeur (option A — 21:37) : l'app occupe tout l'écran,
-          les composants internes sont flex-wrap / pourcentages / fit scales */}
-      <div className="w-full mx-auto">
+          les composants internes sont flex-wrap / pourcentages / fit scales.
+          Coquille pleine hauteur (23/09) : les zones de travail se partagent
+          la hauteur de l'écran et défilent EN INTERNE (pas de scroll page). */}
+      <div className="w-full mx-auto flex flex-col h-full min-h-0">
 
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
+        <div className="flex items-center justify-between gap-3 mb-3 flex-wrap shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center">
               <Music className="w-5 h-5 text-white" />
@@ -2369,6 +2371,8 @@ export default function ChordApp() {
           </div>
         </div>
 
+        {/* Zone de travail : occupe le reste de la hauteur de l'écran */}
+        <div className="flex-1 min-h-0 flex flex-col">
         {/* Mode PostProd : édition audio multipiste (bounce du Navig) */}
         {postProdSession && showPostProd ? (
           <PostProdView
@@ -2478,6 +2482,7 @@ export default function ChordApp() {
             inputCaretRef={inputCaretRef}
           />
         )}
+        </div>
 
         {/* Modal « accord en cours » — affiché dans les DEUX modes (Live et
             Navig) : seul le bouton ✕ le masque, la lecture continue. */}
