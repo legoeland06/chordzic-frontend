@@ -166,6 +166,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
     { id: 'mpe', icon: '🎛', title: 'MPE — expression', keys: 'mpe bend pitch aftertouch pression timbre brillance cc74 lfo vibrato seaboard roli osmose enregistrement rec expression jouer sur le son' },
     { id: 'push3', icon: '🥁', title: 'Push 3 — pads', keys: 'push ableton pads sample échantillon import wav mp3 ogg flac retrigger drum machine loop boucle couleur dégradé palette peinture peindre tempo bpm métronome quantifié synchronisé stop lecture navigateur serveur ffplay déclencher' },
     { id: 'controles', icon: '🎛️', title: 'Barre de contrôle', keys: 'analyser jouer stop effacer tempo extract wav pdf' },
+    { id: 'disposition', icon: '🧱', title: 'Disposition (zones)', keys: 'disposition zone zones panneau panneaux redimensionner poignée poignée glisser taille hauteur mémorisée colonne pistes largeur pixels réordonner ordre transport bas flex extensible écran scroll défilement réinitialiser reset' },
     { id: 'pdf', icon: '📄', title: 'PDF de présentation', keys: 'pdf imprimer export document morceau titre tempo style type binaire ternaire structure notes lyrics' },
     { id: 'clic', icon: '🥁', title: 'Clic & sortie dédiée', keys: 'clic métronome metronome sortie device casque hub usb latence accent synchro externe standalone tempo script metro1.2 fenêtre visualiseur' },
     { id: 'pistes', icon: '🎚️', title: 'Pistes & réglages', keys: 'piste canal instrument mute volume 432hz navig loop walking pattern mesure reggae groove binaire ternaire percus clavier liaison midi disconnect' },
@@ -608,10 +609,10 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
           <Section id="controles" icon="🎛️" title="Barre de contrôle" onSpeak={speakSection} speaking={speakingId === 'controles'}>
             <p className="text-xs text-gray-400">
               La rangée de <b className="text-white">transport</b> (▶ ⏸ ■ ⏮, compteurs Mes./Temps/Durée, locators L/R,
-              tempo, signature) reste <b className="text-white">figée en haut de l'écran</b> quand vous défilez.
-              Le <b className="text-white">statut du dernier geste</b> et l'heure de la <b className="text-white">💾
-              auto-sauvegarde locale</b> — auparavant dans l'en-tête en haut de page — y sont désormais affichés à
-              droite : ils restent visibles en permanence.
+              tempo, signature) est une <b className="text-white">zone de premier niveau</b>, toujours visible en haut de
+              l'écran. Le <b className="text-white">statut du dernier geste</b> et l'heure de la <b className="text-white">💾
+              auto-sauvegarde locale</b> — auparavant dans l'en-tête en haut de page — y sont affichés à
+              droite : ils restent visibles en permanence. Voir la rubrique « Disposition ».
             </p>
             <Row k="▶ Jouer" v="Lance la lecture de la grille entière (désactivé si la grille est vide). L'analyse de la grille est automatique (0,6 s après la frappe) : plus de bouton « Analyser »." />
             <Row k="■ Stop" v="Arrête la lecture." />
@@ -621,6 +622,21 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="📤 / 📥" v="Exporte la grille en fichier JSON / importe un fichier JSON." />
             <Row k="📄 PDF" v="Génère le PDF de présentation du morceau (lyrics + accords + structure) — voir la rubrique PDF." />
             <Row k="Tempo" v="Slider 40–260 BPM + champ numérique éditable (rangée de réglages sous la barre de contrôle, à droite de la Mesure)." />
+          </Section>
+
+          {/* ── Disposition (zones) ── */}
+          <Section id="disposition" icon="🧱" title="Disposition (zones)" onSpeak={speakSection} speaking={speakingId === 'disposition'}>
+            <p>
+              L'écran est découpé en <b className="text-white">zones</b> : <b className="text-white">Transport</b>,
+              <b className="text-white"> Panneau de contrôle</b>, <b className="text-white">Panneau supérieur</b>
+              (🎼 Live · 🎹 Piano · 🎚 Mixer) et <b className="text-white">Pistes (timeline)</b>. On les redimensionne en
+              glissant les <b className="text-white">poignées</b> entre elles ; chaque zone défile en interne.
+            </p>
+            <Row k="Tailles" v={<>Les hauteurs sont <b className="text-white">mémorisées</b> (survivent à l'actualisation de la page).</>} />
+            <Row k="Colonne des pistes" v={<>La colonne des <b className="text-white">noms de pistes</b> (timeline) se règle avec la poignée <b className="text-white">verticale</b> ; sa largeur (168 px par défaut) est mémorisée <b className="text-white">en pixels</b> — elle ne change pas quand la fenêtre s'élargit.</>} />
+            <Row k="⠿ Réordonner" v={<><b className="text-white">Glissez</b> la poignée ⠿ du <b>bord gauche</b> d'une zone (elle apparaît au survol) et déposez-la sur une autre zone pour la déplacer — par ex. mettre le transport <b className="text-white">en bas</b>. Au <b className="text-white">clavier</b> : focus sur la poignée puis <b className="text-white">↑</b> / <b className="text-white">↓</b>. Le réordonnancement ne démonte rien : les zooms et les réglages des Piano Rolls sont conservés.</>} />
+            <Row k="Hauteur extensible" v={<>L'app occupe exactement la hauteur de l'écran ; si le <b className="text-white">projet</b> demande plus de place (beaucoup de pistes), elle <b className="text-white">grandit</b> et la page défile au lieu d'écraser les zones.</>} />
+            <Row k="↺ Réinitialiser" v={<>Le bouton <b className="text-white">↺</b> (panneau supérieur) remet la disposition par défaut : panneaux ouverts/repliés, ordre des zones, largeur de la colonne des pistes. <span className="text-gray-500">(Le plan de travail peut dépasser la hauteur de l'écran.)</span></>} />
           </Section>
 
           {/* ── PDF de présentation ── */}
