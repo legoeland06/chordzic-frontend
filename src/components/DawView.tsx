@@ -15,6 +15,7 @@
 import React, { memo, useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors, RotateCcw } from 'lucide-react';
 import { useLayoutPref, resetLayoutPrefs, resetPanelLayouts, LAYOUT_DEFAULTS, panelPctFromPx, hasSavedPanelLayout } from '../lib/layoutPrefs';
+import { clampLanePpb, minLanePpb } from '../lib/laneScale';
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels';
 import MidiLinkButton from './MidiLinkButton';
 import MpeMenu from './mpe/MpeMenu';
@@ -1009,8 +1010,7 @@ export default function DawView({
 
   /** Ppb minimum pour montrer TOUTE la piste (fit-to-width). Le panneau
    * de scroll ne contient que le CONTENU (labels séparés, fixes à gauche). */
-  const minPpbFor = (el: HTMLElement) =>
-    Math.max(0.25, el.clientWidth / Math.max(1, totalBeats));
+  const minPpbFor = (el: HTMLElement) => minLanePpb(el.clientWidth, totalBeats);
 
   useEffect(() => {
     const el = lanesScrollRef.current;
@@ -1031,8 +1031,7 @@ export default function DawView({
       const beat = ((xView + el.scrollLeft) * totalBeats) / contentW;
       // Zoom exponentiel nuancé : fin au geste doux, rapide au geste fort
       const factor = Math.exp(-e.deltaY * 0.0015);
-      const minPpb = minPpbFor(el);
-      const newPpb = Math.min(LANE_ZOOM_MAX, Math.max(minPpb, oldPpb * factor));
+      const newPpb = clampLanePpb(oldPpb * factor, el.clientWidth, totalBeats, LANE_ZOOM_MAX);
       if (Math.abs(newPpb - oldPpb) < 0.01) return;
       lanePpbRef.current = newPpb;
       setLanePpb(newPpb);
@@ -1049,7 +1048,10 @@ export default function DawView({
     return () => el.removeEventListener('wheel', handler);
   }, [totalBeats]);
 
-  // Re-clamp quand la durée change (grille chargée) ou à la redimension
+  // Re-clamp quand la durée change (grille chargée) OU quand la ZONE est
+  // redimensionnée : `lanesViewportW` est remesuré par le ResizeObserver du
+  // conteneur de scroll → poignée de panneau, fenêtre et zoom navigateur
+  // passent tous par là (phase 1c : fit-to-width recalculé au resize).
   useEffect(() => {
     const el = lanesScrollRef.current;
     if (!el) return;
@@ -1063,7 +1065,8 @@ export default function DawView({
     clamp();
     window.addEventListener('resize', clamp);
     return () => window.removeEventListener('resize', clamp);
-  }, [totalBeats]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [totalBeats, lanesViewportW]);
 
   /** Vrai quand le sampler navigateur a réellement chargé le kit (pads > 0).
    *  Entre dans la signature de rendu (voir contentSig). */
