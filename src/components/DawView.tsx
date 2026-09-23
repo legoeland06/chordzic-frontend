@@ -14,7 +14,7 @@
  */
 import React, { memo, useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors, RotateCcw } from 'lucide-react';
-import { useLayoutPref, resetLayoutPrefs, resetPanelLayouts, LAYOUT_DEFAULTS, panelPctFromPx, hasSavedPanelLayout } from '../lib/layoutPrefs';
+import { useLayoutPref, resetLayoutPrefs, resetPanelLayouts, LAYOUT_DEFAULTS, panelPctFromPx } from '../lib/layoutPrefs';
 import { clampLanePpb, minLanePpb } from '../lib/laneScale';
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels';
 import MidiLinkButton from './MidiLinkButton';
@@ -119,6 +119,21 @@ if (import.meta.env.DEV && typeof document !== 'undefined') audioDbgInit();
 const LANE_PPB = 24;
 /** Zoom horizontal des lanes : plage 0.25× – 8× (6 à 192 px/beat). */
 const LANE_ZOOM_MAX = LANE_PPB * 8;
+
+/** Métadonnées des ZONES du cœur (ordre personnalisable — phase 2).
+ *  Source unique des tailles par défaut / bornes / repliabilité. */
+const ZONE_META: Record<string, { label: string; defaultSize: number; minSize: number; collapsible: boolean }> = {
+  transport: { label: 'Transport', defaultSize: 12, minSize: 5, collapsible: true },
+  controle: { label: 'Panneau de contrôle', defaultSize: 22, minSize: 8, collapsible: true },
+  superieur: { label: 'Panneau supérieur (piano / mixer)', defaultSize: 22, minSize: 6, collapsible: true },
+  timeline: { label: 'Pistes (timeline)', defaultSize: 40, minSize: 10, collapsible: false },
+};
+/** Ordre par DÉFAUT des zones du cœur (haut → bas). */
+const ZONE_ORDER_DEFAULT = ['transport', 'controle', 'superieur', 'timeline'];
+/** Largeur par défaut (px) de la colonne des noms de pistes (timeline). */
+const TIMELINE_NAMES_PX = 168;
+const TIMELINE_NAMES_MIN_PX = 120;
+const TIMELINE_NAMES_MAX_PX = 460;
 /** Pixels par demi-ton quand une lane est agrandie. */
 const PITCH_PX = 6;
 /** Hauteur d'une lane fine (défaut). */
@@ -899,13 +914,14 @@ export default function DawView({
   }, []);
 
   // ── Split HORIZONTAL interne à la timeline (phase 1b) : colonne des NOMS de
-  // pistes (168 px par défaut) ⇄ zone des LANES. Poignée glissable, largeurs
-  // mémorisées (autoSaveId). react-resizable-panels n'accepte que des
-  // POURCENTAGES → on pré-convertit le défaut pixels depuis la largeur mesurée.
+  // pistes ⇄ zone des LANES. La largeur de la colonne est une préférence en
+  // PIXELS (168 px par défaut) : elle reste STABLE quand la fenêtre change de
+  // taille (un simple % dériverait : 23 % d'un écran large ≠ 168 px).
+  // react-resizable-panels n'accepte que des POURCENTAGES → on convertit dans
+  // les deux sens (application et retour du glisser-déposer).
   // ⚠️ Le ref d'un PanelGroup est un handle impératif, PAS un nœud DOM : on
   // mesure donc un conteneur dédié (timelineGroupRef).
-  const TIMELINE_SPLIT_ID = 'chordzic_timeline_v1';
-  const TIMELINE_NAMES_PX = 168;
+  const [timelineNamesPx, setTimelineNamesPx] = useLayoutPref<number>('timelineNamesPx', TIMELINE_NAMES_PX);
   const timelineGroupRef = useRef<HTMLDivElement>(null);
   const timelineSplitRef = useRef<ImperativePanelGroupHandle>(null);
   const [timelineGroupW, setTimelineGroupW] = useState(0);
@@ -918,14 +934,68 @@ export default function DawView({
     measure();
     return () => ro.disconnect();
   }, []);
-  // Applique le défaut en PIXELS tant que l'utilisateur n'a rien mémorisé.
+  /** Pct (0-100) de la colonne des noms pour la largeur mesurée. */
+  const namesPct = () => panelPctFromPx(timelineNamesPx, timelineGroupW, { minPx: TIMELINE_NAMES_MIN_PX, maxPx: TIMELINE_NAMES_MAX_PX });
+  // Applique la largeur en PIXELS — à chaque changement de préférence OU de
+  // largeur disponible (la colonne garde sa taille absolue).
   useEffect(() => {
     if (!timelineGroupW) return;
-    if (hasSavedPanelLayout(TIMELINE_SPLIT_ID)) return;
-    const pct = panelPctFromPx(TIMELINE_NAMES_PX, timelineGroupW, { minPx: 120, maxPx: 460 });
+    const pct = panelPctFromPx(timelineNamesPx, timelineGroupW, { minPx: TIMELINE_NAMES_MIN_PX, maxPx: TIMELINE_NAMES_MAX_PX });
     timelineSplitRef.current?.setLayout([pct, 100 - pct]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timelineGroupW]);
+  }, [timelineGroupW, timelineNamesPx]);
+  /** Retour du glisser : % → pixels (mémorisé ; tolérance anti-boucle). */
+  const handleTimelineLayout = useCallback((layout: number[]) => {
+    if (!timelineGroupW || !layout?.length) return;
+    const px = (layout[0] * timelineGroupW) / 100;
+    const clamped = Math.round(Math.min(TIMELINE_NAMES_MAX_PX, Math.max(TIMELINE_NAMES_MIN_PX, px)));
+    setTimelineNamesPx((prev) => (Math.abs(prev - clamped) < 3 ? prev : clamped));
+  }, [timelineGroupW, setTimelineNamesPx]);
+
+  // ── ORDRE des zones du cœur (phase 2) : personnalisable au glisser-déposer,
+  // mémorisé. On ne déplace QUE les <Panel> (clés stables) → aucun démontage,
+  // les états internes (zoom des Piano Rolls, scroll, onglets, sélections)
+  // survivent au réordonnancement.
+  const [zoneOrder, setZoneOrder] = useLayoutPref<string[]>('zoneOrder', ZONE_ORDER_DEFAULT);
+  const zoneDragIdRef = useRef<string | null>(null);
+  /** Ordre NORMALISÉ : ordre mémorisé (filtré) puis zones connues manquantes. */
+  const orderedZones = useMemo(() => {
+    const kept = (Array.isArray(zoneOrder) ? zoneOrder : []).filter((z) => z in ZONE_META);
+    return [...kept, ...ZONE_ORDER_DEFAULT.filter((z) => !kept.includes(z))];
+  }, [zoneOrder]);
+  const moveZone = useCallback((from: string | null, to: string) => {
+    if (!from || from === to) return;
+    // ⚠️ La lib mémorise sa disposition en tableau POSITIONNEL (clé = ensemble
+    // des ids) : après un réordonnancement, elle réappliquerait les tailles
+    // aux mauvaises zones. On efface donc sa sauvegarde → chaque zone repart
+    // de sa taille par défaut (identité), puis l'utilisateur peut réajuster.
+    resetPanelLayouts(['chordzic_core_v1']);
+    setZoneOrder((prev) => {
+      const base = (Array.isArray(prev) ? prev : []).filter((z) => z in ZONE_META);
+      const list = [...base, ...ZONE_ORDER_DEFAULT.filter((z) => !base.includes(z))];
+      const fi = list.indexOf(from);
+      const ti = list.indexOf(to);
+      if (fi < 0 || ti < 0) return prev;
+      list.splice(fi, 1);
+      list.splice(ti, 0, from);
+      return list;
+    });
+  }, [setZoneOrder]);
+  const onZoneDragStart = useCallback((zid: string, e: React.DragEvent) => {
+    zoneDragIdRef.current = zid;
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  }, []);
+  const onZoneDragEnd = useCallback(() => { zoneDragIdRef.current = null; }, []);
+  const onZoneDragOver = useCallback((e: React.DragEvent) => {
+    if (zoneDragIdRef.current) {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    }
+  }, []);
+  const onZoneDrop = useCallback((zid: string, e: React.DragEvent) => {
+    e.preventDefault();
+    moveZone(zoneDragIdRef.current, zid);
+    zoneDragIdRef.current = null;
+  }, [moveZone]);
 
   // ── Locators [L, R[ : barre de boucle au-dessus des lanes, synchronisée
   // au scroll horizontal (même échelle beats→px que la zone de contenu). ──
@@ -2581,13 +2651,14 @@ const REC_COUNTDOWN_BEATS = 4;
   /** Idem mais VERTICAL (split horizontal : noms de pistes ⇄ lanes). */
   const vSep = 'mx-0.5 w-1.5 shrink-0 rounded bg-[#1f2733] hover:bg-[#2f6ba8] transition-colors cursor-col-resize';
 
-  return (
-    <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3 flex flex-col h-full min-h-0">
-      {/* ZONES REDIMENSIONNABLES (23/09) : transport / panneau de contrôle /
-          panneau supérieur / timeline, séparés par des poignées glissables ;
-          tailles mémorisées (autoSaveId). Chaque zone défile EN INTERNE. */}
-      <PanelGroup direction="vertical" autoSaveId="chordzic_core_v1" className="flex-1 min-h-0">
-      <Panel id="transport" defaultSize={12} minSize={5} collapsible className="min-h-0">
+  // ── Zones du cœur (ORDRE personnalisable, phase 2) ────────────────────
+  // Les nœuds sont construits ICI puis insérés dans les <Panel> par leur id :
+  // réordonner ne change QUE l'ordre des panneaux (clés stables) → AUCUN
+  // démontage, les états internes (zoom des Piano Rolls, scroll, onglets,
+  // sélections) sont préservés.
+  const zoneNodes: Record<string, React.ReactNode> = {
+    transport: (
+      <>
       {/* ── Barre de transport STICKY — rangée 1 seule : transport
           (play/stop/pause), lecture MIDI, LED, compteurs, locators L/R,
           tempo, retour Live. Reste visible en haut de l'écran au scroll ;
@@ -2705,9 +2776,10 @@ const REC_COUNTDOWN_BEATS = 4;
         </div>
       </div>
 
-      </Panel>
-      <PanelResizeHandle className={hSep} />
-      <Panel id="controle" defaultSize={22} minSize={8} collapsible className="min-h-0">
+      </>
+    ),
+    controle: (
+      <>
       {/* ── Panneau de contrôle (rangées 2-3) : clic & boucles, réglages
           musicaux, fichiers & vues — défile normalement sous la barre
           sticky de transport ── */}
@@ -2908,9 +2980,10 @@ const REC_COUNTDOWN_BEATS = 4;
         </div>
       </div>
 
-      </Panel>
-      <PanelResizeHandle className={hSep} />
-      <Panel id="superieur" defaultSize={22} minSize={6} collapsible className="min-h-0">
+      </>
+    ),
+    superieur: (
+      <>
       {/* ── Panneau supérieur rétractable : 🎹 Piano (défaut, à la place de
           la table de mixage) ou 🎚 Mixer — deux onglets ── */}
       <div className="h-full overflow-y-auto pb-3">
@@ -2925,10 +2998,11 @@ const REC_COUNTDOWN_BEATS = 4;
           <button
             onClick={() => {
               resetLayoutPrefs();
-              resetPanelLayouts([TIMELINE_SPLIT_ID]);
-              // Réapplique la largeur par DÉFAUT (168 px) du split horizontal.
-              const pct = panelPctFromPx(TIMELINE_NAMES_PX, timelineGroupW, { minPx: 120, maxPx: 460 });
-              timelineSplitRef.current?.setLayout([pct, 100 - pct]);
+              // Largeur de colonne + ordre des zones (phases 1b/2) : remis aux
+              // valeurs par défaut (l'effet réapplique la largeur en pixels).
+              resetPanelLayouts(['chordzic_core_v1']);
+              setTimelineNamesPx(TIMELINE_NAMES_PX);
+              setZoneOrder(ZONE_ORDER_DEFAULT);
               setPanelOpen(LAYOUT_DEFAULTS.panelOpen);
               setPanelTab(LAYOUT_DEFAULTS.panelTab);
               setReggaeVarsOpen(LAYOUT_DEFAULTS.reggaeVarsOpen);
@@ -3387,9 +3461,10 @@ const REC_COUNTDOWN_BEATS = 4;
         className={expandedCh !== null ? 'border-b border-gray-800 bg-[#0e1016]' : 'hidden'}
       />
 
-      </Panel>
-      <PanelResizeHandle className={hSep} />
-      <Panel id="timeline" defaultSize={40} minSize={10} className="min-h-0">
+      </>
+    ),
+    timeline: (
+      <>
       {/* ── Pistes horizontales (lanes) ── */}
       <div className="h-full overflow-y-auto">
         <div className="text-[10px] text-gray-600 uppercase tracking-wider mb-1 flex items-center gap-2">
@@ -3528,24 +3603,24 @@ const REC_COUNTDOWN_BEATS = 4;
           </div>
         )}
         {/* SPLIT HORIZONTAL redimensionnable (phase 1b) : colonne des NOMS
-            (168 px par défaut, réglable) ⇄ zone des LANES. Le conteneur
-            mesure la largeur disponible (réf. DOM) pour convertir le défaut
-            pixels en %. `height:auto` : le groupe s'adapte à la hauteur des
-            pistes (sinon `height:100%` de la lib écraserait le défilement
-            vertical du parent). */}
+            (168 px par défaut, réglable) ⇄ zone des LANES. La largeur de la
+            colonne est une préférence en PIXELS (stable quand la fenêtre
+            change de taille) → convertie en % pour la lib (voir namesPct).
+            `height:auto` : le groupe s'adapte à la hauteur des pistes (sinon
+            `height:100%` de la lib écraserait le défilement vertical). */}
         <div ref={timelineGroupRef}>
         <PanelGroup
           ref={timelineSplitRef}
           direction="horizontal"
-          autoSaveId={TIMELINE_SPLIT_ID}
           className="flex items-stretch"
           style={{ height: 'auto' }}
+          onLayout={handleTimelineLayout}
         >
         <Panel
           id="timeline-names"
-          defaultSize={panelPctFromPx(TIMELINE_NAMES_PX, timelineGroupW, { minPx: 120, maxPx: 460 })}
-          minSize={panelPctFromPx(120, timelineGroupW, { fallbackPct: 8 })}
-          maxSize={panelPctFromPx(460, timelineGroupW, { fallbackPct: 45 })}
+          defaultSize={namesPct()}
+          minSize={panelPctFromPx(TIMELINE_NAMES_MIN_PX, timelineGroupW, { fallbackPct: 8 })}
+          maxSize={panelPctFromPx(TIMELINE_NAMES_MAX_PX, timelineGroupW, { fallbackPct: 45 })}
           className="min-w-0"
         >
           <div className="h-full border-r border-gray-800/80">
@@ -3976,7 +4051,50 @@ const REC_COUNTDOWN_BEATS = 4;
           {audioRecError && <span className="text-red-400">{audioRecError}</span>}
         </div>
       )}
-      </Panel>
+      </>
+    ),
+  };
+  return (
+    <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3 flex flex-col h-full min-h-0">
+      {/* ZONES REDIMENSIONNABLES (23/09 — phases 1a → 2) : transport / panneau
+          de contrôle / panneau supérieur / timeline, séparés par des poignées
+          glissables ; tailles mémorisées (autoSaveId) ; chaque zone défile EN
+          INTERNE. L'ORDRE est PERSONNALISABLE : glisser la poignée ⠿ du bord
+          gauche d'une zone, la déposer sur une autre zone (ex. transport en
+          bas). */}
+      <PanelGroup direction="vertical" autoSaveId="chordzic_core_v1" className="flex-1 min-h-0">
+        {orderedZones.map((zid, i) => (
+          <React.Fragment key={zid}>
+            {i > 0 && <PanelResizeHandle className={hSep} />}
+            <Panel
+              id={zid}
+              order={i}
+              defaultSize={ZONE_META[zid].defaultSize}
+              minSize={ZONE_META[zid].minSize}
+              collapsible={ZONE_META[zid].collapsible}
+              className="min-h-0"
+              onDragOver={onZoneDragOver}
+              onDrop={(e) => onZoneDrop(zid, e)}
+            >
+              {/* Rail de réordonnancement (bord GAUCHE, largeur RÉSERVÉE : il
+                  ne recouvre aucun contrôle) + contenu de la zone. Le rail
+                  n'apparaît qu'au survol de SA zone. */}
+              <div className="flex h-full min-h-0 group/zone">
+                <div
+                  draggable
+                  onDragStart={(e) => onZoneDragStart(zid, e)}
+                  onDragEnd={onZoneDragEnd}
+                  aria-label={`Réordonner la zone « ${ZONE_META[zid].label} »`}
+                  title={`Glisser pour réordonner la zone « ${ZONE_META[zid].label} »`}
+                  className="w-3 shrink-0 flex items-start justify-center pt-1 rounded-l-lg cursor-grab active:cursor-grabbing select-none text-[10px] leading-none text-[#4b5563] hover:text-[#9aa3b2] hover:bg-[#141a24] opacity-0 group-hover/zone:opacity-100 transition-opacity"
+                >
+                  ⠿
+                </div>
+                <div className="flex-1 min-w-0 h-full min-h-0">{zoneNodes[zid]}</div>
+              </div>
+            </Panel>
+          </React.Fragment>
+        ))}
       </PanelGroup>
 
       {/* ── Modal réglages : ports MIDI & Audio ── */}

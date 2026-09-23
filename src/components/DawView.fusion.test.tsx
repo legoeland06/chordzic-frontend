@@ -386,4 +386,37 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     expect(handle).toBeTruthy();
     expect(handle!.className).toContain('cursor-col-resize');
   });
+
+  it('phase 2 : la poignée ⠿ réordonne les zones (ex. transport en bas)', async () => {
+    localStorage.removeItem('chordzic_layout_v1');
+    const c = mount();
+    await settle();
+
+    const group = c.querySelector('[data-panel-group-direction="vertical"]') as HTMLElement;
+    const order = () => [...group.querySelectorAll(':scope > [data-panel]')]
+      .map(p => p.getAttribute('data-panel-id'));
+    expect(order()).toEqual(['transport', 'controle', 'superieur', 'timeline']);
+
+    // Un rail de réordonnancement par zone (bord gauche).
+    expect(c.querySelectorAll('[aria-label^="Réordonner la zone"]')).toHaveLength(4);
+    const rail = c.querySelector('[aria-label*="Transport"]') as HTMLElement;
+    expect(rail).toBeTruthy();
+
+    // Glisser le transport → dépôt sur la zone « Pistes (timeline) ».
+    const dt = { effectAllowed: '', dropEffect: '', setData() {}, getData: () => '' };
+    const ev = (type: string) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'dataTransfer', { value: dt });
+      return e;
+    };
+    act(() => { rail.dispatchEvent(ev('dragstart')); });
+    const target = c.querySelector('[data-panel-id="timeline"]') as HTMLElement;
+    act(() => { target.dispatchEvent(ev('dragover')); target.dispatchEvent(ev('drop')); });
+    await settle();
+
+    // Le transport est descendu en dernier (ordre mémorisé en préférence).
+    expect(order()).toEqual(['controle', 'superieur', 'timeline', 'transport']);
+    expect(JSON.parse(localStorage.getItem('chordzic_layout_v1')!).zoneOrder)
+      .toEqual(['controle', 'superieur', 'timeline', 'transport']);
+  });
 });
