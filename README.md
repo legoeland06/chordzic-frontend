@@ -296,6 +296,30 @@ chargement.
 (ou `<select>` par piste) → l'instrument est utilisé par le serveur au **▶ Play**,
 à l'**Extract Wav** et à l'export **✂ L–R**. Piste sans instrument → FluidSynth (GM).
 
+## 🧱 Disposition (zones redimensionnables, réordonnables, extensible)
+
+Le chantier « disposition » (23/09) rend l'interface adaptable sans jamais
+casser les zooms des Piano Rolls.
+
+- **Zones redimensionnables** : le cœur est une pile verticale — **Transport** /
+  **Panneau de contrôle** / **Panneau supérieur** (Live·Piano·Mixer) /
+  **Pistes (timeline)** — séparée par des **poignées glissables**. Chaque zone
+  défile **en interne** ; les **tailles sont mémorisées** (F5 compris).
+- **Colonne des pistes** : la colonne des **noms de pistes** (timeline) et la
+  zone des **lanes** sont séparées par une poignée verticale. La largeur de la
+  colonne est mémorisée **en pixels** (168 px par défaut, réglable) : elle ne
+  dérive pas quand la fenêtre change de taille.
+- **Ordre des zones personnalisable** : une poignée **⠿** sur le **bord
+  gauche** de chaque zone (visible au survol) se **glisse** sur une autre zone
+  (ex. : transport en bas). Au **clavier** : focus sur le rail puis **↑/↓**.
+  Le réordonnancement ne **démonte rien** : zooms, scrolls et onglets des
+  Piano Rolls sont conservés.
+- **Hauteur extensible** : l'app occupe exactement la hauteur de l'écran ; si
+  le **projet** exige davantage (beaucoup de pistes MIDI/audio), elle **grandit**
+  et la **page défile** au lieu d'écraser les zones.
+- **↺** (dans le panneau supérieur) réinitialise la disposition : états
+  ouverts/repliés, ordre des zones, largeur de la colonne des pistes.
+
 ## Piano Roll (intégré + modal plein écran)
 
 - **Sélecteur de piste** dans le modal ⛶ : liste déroulante en haut pour
