@@ -14,8 +14,8 @@
  */
 import React, { memo, useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors, RotateCcw } from 'lucide-react';
-import { useLayoutPref, resetLayoutPrefs, LAYOUT_DEFAULTS } from '../lib/layoutPrefs';
-import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
+import { useLayoutPref, resetLayoutPrefs, resetPanelLayouts, LAYOUT_DEFAULTS, panelPctFromPx, hasSavedPanelLayout } from '../lib/layoutPrefs';
+import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels';
 import MidiLinkButton from './MidiLinkButton';
 import MpeMenu from './mpe/MpeMenu';
 import InstrumentPicker from './InstrumentPicker';
@@ -896,6 +896,35 @@ export default function DawView({
     measure();
     return () => ro.disconnect();
   }, []);
+
+  // ── Split HORIZONTAL interne à la timeline (phase 1b) : colonne des NOMS de
+  // pistes (168 px par défaut) ⇄ zone des LANES. Poignée glissable, largeurs
+  // mémorisées (autoSaveId). react-resizable-panels n'accepte que des
+  // POURCENTAGES → on pré-convertit le défaut pixels depuis la largeur mesurée.
+  // ⚠️ Le ref d'un PanelGroup est un handle impératif, PAS un nœud DOM : on
+  // mesure donc un conteneur dédié (timelineGroupRef).
+  const TIMELINE_SPLIT_ID = 'chordzic_timeline_v1';
+  const TIMELINE_NAMES_PX = 168;
+  const timelineGroupRef = useRef<HTMLDivElement>(null);
+  const timelineSplitRef = useRef<ImperativePanelGroupHandle>(null);
+  const [timelineGroupW, setTimelineGroupW] = useState(0);
+  useEffect(() => {
+    const el = timelineGroupRef.current;
+    if (!el) return;
+    const measure = () => setTimelineGroupW(el.clientWidth);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, []);
+  // Applique le défaut en PIXELS tant que l'utilisateur n'a rien mémorisé.
+  useEffect(() => {
+    if (!timelineGroupW) return;
+    if (hasSavedPanelLayout(TIMELINE_SPLIT_ID)) return;
+    const pct = panelPctFromPx(TIMELINE_NAMES_PX, timelineGroupW, { minPx: 120, maxPx: 460 });
+    timelineSplitRef.current?.setLayout([pct, 100 - pct]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timelineGroupW]);
 
   // ── Locators [L, R[ : barre de boucle au-dessus des lanes, synchronisée
   // au scroll horizontal (même échelle beats→px que la zone de contenu). ──
@@ -2546,6 +2575,8 @@ const REC_COUNTDOWN_BEATS = 4;
   const tLcdVal = 'font-mono text-[12px] text-[#d9b25f] leading-tight';
   /** Séparateur de zones (react-resizable-panels) : barre fine glissable. */
   const hSep = 'my-0.5 h-1.5 shrink-0 rounded bg-[#1f2733] hover:bg-[#2f6ba8] transition-colors cursor-row-resize';
+  /** Idem mais VERTICAL (split horizontal : noms de pistes ⇄ lanes). */
+  const vSep = 'mx-0.5 w-1.5 shrink-0 rounded bg-[#1f2733] hover:bg-[#2f6ba8] transition-colors cursor-col-resize';
 
   return (
     <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3 flex flex-col h-full min-h-0">
@@ -2891,6 +2922,10 @@ const REC_COUNTDOWN_BEATS = 4;
           <button
             onClick={() => {
               resetLayoutPrefs();
+              resetPanelLayouts([TIMELINE_SPLIT_ID]);
+              // Réapplique la largeur par DÉFAUT (168 px) du split horizontal.
+              const pct = panelPctFromPx(TIMELINE_NAMES_PX, timelineGroupW, { minPx: 120, maxPx: 460 });
+              timelineSplitRef.current?.setLayout([pct, 100 - pct]);
               setPanelOpen(LAYOUT_DEFAULTS.panelOpen);
               setPanelTab(LAYOUT_DEFAULTS.panelTab);
               setReggaeVarsOpen(LAYOUT_DEFAULTS.reggaeVarsOpen);
@@ -2898,7 +2933,7 @@ const REC_COUNTDOWN_BEATS = 4;
               setChordInputOpen(LAYOUT_DEFAULTS.chordInputOpen);
             }}
             className="p-1 rounded hover:bg-gray-800 text-gray-500 hover:text-gray-200 transition-colors"
-            title="Réinitialiser la disposition des panneaux (états ouverts/repliés) aux valeurs par défaut"
+            title="Réinitialiser la disposition : panneaux ouverts/repliés + largeur de la colonne des pistes (168 px)"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -3489,9 +3524,28 @@ const REC_COUNTDOWN_BEATS = 4;
             {audioRecError && <span className="text-red-400">{audioRecError}</span>}
           </div>
         )}
-        <div className="flex items-stretch">
-          {/* Panneau GAUCHE fixe : chevron + nom + mini-vumètre (jamais déplacé par le zoom) */}
-          <div className="shrink-0 w-[168px] border-r border-gray-800/80">
+        {/* SPLIT HORIZONTAL redimensionnable (phase 1b) : colonne des NOMS
+            (168 px par défaut, réglable) ⇄ zone des LANES. Le conteneur
+            mesure la largeur disponible (réf. DOM) pour convertir le défaut
+            pixels en %. `height:auto` : le groupe s'adapte à la hauteur des
+            pistes (sinon `height:100%` de la lib écraserait le défilement
+            vertical du parent). */}
+        <div ref={timelineGroupRef}>
+        <PanelGroup
+          ref={timelineSplitRef}
+          direction="horizontal"
+          autoSaveId={TIMELINE_SPLIT_ID}
+          className="flex items-stretch"
+          style={{ height: 'auto' }}
+        >
+        <Panel
+          id="timeline-names"
+          defaultSize={panelPctFromPx(TIMELINE_NAMES_PX, timelineGroupW, { minPx: 120, maxPx: 460 })}
+          minSize={panelPctFromPx(120, timelineGroupW, { fallbackPct: 8 })}
+          maxSize={panelPctFromPx(460, timelineGroupW, { fallbackPct: 45 })}
+          className="min-w-0"
+        >
+          <div className="h-full border-r border-gray-800/80">
             {/* Espace de tête = hauteur de la barre des locators : sans lui,
                 les NOMS de pistes seraient alignés sur la barre des locators
                 (colonne droite) au lieu de leur lane (bug « locators sur la
@@ -3710,8 +3764,15 @@ const REC_COUNTDOWN_BEATS = 4;
               </button>
             )}
           </div>
+        </Panel>
+        <PanelResizeHandle className={vSep} />
+        <Panel
+          id="timeline-lanes"
+          defaultSize={100 - panelPctFromPx(TIMELINE_NAMES_PX, timelineGroupW, { minPx: 120, maxPx: 460 })}
+          className="min-w-0"
+        >
           {/* Panneau DROIT : contenu des pistes (seul le contenu est zoomé/défilé) */}
-          <div className="relative flex-1 min-w-0">
+          <div className="relative min-w-0">
             {/* Barre des LOCATORS [L, R[ — au-dessus de la zone de contenu :
                 intervalle de boucle du repeat, draggable avec snap-to-grid,
                 synchronisée au scroll horizontal des lanes. */}
@@ -3899,6 +3960,8 @@ const REC_COUNTDOWN_BEATS = 4;
               </div>
             )}
           </div>
+        </Panel>
+        </PanelGroup>
         </div>
       </div>
 

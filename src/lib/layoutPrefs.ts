@@ -78,6 +78,65 @@ export const LAYOUT_DEFAULTS: {
 };
 
 /**
+ * Clé localStorage utilisée par react-resizable-panels pour un `autoSaveId`
+ * donné (format interne de la lib : `react-resizable-panels:<autoSaveId>`).
+ */
+export function panelGroupStorageKey(autoSaveId: string): string {
+  return `react-resizable-panels:${autoSaveId}`;
+}
+
+/**
+ * Vrai si une disposition de panneaux a DÉJÀ été mémorisée (l'utilisateur a
+ * glissé une poignée). Dans ce cas on ne doit PAS ré-appliquer le défaut en
+ * pixels (sinon chaque redimensionnement de fenêtre écraserait son réglage).
+ */
+export function hasSavedPanelLayout(autoSaveId: string): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    return localStorage.getItem(panelGroupStorageKey(autoSaveId)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Convertit une taille en PIXELS en pourcentage — unité imposée par
+ * react-resizable-panels (« All units must be in percentages; pixel values
+ * should be pre-converted »).
+ *
+ * `targetPx` est borné par `minPx`/`maxPx` puis rapporté à `containerPx`.
+ * Si le conteneur n'est pas (encore) mesuré (`containerPx <= 0`), on renvoie
+ * `fallbackPct` : l'appelant réappliquera la conversion une fois la largeur
+ * connue (mesure ResizeObserver).
+ */
+export function panelPctFromPx(
+  targetPx: number,
+  containerPx: number,
+  opts: { minPx?: number; maxPx?: number; fallbackPct?: number } = {},
+): number {
+  const { minPx = 0, maxPx = Number.POSITIVE_INFINITY, fallbackPct = 14 } = opts;
+  if (!(containerPx > 0)) return fallbackPct;
+  const px = Math.min(Math.max(targetPx, minPx), Math.min(maxPx, containerPx));
+  const pct = (px * 100) / containerPx;
+  // Bornes dures : jamais une zone nulle ni quasi pleine.
+  return Math.min(95, Math.max(1, Math.round(pct * 1000) / 1000));
+}
+
+/**
+ * Efface les dispositions mémorisées d'un ou plusieurs groupes de panneaux
+ * (clés internes de react-resizable-panels). À appeler depuis le bouton
+ * « Réinitialiser la disposition ».
+ */
+export function resetPanelLayouts(autoSaveIds: readonly string[]): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    for (const id of autoSaveIds) localStorage.removeItem(panelGroupStorageKey(id));
+  } catch {
+    /* rien à faire */
+  }
+}
+
+/**
  * useState persisté dans les préférences de disposition.
  * Même signature qu'un useState ; la valeur est relue au montage.
  */

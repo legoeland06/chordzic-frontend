@@ -361,4 +361,29 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     act(() => { fillBtn.click(); });
     expect(onInsertAnnotation).toHaveBeenCalledWith('FILL');
   });
+
+  it('timeline : split HORIZONTAL redimensionnable (noms de pistes ⇄ lanes)', async () => {
+    const c = mount();
+    await settle();
+
+    // Le groupe de la timeline est le SEUL horizontal (le cœur est vertical).
+    const groups = [...c.querySelectorAll('[data-panel-group]')];
+    const horiz = groups.filter(g => g.getAttribute('data-panel-group-direction') === 'horizontal');
+    expect(horiz).toHaveLength(1);
+
+    // Deux panneaux : colonne des NOMS (168 px par défaut) puis les LANES.
+    const panels = [...horiz[0].querySelectorAll(':scope > [data-panel]')];
+    expect(panels).toHaveLength(2);
+    expect(panels[0].getAttribute('data-panel-id')).toBe('timeline-names');
+    expect(panels[1].getAttribute('data-panel-id')).toBe('timeline-lanes');
+
+    // La colonne des noms porte les étiquettes de piste (Lead/Drums).
+    expect(panels[0].textContent).toContain('Lead');
+    expect(panels[0].textContent).toContain('Drums');
+
+    // Poignée glissable verticale (curseur col-resize) entre les deux.
+    const handle = horiz[0].querySelector('[data-resize-handle]') as HTMLElement | null;
+    expect(handle).toBeTruthy();
+    expect(handle!.className).toContain('cursor-col-resize');
+  });
 });
