@@ -3018,7 +3018,11 @@ const REC_COUNTDOWN_BEATS = 4;
       <>
       {/* ── Panneau supérieur rétractable : 🎹 Piano (défaut, à la place de
           la table de mixage) ou 🎚 Mixer — deux onglets ── */}
-      <div className="h-full overflow-y-auto pb-3">
+      {/* Panneau supérieur = flex column : le contenu (LivePiano/Mixer) défile,
+          la BARRE D'OUTILS du PianoRoll intégré (portal) reste VISIBLE en bas
+          — sans ça elle était écrasée hors du panneau (child en h-full). */}
+      <div className="h-full flex flex-col min-h-0">
+      <div className="flex-1 min-h-0 overflow-y-auto pb-3">
         <div className="flex items-center gap-2 mb-2">
           <button
             onClick={() => setPanelOpen(v => !v)}
@@ -3492,13 +3496,17 @@ const REC_COUNTDOWN_BEATS = 4;
         id="pianoroll-toolbar-slot"
         className={expandedCh !== null ? 'border-b border-gray-800 bg-[#0e1016]' : 'hidden'}
       />
+      </div>
 
       </>
     ),
     timeline: (
       <>
       {/* ── Pistes horizontales (lanes) ── */}
-      <div className="h-full overflow-y-auto">
+      {/* Timeline = flex column : les pistes défilent, la ligne de STATUT du
+          dernier enregistrement reste visible en bas du panneau. */}
+      <div className="h-full flex flex-col min-h-0">
+      <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="text-[10px] text-gray-600 uppercase tracking-wider mb-1 flex items-center gap-2">
           <span>🎹 Pistes</span>
           <span className="text-gray-700 normal-case">— clic sur la piste : tête de lecture · clic sur le nom : Piano Roll intégré · chevron : hauteur · glisser le nom : réordonner</span>
@@ -4083,6 +4091,7 @@ const REC_COUNTDOWN_BEATS = 4;
           {audioRecError && <span className="text-red-400">{audioRecError}</span>}
         </div>
       )}
+      </div>
       </>
     ),
   };
