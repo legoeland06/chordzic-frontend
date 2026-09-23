@@ -2320,7 +2320,14 @@ export default function ChordApp() {
   }, [input, projectName, tempo, sig, groove, drumPattern]);
 
   return (
-    <div className="h-screen bg-gray-950 flex justify-center px-4 sm:px-6 py-4 overflow-hidden">
+    <div
+      className="bg-gray-950 flex justify-center px-4 sm:px-6 py-4 overflow-hidden"
+      /* Hauteur EXTENSIBLE (phase 3) : l'app occupe exactement l'écran, et
+         grandit si le projet exige plus de hauteur (beaucoup de pistes) → la
+         page défile alors normalement. Le plancher est publié par DawView
+         (`--chordzic-work-min-h`) ; +2rem = le rembourrage py-4. */
+      style={{ height: 'max(100vh, calc(var(--chordzic-work-min-h, 0px) + 2rem))' }}
+    >
       {/* Pleine largeur (option A — 21:37) : l'app occupe tout l'écran,
           les composants internes sont flex-wrap / pourcentages / fit scales.
           Coquille pleine hauteur (23/09) : les zones de travail se partagent

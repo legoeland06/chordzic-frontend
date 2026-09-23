@@ -996,6 +996,13 @@ export default function DawView({
     moveZone(zoneDragIdRef.current, zid);
     zoneDragIdRef.current = null;
   }, [moveZone]);
+  /** Accessibilité : déplace une zone d'un cran (↑ = monter, ↓ = descendre). */
+  const moveZoneBy = useCallback((zid: string, delta: number) => {
+    const i = orderedZones.indexOf(zid);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= orderedZones.length) return;
+    moveZone(zid, orderedZones[j]);
+  }, [orderedZones, moveZone]);
 
   // ── Locators [L, R[ : barre de boucle au-dessus des lanes, synchronisée
   // au scroll horizontal (même échelle beats→px que la zone de contenu). ──
@@ -1044,6 +1051,31 @@ export default function DawView({
    * utiliser la MÊME échelle, sinon sa grille est décalée des autres pistes
    * (et les locators ne tombent plus sur sa grille). */
   const laneEffectivePpb = lanesContentW > 0 ? lanesContentW / Math.max(1, totalBeats) : lanePpb;
+
+  // ── Hauteur MINIMALE du plan de travail (phase 3) ────────────────────────
+  // Le PROJET peut exiger plus de hauteur que l'écran (beaucoup de pistes) :
+  // on publie un plancher CSS que la coquille applique → la PAGE défile au
+  // lieu d'écraser les zones. Sous ce plancher, rien ne change (l'app occupe
+  // exactement l'écran).
+  const workMinH = useMemo(() => {
+    const lanes =
+      tracks.reduce((a, t) => a + (expandedCh === t.channel ? LANE_PIANOROLL_H : LANE_COMPACT_H) + 4, 0) +
+      audioTracks.length * AUDIO_LANE_H;
+    // Timeline = barre des locators + bande des repères + entrée + en-tête.
+    const timelineH = LOC_BAR_H + MARKER_LANE_H + 44 + lanes;
+    const HEADER = 60;      // en-tête de l'app (titre, Nouveau, ❓)
+    const DAW_CHROME = 44;  // marges + bordure + ligne de statut de DawView
+    const HANDLES = 24;     // 3 séparateurs de zones
+    const FLOORS = { transport: 96, controle: 130, superieur: 130 };
+    return Math.round(
+      HEADER + DAW_CHROME + FLOORS.transport + FLOORS.controle + FLOORS.superieur + timelineH + HANDLES,
+    );
+  }, [tracks, audioTracks, expandedCh]);
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.style.setProperty('--chordzic-work-min-h', `${workMinH}px`);
+    return () => { document.documentElement.style.removeProperty('--chordzic-work-min-h'); };
+  }, [workMinH]);
 
   // Initialisation : locators jamais touchés (0/0) → R = fin du morceau
   // (zone [0, totalBeats[ = boucle complète, poignées aux extrémités).
@@ -4084,9 +4116,15 @@ const REC_COUNTDOWN_BEATS = 4;
                   draggable
                   onDragStart={(e) => onZoneDragStart(zid, e)}
                   onDragEnd={onZoneDragEnd}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowUp') { e.preventDefault(); moveZoneBy(zid, -1); }
+                    else if (e.key === 'ArrowDown') { e.preventDefault(); moveZoneBy(zid, 1); }
+                  }}
                   aria-label={`Réordonner la zone « ${ZONE_META[zid].label} »`}
-                  title={`Glisser pour réordonner la zone « ${ZONE_META[zid].label} »`}
-                  className="w-3 shrink-0 flex items-start justify-center pt-1 rounded-l-lg cursor-grab active:cursor-grabbing select-none text-[10px] leading-none text-[#4b5563] hover:text-[#9aa3b2] hover:bg-[#141a24] opacity-0 group-hover/zone:opacity-100 transition-opacity"
+                  title={`Glisser pour réordonner la zone « ${ZONE_META[zid].label} » (ou ↑/↓ au clavier)`}
+                  className="w-3 shrink-0 flex items-start justify-center pt-1 rounded-l-lg cursor-grab active:cursor-grabbing select-none text-[10px] leading-none text-[#4b5563] hover:text-[#9aa3b2] hover:bg-[#141a24] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#2f6ba8] focus-visible:opacity-100 group-hover/zone:opacity-100 opacity-0 transition-opacity"
                 >
                   ⠿
                 </div>

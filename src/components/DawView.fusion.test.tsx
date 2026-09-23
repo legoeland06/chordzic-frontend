@@ -419,4 +419,44 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     expect(JSON.parse(localStorage.getItem('chordzic_layout_v1')!).zoneOrder)
       .toEqual(['controle', 'superieur', 'timeline', 'transport']);
   });
+
+  it('phase 3 : le rail ⠿ se pilote au CLAVIER (↑ / ↓)', async () => {
+    localStorage.removeItem('chordzic_layout_v1');
+    const c = mount();
+    await settle();
+    const group = c.querySelector('[data-panel-group-direction="vertical"]') as HTMLElement;
+    const order = () => [...group.querySelectorAll(':scope > [data-panel]')]
+      .map(p => p.getAttribute('data-panel-id'));
+
+    const rail = c.querySelector('[aria-label*="Transport"]') as HTMLElement;
+    expect(rail.getAttribute('tabindex')).toBe('0');
+
+    act(() => { rail.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
+    await settle();
+    expect(order()).toEqual(['controle', 'transport', 'superieur', 'timeline']);
+
+    const rail2 = c.querySelector('[aria-label*="Transport"]') as HTMLElement;
+    act(() => { rail2.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); });
+    await settle();
+    expect(order()).toEqual(['transport', 'controle', 'superieur', 'timeline']);
+  });
+
+  it('phase 3 : hauteur du plan de travail EXTENSIBLE (var CSS qui suit le projet)', async () => {
+    mount();
+    await settle();
+    const small = parseFloat(document.documentElement.style.getPropertyValue('--chordzic-work-min-h'));
+    expect(small).toBeGreaterThan(280);   // plancher réel (zones + marges)
+    expect(small).toBeLessThan(1000);     // petit projet : sous la hauteur d'écran
+
+    // Beaucoup de pistes → le plancher grandit (≈ 30 px par lane) : la page
+    // pourra défiler au lieu d'écraser les zones.
+    act(() => { root.unmount(); });
+    mount({
+      tracks: Array.from({ length: 24 }, (_, i) => ({ channel: i === 9 ? 9 : i, label: `P${i}`, program: 1, volume: 80, mute: false })),
+      pianoNotes: {},
+    });
+    await settle();
+    const big = parseFloat(document.documentElement.style.getPropertyValue('--chordzic-work-min-h'));
+    expect(big).toBeGreaterThan(small + 20 * 30 - 5);
+  });
 });
