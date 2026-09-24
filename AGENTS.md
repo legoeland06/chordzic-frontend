@@ -116,6 +116,10 @@ leur `.test.tsx` (jsdom).
   exactement** le rendu du Navig (parité Live ≡ Navig).
 - Les catalogues (annotations, effets, presets…) sont servis par le moteur Rust :
   **le frontend ne les duplique jamais** (source unique de vérité côté serveur).
+  C'est aussi le cas des **variables reggae** (`GET /reggae-vars` : champs, groupes,
+  bornes, pas, unités, défauts, presets) : le panneau « Variabilité reggae » génère ses
+  curseurs depuis ce catalogue (`loadReggaeCatalog`) — ne jamais recopier un libellé,
+  une borne ou un défaut dans le front.
 
 ## Workflow de livraison
 
