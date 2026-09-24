@@ -1,76 +1,86 @@
 /**
- * Tests des paramètres de variabilité du style reggae (UI + API).
+ * Tests du module de variabilité reggae.
+ *
+ * ⚠️ Le catalogue (libellés, bornes, défauts, presets) vient du MOTEUR
+ * (`GET /reggae-vars`) : ce fichier ne teste donc plus de table locale, mais
+ * la LECTURE du catalogue, le cache, et les helpers de bornage.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  REGGAE_DEFAULTS, REGGAE_FIELDS, REGGAE_GROUPS, REGGAE_PRESETS,
-  clampReggaeVars, isReggaeDefault,
+  EMPTY_REGGAE_VARS, clampReggaeVars, isReggaeDefault, loadReggaeCatalog,
+  resetReggaeCatalogCache, type ReggaeVarsCatalog,
 } from './reggaeVars';
 
-describe('reggaeVars — défauts & presets', () => {
-  it('les défauts reproduisent le comportement historique', () => {
-    expect(REGGAE_DEFAULTS.fill_rate).toBe(25);
-    expect(REGGAE_DEFAULTS.breath_rate).toBe(50);
-    expect(REGGAE_DEFAULTS.hat_variety).toBe(5);
-    expect(REGGAE_DEFAULTS.bass_variety).toBe(100);
-    expect(isReggaeDefault({ ...REGGAE_DEFAULTS })).toBe(true);
+/** Catalogue de TEST (forme exacte de la réponse du moteur). */
+const CATALOG: ReggaeVarsCatalog = {
+  defaults: { fill_rate: 25, breath_rate: 50, bass_ghost_dur: 0.125, bass_ghost_every: 2, bass_ghost_vel: 127 },
+  fields: [
+    { key: 'fill_rate', label: 'Fréquence des fills', group: 'Structure', min: 0, max: 100, step: 1, unit: '%' },
+    { key: 'breath_rate', label: 'Respirations', group: 'Structure', min: 0, max: 100, step: 1, unit: '%' },
+    { key: 'bass_ghost_every', label: '1 mesure sur', group: 'Basse', min: 0, max: 8, step: 1, unit: 'm.' },
+    { key: 'bass_ghost_vel', label: 'Vélocité', group: 'Basse', min: 0, max: 127, step: 1, unit: '/127' },
+    { key: 'bass_ghost_dur', label: 'Durée', group: 'Basse', min: 0.05, max: 0.5, step: 0.025, unit: 'tps' },
+  ],
+  groups: ['Structure', 'Basse'],
+  presets: [
+    { key: 'historique', label: 'Historique', vars: { fill_rate: 25, breath_rate: 50, bass_ghost_every: 2, bass_ghost_vel: 127, bass_ghost_dur: 0.125 } },
+    { key: 'varie', label: 'Varié', vars: { fill_rate: 45, breath_rate: 65, bass_ghost_every: 2, bass_ghost_vel: 127, bass_ghost_dur: 0.125 } },
+  ],
+};
+
+describe('reggaeVars — catalogue du moteur', () => {
+  beforeEach(() => {
+    resetReggaeCatalogCache();
+    vi.restoreAllMocks();
   });
 
-  it('le preset « Historique » est égal aux défauts', () => {
-    const h = REGGAE_PRESETS.find(p => p.key === 'historique');
-    expect(h).toBeDefined();
-    expect(h!.vars).toEqual(REGGAE_DEFAULTS);
+  it('charge {defaults, presets, fields, groups} et met en CACHE (1 seul fetch)', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(CATALOG), {
+      status: 200, headers: { 'Content-Type': 'application/json' },
+    }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const c1 = await loadReggaeCatalog('http://test');
+    const c2 = await loadReggaeCatalog('http://test');
+    expect(c1.fields).toHaveLength(CATALOG.fields.length);
+    expect(c1.groups).toEqual(['Structure', 'Basse']);
+    expect(c1.defaults.fill_rate).toBe(25);
+    // Le second appel ne re-fetch pas (cache mémoire).
+    expect(c2).toBe(c1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('les presets couvrent les 15 champs et restent dans les bornes', () => {
-    const keys = REGGAE_FIELDS.map(f => f.key).sort();
-    for (const p of REGGAE_PRESETS) {
-      expect(Object.keys(p.vars).sort()).toEqual(keys);
-      for (const f of REGGAE_FIELDS) {
-        expect(p.vars[f.key]).toBeGreaterThanOrEqual(f.min);
-        expect(p.vars[f.key]).toBeLessThanOrEqual(f.max);
-      }
-    }
-  });
-
-  it('chaque champ déclare un label et un groupe connus', () => {
-    for (const f of REGGAE_FIELDS) {
-      expect(f.label.length).toBeGreaterThan(0);
-      expect(REGGAE_GROUPS).toContain(f.group as typeof REGGAE_GROUPS[number]);
-      expect(f.max).toBeGreaterThan(f.min);
-    }
-    // Aucun doublon de clé.
-    expect(new Set(REGGAE_FIELDS.map(f => f.key)).size).toBe(REGGAE_FIELDS.length);
+  it('échoue proprement si le moteur répond en erreur', async () => {
+    globalThis.fetch = vi.fn(async () => new Response('nope', { status: 500 })) as unknown as typeof fetch;
+    await expect(loadReggaeCatalog('http://test')).rejects.toThrow('HTTP 500');
   });
 });
 
-describe('reggaeVars — clamp', () => {
-  it('borne les valeurs hors limites et arrondit', () => {
-    const c = clampReggaeVars({ fill_rate: 999, hat_variety: 0, bass_variety: -5 });
+describe('reggaeVars — bornage avec le catalogue', () => {
+  it('borne les valeurs hors limites (min/max du catalogue)', () => {
+    const c = clampReggaeVars({ fill_rate: 999, breath_rate: -10 }, CATALOG.fields, CATALOG.defaults);
     expect(c.fill_rate).toBe(100);
-    expect(c.hat_variety).toBe(1);
-    expect(c.bass_variety).toBe(0);
+    expect(c.breath_rate).toBe(0);
+    expect(c.bass_ghost_vel).toBe(127); // complété par le défaut
   });
 
-  it('conserve les valeurs valides et complète les absentes', () => {
-    const c = clampReggaeVars({ ghost_rate_a: 77 });
-    expect(c.ghost_rate_a).toBe(77);
-    expect(c.ghost_rate_b).toBe(REGGAE_DEFAULTS.ghost_rate_b);
-  });
-
-  it('ignore les valeurs non numériques', () => {
-    const c = clampReggaeVars({ china_rate: NaN as unknown as number });
-    expect(c.china_rate).toBe(REGGAE_DEFAULTS.china_rate);
-  });
-
-  it('clampReggaeVars respecte le PAS des valeurs décimales (durée de la ghost)', () => {
+  it('respecte le PAS des valeurs décimales (durée de la ghost)', () => {
     // 0.13 → arrondi au pas de 0.025 → 0.125 (valeur historique du défaut)
-    expect(clampReggaeVars({ bass_ghost_dur: 0.13 }).bass_ghost_dur).toBeCloseTo(0.125, 5);
-    // Bornes appliquées
-    expect(clampReggaeVars({ bass_ghost_dur: 0.9 }).bass_ghost_dur).toBe(0.5);
-    expect(clampReggaeVars({ bass_ghost_dur: 0.01 }).bass_ghost_dur).toBe(0.05);
-    // Les champs entiers restent arrondis à l'unité
-    expect(clampReggaeVars({ bass_ghost_every: 2.4 }).bass_ghost_every).toBe(2);
-    expect(clampReggaeVars({ bass_ghost_vel: 200 }).bass_ghost_vel).toBe(127);
+    expect(clampReggaeVars({ bass_ghost_dur: 0.13 }, CATALOG.fields, CATALOG.defaults).bass_ghost_dur)
+      .toBeCloseTo(0.125, 5);
+    expect(clampReggaeVars({ bass_ghost_dur: 0.9 }, CATALOG.fields, CATALOG.defaults).bass_ghost_dur).toBe(0.5);
+    expect(clampReggaeVars({ bass_ghost_dur: 0.01 }, CATALOG.fields, CATALOG.defaults).bass_ghost_dur).toBe(0.05);
+  });
+
+  it('ignore les valeurs non numériques et complète par les défauts', () => {
+    const c = clampReggaeVars({ breath_rate: NaN as unknown as number }, CATALOG.fields, CATALOG.defaults);
+    expect(c.breath_rate).toBe(50);
+  });
+
+  it('isReggaeDefault : vrai pour les défauts, faux dès qu’un champ diffère', () => {
+    expect(isReggaeDefault({ ...CATALOG.defaults }, CATALOG.fields, CATALOG.defaults)).toBe(true);
+    expect(isReggaeDefault({ ...CATALOG.defaults, fill_rate: 45 }, CATALOG.fields, CATALOG.defaults)).toBe(false);
+    // Objet PARTIEL (amorçage vide) : considéré comme « défauts ».
+    expect(isReggaeDefault({ ...EMPTY_REGGAE_VARS }, CATALOG.fields, CATALOG.defaults)).toBe(true);
   });
 });

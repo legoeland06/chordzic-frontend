@@ -16,7 +16,7 @@ import { GM_PROGRAMS } from './gmPrograms';
 import { BrowserSynth, RenderOptions, SampleLoopCfg, deriveRenderEngine } from './browserSynth';
 import type { Renderer } from './renderMode';
 import { backendUrl, chordToNoteNames } from './chordUtils';
-import { REGGAE_DEFAULTS, type ReggaeVarsVals } from './reggaeVars';
+import { EMPTY_REGGAE_VARS, type ReggaeVarsVals } from './reggaeVars';
 import { hasPlayableContent } from './playGuard';
 import { PianoNote } from './pianoRollTypes';
 import { effectiveMute } from './solo';
@@ -87,7 +87,7 @@ export class AudioEngine {
   private drumPattern = "rock";
   private groove: 'ternaire' | 'binaire' = 'ternaire';
   /** Variabilité du style reggae (panneau UI) — envoyée à chaque requête. */
-  private reggaeVars: ReggaeVarsVals = { ...REGGAE_DEFAULTS };
+  private reggaeVars: ReggaeVarsVals = { ...EMPTY_REGGAE_VARS };
   /** TONALITÉ détectée par l'assistant d'harmonie (`{ tonic, minor }`) —
    *  envoyée aux rendus : le générateur en tire ses figures DIATONIQUES
    *  (motif de RIFF, approche de BREAK). null = tonalité inconnue. */

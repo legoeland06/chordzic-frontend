@@ -42,7 +42,7 @@ import ChordInput from './ChordInput';
 import AnnotationsPanel from './AnnotationsPanel';
 import { chordIndexAtBeat } from '../lib/chordUtils';
 import { ALL_MIDI_CHANNELS, channelLabel, isChannelTaken, isPercussion } from '../lib/trackChannels';import { reorganizeStructure } from '../lib/structureFormat';
-import type { ReggaeVarsVals } from '../lib/reggaeVars';
+import type { ReggaeVarsCatalog, ReggaeVarsVals } from '../lib/reggaeVars';
 import PlayheadLine from './PlayheadLine';
 import TransportReadout from './TransportReadout';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard, subscribeProjectClipboard } from '../lib/projectClipboard';
@@ -219,9 +219,12 @@ interface DawViewProps {
   onSetDrumPattern: (v: string) => void;
   groove: 'ternaire' | 'binaire';
   onSetGroove: (v: 'ternaire' | 'binaire') => void;
-  /** VARIABILITÉ du style reggae (panneau UI, partagé avec le mode Live). */
+  /** VARIABILITÉ du style reggae (panneau UI). */
   reggaeVars: ReggaeVarsVals;
   onReggaeVarsChange: (v: ReggaeVarsVals) => void;
+  /** Catalogue du moteur (champs/groupes/défauts/presets) — null tant qu'il
+   *  n'est pas chargé : le panneau n'est alors pas affiché. */
+  reggaeCatalog?: ReggaeVarsCatalog | null;
   /** Grille d'accords (capsules) — affichée AUSSI en mode Navig (demande Eric). */
   chords: ChordData[];
   highlighted: number;
@@ -763,7 +766,7 @@ export default function DawView({
   onMidiExport,
   volume, onSetVolume, use432, onSet432, walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
   groove, onSetGroove,
-  reggaeVars, onReggaeVarsChange,
+  reggaeVars, onReggaeVarsChange, reggaeCatalog = null,
   chords, highlighted, dragIdx,
   onClickChord, onDragStart, onDragOver, onDrop, onDragEnd, onDeleteRun,
   onInputChange, inputCursorRef,
@@ -2889,13 +2892,15 @@ const REC_COUNTDOWN_BEATS = 4;
             showLoop={false}
           />
         </div>
-        {/* Variabilité du style reggae — même panneau qu'en mode Live. */}
+        {/* Variabilité du style reggae — catalogue servi par le moteur. */}
         <CollapsiblePanel
           title="🥁 Variabilité reggae"
           open={reggaeVarsOpen}
           onToggle={() => setReggaeVarsOpen(v => !v)}
         >
-          <ReggaeVarsPanel vars={reggaeVars} onChange={onReggaeVarsChange} />
+          {reggaeCatalog
+            ? <ReggaeVarsPanel vars={reggaeVars} onChange={onReggaeVarsChange} catalog={reggaeCatalog} />
+            : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
         </CollapsiblePanel>
         {/* 🧱 Grille d'accords en capsules — accessible aussi en mode Navig. */}
         <CollapsiblePanel

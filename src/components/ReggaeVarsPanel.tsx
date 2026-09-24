@@ -10,17 +10,21 @@
  */
 import { useMemo, useState } from 'react';
 import {
-  REGGAE_FIELDS, REGGAE_GROUPS, REGGAE_PRESETS, REGGAE_DEFAULTS,
-  isReggaeDefault, type ReggaeVarsVals,
+  isReggaeDefault, type ReggaeField, type ReggaeVarsCatalog, type ReggaeVarsVals,
 } from '../lib/reggaeVars';
 
 interface ReggaeVarsPanelProps {
   vars: ReggaeVarsVals;
   onChange: (v: ReggaeVarsVals) => void;
+  /** Catalogue du MOTEUR (GET /reggae-vars) : champs, groupes, défauts,
+   *  presets — le front n'en recopie AUCUN (source unique). */
+  catalog: ReggaeVarsCatalog;
 }
 
-/** Signature de comparaison d'un jeu de variables. */
-const sig = (v: ReggaeVarsVals) => REGGAE_FIELDS.map(f => v[f.key]).join(',');
+/** Signature de comparaison d'un jeu de variables.
+ *  `?? défaut` : un objet partiel (avant chargement) n'affiche jamais NaN. */
+const sig = (v: ReggaeVarsVals, fields: ReggaeField[], def: ReggaeVarsVals) =>
+  fields.map(f => v[f.key] ?? def[f.key] ?? '').join(',');
 
 /** Habillage par thème : icône, couleur d'accent (jauge + titre + pouce). */
 const GROUP_STYLE: Record<string, {
@@ -68,14 +72,15 @@ function unitSuffix(unit?: string): string {
   return ` ${unit}`;
 }
 
-function ReggaeVarsPanel({ vars, onChange }: ReggaeVarsPanelProps) {
-  const current = useMemo(() => sig(vars), [vars]);
-  const modified = !isReggaeDefault(vars);
-  const nbModified = REGGAE_FIELDS.filter(f => vars[f.key] !== REGGAE_DEFAULTS[f.key]).length;
-  const [tab, setTab] = useState<string>(REGGAE_GROUPS[0]);
+function ReggaeVarsPanel({ vars, onChange, catalog }: ReggaeVarsPanelProps) {
+  const { fields: allFields, groups, presets, defaults } = catalog;
+  const current = useMemo(() => sig(vars, allFields, defaults), [vars, allFields, defaults]);
+  const modified = !isReggaeDefault(vars, allFields, defaults);
+  const nbModified = allFields.filter(f => (vars[f.key] ?? defaults[f.key]) !== defaults[f.key]).length;
+  const [tab, setTab] = useState<string>(groups[0]);
 
   const gs = GROUP_STYLE[tab] ?? DEFAULT_STYLE;
-  const fields = REGGAE_FIELDS.filter(f => f.group === tab);
+  const fields = allFields.filter(f => f.group === tab);
 
   return (
     <div className="rounded-xl border border-gray-800 bg-gradient-to-b from-gray-900/80 to-gray-950/60 shadow-inner">
@@ -96,8 +101,8 @@ function ReggaeVarsPanel({ vars, onChange }: ReggaeVarsPanelProps) {
 
         <div className="ml-auto flex items-center gap-2">
           <div className="inline-flex rounded-lg border border-gray-700/80 bg-black/30 p-0.5">
-            {REGGAE_PRESETS.map(p => {
-              const active = sig(p.vars) === current;
+            {presets.map(p => {
+              const active = sig(p.vars, allFields, defaults) === current;
               return (
                 <button
                   key={p.key}
@@ -116,7 +121,7 @@ function ReggaeVarsPanel({ vars, onChange }: ReggaeVarsPanelProps) {
           </div>
           {modified && (
             <button
-              onClick={() => onChange({ ...REGGAE_DEFAULTS })}
+              onClick={() => onChange({ ...defaults })}
               className="px-2 py-1 rounded-md text-[11px] border border-amber-700/50 bg-amber-900/20 text-amber-200 hover:border-amber-500 hover:bg-amber-900/40 transition-colors"
               title="Tout revenir aux valeurs historiques"
             >
@@ -128,10 +133,10 @@ function ReggaeVarsPanel({ vars, onChange }: ReggaeVarsPanelProps) {
 
       {/* ── Onglets par thème ── */}
       <div className="flex flex-wrap items-end gap-1 px-2.5 pt-2 border-b border-gray-800/80">
-        {REGGAE_GROUPS.map(group => {
+        {groups.map(group => {
           const g2 = GROUP_STYLE[group] ?? DEFAULT_STYLE;
           const active = tab === group;
-          const gmod = REGGAE_FIELDS.filter(f => f.group === group && vars[f.key] !== REGGAE_DEFAULTS[f.key]).length;
+          const gmod = allFields.filter(f => f.group === group && (vars[f.key] ?? defaults[f.key]) !== defaults[f.key]).length;
           return (
             <button
               key={group}
@@ -153,8 +158,8 @@ function ReggaeVarsPanel({ vars, onChange }: ReggaeVarsPanelProps) {
       <div className={`border-x border-b ${gs.ring} rounded-b-lg rounded-tr-lg px-3 py-2.5`}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-2.5">
           {fields.map(f => {
-            const val = vars[f.key];
-            const def = REGGAE_DEFAULTS[f.key];
+            const val = vars[f.key] ?? defaults[f.key];
+            const def = defaults[f.key];
             const mod = val !== def;
             const pct = ((val - f.min) / (f.max - f.min)) * 100;
             const pctDef = ((def - f.min) / (f.max - f.min)) * 100;

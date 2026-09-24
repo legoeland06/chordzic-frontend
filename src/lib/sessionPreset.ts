@@ -12,7 +12,7 @@
  * (routes `/presets` — mêmes conventions que les grilles et les kits).
  */
 import { createTrack, FX_ZERO, type TrackConfig, type TrackFx } from './audioEngine';
-import { clampReggaeVars, REGGAE_DEFAULTS, type ReggaeVarsVals } from './reggaeVars';
+import { EMPTY_REGGAE_VARS, type ReggaeVarsVals } from './reggaeVars';
 import type { RenderInstrument } from './liveInstrument';
 import type { GrilleTrackDoc } from './grilleDoc';
 
@@ -166,7 +166,7 @@ export function buildSessionPreset(
     sig: state.sig,
     use432Hz: state.use432,
     volume: state.volume,
-    reggaeVars: clampReggaeVars(state.reggaeVars ?? REGGAE_DEFAULTS),
+    reggaeVars: { ...(state.reggaeVars ?? EMPTY_REGGAE_VARS) },
     tracks: state.tracks.map(presetTrackDoc),
     ...(state.renderInstruments && Object.keys(state.renderInstruments).length > 0
       ? { renderInstruments: state.renderInstruments }
@@ -241,7 +241,7 @@ export const FACTORY_PRESETS: SessionPreset[] = [
     sig: '4/4',
     use432Hz: false,
     volume: 127,
-    reggaeVars: { ...REGGAE_DEFAULTS },
+    reggaeVars: { ...EMPTY_REGGAE_VARS },
     tracks: [
       T(0, 'Lead', 27, 55),
       T(2, 'Bass', 33, 78),
@@ -262,7 +262,7 @@ export const FACTORY_PRESETS: SessionPreset[] = [
     sig: '4/4',
     use432Hz: false,
     volume: 127,
-    reggaeVars: { ...REGGAE_DEFAULTS },
+    reggaeVars: { ...EMPTY_REGGAE_VARS },
     tracks: [
       T(0, 'Lead', 0, 72),
       T(2, 'Bass', 32, 76),
@@ -283,7 +283,7 @@ export const FACTORY_PRESETS: SessionPreset[] = [
     sig: '4/4',
     use432Hz: false,
     volume: 127,
-    reggaeVars: { ...REGGAE_DEFAULTS },
+    reggaeVars: { ...EMPTY_REGGAE_VARS },
     tracks: [
       T(0, 'Lead', 30, 66),
       T(2, 'Bass', 34, 74),

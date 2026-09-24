@@ -13,7 +13,7 @@ import {
   makePrefillRefs,
   type PrefillParams,
 } from './prefill';
-import { REGGAE_DEFAULTS } from './reggaeVars';
+import { EMPTY_REGGAE_VARS } from './reggaeVars';
 
 function params(surcharge: Partial<PrefillParams> = {}): PrefillParams {
   return {
@@ -25,7 +25,7 @@ function params(surcharge: Partial<PrefillParams> = {}): PrefillParams {
     sig: '4/4',
     channelsKey: '0,1,2,3,4,9',
     structure: [],
-    reggae: REGGAE_DEFAULTS,
+    reggae: EMPTY_REGGAE_VARS,
     tonality: null,
     ...surcharge,
   };
@@ -52,7 +52,7 @@ describe('prefillFreshnessKey — la clé doit voir TOUT ce qui change les notes
     ['signature', { sig: '3/4' }],
     ['canaux des pistes', { channelsKey: '0,2,3,9' }],
     ['structure (balises/annotations)', { structure: [{ beat: 0, tag: 'Intro', mark: null, endBeat: null, depth: 0 }] as never }],
-    ['variabilité reggae', { reggae: { ...REGGAE_DEFAULTS, riff_human: 0 } }],
+    ['variabilité reggae', { reggae: { ...EMPTY_REGGAE_VARS, riff_human: 0 } }],
     ['tonalité détectée', { tonality: { tonic: 0, minor: false } }],
   ])('la clé change quand %s change', (_nom, surcharge) => {
     expect(prefillFreshnessKey(params(surcharge as Partial<PrefillParams>)))

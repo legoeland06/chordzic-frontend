@@ -22,7 +22,10 @@ import type { Renderer } from '../lib/renderMode';
 import type { SampleLoopCfg } from '../lib/browserSynth';
 import { deriveRenderEngine } from '../lib/browserSynth';
 import { DEFAULT_SAMPLE_VOLUME } from '../lib/sampleLoop';
-import { REGGAE_DEFAULTS, clampReggaeVars, type ReggaeVarsVals } from '../lib/reggaeVars';
+import {
+  EMPTY_REGGAE_VARS, clampReggaeVars, loadReggaeCatalog,
+  type ReggaeVarsCatalog, type ReggaeVarsVals,
+} from '../lib/reggaeVars';
 import { prefillFreshnessKey, ensurePrefillFresh, type PrefillRefs } from '../lib/prefill';
 import ChordNowModal from './ChordNowModal';
 import { getMpeModule } from './mpe/registry';
@@ -509,7 +512,34 @@ export default function ChordApp() {
    * groove effectif est TOUJOURS le groove choisi). */
   const [groove, setGroove] = useState<'ternaire' | 'binaire'>('ternaire');
   /** VARIABILITÉ du style reggae (panneau UI) — défauts = historique. */
-  const [reggaeVars, setReggaeVars] = useState<ReggaeVarsVals>({ ...REGGAE_DEFAULTS });
+  const [reggaeVars, setReggaeVars] = useState<ReggaeVarsVals>({ ...EMPTY_REGGAE_VARS });
+  /** Catalogue de variabilité reggae (métadonnées d'UI + défauts + presets) —
+   *  SOURCE UNIQUE côté moteur (`GET /reggae-vars`) : le front ne recopie ni
+   *  les libellés, ni les bornes, ni les valeurs par défaut. */
+  const [reggaeCatalog, setReggaeCatalog] = useState<ReggaeVarsCatalog | null>(null);
+
+  useEffect(() => {
+    let annule = false;
+    loadReggaeCatalog()
+      .then(c => { if (!annule) setReggaeCatalog(c); })
+      .catch(() => { /* serveur indisponible : le panneau reste masqué */ });
+    return () => { annule = true; };
+  }, []);
+
+  /** Borne un jeu de variables avec le catalogue (si chargé). */
+  const clampReggae = useCallback(
+    (v: ReggaeVarsVals): ReggaeVarsVals =>
+      reggaeCatalog ? clampReggaeVars(v, reggaeCatalog.fields, reggaeCatalog.defaults) : v,
+    [reggaeCatalog],
+  );
+
+  // Amorçage : tant que rien n'a été réglé (objet vide), on adopte les défauts
+  // du moteur dès que le catalogue arrive (l'UI n'affiche jamais du vide).
+  useEffect(() => {
+    if (reggaeCatalog && Object.keys(reggaeVars).length === 0) {
+      setReggaeVars({ ...reggaeCatalog.defaults });
+    }
+  }, [reggaeCatalog, reggaeVars]);
   /** 🥁 MULTI-KIT : canal de la piste de percussion CIBLÉE par l'éditeur de
    *  kit. Le kit est stocké PAR PISTE (`tracks[].kit`) ; `drumKit` ci-dessous
    *  est le kit de la piste ciblée. */
@@ -915,7 +945,7 @@ export default function ChordApp() {
     if (doc.drumKit) setDrumKitRev(r => r + 1);
     if (doc.pattern) setDrumPattern(doc.pattern);
     if (doc.groove) setGroove(doc.groove);
-    if (doc.reggaeVars) setReggaeVars(clampReggaeVars(doc.reggaeVars));
+    if (doc.reggaeVars) setReggaeVars(clampReggae(doc.reggaeVars));
     if (doc.use432Hz !== undefined) setUse432(doc.use432Hz);
     if (doc.loopOn !== undefined) setLoopOn(doc.loopOn);
     if (doc.walkingBass !== undefined) setWalkingBass(doc.walkingBass);
@@ -1607,7 +1637,7 @@ export default function ChordApp() {
       setVolume(preset.volume);
       engineRef.current?.setVolume(preset.volume);
     }
-    if (preset.reggaeVars) setReggaeVars(clampReggaeVars(preset.reggaeVars));
+    if (preset.reggaeVars) setReggaeVars(clampReggae(preset.reggaeVars));
     if (preset.tracks && preset.tracks.length > 0) {
       // Les presets mémorisent l'instrument/volume/mute/kit — PAS le solo
       // (état de mixage transitoire) : l'application d'un preset REMET les
@@ -2467,6 +2497,7 @@ export default function ChordApp() {
             onExportPdf={handlePdf}
             onMidiExport={handleOpenMidiExport}
             reggaeVars={reggaeVars}
+            reggaeCatalog={reggaeCatalog}
             onReggaeVarsChange={setReggaeVars}
             drumKit={drumKit}
             drumKitRev={drumKitRev}

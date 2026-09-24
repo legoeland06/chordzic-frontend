@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine } from './audioEngine';
 import { parseChord } from '../types/chord';
-import { REGGAE_DEFAULTS } from './reggaeVars';
+import { EMPTY_REGGAE_VARS } from './reggaeVars';
 
 describe('AudioEngine.playChordLoop — pré-écoute GraphChord', () => {
   const fetchMock = vi.fn();
@@ -124,7 +124,7 @@ describe('AudioEngine.playGrille — RÈGLE LOCATORS (repeat = [L, R[ uniquement
     const fetchMock = vi.fn().mockResolvedValue({ ok: true } as Response);
     vi.stubGlobal('fetch', fetchMock);
     const engine = new AudioEngine();
-    const rv = { ...REGGAE_DEFAULTS, ghost_rate_b: 80, bass_variety: 150 };
+    const rv = { ...EMPTY_REGGAE_VARS, ghost_rate_b: 80, bass_variety: 150 };
     engine.setReggaeVars(rv);
 
     const p = engine.playGrille({ titre: 'T', tempo: 120, chords: [parseChord('4:Cm7')] }, false);

@@ -18,7 +18,7 @@ import {
   type SessionPresetState,
 } from './sessionPreset';
 import { createTrack } from './audioEngine';
-import { REGGAE_DEFAULTS } from './reggaeVars';
+import { EMPTY_REGGAE_VARS } from './reggaeVars';
 
 const state = (over: Partial<SessionPresetState> = {}): SessionPresetState => ({
   pattern: 'reggae',
@@ -27,7 +27,7 @@ const state = (over: Partial<SessionPresetState> = {}): SessionPresetState => ({
   sig: '4/4',
   use432: false,
   volume: 127,
-  reggaeVars: { ...REGGAE_DEFAULTS },
+  reggaeVars: { ...EMPTY_REGGAE_VARS },
   tracks: [
     createTrack(0, { label: 'Lead', program: 27, volume: 55 }),
     createTrack(9, { label: 'Drums', program: 1, volume: 90, kit: 'ZicKit' }),
@@ -56,19 +56,22 @@ describe('buildSessionPreset', () => {
     expect(p.walkingBass).toBe(true);
     expect(p.sig).toBe('4/4');
     expect(p.volume).toBe(127);
-    expect(p.reggaeVars).toEqual(REGGAE_DEFAULTS);
+    expect(p.reggaeVars).toEqual(EMPTY_REGGAE_VARS);
     // Pistes sérialisées en snake_case + kit conservé
     expect(p.tracks?.map(t => t.channel)).toEqual([0, 9]);
     expect(p.tracks?.[1].kit).toBe('ZicKit');
     expect(p.tracks?.[1].drums).toBe(false);
   });
 
-  it('borne la variabilité reggae reçue (valeurs hors bornes)', () => {
+  it('recopie la variabilité reggae (le bornage est fait par le CATALOGUE à l’application)', () => {
+    // Depuis le 24/09/2026 le catalogue (libellés, bornes, défauts) vient du
+    // MOTEUR : le bornage est assuré par `clampReggaeVars` avec le catalogue
+    // reçu (cf. reggaeVars.test.ts) — le preset applique les valeurs telles
+    // quelles.
     const p = buildSessionPreset(state({
-      reggaeVars: { ...REGGAE_DEFAULTS, fill_rate: 999, hat_variety: -5 },
+      reggaeVars: { ...EMPTY_REGGAE_VARS, fill_rate: 80 },
     }));
-    expect(p.reggaeVars?.fill_rate).toBe(100);
-    expect(p.reggaeVars?.hat_variety).toBe(1);
+    expect(p.reggaeVars?.fill_rate).toBe(80);
   });
 
   it('round-trip : parse(build(x)) rend le même document', () => {

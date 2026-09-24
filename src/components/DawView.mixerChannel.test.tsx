@@ -12,7 +12,7 @@ import { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import DawView from './DawView';
 import { AudioEngine } from '../lib/audioEngine';
-import { REGGAE_DEFAULTS } from '../lib/reggaeVars';
+import { EMPTY_REGGAE_VARS } from '../lib/reggaeVars';
 import { ALL_MIDI_CHANNELS, channelLabel, changeTrackChannel, isChannelTaken } from '../lib/trackChannels';
 import type { TrackConfig } from '../lib/audioEngine';
 import type { LiveInstrumentState } from '../lib/liveInstrument';
@@ -80,7 +80,7 @@ function baseProps(overrides: Partial<React.ComponentProps<typeof DawView>> = {}
     onSetDrumPattern: noop,
     groove: 'ternaire' as const,
     onSetGroove: noop,
-    reggaeVars: { ...REGGAE_DEFAULTS },
+    reggaeVars: { ...EMPTY_REGGAE_VARS },
     onReggaeVarsChange: noop,
     chords: [],
     highlighted: -1,
