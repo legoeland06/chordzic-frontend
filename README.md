@@ -679,6 +679,16 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **Refacto interne (24/09/2026)** — 🧹 **listes et types en SOURCE UNIQUE** :
+  les 128 instruments GM étaient **copiés trois fois** (`lib/liveInstrument.ts`,
+  `lib/mpe/api.ts`, `static AudioEngine.INSTRUMENTS`) et avaient déjà divergé
+  (« Honky-Tonk Piano » vs « Honky-tonk Piano », « Bagpipe » vs « Bag pipe ») →
+  extraits dans **`lib/gmPrograms.ts`** (noms officiels GM), les trois points
+  d'entrée le réexportent. De même, l'interface `RenderInstrument` (dupliquée
+  dans `browserSynth.ts` et `liveInstrument.ts`) n'a plus qu'une définition
+  (réexport de type, aucun impact à l'exécution). Tests : 91 fichiers / 1141,
+  `tsc` 0 erreur.
+
 - **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**
 
   1. **Piste REPÈRES : plus de dépassement d'un temps.** Le dépassement était
