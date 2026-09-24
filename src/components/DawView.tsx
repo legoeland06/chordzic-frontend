@@ -26,6 +26,8 @@ import { TrackLane } from './daw/TrackLane';
 import { LocatorField, LocatorHandle, LocatorRuler } from './daw/Locators';
 import { useLaneZoom } from './daw/useLaneZoom';
 import { useLevels } from './daw/useLevels';
+import type { PlayState } from './daw/dawTypes';
+import { useMidiTransport } from './daw/useMidiTransport';
 import { useLocators } from './daw/useLocators';
 import { useWorkMinHeight } from './daw/useWorkMinHeight';
 import { useTimelineSplit } from './daw/useTimelineSplit';
@@ -297,7 +299,6 @@ export default function DawView({
   onPrepare,
 }: DawViewProps) {
   // ── Transport local (Play/Pause/Stop/Begin + tête de lecture) ──
-  type PlayState = 'idle' | 'playing' | 'paused';
   const [playState, setPlayState] = useState<PlayState>('idle');
   /** Canal dont la lane est AGRANDIE (PianoRoll intégré). Une seule à la
    * fois : la barre d'outils (dans la zone transport) pilote cette piste. */
@@ -464,66 +465,11 @@ export default function DawView({
   // ── Niveaux des pistes (vumètres, ~10 fps) : voir `daw/useLevels.ts`.
   const { levels, setLevels, refreshLevels } = useLevels(tracks, pianoNotes);
 
-  // ── Lecture MIDI globale (transport) : état, tête de lecture, stop ──
-  const [midiPlaying, setMidiPlaying] = useState(false);
-  const midiTimerRef = useRef<number | null>(null);
-  const midiStartRef = useRef(0);
-  const midiFromRef = useRef(0);
-
-  const stopMidi = useCallback(async () => {
-    setMidiPlaying(false);
-    if (midiTimerRef.current !== null) {
-      clearInterval(midiTimerRef.current);
-      midiTimerRef.current = null;
-    }
-    try { await fetch(`${API_BASE}/navig-stop-midi`, { method: 'POST' }); } catch { /* ignore */ }
-  }, []);
-
-  const startMidi = useCallback((fromBeats = 0, excludeChannel?: number, recAfterBeats?: number): Promise<boolean> => {
-    // Toggle exclusif : la lecture MIDI remplace la lecture WAV (sinon le
-    // WAV — et son clic mixé — continue de tourner par-dessus le MIDI).
-    if (playState === 'playing') {
-      engine.stop();
-      setPlayState('idle');
-      setLevels({});
-    }
-    const result = onPlayMidiAll(fromBeats, excludeChannel, recAfterBeats);
-    setMidiPlaying(true);
-    midiStartRef.current = performance.now();
-    midiFromRef.current = fromBeats;
-    setPlayheadPosition(fromBeats);
-    if (midiTimerRef.current !== null) clearInterval(midiTimerRef.current);
-    midiTimerRef.current = window.setInterval(() => {
-      const elapsedSec = (performance.now() - midiStartRef.current) / 1000;
-      const beats = midiFromRef.current + (elapsedSec * tempo) / 60;
-      // Intervalle de boucle (locators) : la tête wrappe dans [L, R[ —
-      // même référentiel que le backend (navig-play-midi boucle [L, R[).
-      const loopEnd = locR > locL ? locR : totalBeats;
-      const loopStart = locR > locL ? locL : 0;
-      if (beats >= loopEnd) {
-        if (loopOn) {
-          // BOUCLE (repeat) : la tête repart au début de l'intervalle et la
-          // lecture CONTINUE — le backend boucle déjà ; NE PAS appeler
-          // stopMidi() ici (ça tuait la boucle à la fin du 1er passage).
-          setPlayheadPosition(loopStart + ((beats - loopStart) % (loopEnd - loopStart)));
-          return;
-        }
-        setPlayheadPosition(totalBeats);
-        stopMidi();
-        return;
-      }
-      setPlayheadPosition(beats);
-    }, 50);
-    return result;
-  }, [onPlayMidiAll, tempo, totalBeats, stopMidi, engine, playState, loopOn, locL, locR]);
-
-  /** Bascule la lecture MIDI globale (bouton ▶ MIDI et raccourci
-   * Shift+Espace du PianoRoll) : démarre à la position courante (respectant
-   * la boucle) ou arrête si elle tourne déjà. */
-  const toggleMidiPlay = useCallback(() => {
-    if (midiPlaying) stopMidi();
-    else startMidi(computeStartBeats(loopOn, locL, locR, getPlayheadPosition()));
-  }, [midiPlaying, stopMidi, startMidi, loopOn, locL, locR]);
+  // ── Lecture MIDI globale (transport) : voir `daw/useMidiTransport.ts`.
+  const { midiPlaying, startMidi, stopMidi, toggleMidiPlay } = useMidiTransport({
+    engine, playState, setPlayState, setLevels, onPlayMidiAll,
+    getPlayheadPosition, setPlayheadPosition, tempo, totalBeats, loopOn, locL, locR,
+  });
 
   const doStop = useCallback(() => {
     stopMidi();
