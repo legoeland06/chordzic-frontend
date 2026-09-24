@@ -1,5 +1,5 @@
 /**
- * Timer d'insertion automatique de l'accord détecté (mode Live).
+ * Timer d'insertion automatique de l'accord détecté (PianoLivePanel).
  *
  * Logique pure, testable : quand le pianiste tient un accord identifié
  * pendant `delayMs` sans que les notes changent, l'accord est inséré

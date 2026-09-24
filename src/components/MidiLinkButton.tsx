@@ -10,7 +10,7 @@ import { backendUrl } from '../lib/chordUtils';
  *
  * Autonome : lit l'état initial sur GET /live-input au montage et bascule
  * via POST /live-input-link (toggle optimiste, la réponse serveur fait
- * foi). `withLabel` ajoute un libellé texte (mode Live) ; sans libellé,
+ * foi). `withLabel` ajoute un libellé texte ; sans libellé,
  * seule l'icône est affichée (barre de transport Navig). */
 export default function MidiLinkButton({ withLabel = false }: { withLabel?: boolean }) {
   const [midiLink, setMidiLink] = useState(true);

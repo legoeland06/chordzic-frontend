@@ -1,5 +1,9 @@
 /**
- * Tests du PianoLivePanel — badge 🎛️ du son actuel du Roland (mode Live).
+ * Tests du PianoLivePanel — mode UNIQUE (ex-Live fusionné le 24/09/2026).
+ *
+ * Couvre : badge 🎛️ du son du Roland · bouton 🕸️ GraphChord + pré-écoute ·
+ * insertion (« ➕ Piste » / « + Grille ») · garde « pas d'insertion
+ * automatique pendant la lecture ».
  *
  * jsdom : ResizeObserver mocké (fit scale du LivePiano), fetch mocké
  * (polling /live-input sans clavier ni notes).
@@ -59,7 +63,20 @@ async function settle() {
   await act(async () => { await Promise.resolve(); });
 }
 
-describe('PianoLivePanel — son du Roland en mode Live', () => {
+/** Mock du poll /live-input renvoyant un accord Fm tenu (F Ab C = 41/44/48),
+ *  reconnu et insérable — sert aux tests d'insertion. */
+function mockKeyboardHeld() {
+  globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+    if (String(url).includes('/live-input')) {
+      return new Response(JSON.stringify({ device: 'Roland RD-88', active: [41, 44, 48] }), {
+        status: 200, headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as unknown as typeof fetch;
+}
+
+describe('PianoLivePanel — son du Roland (mode unique)', () => {
   let root: Root;
   let container: HTMLElement;
 
@@ -80,9 +97,9 @@ describe('PianoLivePanel — son du Roland en mode Live', () => {
     return container;
   }
 
-  it('mode live + thru : badge « 🎛️ 🔌 Roland GM » cliquable', async () => {
+  it('thru : badge « 🎛️ 🔌 Roland GM » cliquable', async () => {
     const onOpen = vi.fn();
-    const c = mount({ mode: 'live', onInsert: () => {}, live: THRU, onOpenInstruments: onOpen });
+    const c = mount({ onInsert: () => {}, live: THRU, onOpenInstruments: onOpen });
     await settle();
 
     const badge = c.querySelector('button[title*="Son actuel du Roland"]');
@@ -94,24 +111,24 @@ describe('PianoLivePanel — son du Roland en mode Live', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it('mode live + vst3 : affiche le preset Surge', async () => {
-    const c = mount({ mode: 'live', onInsert: () => {}, live: SURGE, onOpenInstruments: () => {} });
+  it('vst3 : affiche le preset Surge', async () => {
+    const c = mount({ onInsert: () => {}, live: SURGE, onOpenInstruments: () => {} });
     await settle();
     const badge = c.querySelector('button[title*="Son actuel du Roland"]');
     expect(badge?.textContent).toContain('🎸 Surge — DX EP');
   });
 
-  it('mode live + fluid : affiche le programme GM', async () => {
-    const c = mount({ mode: 'live', onInsert: () => {}, live: FLUID, onOpenInstruments: () => {} });
+  it('fluid : affiche le programme GM', async () => {
+    const c = mount({ onInsert: () => {}, live: FLUID, onOpenInstruments: () => {} });
     await settle();
     const badge = c.querySelector('button[title*="Son actuel du Roland"]');
     expect(badge?.textContent).toContain('🎹 FluidSynth — Electric Piano 1');
   });
 
-  it('mode navig : le badge 🎛️ est aussi présent (même accès direct)', async () => {
+  it('le badge reste accessible sans piste sélectionnée (ex-parité Live)', async () => {
     const onOpen = vi.fn();
     const c = mount({
-      mode: 'navig', onInsert: () => {}, live: THRU, onOpenInstruments: onOpen,
+      onInsert: () => {}, live: THRU, onOpenInstruments: onOpen,
       targetTrackLabel: null,
     });
     await settle();
@@ -123,7 +140,7 @@ describe('PianoLivePanel — son du Roland en mode Live', () => {
   });
 
   it('badge ⏳ pendant le chargement du moteur (liveBusy)', async () => {
-    const c = mount({ mode: 'live', onInsert: () => {}, live: THRU, onOpenInstruments: () => {}, liveBusy: true });
+    const c = mount({ onInsert: () => {}, live: THRU, onOpenInstruments: () => {}, liveBusy: true });
     await settle();
     const badge = c.querySelector('button[title*="Changement de son en cours"]');
     expect(badge).toBeTruthy();
@@ -132,7 +149,7 @@ describe('PianoLivePanel — son du Roland en mode Live', () => {
 
   it('badge ⚠️ en cas d\'erreur du moteur (liveError)', async () => {
     const c = mount({
-      mode: 'live', onInsert: () => {}, live: THRU, onOpenInstruments: () => {},
+      onInsert: () => {}, live: THRU, onOpenInstruments: () => {},
       liveError: 'FluidSynth indisponible — la cible PC n\'est pas branchée',
     });
     await settle();
@@ -143,17 +160,79 @@ describe('PianoLivePanel — son du Roland en mode Live', () => {
   });
 
   it('pas de badge sans état live ni sans onOpenInstruments', async () => {
-    const c1 = mount({ mode: 'live', onInsert: () => {}, live: null, onOpenInstruments: () => {} });
+    const c1 = mount({ onInsert: () => {}, live: null, onOpenInstruments: () => {} });
     await settle();
     expect(c1.querySelector('button[title*="Son actuel du Roland"]')).toBeNull();
 
-    const c2 = mount({ mode: 'live', onInsert: () => {}, live: THRU });
+    const c2 = mount({ onInsert: () => {}, live: THRU });
     await settle();
     expect(c2.querySelector('button[title*="Son actuel du Roland"]')).toBeNull();
   });
 });
 
-describe('PianoLivePanel — insertion auto suspendue pendant la lecture (bug 2)', () => {
+describe('PianoLivePanel — insertion : ➕ Piste (défaut) et + Grille (ex-Live)', () => {
+  let root: Root;
+  let container: HTMLElement;
+
+  beforeEach(() => { mockKeyboardHeld(); });
+
+  afterEach(() => {
+    act(() => { root?.unmount(); });
+    container?.remove();
+    vi.restoreAllMocks();
+  });
+
+  const findBtn = (c: HTMLElement, label: string) =>
+    [...c.querySelectorAll('button')].find(b => b.textContent?.includes(label)) as HTMLButtonElement | undefined;
+
+  it('➕ Piste : insère dans la PISTE quand une piste est sélectionnée', async () => {
+    const onInsert = vi.fn();
+    const onInsertGrid = vi.fn();
+    ({ root, container } = renderPanel({
+      onInsert, onInsertGrid, targetTrackLabel: 'Lead',
+    }));
+    await settle();
+    const btn = findBtn(container, '➕ Piste');
+    expect(btn).toBeTruthy();
+    expect(btn!.disabled).toBe(false);
+    act(() => { btn!.click(); });
+    expect(onInsert).toHaveBeenCalledTimes(1);
+    expect(onInsertGrid).not.toHaveBeenCalled();
+  });
+
+  it('➕ Piste : DÉSACTIVÉ sans piste sélectionnée', async () => {
+    ({ root, container } = renderPanel({
+      onInsert: () => {}, onInsertGrid: () => {}, targetTrackLabel: null,
+    }));
+    await settle();
+    const btn = findBtn(container, '➕ Piste');
+    expect(btn).toBeTruthy();
+    expect(btn!.disabled).toBe(true);
+  });
+
+  it('« + Grille » : insère dans la GRILLE, y compris SANS piste sélectionnée', async () => {
+    const onInsert = vi.fn();
+    const onInsertGrid = vi.fn();
+    ({ root, container } = renderPanel({
+      onInsert, onInsertGrid, targetTrackLabel: null,
+    }));
+    await settle();
+    const btn = findBtn(container, '+ Grille');
+    expect(btn).toBeTruthy();
+    expect(btn!.disabled).toBe(false); // aucune piste requise
+    act(() => { btn!.click(); });
+    expect(onInsertGrid).toHaveBeenCalledTimes(1);
+    expect(onInsert).not.toHaveBeenCalled();
+  });
+
+  it('« + Grille » : absent si le parent ne fournit pas onInsertGrid', async () => {
+    ({ root, container } = renderPanel({ onInsert: () => {}, targetTrackLabel: 'Lead' }));
+    await settle();
+    expect(findBtn(container, '+ Grille')).toBeUndefined();
+  });
+});
+
+describe('PianoLivePanel — insertion auto suspendue pendant la lecture', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -161,17 +240,10 @@ describe('PianoLivePanel — insertion auto suspendue pendant la lecture (bug 2)
   it('pendant playing : aucune insertion auto ; après le Stop le timer repart de zéro', async () => {
     vi.useFakeTimers();
     const onInsert = vi.fn();
-    // Accord Fm tenu (F Ab C) : reconnu et insérable.
-    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
-      if (String(url).includes('/live-input')) {
-        return new Response(JSON.stringify({ device: 'Roland RD-88', active: [41, 44, 48] }), {
-          status: 200, headers: { 'Content-Type': 'application/json' },
-        });
-      }
-      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
-    }) as unknown as typeof fetch;
+    mockKeyboardHeld();
 
-    const { root } = renderPanel({ mode: 'live', onInsert, playing: true });
+    // Une piste cible est requise pour l'insertion AUTOMATIQUE (cible piste).
+    const { root } = renderPanel({ onInsert, targetTrackLabel: 'Lead', playing: true });
     await settle();
 
     // Pendant la LECTURE : l'accord est tenu 4 s → AUCUNE insertion
@@ -182,7 +254,9 @@ describe('PianoLivePanel — insertion auto suspendue pendant la lecture (bug 2)
     // ARRÊT de la lecture : le timer repart de ZÉRO — le reliquat armé
     // pendant la lecture ne s'insère jamais rétroactivement. L'accord doit
     // être re-tenu 3 s (délai par défaut) pour se ré-armer.
-    act(() => { root.render(<PianoLivePanel mode="live" onInsert={onInsert} playing={false} />); });
+    act(() => {
+      root.render(<PianoLivePanel onInsert={onInsert} targetTrackLabel="Lead" playing={false} />);
+    });
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(onInsert).not.toHaveBeenCalled();
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
@@ -192,7 +266,7 @@ describe('PianoLivePanel — insertion auto suspendue pendant la lecture (bug 2)
   });
 });
 
-describe('PianoLivePanel — bouton GraphChord (mode Live)', () => {
+describe('PianoLivePanel — bouton GraphChord', () => {
   let root: Root;
   let container: HTMLElement;
 
@@ -211,23 +285,23 @@ describe('PianoLivePanel — bouton GraphChord (mode Live)', () => {
     vi.restoreAllMocks();
   });
 
-  it("le bouton 🕸️ GraphChord est disponible en Live ET en Navig", async () => {
-    ({ root, container } = renderPanel({ mode: 'live', onInsert: () => {} }));
+  it('le bouton 🕸️ GraphChord est disponible avec ou sans piste sélectionnée', async () => {
+    ({ root, container } = renderPanel({ onInsert: () => {}, targetTrackLabel: 'Lead' }));
     await settle();
     const btn = [...container.querySelectorAll('button')]
       .find(b => b.textContent?.includes('GraphChord'));
     expect(btn).toBeDefined();
 
     act(() => { root.unmount(); });
-    ({ root, container } = renderPanel({ mode: 'navig', targetTrackLabel: 'Lead', onInsert: () => {} }));
+    ({ root, container } = renderPanel({ onInsert: () => {}, targetTrackLabel: null }));
     await settle();
-    const btnNavig = [...container.querySelectorAll('button')]
+    const btnNoTrack = [...container.querySelectorAll('button')]
       .find(b => b.textContent?.includes('GraphChord'));
-    expect(btnNavig).toBeDefined();
+    expect(btnNoTrack).toBeDefined();
   });
 
   it('le clic sur GraphChord ouvre le graphe (titre visible), le ✕ le ferme', async () => {
-    ({ root, container } = renderPanel({ mode: 'live', onInsert: () => {} }));
+    ({ root, container } = renderPanel({ onInsert: () => {}, targetTrackLabel: 'Lead' }));
     await settle();
     const btn = [...container.querySelectorAll('button')]
       .find(b => b.textContent?.includes('GraphChord'))!;
@@ -242,13 +316,13 @@ describe('PianoLivePanel — bouton GraphChord (mode Live)', () => {
     expect(container.querySelector('canvas')).toBeNull();
   });
 
-  it('mode Navig : le survol > 4 s d\'un accord déclenche la pré-écoute (onPreview)', async () => {
+  it('le survol > 4 s d\'un accord déclenche la pré-écoute (onPreview)', async () => {
     vi.useFakeTimers();
     try {
       const onPreview = vi.fn();
       const onPreviewStop = vi.fn();
       ({ root, container } = renderPanel({
-        mode: 'navig', targetTrackLabel: 'Lead', onInsert: () => {},
+        targetTrackLabel: 'Lead', onInsert: () => {},
         onPreviewChord: onPreview, onPreviewStopChord: onPreviewStop,
       }));
       await settle();

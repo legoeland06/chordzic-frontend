@@ -1,22 +1,24 @@
 /**
- * 🎹 PianoLivePanel — panneau commun des deux modes (Live et Navig).
+ * 🎹 PianoLivePanel — reconnaissance d'accords au clavier + piano illuminé.
  *
- * Il embarque le piano Live (LivePiano), la reconnaissance d'accords en
- * temps réel (poll /live-input, le Roland) et l'insertion :
- * - mode `live`  → l'accord reconnu s'insère dans la GRILLE (1 ronde) ;
- * - mode `navig` → l'accord reconnu s'insère en NOTES dans le piano roll
- *   de la piste sélectionnée en amont (celle dont la lane est agrandie),
- *   converti par `chordToPianoNotes`.
+ * MODE UNIQUE (navig) depuis le 24/09/2026 : le mode « Live » — qui insérait
+ * l'accord reconnu dans la GRILLE — a été supprimé. Ce panneau fait désormais
+ * les deux, l'utilisateur choisit la cible au moment d'insérer :
+ * - « ➕ Piste » → l'accord s'insère en NOTES dans le piano roll de la piste
+ *   sélectionnée en amont (celle dont la lane est agrandie), converti par
+ *   `chordToPianoNotes` ;
+ * - « + Grille » → l'accord s'insère dans la GRILLE (1 ronde), exactement
+ *   comme le faisait l'ancien mode Live.
  *
- * Illumination du piano :
- * - mode `live`  : les touches tenues sur le Roland s'illument ;
- * - mode `navig` : les touches s'illument au contenu de la piste jouée
- *   (trackPitches, quel que soit le mode de lecture wav/midi) — activable /
- *   désactivable par l'utilisateur (toggle ✨).
+ * Illumination du piano : les touches tenues sur le Roland s'illument, PLUS
+ * le contenu de la piste jouée (trackPitches, quel que soit le moteur de
+ * lecture wav/midi) — activable / désactivable par l'utilisateur (toggle ✨).
  *
  * Insertion : clic sur l'accord (ou « + Grille » / « ➕ Piste ») immédiat,
  * ou ⏱ timer indépendant — un accord identifié tenu ≥ 3 s (réglable) est
- * inséré automatiquement (les deux mains sont occupées à jouer).
+ * inséré AUTOMATIQUEMENT dans la PISTE (les deux mains sont occupées à
+ * jouer). L'insertion automatique est SUSPENDUE pendant la lecture : le
+ * pianiste accompagne, il ne compose pas.
  */
 import { memo, useEffect, useRef, useState } from 'react';
 import { recognizeChord, RecognizedChord } from '../lib/chordRecognition';
@@ -36,22 +38,24 @@ const POLL_MS = 150;
 const AUTO_INSERT_DELAYS = [1, 2, 3, 5];
 
 interface PianoLivePanelProps {
-  /** live : insertion grille · navig : insertion notes dans la piste. */
-  mode: 'live' | 'navig';
   /** Insère l'accord reconnu + les pitchs joués (ordre d'appui, cf.
-   * /live-input) — chaque mode convertit à sa façon. */
+   * /live-input) en NOTES dans la piste sélectionnée. */
   onInsert: (chord: RecognizedChord, pitches: number[]) => void;
-  /** Navig : nom de la piste cible (null = aucune sélectionnée). */
+  /** Insère l'accord reconnu dans la GRILLE (1 ronde) — ex-comportement du
+   * mode Live, bouton « + Grille ». Absent : le bouton n'est pas affiché. */
+  onInsertGrid?: (chord: RecognizedChord, pitches: number[]) => void;
+  /** Nom de la piste cible (null = aucune sélectionnée : l'insertion en
+   * NOTES dans la piste est impossible, « + Grille » reste disponible). */
   targetTrackLabel?: string | null;
-  /** Navig : NOTES de la piste cible — le panneau calcule les pitchs actifs
+  /** NOTES de la piste cible — le panneau calcule les pitchs actifs
    * via le store playhead (illumination ~12 fps, sans re-render du DAW). */
   trackNotes?: PianoNote[];
-  /** Navig : illumination de la piste activée ? */
+  /** Illumination de la piste activée ? */
   illuminationEnabled?: boolean;
-  /** Navig : bascule l'illumination piste. */
+  /** Bascule l'illumination piste. */
   onToggleIllumination?: () => void;
   /** Live : état du moteur live (son actuel du Roland) — affiché en badge
-   * cliquable 🎛️ sur le panneau du LivePiano (les deux modes). */
+   * cliquable 🎛️ sur le panneau du LivePiano. */
   live?: LiveInstrumentState | null;
   /** Ouvre le sélecteur d'instruments (moteur live). */
   onOpenInstruments?: () => void;
@@ -64,10 +68,10 @@ interface PianoLivePanelProps {
   /** Touche cliquée : `(pitch, true)` appui / `(pitch, false)` relâchement
    * — le parent envoie la note au Roland (POST /piano-note). */
   onPlayNote?: (pitch: number, on: boolean) => void;
-  /** Lecture en cours (mode Live) : l'insertion AUTOMATIQUE des accords
-   * plaqués est suspendue pendant la lecture (le pianiste accompagne, il ne
-   * compose pas) et le timer repart de zéro à l'arrêt — le dernier accord
-   * entendu ne s'injecte jamais tout seul dans la grille après un Stop. */
+  /** Lecture en cours : l'insertion AUTOMATIQUE des accords plaqués est
+   * suspendue (le pianiste accompagne, il ne compose pas) et le timer repart
+   * de zéro à l'arrêt — le dernier accord entendu ne s'injecte jamais tout
+   * seul après un Stop. */
   playing?: boolean;
   /** GraphChord : survol > 4 s sur un accord → pré-écoute EN BOUCLE (ronde,
    * toute l'instrumentation, style contextuel — moteur MIDI côté parent). */
@@ -112,8 +116,8 @@ function usePlayheadPitches(notes: PianoNote[], enabled: boolean, fps = 12): num
 }
 
 function PianoLivePanel({
-  mode,
   onInsert,
+  onInsertGrid,
   targetTrackLabel = null,
   trackNotes = [],
   illuminationEnabled = true,
@@ -157,13 +161,13 @@ function PianoLivePanel({
         // si une dép de l'effet est instable).
         setDetected(prev => (sameChord(prev, r) ? prev : r));
 
-        // ── Timer d'insertion automatique (mode live : grille ; navig :
-        //    piste sélectionnée — pas d'insertion sans piste cible) ──
-        // Pendant la LECTURE en mode Live, l'insertion automatique est
-        // SUSPENDUE : le pianiste accompagne la séquence, il ne compose pas
-        // la grille (conflit lecture/insertion).
-        const noTrack = mode === 'navig' && !targetTrackLabel;
-        const duringPlayback = mode === 'live' && playing;
+        // ── Timer d'insertion automatique (cible : la PISTE sélectionnée,
+        //    comme avant — pas d'insertion sans piste cible) ──
+        // Pendant la LECTURE, l'insertion automatique est SUSPENDUE : le
+        // pianiste accompagne la séquence, il ne compose pas (conflit
+        // lecture/insertion).
+        const noTrack = !targetTrackLabel;
+        const duringPlayback = playing;
         const insertable = (r?.insertable ?? false) && !noTrack && !duringPlayback;
         const key = r ? `${r.label}|${r.classes.join(',')}` : null;
         const verdict = computeAutoInsert(
@@ -191,7 +195,7 @@ function PianoLivePanel({
       clearInterval(id);
       if (flashRef.current) clearTimeout(flashRef.current);
     };
-  }, [delayS, onInsert, mode, targetTrackLabel, playing]);
+  }, [delayS, onInsert, targetTrackLabel, playing]);
 
   // Arrêt de la lecture : le timer d'insertion repart de ZÉRO — le reliquat
   // armé pendant la lecture (ou les notes encore tenues après le Stop) ne
@@ -202,16 +206,14 @@ function PianoLivePanel({
 
   const canInsert = detected !== null && detected.insertable;
   const noKeyboard = device === null;
-  const noTrack = mode === 'navig' && !targetTrackLabel;
+  const noTrack = !targetTrackLabel;
   const insertDisabled = !canInsert || noTrack;
 
-  // Illumination : Live = Roland tenu · Navig = Roland tenu (comme Live)
-  // + piste jouée (toggle ✨) — les pitchs actifs de la piste viennent du
-  // store playhead (~12 fps), pas d'un state du DAW.
-  const trackPitches = usePlayheadPitches(trackNotes, illuminationEnabled && mode === 'navig');
-  const pianoPitches = mode === 'live'
-    ? active
-    : [...new Set([...active, ...trackPitches])];
+  // Illumination : les touches tenues du Roland (les deux sources sont
+  // fusionnées) — les pitchs de la piste jouée viennent du store playhead
+  // (~12 fps), pas d'un state du DAW.
+  const trackPitches = usePlayheadPitches(trackNotes, illuminationEnabled);
+  const pianoPitches = [...new Set([...active, ...trackPitches])];
 
   const cycleDelay = () => {
     setDelayS(prev => {
@@ -232,9 +234,17 @@ function PianoLivePanel({
     flashRef.current = setTimeout(() => setJustInserted(false), 1200);
   };
 
+  const handleInsertGrid = () => {
+    if (!canInsert || !detected || !onInsertGrid) return;
+    onInsertGrid(detected, active);
+    setJustInserted(true);
+    if (flashRef.current) clearTimeout(flashRef.current);
+    flashRef.current = setTimeout(() => setJustInserted(false), 1200);
+  };
+
   /** Insertion depuis le GraphChord : le chiffrage cliqué (ex: "Cm7") est
-   *  re-parsé en un accord reconnu complet — le parent (mode live) l'insère
-   *  dans la grille comme un accord détecté (1 ronde). */
+   *  re-parsé en un accord reconnu complet — le parent l'insère en NOTES dans
+   *  la piste sélectionnée, comme un accord détecté au clavier. */
   const handleGraphPick = (label: string) => {
     const c = parseChord(label);
     const chord: RecognizedChord = {
@@ -260,10 +270,17 @@ function PianoLivePanel({
       : detected === null
         ? 'En attente de notes…'
         : canInsert
-          ? mode === 'live'
-            ? 'Clique pour insérer l’accord dans la grille (1 ronde)'
-            : 'Clique pour insérer l’accord en notes dans la piste sélectionnée'
+          ? 'Clique pour insérer l’accord en notes dans la piste sélectionnée'
           : 'Accord non identifié (notes seules)';
+
+  /** Titre du bouton « + Grille » — aucune piste requise (écrit dans la grille). */
+  const insertGridTitle = noKeyboard
+    ? 'Aucun clavier MIDI détecté'
+    : detected === null
+      ? 'En attente de notes…'
+      : canInsert
+        ? 'Insérer l’accord dans la grille (1 ronde)'
+        : 'Accord non identifié (notes seules)';
 
   return (
     <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3">
@@ -283,11 +300,9 @@ function PianoLivePanel({
               {noKeyboard
                 ? ' · clavier non détecté'
                 : ` · ${device}`}
-              {mode === 'navig' && (
-                <span className="text-amber-400/80 normal-case font-bold truncate">
-                  → {targetTrackLabel ?? 'aucune piste sélectionnée'}
-                </span>
-              )}
+              <span className="text-amber-400/80 normal-case font-bold truncate">
+                → {targetTrackLabel ?? 'aucune piste sélectionnée'}
+              </span>
               {justInserted && <span className="text-green-400 normal-case font-bold">✓ inséré</span>}
             </div>
             <button
@@ -311,8 +326,8 @@ function PianoLivePanel({
 
         {/* Groupe actions : ✨ / 🎛️ / 🕸️ / ⏱ / + (wrap si trop étroit) */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-        {/* Mode Navig : bascule de l'illumination de la piste jouée */}
-        {mode === 'navig' && onToggleIllumination && (
+        {/* Bascule de l'illumination de la piste jouée */}
+        {onToggleIllumination && (
           <button
             onClick={onToggleIllumination}
             className={`shrink-0 text-[10px] px-1.5 py-1 rounded-md border transition-colors ${
@@ -328,7 +343,7 @@ function PianoLivePanel({
           </button>
         )}
 
-        {/* 🎛️ Son du Roland — badge cliquable (les deux modes) : le pianiste
+        {/* 🎛️ Son du Roland — badge cliquable : le pianiste
             change de son directement, il l'entend en jouant. Pendant le
             chargement du moteur (busy) : ⏳ ; en cas d'erreur : ⚠️ message.
             max-w réduit sur mobile (le libellé se tronque), plein sur sm+. */}
@@ -358,8 +373,8 @@ function PianoLivePanel({
         )}
 
         {/* 🕸️ GraphChord : graphe interactif des 24 triades + variantes —
-            clic sur un accord = insertion (grille en mode Live, notes de la
-            piste sélectionnée en mode Navig). */}
+            clic sur un accord = insertion en NOTES dans la piste ; survol
+            prolongé = pré-écoute en boucle. */}
         {(
           <button
             onClick={() => setGraphOpen(true)}
@@ -379,6 +394,20 @@ function PianoLivePanel({
           ⏱ {delayS}s
         </button>
 
+        {onInsertGrid && (
+          <button
+            onClick={handleInsertGrid}
+            disabled={!canInsert}
+            className={`shrink-0 text-xs px-2 py-1 rounded-md border transition-colors ${
+              canInsert
+                ? 'bg-violet-900/40 border-violet-700/40 text-violet-300 hover:bg-violet-800/40'
+                : 'bg-gray-800 border-gray-700 text-gray-600 cursor-not-allowed'
+            }`}
+            title={insertGridTitle}
+          >
+            + Grille
+          </button>
+        )}
         {canInsert && (
           <button
             onClick={handleInsert}
@@ -388,15 +417,15 @@ function PianoLivePanel({
                 ? 'bg-gray-800 border-gray-700 text-gray-600 cursor-not-allowed'
                 : 'bg-green-900/40 border-green-700/40 text-green-300 hover:bg-green-800/40'
             }`}
-            title={noTrack ? 'Sélectionne d’abord une piste' : mode === 'live' ? "Insérer l'accord dans la grille (1 ronde)" : "Insérer l'accord en notes dans la piste sélectionnée"}
+            title={noTrack ? 'Sélectionne d’abord une piste' : insertTitle}
           >
-            {mode === 'live' ? '+ Grille' : '➕ Piste'}
+            ➕ Piste
           </button>
         )}
         </div>
       </div>
 
-      {/* ── Piano : touches tenues (Live) ou piste jouée (Navig) ── */}
+      {/* ── Piano : touches tenues + contenu de la piste jouée ── */}
       <div className="overflow-x-auto mt-2 pt-2 border-t border-gray-800">
         <LivePiano activePitches={pianoPitches} onPlayNote={onPlayNote} />
       </div>

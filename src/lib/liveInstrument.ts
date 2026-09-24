@@ -209,7 +209,7 @@ export function shortPath(path: string): string {
 
 /**
  * Libellé lisible du son actuel du moteur live (affiché sur le LivePiano
- * en mode Live) : la source + l'instrument choisi.
+ * du moteur live) : la source + l'instrument choisi.
  */
 export function liveInstrumentLabel(state: LiveInstrumentState): string {
   if (state.source === 'thru') return '🔌 Roland GM';

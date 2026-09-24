@@ -1,5 +1,5 @@
 /**
- * graphChordData — données pures du GraphChord (mode Live).
+ * graphChordData — données pures du GraphChord (vue Piano).
  *
  * Le graphe propose en PREMIER PLAN les 24 accords triades (12 fondamen­
  * tales × majeur/mineur), reliés entre eux par leurs notes communes (liens

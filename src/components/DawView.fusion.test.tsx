@@ -152,7 +152,7 @@ function expandAllMixerColumns(container: HTMLElement) {
   }
 }
 
-describe('DawView — mode UNIQUE (fusion Live → vue)', () => {
+describe('DawView — mode UNIQUE (onglet 🎼 Live supprimé le 24/09/2026)', () => {
   let root: Root;
   let container: HTMLElement;
 
@@ -183,33 +183,50 @@ describe('DawView — mode UNIQUE (fusion Live → vue)', () => {
     return container;
   }
 
-  it("expose les onglets 🎼 Live / 🎹 Piano / 🎚 Mixer (un seul mode, des vues)", async () => {
+  it('expose les onglets 🎹 Piano / 🎚 Mixer et PLUS d’onglet 🎼 Live', async () => {
     const c = mount();
     await settle();
-    expect(findTab(c, 'Live')).toBeTruthy();
+    // Onglet 🎼 Live SUPPRIMÉ : plus aucun bouton ne porte ce libellé.
+    const liveTab = [...c.querySelectorAll('button')]
+      .find(x => x.textContent?.trim() === '🎼 Live');
+    expect(liveTab).toBeUndefined();
     expect(findTab(c, 'Piano')).toBeTruthy();
     expect(findTab(c, 'Mixer')).toBeTruthy();
   });
 
-  it("la vue 🎼 Live insère l'accord reconnu dans la GRILLE (onGridInsert)", async () => {
+  it('un onglet mémorisé « live » (supprimé) retombe sur 🎹 Piano', async () => {
+    localStorage.setItem('chordzic_layout_v1', JSON.stringify({ panelTab: 'live' }));
+    try {
+      const c = mount();
+      await settle();
+      // Sans la normalisation `normalizePanelTab`, le panneau resterait VIDE
+      // (aucun onglet actif) — le test le détecte.
+      expect(c.textContent).toContain('aucune piste sélectionnée');
+    } finally {
+      localStorage.removeItem('chordzic_layout_v1');
+    }
+  });
+
+  it("la vue 🎹 Piano insère l'accord reconnu dans la GRILLE (bouton « + Grille », onGridInsert)", async () => {
     const onGridInsert = vi.fn();
     const c = mount({ onGridInsert });
     await settle();
-
-    act(() => { findTab(c, 'Live').click(); });
+    act(() => { findTab(c, 'Piano').click(); });
     await settle();
 
-    // mode `live` : le bouton d'insertion s'intitule « + Grille ».
+    // ex-mode Live : « + Grille » écrit l'accord détecté dans la grille,
+    // sans exiger de piste sélectionnée.
     const insertBtn = [...c.querySelectorAll('button')]
       .find(b => b.textContent?.includes('+ Grille')) as HTMLButtonElement | undefined;
     expect(insertBtn).toBeTruthy();
+    expect(insertBtn!.disabled).toBe(false);
 
     act(() => { insertBtn!.click(); });
     expect(onGridInsert).toHaveBeenCalledTimes(1);
     expect(onGridInsert.mock.calls[0][0]).toMatchObject({ label: 'Fm' });
   });
 
-  it("la vue 🎹 Piano insère dans la PISTE (mode navig, bouton « ➕ Piste »)", async () => {
+  it("la vue 🎹 Piano insère dans la PISTE (bouton « ➕ Piste »)", async () => {
     const c = mount();
     await settle();
     act(() => { findTab(c, 'Piano').click(); });

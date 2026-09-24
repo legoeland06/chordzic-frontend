@@ -13,6 +13,7 @@ import {
   setLayoutPref,
   panelGroupStorageKey,
   hasSavedPanelLayout,
+  normalizePanelTab,
 } from './layoutPrefs';
 
 const NS = 'chordzic_layout_v1';
@@ -86,5 +87,22 @@ describe('dispositions de panneaux (clés internes de react-resizable-panels)', 
     localStorage.setItem(panelGroupStorageKey(KEY), '{}');
     resetPanelLayouts([KEY, 'autre']);
     expect(hasSavedPanelLayout(KEY)).toBe(false);
+  });
+});
+
+describe('normalizePanelTab — l\'onglet 🎼 Live supprimé (24/09/2026)', () => {
+  it('« live » (onglet supprimé) retombe sur « piano »', () => {
+    expect(normalizePanelTab('live')).toBe('piano');
+  });
+
+  it('« mixer » est conservé', () => {
+    expect(normalizePanelTab('mixer')).toBe('mixer');
+  });
+
+  it('« piano » et les valeurs inconnues retombent sur « piano »', () => {
+    expect(normalizePanelTab('piano')).toBe('piano');
+    expect(normalizePanelTab(undefined)).toBe('piano');
+    expect(normalizePanelTab(null)).toBe('piano');
+    expect(normalizePanelTab(42)).toBe('piano');
   });
 });

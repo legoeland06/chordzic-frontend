@@ -15,7 +15,7 @@ export function hasPlayableContent(chordsLength: number, notesLength: number): b
 }
 
 /**
- * Vrai si le projet contient quelque chose à SAUVEGARDER (mode Live : grille
+ * Vrai si le projet contient quelque chose à SAUVEGARDER (grille
  * texte ; mode Navig : notes de piano roll — l'input peut être vide).
  */
 export function hasSaveableContent(input: string, notesLength: number): boolean {

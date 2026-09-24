@@ -1,5 +1,5 @@
 /**
- * Conversion des notes jouées sur le clavier (mode Live) en notes de piano
+ * Conversion des notes jouées sur le clavier MIDI en notes de piano
  * roll — utilisée par le mode Navig pour insérer l'accord dans la piste
  * sélectionnée, et pour l'illumination fidèle de la piste jouée.
  *

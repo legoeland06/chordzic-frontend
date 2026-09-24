@@ -3,7 +3,7 @@
  * (<Intro>, <Couplet>, <Refrain>, <Pont>…).
  *
  * Module LÉGER (aucune dépendance lourde) : partagé entre grillePdf (PDF) et
- * ChordGrid (capsules du mode Live) sans tirer jsPDF dans le bundle Live.
+ * ChordGrid (capsules d'accords) sans tirer jsPDF dans le bundle.
  */
 
 /** Couleur de RUBRIQUE par type de section (demande Eric : les couplets,

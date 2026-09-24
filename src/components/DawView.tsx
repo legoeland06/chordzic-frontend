@@ -14,7 +14,7 @@
  */
 import React, { memo, useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors, RotateCcw } from 'lucide-react';
-import { useLayoutPref, resetLayoutPrefs, resetPanelLayouts, LAYOUT_DEFAULTS, panelPctFromPx } from '../lib/layoutPrefs';
+import { useLayoutPref, resetLayoutPrefs, resetPanelLayouts, LAYOUT_DEFAULTS, panelPctFromPx, normalizePanelTab } from '../lib/layoutPrefs';
 import { clampLanePpb, minLanePpb } from '../lib/laneScale';
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels';
 import MidiLinkButton from './MidiLinkButton';
@@ -843,9 +843,12 @@ export default function DawView({
   /** Index de la piste agrandie (pour aligner le slot clavier sur sa lane). */
   const expandedIndex = tracks.findIndex(t => t.channel === expandedCh);
   /** Panneau supérieur : rétractable, deux onglets — 🎹 Piano (défaut, à la
-   * place de la table de mixage) ou 🎚 Mixer. */
+   * place de la table de mixage) ou 🎚 Mixer. L'onglet 🎼 Live a été SUPPRIMÉ
+   * le 24/09/2026 (la vue Piano fait désormais aussi l'insertion dans la
+   * grille) : la préférence persistée est normalisée par `normalizePanelTab`. */
   const [panelOpen, setPanelOpen] = useLayoutPref('panelOpen', LAYOUT_DEFAULTS.panelOpen);
-  const [panelTab, setPanelTab] = useLayoutPref<'live' | 'piano' | 'mixer'>('panelTab', LAYOUT_DEFAULTS.panelTab);
+  const [panelTabStored, setPanelTab] = useLayoutPref<'piano' | 'mixer' | 'live'>('panelTab', LAYOUT_DEFAULTS.panelTab);
+  const panelTab = normalizePanelTab(panelTabStored);
   /** Modal 🎛️ Instruments du rendu (SFZ/VST3 par piste). */
   const [showInstruments, setShowInstruments] = useState(false);
   const [showDrumKit, setShowDrumKit] = useState(false);
@@ -3052,13 +3055,6 @@ const REC_COUNTDOWN_BEATS = 4;
           </button>
           <div className="flex gap-1">
             <button
-              onClick={() => setPanelTab('live')}
-              className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${panelTab === 'live' ? 'bg-violet-900/50 text-violet-300 border border-violet-700/50' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
-              title="Live : reconnaissance d'accords au clavier → insertion dans la GRILLE (le morceau), pré-écoute GraphChord"
-            >
-              🎼 Live
-            </button>
-            <button
               onClick={() => setPanelTab('piano')}
               className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${panelTab === 'piano' ? 'bg-sky-900/50 text-sky-300 border border-sky-700/50' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
               title="Piano Live : reconnaissance d'accords + insertion dans la piste sélectionnée"
@@ -3074,24 +3070,10 @@ const REC_COUNTDOWN_BEATS = 4;
             </button>
           </div>
         </div>
-        {panelOpen && panelTab === 'live' && (
-          <PianoLivePanel
-            mode="live"
-            onInsert={onGridInsert ?? (() => {})}
-            onPlayNote={navigPlayNote}
-            live={live}
-            onOpenInstruments={() => setShowInstruments(true)}
-            liveBusy={liveBusy}
-            liveError={liveError}
-            playing={playState === 'playing'}
-            onPreviewChord={onPreviewChord}
-            onPreviewStopChord={onPreviewStopChord}
-          />
-        )}
         {panelOpen && panelTab === 'piano' && (
           <PianoLivePanel
-            mode="navig"
             onInsert={handlePianoInsert}
+            onInsertGrid={onGridInsert}
             targetTrackLabel={targetTrackLabel}
             trackNotes={trackNotes}
             illuminationEnabled={illumOn}
@@ -3103,6 +3085,7 @@ const REC_COUNTDOWN_BEATS = 4;
             onOpenInstruments={() => setShowInstruments(true)}
             liveBusy={liveBusy}
             liveError={liveError}
+            playing={playState === 'playing'}
           />
         )}
         {panelOpen && panelTab === 'mixer' && (

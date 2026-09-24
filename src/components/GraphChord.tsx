@@ -1,5 +1,5 @@
 /**
- * GraphChord — insertion d'accords au clic sur un graphe interactif (mode Live).
+ * GraphChord — insertion d'accords au clic sur un graphe interactif (vue Piano).
  *
  * Adapté de `play_chords/index.html` (« Modèle de Monde Interactif ») :
  * un réseau de nœuds animé par simulation de forces, avec liens primaires

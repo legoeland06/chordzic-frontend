@@ -1,5 +1,5 @@
 /**
- * ChordGrid — affichage visuel de la grille d'accords (mode Live).
+ * ChordGrid — affichage visuel de la grille d'accords (vue Piano).
  *
  * Depuis le 08/09 (demande Eric) :
  * - la grille s'affiche en CAPSULES dont la LARGEUR est proportionnelle à la

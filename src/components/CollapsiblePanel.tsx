@@ -2,7 +2,7 @@
  * CollapsiblePanel — bandeau rétractable (chevron ▲/▼ + titre) avec contenu
  * masqué par `display:none` : le contenu RESTE MONTÉ (les effets, pollings et
  * mesureurs continuent de tourner — ex. la reconnaissance d'accords du
- * LivePiano en mode Live ne s'arrête pas quand le piano est replié).
+ * LivePiano ne s'arrête pas quand le piano est replié).
  */
 import { memo } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';

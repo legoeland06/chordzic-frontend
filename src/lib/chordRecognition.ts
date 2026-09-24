@@ -1,5 +1,5 @@
 /**
- * Reconnaissance d'accords — mode Live.
+ * Reconnaissance d'accords — clavier MIDI (Roland).
  *
  * Le serveur relaie les notes tenues sur le clavier du pianiste
  * (route GET /live-input) ; ce module les compare à l'harmonie intégrée

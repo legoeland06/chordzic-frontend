@@ -1,5 +1,5 @@
 /**
- * chordCapsule — helpers d'affichage des capsules d'accords du mode Live
+ * chordCapsule — helpers d'affichage des capsules d'accords
  * (ChordGrid) : largeur PROPORTIONNELLE À LA DURÉE (règle Eric 08/09) —
  * la « capsule de base » vaut 4 temps (une mesure en 4/4) ; 2 temps = moitié
  * moins large, 1:Cm7x4 (4 mesures identiques) = 4 fois plus large, etc.

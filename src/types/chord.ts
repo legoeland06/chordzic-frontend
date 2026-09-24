@@ -498,7 +498,7 @@ export function parseRepeat(token: string): { base: string; repeat: number } {
   return { base: token, repeat: 1 };
 }
 
-// ─── Groupes d'accords pour l'affichage (mode Live, demandé Eric 08/09) ──
+// ─── Groupes d'accords pour l'affichage (capsules, demandé Eric 08/09) ──
 
 /** Un bloc d'accords pour l'affichage groupé en capsules : même section de
  *  structure (tag non null, ex. « Couplet ») ou accords HORS balise

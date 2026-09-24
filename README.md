@@ -15,13 +15,18 @@ et export audio.
 
 ---
 
-## Vue unique — « Live » est une vue
+## Vue unique — deux vues de panneau
 
 Depuis la fusion du 14/09, l'application n'a plus **qu'un seul mode** : la vue
-**DAW** (panneau supérieur + pistes horizontales). Le « Live » n'est plus un mode
-mais une **vue** : le panneau supérieur propose **🎼 Live** (reconnaissance →
-insertion dans la GRILLE), **🎹 Piano** (reconnaissance → insertion dans la PISTE
-cible) et **🎚 Mixer**.
+**DAW** (panneau supérieur + pistes horizontales). Le panneau supérieur propose
+**🎹 Piano** (reconnaissance d'accords → insertion dans la PISTE cible **ou** dans
+la GRILLE) et **🎚 Mixer**.
+
+> **24/09/2026 : la vue 🎼 Live a été SUPPRIMÉE.** Elle n'apportait plus qu'une
+> seule capacité propre — écrire l'accord reconnu dans la grille — désormais
+> assurée par le bouton **« + Grille »** de la vue 🎹 Piano. Tout le reste (piano
+> illuminé, reconnaissance, badge du son du Roland, GraphChord, timer
+> d'auto-insertion) existait déjà à l'identique dans la vue Piano.
 
 ### 🎹 LivePiano
 
@@ -29,13 +34,13 @@ Le cœur de l'interface : un **piano 88 touches (A0 → C8)** aligné sur l'éte
 réelle du clavier MIDI (Roland), dont les touches s'illument en bleu **en direct**
 quand vous jouez. **Cliquable** : un appui sur une touche (souris ou doigt, multi-touches)
 envoie sa note au Roland (note-on / note-off comme un vrai clavier). Selon la
-**vue** du panneau : en **🎼 Live** il reconnaît l'accord plaqué (affiché en très
-gros) et l'insère dans la **grille** ; en **🎹 Piano** il l'insère en **notes**
-dans la piste cible, illumine au contenu de la piste jouée et fait sonner le
-Roland avec l'instrument de la piste (program change + sustain). Le piano
-s'adapte toujours à la largeur de l'écran.
+**vue** du panneau : il reconnaît l'accord plaqué (affiché en très gros) et
+l'insère soit en **notes** dans la piste cible (« ➕ Piste »), soit dans la
+**grille** (« + Grille », 1 ronde) ; il illumine au contenu de la piste jouée et
+fait sonner le Roland avec l'instrument de la piste (program change + sustain).
+Le piano s'adapte toujours à la largeur de l'écran.
 
-En **🎼 Live** comme en **🎹 Piano**, un **badge 🎛️ cliquable** sur le panneau
+Dans la vue 🎹 Piano, un **badge 🎛️ cliquable** sur le panneau
 affiche le son actuellement choisi pour le Roland (ex : « 🔌 Roland GM »,
 « 🎸 Surge — DX EP », « 🎹 FluidSynth — Electric Piano 1 ») : un clic ouvre le
 sélecteur d'instruments (moteur live 3 sources) et le nouveau son s'entend
@@ -47,13 +52,14 @@ sélecteur pour réessayer.
 ![LivePiano — Do majeur illuminé, fondamentales à l'octave en basse](screenshots/livePiano.png)
 *LivePiano : accord de Do majeur illuminé (C4·E4·G4), fondamentales C2·C3 à l'octave en basse*
 
-### 🎼 Vue Live (saisie d'accords + piano)
-- **Vue Live du panneau supérieur** 🎼 (avec 🎹 Piano et 🎚 Mixer ; rétractable — la reconnaissance d'accords continue même replié)
+### 🎹 Vue Piano (saisie d'accords + piano)
+- **Vue Piano du panneau supérieur** 🎹 (avec 🎚 Mixer ; rétractable — la reconnaissance d'accords continue même replié)
 - Saisie d'accords avec durée (4, 2, 1, 8, 16 temps) et **silences réels** (`4:_`, `2:_`, `1:_`)
 - **🎹 LivePiano** : piano **88 touches (A0 → C8)** aligné sur le clavier MIDI (Roland) dont les
   touches s'illument en bleu quand vous jouez — reconnaissance d'accords en temps réel
-  (accord affiché en très gros + notes en clair), insertion dans la grille (clic, « + Grille »,
-  ou **⏱ timer d'auto-insertion** 1-5 s)
+  (accord affiché en très gros + notes en clair), insertion dans la piste cible (« ➕ Piste »)
+  **ou** dans la grille (« + Grille », 1 ronde) ; **⏱ timer d'auto-insertion** 1-5 s
+  (cible : la piste sélectionnée, suspendu pendant la lecture)
 - **🎛️ Son du Roland en direct (panneau supérieur)** : badge cliquable sur le panneau (son actuel affiché) →
   sélecteur d'instruments (moteur live : Roland GM / Surge XT / FluidSynth) — le pianiste
   change de son sans quitter la vue et l'entend dès qu'il joue ; ⏳ pendant le
@@ -63,7 +69,7 @@ sélecteur pour réessayer.
   Mesure, Tempo
 - Mode serveur (MIDI → FluidSynth) ; la sortie du synthé se fait via **▶ MIDI**
 
-### 🧱 Grille d'accords — capsules groupées (vue 🎼 Live)
+### 🧱 Grille d'accords — capsules groupées (vue 🎹 Piano)
 
 La grille d'accords (chordPanel) est affichée en **capsules carrées** (bords
 arrondis) côte à côte, **groupées par la structure du champ d'édition** :
@@ -102,8 +108,8 @@ arrondis) côte à côte, **groupées par la structure du champ d'édition** :
   fusion/largeurs `sameRun`/`runBounds`/`capsuleWidthPx`
   (`src/lib/chordCapsule.ts`).
 
-![ChordPanel — grille en capsules + clavier (vue 🎼 Live)](screenshots/pianoKeyboard_chordPanel.png)
-*Le chordPanel (vue 🎼 Live) : grille d'accords en capsules et piano cliquable*
+![ChordPanel — grille en capsules + clavier (vue 🎹 Piano)](screenshots/pianoKeyboard_chordPanel.png)
+*Le chordPanel (vue 🎹 Piano) : grille d'accords en capsules et piano cliquable*
 
 ![Modal de détail d'un accord](screenshots/chordDetails.png)
 *Modal de détail : propriétés, durée de la capsule, clavier, notes — « ▶ Jouer » génère la capsule entière*
@@ -175,10 +181,9 @@ Génération vectorielle **jsPDF** (`src/lib/grillePdf.ts` — `classifyLine`,
 
 ![Export PDF d'une grille (WalkingOnMyFeets)](screenshots/pdfExportGrille.png)
 *PDF de présentation : titre, métadonnées, rubriques colorées par section (Intro, Couplets, Refrains)*
-### 🕸️ GraphChord — graphe d'accords interactif (vues 🎼 Live et 🎹 Piano)
+### 🕸️ GraphChord — graphe d'accords interactif (vue 🎹 Piano)
 
-Bouton **🕸️** dans le bandeau du PianoLivePanel (disponible dans les vues 🎼 Live
-et 🎹 Piano) : un
+Bouton **🕸️** dans le bandeau du PianoLivePanel (vue 🎹 Piano) : un
 réseau animé de **24 triades** (12 fondamentales × majeur/mineur) reliées par
 leurs notes communes, pour insérer des accords **au clic souris**.
 
@@ -213,8 +218,9 @@ liens en courbes de Bézier, zoom/pan interpolés).
 *GraphChord : le réseau des triades, variantes au premier plan (ambre) après un rollUp*
 
 ### 🖥 Vue DAW (mode unique)
-- Panneau supérieur **🎼 Live / 🎹 Piano / 🎚 Mixer** (rétractable) : 🎼 Live insère au clavier
-  dans la grille, 🎹 Piano insère l'accord reconnu en **notes** dans la piste cible (celle dont
+- Panneau supérieur **🎹 Piano / 🎚 Mixer** (rétractable) : 🎹 Piano insère l'accord reconnu
+  en **notes** dans la piste cible (« ➕ Piste ») **ou** dans la **grille** (« + Grille »)
+  (la piste cible étant celle dont
   le Piano Roll intégré est ouvert), illumine au contenu de la piste jouée (✨, WAV ou MIDI) et
   transmet au Roland le **program change** de la piste (son de la piste, pédale de sustain relayée)
 - **Table de mixage** : nom, instrument, **MUTE**, **SOLO (S)**, fader-vumètre, effets (reverb/chorus/delay/drive),
@@ -255,8 +261,8 @@ liens en courbes de Bézier, zoom/pan interpolés).
   c'est un programme audio **indépendant** de l'horloge du morceau — la piste de
   clic calée sur le rendu, c'est le panneau « Clic ».
 
-![Grille d'accords en vue 🎼 Live](screenshots/grille_accords_texte_vueLive.png)
-*Grille d'accords en saisie texte (vue 🎼 Live)*
+![Grille d'accords en vue 🎹 Piano](screenshots/grille_accords_texte_vueLive.png)
+*Grille d'accords en saisie texte (vue 🎹 Piano)*
 
 ![Vue piste dans la vue DAW](screenshots/trackView_vueDAW.png)
 *Vue d'une piste (vue DAW)*
@@ -302,7 +308,7 @@ Le chantier « disposition » (23/09) rend l'interface adaptable sans jamais
 casser les zooms des Piano Rolls.
 
 - **Zones redimensionnables** : le cœur est une pile verticale — **Transport** /
-  **Panneau de contrôle** / **Panneau supérieur** (Live·Piano·Mixer) /
+  **Panneau de contrôle** / **Panneau supérieur** (Piano·Mixer) /
   **Pistes (timeline)** — séparée par des **poignées glissables**. Chaque zone
   défile **en interne** ; les **tailles sont mémorisées** (F5 compris).
 - **Colonne des pistes** : la colonne des **noms de pistes** (timeline) et la
@@ -678,6 +684,16 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 *954 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
+
+- **24/09/2026 — 🎼 VUE LIVE SUPPRIMÉE (fusionnée dans la vue 🎹 Piano)** : l'onglet
+  🎼 Live n'apportait plus qu'une capacité propre — insérer l'accord reconnu dans la
+  **GRILLE**. Elle est désormais le bouton **« + Grille »** de la vue 🎹 Piano (les
+  notes de la piste restent sur « ➕ Piste » ; l'auto-insertion vise la piste et reste
+  **suspendue pendant la lecture**). Tout le reste (piano illuminé, reconnaissance,
+  badge du son du Roland, GraphChord + pré-écoute) était déjà partagé. Un onglet
+  mémorisé « live » retombe sur 🎹 Piano (`normalizePanelTab`). Nettoyage : prop morte
+  `liveOnly` de l'InstrumentPicker supprimée. Tests : insertion en GRILLE testée en
+  vue Piano, garde « pas d'insertion pendant la lecture », migration de l'onglet.
 
 - **Refacto interne (24/09/2026)** — 🧹 **listes et types en SOURCE UNIQUE** :
   les 128 instruments GM étaient **copiés trois fois** (`lib/liveInstrument.ts`,

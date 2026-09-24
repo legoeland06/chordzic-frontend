@@ -5,7 +5,7 @@
  * testable : déplacer un accord et reconstruire la chaîne « temps:chiffrage ».
  * Depuis le 08/09 : la reconstruction PRÉSERVE la structure du champ
  * d'édition (balises <Couplet>…, commentaires **, lignes) quand la grille
- * (mode Live) réordonne/supprime/édite des accords.
+ * (vue Piano) réordonne/supprime/édite des accords.
  */
 import { citationTagOn, collapseDuplicateSections, expandSectionCitations } from './sectionRefs';
 import type { ChordData } from '../types/chord';

@@ -2299,7 +2299,9 @@ export default function ChordApp() {
 
   // Handler d'insertion STABLE pour PianoLivePanel (une fonction inline
   // relançait l'effet de polling à chaque render — risque de boucle).
-  const handleLiveInsert = useCallback(
+  /** Insertion dans la GRILLE depuis la vue 🎹 Piano (bouton « + Grille ») —
+   *  ex-comportement du mode Live, supprimé le 24/09/2026. */
+  const handleGridInsert = useCallback(
     (chord: { label: string }) => insertDetectedChord(chord.label),
     [insertDetectedChord],
   );
@@ -2479,7 +2481,7 @@ export default function ChordApp() {
             onDeleteRun={handleDeleteRun}
             onInputChange={setInput}
             inputCursorRef={inputCursorRef}
-            onGridInsert={handleLiveInsert}
+            onGridInsert={handleGridInsert}
             status={status}
             statusColor={statusColor}
             lastAutosaveAt={lastAutosaveAt}
