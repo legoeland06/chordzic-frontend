@@ -709,9 +709,11 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   ~25 `set…` en dur de `confirmNewProject()` : chaque champ de `GrilleState` est
   classé **neuf / conservé / contenu**, et **ajouter un champ casse `tsc`** tant que
   la décision n'est pas prise (impossible de laisser un réglage « fuir » dans le
-  projet suivant). Aucun changement de comportement : `sig`, `groove`, locators L/R,
-  variabilité reggae et kit de batterie étaient — et restent — **conservés**
-  (signalés en commentaire, à trancher). Tests : 92 fichiers / **1154**, `tsc` 0.
+  projet suivant). **Remise à zéro élargie** (demande d'Eric) : signature **4/4**,
+  groove **ternaire**, locators **1.1 → 2.1**, variabilité reggae au preset
+  **« sobre »** (servi par le catalogue du moteur, jamais recopié côté front) et kit
+  de batterie **standard** (les pistes repartent de `DEFAULT_TRACKS`).
+  Tests : 92 fichiers / **1155**, `tsc` 0.
 
 - **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**
 

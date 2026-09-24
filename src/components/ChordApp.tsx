@@ -22,7 +22,7 @@ import type { Renderer } from '../lib/renderMode';
 import type { SampleLoopCfg } from '../lib/browserSynth';
 import { deriveRenderEngine } from '../lib/browserSynth';
 import { DEFAULT_SAMPLE_VOLUME } from '../lib/sampleLoop';
-import { NEW_PROJECT_SETTINGS } from '../lib/newProject';
+import { NEW_PROJECT_SETTINGS, newProjectReggaeVars } from '../lib/newProject';
 import {
   EMPTY_REGGAE_VARS, clampReggaeVars, loadReggaeCatalog,
   type ReggaeVarsCatalog, type ReggaeVarsVals,
@@ -1812,11 +1812,13 @@ export default function ChordApp() {
     setCurrentBeat(0);
     setSelectedChord(null);
     setLastChiffrage('');
-    // Paramètres audio par défaut — SOURCE UNIQUE `lib/newProject.ts` :
+    // Réglages d'un projet VIERGE — SOURCE UNIQUE `lib/newProject.ts` :
     // ajouter un réglage au projet = le déclarer là (garde-fou :
     // `newProject.test.ts` + `tsc` sur la classification des champs).
     setTempo(NEW_PROJECT_SETTINGS.tempo);
     setVolume(NEW_PROJECT_SETTINGS.volume);
+    setSig(NEW_PROJECT_SETTINGS.sig);
+    setGroove(NEW_PROJECT_SETTINGS.groove);
     setUse432(NEW_PROJECT_SETTINGS.use432);
     engineRef.current?.set432Hz(NEW_PROJECT_SETTINGS.use432);
     // Pistes par défaut (remplace la liste ET synchronise le moteur)
@@ -1826,11 +1828,12 @@ export default function ChordApp() {
     setAudioTracks([]); // pistes audio : tout est purgé avec le projet
     setMarkers([]);     // piste Repères : purgée aussi
     setDragIdx(null);
-    // Options musicales
+    // Options musicales + variabilité reggae (preset « sobre » du catalogue moteur)
     setDrumPattern(NEW_PROJECT_SETTINGS.pattern);
     setLoopOn(NEW_PROJECT_SETTINGS.loopOn);
     setWalkingBass(NEW_PROJECT_SETTINGS.walkingBass);
     setDiatonicExt(NEW_PROJECT_SETTINGS.diatonicExt);
+    setReggaeVars(newProjectReggaeVars(reggaeCatalog));
     // Boucle sample
     setSampleLoopState({ ...NEW_PROJECT_SETTINGS.sampleLoop });
     engineRef.current?.setSampleLoop(null);
@@ -1842,6 +1845,9 @@ export default function ChordApp() {
     setBouncing(false);
     // Projet & modals
     setProjectName(NEW_PROJECT_SETTINGS.projectName);
+    // Locators [L, R[ d'un projet vierge (1.1 → 2.1)
+    setLocL(NEW_PROJECT_SETTINGS.locL);
+    setLocR(NEW_PROJECT_SETTINGS.locR);
     setPendingDeleteTrack(null);
     setShowAddTrack(false);
     // Auto-sauvegarde : purge pour ne pas restaurer l'ancien projet au F5

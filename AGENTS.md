@@ -165,11 +165,16 @@ l'utilisateur ENTEND (groove, voicings, pompe, appuis).
 - `src/lib/prefill.ts` — **contrat de fraîcheur du pré-remplissage** (clé + attente) :
   c'est lui qui empêche de jouer des notes périmées. Tests : `src/lib/prefill.test.ts`.
 - `src/lib/newProject.ts` — **source unique du projet VIERGE** (« Nouveau projet ») :
-  `NEW_PROJECT_SETTINGS` (valeurs) + `CLASSIFICATION_ETAT` (chaque champ de
+  `NEW_PROJECT_SETTINGS` (valeurs : tempo 120, volume 127, signature 4/4, groove
+  ternaire, pattern rock, locators 1.1 → 2.1, 432 Hz/loopOn/walkingBass/diatonicExt
+  off, sampleLoop vierge, nom null) + `CLASSIFICATION_ETAT` (chaque champ de
   `GrilleState` classé `neuf` / `conserve` / `contenu`). **Un champ ajouté à
   `GrilleState` casse `tsc`** tant qu'il n'est pas classé → impossible d'oublier de
-  décider si un nouveau réglage doit repartir à zéro (ou être conservé). Le test
-  vérifie que les champs « neufs » == `NEW_PROJECT_SETTINGS`.
+  décider si un nouveau réglage doit repartir à zéro. La **variabilité reggae**
+  n'est pas recopiée : `newProjectReggaeVars()` applique le preset **« sobre » du
+  catalogue du moteur** (`GET /reggae-vars`) ; le **kit de batterie** repart standard
+  avec les pistes (`DEFAULT_TRACKS`). Le test vérifie que les champs « neufs » ==
+  `NEW_PROJECT_SETTINGS`.
 - README du backend — routes API et contrat des payloads (`/play`, `/render-notes`,
   `/render-wav`, `/export-midi`, `/grilles`, `/presets`, `/annotations`…).
 - Grilles de référence : `~/ChordZIC/grilles/` (`Reggae.json`, `Reggae_Cool.json`,
