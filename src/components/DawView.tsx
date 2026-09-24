@@ -31,6 +31,7 @@ import { useMidiTransport } from './daw/useMidiTransport';
 import { useAudioRecording } from './daw/useAudioRecording';
 import { useKitPlayers } from './daw/useKitPlayers';
 import { useDawPanels } from './daw/useDawPanels';
+import { useMarkers } from './daw/useMarkers';
 import { useNavigTransport } from './daw/useNavigTransport';
 import { useLocators } from './daw/useLocators';
 import { useWorkMinHeight } from './daw/useWorkMinHeight';
@@ -482,19 +483,9 @@ export default function DawView({
    *  tous les payloads de son (voir lib/solo.ts). */
   const soloOn = useMemo(() => anySolo(tracks, audioTracks), [tracks, audioTracks]);
 
-  /** 🚩 PISTE REPÈRES : liste courante + repère sélectionné (bandeau
-   *  d'édition). Le parent (ChordApp) conserve l'état → sauvegardé. */
-  const markerList = useMemo(() => markers ?? [], [markers]);
-  const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
-  const selectedMarker = markerList.find(m => m.id === selectedMarkerId) ?? null;
-  /** Ajoute un repère d'une mesure à la tête de lecture (bouton ➕). */
-  const addMarkerAtPlayhead = useCallback(() => {
-    const { markers: next, marker } = addMarkerAt(markerList, getPlayheadPosition(), {
-      snapUnit: locSnapUnit, snapEnabled: locSnapEnabled,
-      totalBeats, widthBeats: beatsPerBarOf(sig),
-    });
-    if (marker) { onMarkersChange?.(next); setSelectedMarkerId(marker.id); }
-  }, [markerList, locSnapUnit, locSnapEnabled, totalBeats, sig, onMarkersChange]);
+  // ── 🚩 Piste Repères : voir `daw/useMarkers.ts`.
+  const { markerList, selectedMarkerId, setSelectedMarkerId, selectedMarker, addMarkerAtPlayhead } =
+    useMarkers({ markers, onMarkersChange, locSnapUnit, locSnapEnabled, totalBeats, sig });
 
   /** Notes de percussion à jouer (piano rolls du DAW, canaux de percussion),
    *  vélocités pondérées par le VOLUME DE PISTE — et piste MUTÉE (ou coupée
