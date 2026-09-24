@@ -16,7 +16,7 @@ import React, { memo, useRef, useEffect, useMemo, useState, useCallback } from '
 import {
   API_BASE, AUDIO_BUILD_TAG, LANE_PPB, LANE_ZOOM_MAX, MIN_BEATS, TIMELINE_NAMES_PX,
   TIMELINE_NAMES_MIN_PX, TIMELINE_NAMES_MAX_PX, ZONE_META, ZONE_ORDER_DEFAULT,
-  AUDIO_LANE_H, LANE_COMPACT_H, LANE_PIANOROLL_H, PITCH_PX, EMPTY_NOTES, JUNO_DRUM_KITS,
+  AUDIO_LANE_H, LANE_COMPACT_H, LANE_PIANOROLL_H, LOC_BAR_H, PITCH_PX, EMPTY_NOTES, JUNO_DRUM_KITS,
   REC_COUNTDOWN_BEATS, laneHeightFor, trackColor, trackIcon,
 } from './daw/dawLayout';
 import { Knob } from './daw/Knob';
@@ -25,6 +25,7 @@ import { MiniVU } from './daw/MiniVU';
 import { TrackLane } from './daw/TrackLane';
 import { LocatorField, LocatorHandle, LocatorRuler } from './daw/Locators';
 import { useLaneZoom } from './daw/useLaneZoom';
+import { useWorkMinHeight } from './daw/useWorkMinHeight';
 import { useTimelineSplit } from './daw/useTimelineSplit';
 import { useZoneOrder } from './daw/useZoneOrder';
 import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors, RotateCcw } from 'lucide-react';
@@ -417,7 +418,6 @@ export default function DawView({
 
   // ── Locators [L, R[ : barre de boucle au-dessus des lanes, synchronisée
   // au scroll horizontal (même échelle beats→px que la zone de contenu). ──
-  const LOC_BAR_H = 26; // hauteur de la barre des locators (px) — loge la règle graduée des mesures
   const [lanesScrollLeft, setLanesScrollLeft] = useState(0);
   const locBarRef = useRef<HTMLDivElement>(null);
   const [locBarW, setLocBarW] = useState(0);
@@ -463,30 +463,8 @@ export default function DawView({
    * (et les locators ne tombent plus sur sa grille). */
   const laneEffectivePpb = lanesContentW > 0 ? lanesContentW / Math.max(1, totalBeats) : lanePpb;
 
-  // ── Hauteur MINIMALE du plan de travail (phase 3) ────────────────────────
-  // Le PROJET peut exiger plus de hauteur que l'écran (beaucoup de pistes) :
-  // on publie un plancher CSS que la coquille applique → la PAGE défile au
-  // lieu d'écraser les zones. Sous ce plancher, rien ne change (l'app occupe
-  // exactement l'écran).
-  const workMinH = useMemo(() => {
-    const lanes =
-      tracks.reduce((a, t) => a + (expandedCh === t.channel ? LANE_PIANOROLL_H : LANE_COMPACT_H) + 4, 0) +
-      audioTracks.length * AUDIO_LANE_H;
-    // Timeline = barre des locators + bande des repères + entrée + en-tête.
-    const timelineH = LOC_BAR_H + MARKER_LANE_H + 44 + lanes;
-    const HEADER = 60;      // en-tête de l'app (titre, Nouveau, ❓)
-    const DAW_CHROME = 44;  // marges + bordure + ligne de statut de DawView
-    const HANDLES = 24;     // 3 séparateurs de zones
-    const FLOORS = { transport: 96, controle: 130, superieur: 130 };
-    return Math.round(
-      HEADER + DAW_CHROME + FLOORS.transport + FLOORS.controle + FLOORS.superieur + timelineH + HANDLES,
-    );
-  }, [tracks, audioTracks, expandedCh]);
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.documentElement.style.setProperty('--chordzic-work-min-h', `${workMinH}px`);
-    return () => { document.documentElement.style.removeProperty('--chordzic-work-min-h'); };
-  }, [workMinH]);
+  // ── Hauteur minimale du plan de travail (phase 3) : voir `daw/useWorkMinHeight.ts`.
+  const workMinH = useWorkMinHeight(tracks, audioTracks, expandedCh);
 
   // Initialisation : locators jamais touchés (0/0) → R = fin du morceau
   // (zone [0, totalBeats[ = boucle complète, poignées aux extrémités).

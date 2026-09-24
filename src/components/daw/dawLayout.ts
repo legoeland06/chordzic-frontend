@@ -111,3 +111,6 @@ export function laneHeightFor(notes: PianoNote[], detailed: boolean): number {
 
 /// Décompte d'enregistrement (temps) avant le premier clic du métronome.
 export const REC_COUNTDOWN_BEATS = 4;
+
+/** Hauteur de la barre des locators (px) — loge la règle graduée des mesures. */
+export const LOC_BAR_H = 26;

@@ -181,9 +181,11 @@ diagnostiquer une occurrence future — c'est ce qui manquait).
 reproduit de façon déterministe. Ce qui est prouvé : le mode d'échec est bien un
 épuisement de ressources à l'initialisation des environnements (reproduit en bridant
 la mémoire : `ulimit -v` → `Out of memory: Cannot allocate Wasm memory`).
-Observations : les 3 échecs sont survenus dans les minutes suivant un cycle
-`cargo build --release` + déploiement, et **38 relances consécutives ensuite sont
-passées** (dont 20 avec la séquence exacte tsc → vitest) ⇒ déclencheur TRANSIENT.
+Observations (24/09) : les **4** échecs sont survenus (a) dans les minutes suivant un
+cycle `cargo build --release` + déploiement, et (b) **toujours dans une commande
+composée** (`… | head … && npx vitest run … | tail|grep …`) — **jamais** dans un run
+isolé avec journal (`verify.sh`, `tee`). Puis **~40 relances** (dont 20 de la séquence
+exacte tsc → vitest) sont passées ⇒ déclencheur TRANSIENT, non identifié.
 
 **Réflexe pour un run manuel** : rediriger TOUJOURS le journal, sinon l'occurrence
 suivante sera perdue comme les 3 premières —
