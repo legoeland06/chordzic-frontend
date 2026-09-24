@@ -25,6 +25,7 @@ import { MiniVU } from './daw/MiniVU';
 import { TrackLane } from './daw/TrackLane';
 import { LocatorField, LocatorHandle, LocatorRuler } from './daw/Locators';
 import { useLaneZoom } from './daw/useLaneZoom';
+import { useLevels } from './daw/useLevels';
 import { useLocators } from './daw/useLocators';
 import { useWorkMinHeight } from './daw/useWorkMinHeight';
 import { useTimelineSplit } from './daw/useTimelineSplit';
@@ -460,33 +461,8 @@ export default function DawView({
   })();
 
   // ── Vumètres par piste (énergie des notes actives à la position courante) ──
-  const [levels, setLevels] = useState<Record<number, number>>({});
-  /** Vumètres à ~10 fps (imperceptible) : le setLevels re-rend le DAW — on
-   * l évite à chaque tick de lecture (optimisation C). */
-  const lastLevelsRef = useRef(0);
-  const refreshLevels = useCallback((beats: number) => {
-    const now = Date.now();
-    if (now - lastLevelsRef.current < 100) return;
-    lastLevelsRef.current = now;
-    const cur: Record<number, number> = {};
-    for (const t of tracks) {
-      const notes = pianoNotes[t.channel] ?? [];
-      let maxV = 0, sumV = 0;
-      for (const n of notes) {
-        if (beats >= n.startTime && beats < n.startTime + n.duration) {
-          if (n.velocity > maxV) maxV = n.velocity;
-          sumV += n.velocity;
-        }
-      }
-      cur[t.channel] = Math.min(1, (maxV + 0.25 * sumV) / 127);
-    }
-    setLevels(prev => {
-      const keys = new Set([...Object.keys(prev).map(Number), ...Object.keys(cur).map(Number)]);
-      const out: Record<number, number> = {};
-      for (const ch of keys) out[ch] = Math.max(cur[ch] ?? 0, (prev[ch] ?? 0) * 0.85);
-      return out;
-    });
-  }, [tracks, pianoNotes]);
+  // ── Niveaux des pistes (vumètres, ~10 fps) : voir `daw/useLevels.ts`.
+  const { levels, setLevels, refreshLevels } = useLevels(tracks, pianoNotes);
 
   // ── Lecture MIDI globale (transport) : état, tête de lecture, stop ──
   const [midiPlaying, setMidiPlaying] = useState(false);
