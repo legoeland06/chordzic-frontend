@@ -64,7 +64,9 @@ if npx vitest run > "$LOG_VITEST" 2>&1; then
   tail -4 "$LOG_VITEST" | sed 's/^/     /'
   ok "suite verte ($TESTS_LOG tests)"
 else
-  tail -30 "$LOG_VITEST" | sed 's/^/     /'
+  # ⚠️ Dé-coloriser avant d'afficher : en CI (TTY émulé) vitest colore sa
+  # sortie, ce qui rend le rapport d'échec pénible à lire dans les logs.
+  sed -e 's/\x1b\[[0-9;]*[a-zA-Z]//g' "$LOG_VITEST" | tail -30 | sed 's/^/     /'
   ko "tests en échec (journal complet : $LOG_VITEST)"
 fi
 

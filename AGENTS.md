@@ -128,6 +128,11 @@ leur `.test.tsx` (jsdom).
    `--deploy-check` quand le serveur répond sur :4000 (sinon contrôles locaux seulement).
    ⚠️ Conséquence : pousser une modification du frontend suppose de l'avoir **déployée**.
    Retrait : `rm .git/hooks/pre-push` ; contournement assumé : `git push --no-verify`.
+2bis. ☁️ **CI GitHub Actions** : `.github/workflows/ci.yml` rejoue **le même
+   `scripts/verify.sh`** (tsc + vitest + build) sur chaque push `main` / PR / manuel,
+   sous **Node 22** (vite 6 + Tailwind 4 cassent en Node 18). Complément DISTANT du
+   hook local, que `--no-verify` contourne. Le contrôle de déploiement :4000 est sauté
+   automatiquement en CI (aucun serveur qui écoute).
 3. Déploiement vers :4000 :
    `npm run build` → `rm -rf <server-rs>/frontend_dist && cp -r dist <server-rs>/frontend_dist`
    → **recompiler** le binaire standalone (`cargo build --release --features standalone`
