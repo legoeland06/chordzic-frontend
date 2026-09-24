@@ -22,6 +22,7 @@ import type { Renderer } from '../lib/renderMode';
 import type { SampleLoopCfg } from '../lib/browserSynth';
 import { deriveRenderEngine } from '../lib/browserSynth';
 import { DEFAULT_SAMPLE_VOLUME } from '../lib/sampleLoop';
+import { NEW_PROJECT_SETTINGS } from '../lib/newProject';
 import {
   EMPTY_REGGAE_VARS, clampReggaeVars, loadReggaeCatalog,
   type ReggaeVarsCatalog, type ReggaeVarsVals,
@@ -1811,11 +1812,13 @@ export default function ChordApp() {
     setCurrentBeat(0);
     setSelectedChord(null);
     setLastChiffrage('');
-    // Paramètres audio par défaut
-    setTempo(120);
-    setVolume(127);
-    setUse432(false);
-    engineRef.current?.set432Hz(false);
+    // Paramètres audio par défaut — SOURCE UNIQUE `lib/newProject.ts` :
+    // ajouter un réglage au projet = le déclarer là (garde-fou :
+    // `newProject.test.ts` + `tsc` sur la classification des champs).
+    setTempo(NEW_PROJECT_SETTINGS.tempo);
+    setVolume(NEW_PROJECT_SETTINGS.volume);
+    setUse432(NEW_PROJECT_SETTINGS.use432);
+    engineRef.current?.set432Hz(NEW_PROJECT_SETTINGS.use432);
     // Pistes par défaut (remplace la liste ET synchronise le moteur)
     applyLoadedTracks(DEFAULT_TRACKS);
     // Piano rolls & édition
@@ -1824,12 +1827,12 @@ export default function ChordApp() {
     setMarkers([]);     // piste Repères : purgée aussi
     setDragIdx(null);
     // Options musicales
-    setDrumPattern('rock');
-    setLoopOn(false);
-    setWalkingBass(false);
-    setDiatonicExt(false);
+    setDrumPattern(NEW_PROJECT_SETTINGS.pattern);
+    setLoopOn(NEW_PROJECT_SETTINGS.loopOn);
+    setWalkingBass(NEW_PROJECT_SETTINGS.walkingBass);
+    setDiatonicExt(NEW_PROJECT_SETTINGS.diatonicExt);
     // Boucle sample
-    setSampleLoopState({ enabled: false, sample: '', volume: DEFAULT_SAMPLE_VOLUME, offsetMs: 0 });
+    setSampleLoopState({ ...NEW_PROJECT_SETTINGS.sampleLoop });
     engineRef.current?.setSampleLoop(null);
     // Modes & sessions — on RESTE dans le mode courant (Live ou Navig) :
     // seul le contenu est remis à zéro.
@@ -1838,7 +1841,7 @@ export default function ChordApp() {
     setShowPostProd(false);
     setBouncing(false);
     // Projet & modals
-    setProjectName(null);
+    setProjectName(NEW_PROJECT_SETTINGS.projectName);
     setPendingDeleteTrack(null);
     setShowAddTrack(false);
     // Auto-sauvegarde : purge pour ne pas restaurer l'ancien projet au F5

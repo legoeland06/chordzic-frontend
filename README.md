@@ -704,6 +704,14 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   dans `browserSynth.ts` et `liveInstrument.ts`) n'a plus qu'une définition
   (réexport de type, aucun impact à l'exécution). Tests : 91 fichiers / 1141,
   `tsc` 0 erreur.
+  ✨ **Suite du même audit (24/09, plus tard) — projet vierge en SOURCE UNIQUE** :
+  `lib/newProject.ts` (`NEW_PROJECT_SETTINGS` + `CLASSIFICATION_ETAT`) remplace les
+  ~25 `set…` en dur de `confirmNewProject()` : chaque champ de `GrilleState` est
+  classé **neuf / conservé / contenu**, et **ajouter un champ casse `tsc`** tant que
+  la décision n'est pas prise (impossible de laisser un réglage « fuir » dans le
+  projet suivant). Aucun changement de comportement : `sig`, `groove`, locators L/R,
+  variabilité reggae et kit de batterie étaient — et restent — **conservés**
+  (signalés en commentaire, à trancher). Tests : 92 fichiers / **1154**, `tsc` 0.
 
 - **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**
 
