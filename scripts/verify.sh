@@ -64,10 +64,29 @@ if npx vitest run > "$LOG_VITEST" 2>&1; then
   tail -4 "$LOG_VITEST" | sed 's/^/     /'
   ok "suite verte ($TESTS_LOG tests)"
 else
-  # ⚠️ Dé-coloriser avant d'afficher : en CI (TTY émulé) vitest colore sa
-  # sortie, ce qui rend le rapport d'échec pénible à lire dans les logs.
-  sed -e 's/\x1b\[[0-9;]*[a-zA-Z]//g' "$LOG_VITEST" | tail -30 | sed 's/^/     /'
-  ko "tests en échec (journal complet : $LOG_VITEST)"
+  # ⚠️ FLAKE CONNU (charge machine) : sur une machine très chargée (gros `cargo
+  # build` en parallèle…), un run peut échouer à la COLLECTE de TOUS les
+  # fichiers — signature « Test Files N failed » + « Tests no tests » avec 0
+  # transform : les environnements jsdom n'arrivent pas à s'initialiser. Une
+  # VRAIE régression, elle, échoue DEUX fois de suite — d'où UNE relance, mais
+  # SEULEMENT sur cette signature (jamais sur un échec de test normal).
+  if grep -qE 'Tests +no tests' "$LOG_VITEST" && grep -q 'failed' "$LOG_VITEST"; then
+    info "échec de COLLECTE de tous les fichiers (signature du flake de charge) — relance unique…"
+    LOG_VITEST2="$(mktemp /tmp/verify-vitest-relance-XXXXXX.log)"
+    if npx vitest run > "$LOG_VITEST2" 2>&1; then
+      TESTS_LOG="$(sed -e 's/\x1b\[[0-9;]*[a-zA-Z]//g' "$LOG_VITEST2" | grep -oE 'Tests +[0-9]+ passed' | grep -oE '[0-9]+' | head -1)"
+      tail -4 "$LOG_VITEST2" | sed 's/^/     /'
+      ok "suite verte après relance ($TESTS_LOG tests) — flake de charge (1er journal : $LOG_VITEST)"
+    else
+      sed -e 's/\x1b\[[0-9;]*[a-zA-Z]//g' "$LOG_VITEST2" | tail -30 | sed 's/^/     /'
+      ko "tests en échec DEUX FOIS de suite (journaux : $LOG_VITEST + $LOG_VITEST2)"
+    fi
+  else
+    # ⚠️ Dé-coloriser avant d'afficher : en CI (TTY émulé) vitest colore sa
+    # sortie, ce qui rend le rapport d'échec pénible à lire dans les logs.
+    sed -e 's/\x1b\[[0-9;]*[a-zA-Z]//g' "$LOG_VITEST" | tail -30 | sed 's/^/     /'
+    ko "tests en échec (journal complet : $LOG_VITEST)"
+  fi
 fi
 
 # ── 3. Build de production ────────────────────────────────────────────────────

@@ -155,6 +155,33 @@ L'éval musicale (rubrique qualité) vit côté serveur :
 `<server-rs>/scripts/eval_musical.py` — la lancer quand la modification touche ce que
 l'utilisateur ENTEND (groove, voicings, pompe, appuis).
 
+## ⚠️ Flake connu de `vitest` sous charge machine (24/09/2026)
+
+**Signature** : `Test Files  N failed (N)` **+** `Tests  no tests` **+** `transform 0ms`,
+alors que `environment` compte 60 s et plus. Autrement dit : **aucun fichier n'a été
+chargé** — les environnements jsdom n'arrivent pas à s'initialiser.
+
+**Quand** : sur une machine saturée, typiquement **juste après un gros
+`cargo build`** (le build serveur + Chrome headless + les forks jsdom en même temps).
+Observé 2× le 24/09 (jamais reproductible à la demande).
+
+**Ce qui est FAUX de croire** : que c'est une régression. Aucun test n'a échoué — la
+collecte a échoué. **Réflexe** : relancer `npx vitest run` avant de conclure.
+
+**Ce qui a été fait contre ça** :
+- `scripts/verify.sh` **relance UNE fois**, mais **uniquement** sur cette signature
+  (`Tests  no tests` + `failed`) — jamais sur un échec de test normal. Une vraie
+  régression échoue **deux fois** ⇒ `❌ tests en échec DEUX FOIS de suite` + exit 1.
+  Les deux journaux complets restent dans `/tmp/verify-vitest-*.log` (ils servent à
+diagnostiquer une occurrence future — c'est ce qui manquait).
+- Un plafonnement des workers (`--maxWorkers=6`) **réduit** la pression mais coûte
+  ~4 s (11 s → 15 s) : non retenu par défaut, à activer si le flake revient.
+
+**Piste non confirmée** : le déclencheur exact (mémoire ? descripteurs ?) n'a pas été
+reproduit de façon déterministe. Ce qui est prouvé : le mode d'échec est bien un
+épuisement de ressources à l'initialisation des environnements (reproduit en bridant
+la mémoire : `ulimit -v` → `Out of memory: Cannot allocate Wasm memory`).
+
 ## Où est le savoir
 
 - `README.md` — description fonctionnelle détaillée (vue par vue, notes de version).

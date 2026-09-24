@@ -714,6 +714,10 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   **« sobre »** (servi par le catalogue du moteur, jamais recopié côté front) et kit
   de batterie **standard** (les pistes repartent de `DEFAULT_TRACKS`).
   Tests : 92 fichiers / **1155**, `tsc` 0.
+  🛡️ **Flake `vitest` sous charge machine** (signature « Test Files N failed » +
+  « Tests no tests », 0 transform) : `scripts/verify.sh` **relance une fois** — et
+  seulement sur cette signature, donc une vraie régression échoue toujours deux fois.
+  Détail et journaux : section dédiée de `AGENTS.md`.
   🧩 **Découpage de `DawView.tsx` (en cours)** : les briques feuilles partent dans
   `src/components/daw/` — `dawLayout.ts` (constantes + `trackColor`/`trackIcon`/
   `laneHeightFor`), `knobGeometry.ts`, `Knob`, `FaderVU`, `MiniVU`, `TrackLane`,
