@@ -155,41 +155,28 @@ L'éval musicale (rubrique qualité) vit côté serveur :
 `<server-rs>/scripts/eval_musical.py` — la lancer quand la modification touche ce que
 l'utilisateur ENTEND (groove, voicings, pompe, appuis).
 
-## ⚠️ Flake connu de `vitest` sous charge machine (24/09/2026)
+## 🚨 « Tests  no tests » = MAUVAIS RÉPERTOIRE D'EXÉCUTION (24/09/2026)
 
-**Signature** : `Test Files  N failed (N)` **+** `Tests  no tests` **+** `transform 0ms`,
-alors que `environment` compte 60 s et plus. Autrement dit : **aucun fichier n'a été
-chargé** — les environnements jsdom n'arrivent pas à s'initialiser.
+**Symptôme** : `Test Files  N failed (N)` **+** `Tests  no tests` **+** `transform 0ms`,
+alors que `environment` compte 60 s. Sous la ligne rouge :
+`Error: Cannot find module '<racine>/src/src/test/setup.ts'`.
 
-**Quand** : sur une machine saturée, typiquement **juste après un gros
-`cargo build`** (le build serveur + Chrome headless + les forks jsdom en même temps).
-Observé 2× le 24/09 (jamais reproductible à la demande).
+**Cause** : les `setupFiles` de vitest sont résolus depuis le **répertoire courant**.
+Lancé depuis `src/` (`cd src && npx vitest run`), le chemin relatif
+`./src/test/setup.ts` donnait `src/src/test/setup.ts` → **aucun** fichier ne pouvait
+être collecté. **Ce n'était pas une régression ni un manque de ressources** : j'ai
+perdu du temps à chercher une cause matérielle (charge CPU, descripteurs, /tmp,
+processus fantôme…) alors que c'était **déterministe et reproductible**.
 
-**Ce qui est FAUX de croire** : que c'est une régression. Aucun test n'a échoué — la
-collecte a échoué. **Réflexe** : relancer `npx vitest run` avant de conclure.
+**Corrigé (définitif)** : `vite.config.ts` utilise un chemin **ABSOLU**
+(`fileURLToPath(new URL('./src/test/setup.ts', import.meta.url))`) → vitest fonctionne
+depuis n'importe quel répertoire. Garde-fou : `src/test/vitestConfig.test.ts` vérifie que
+la config n'a PAS de chemin de setup relatif (test rouge si on la remet).
 
-**Ce qui a été fait contre ça** :
-- `scripts/verify.sh` **relance UNE fois**, mais **uniquement** sur cette signature
-  (`Tests  no tests` + `failed`) — jamais sur un échec de test normal. Une vraie
-  régression échoue **deux fois** ⇒ `❌ tests en échec DEUX FOIS de suite` + exit 1.
-  Les deux journaux complets restent dans `/tmp/verify-vitest-*.log` (ils servent à
-diagnostiquer une occurrence future — c'est ce qui manquait).
-- Un plafonnement des workers (`--maxWorkers=6`) **réduit** la pression mais coûte
-  ~4 s (11 s → 15 s) : non retenu par défaut, à activer si le flake revient.
-
-**Piste non confirmée** : le déclencheur exact (mémoire ? descripteurs ?) n'a pas été
-reproduit de façon déterministe. Ce qui est prouvé : le mode d'échec est bien un
-épuisement de ressources à l'initialisation des environnements (reproduit en bridant
-la mémoire : `ulimit -v` → `Out of memory: Cannot allocate Wasm memory`).
-Observations (24/09) : les **4** échecs sont survenus (a) dans les minutes suivant un
-cycle `cargo build --release` + déploiement, et (b) **toujours dans une commande
-composée** (`… | head … && npx vitest run … | tail|grep …`) — **jamais** dans un run
-isolé avec journal (`verify.sh`, `tee`). Puis **~40 relances** (dont 20 de la séquence
-exacte tsc → vitest) sont passées ⇒ déclencheur TRANSIENT, non identifié.
-
-**Réflexe pour un run manuel** : rediriger TOUJOURS le journal, sinon l'occurrence
-suivante sera perdue comme les 3 premières —
-`npx vitest run 2>&1 | tee /tmp/vitest-last.log`.
+**Réflexes** :
+- lancer `npx vitest run` **depuis la racine** du dépôt ;
+- devant un rouge bizarre, **lire le journal** (il contient la ligne `Error: …`) avant de
+  suspecter la machine : `npx vitest run 2>&1 | tee /tmp/vitest-last.log`.
 
 ## Où est le savoir
 
