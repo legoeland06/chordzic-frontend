@@ -714,6 +714,13 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   **« sobre »** (servi par le catalogue du moteur, jamais recopié côté front) et kit
   de batterie **standard** (les pistes repartent de `DEFAULT_TRACKS`).
   Tests : 92 fichiers / **1155**, `tsc` 0.
+  🧩 **Découpage de `DawView.tsx` (en cours)** : les briques feuilles partent dans
+  `src/components/daw/` — `dawLayout.ts` (constantes + `trackColor`/`trackIcon`/
+  `laneHeightFor`), `knobGeometry.ts`, `Knob`, `FaderVU`, `MiniVU`, `TrackLane`,
+  `Locators`, et deux **hooks** : `useTimelineSplit` (split NOMS ⇄ LANES, en
+  pixels) et `useZoneOrder` (ordre des zones ⠿ + ▲/▼). `DawView.tsx` : 4 276 →
+  **3 694 lignes**. Aucun changement de comportement (mêmes tests, dont
+  « phase 2 » et le split horizontal qui couvrent les deux hooks).
 
 - **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**
 
