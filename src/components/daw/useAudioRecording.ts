@@ -245,10 +245,12 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
     } else {
       audioAnchorBeatRef.current = getPlayheadPosition();
     }
-    // ANCRE = instant ABSOLU visé pour le temps 1 (départ planifié) : la prise
-    // démarre donc exactement quand le morceau est émis. ⚠️ Avant, l'ancre était
-    // posée APRÈS avoir attendu `pianoRollActive` (sondé toutes les 25 ms) → la
-    // prise pouvait être décalée de 0-25 ms par rapport à la grille.
+    // ANCRE = instant d'ÉMISSION planifié du temps 1 (déterministe). ⚠️ On
+    // s'arrête À DESSEIN à l'émission et NON à l'instant entendu
+    // (émission + `ctx.outputLatency`) : ce dernier serait plus « juste », mais
+    // il décalerait TOUTES les prises de la latence de sortie et invaliderait la
+    // « Latence » d'entrée (35 ms chez Eric le 24/09/2026) calibrée à l'œil sur
+    // la waveform. À trancher avec lui (voir lib/recSync.ts).
     audioAnchorWallRef.current = cibleMs ?? performance.now();
     // L'accumulateur repart de l'ancre → l'origine du pré-roll est l'ancre.
     audioAccStartWallRef.current = performance.now();

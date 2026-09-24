@@ -14,11 +14,26 @@
  * Si un décalage CONSTANT subsiste (différence des latences de sortie des deux
  * chemins), il se corrige avec `REC_METRO_COMP_MS` — une seule valeur, à
  * calibrer à l'oreille (avancer le morceau = valeur positive).
+ *
+ * ⚠️ NE PAS CONFONDRE avec la « Latence » affichée dans le transport : celle-ci
+ * compense la latence d'ENTRÉE (le signal du piano/micro arrive en retard au
+ * navigateur) et sert à POSER le clip sur la grille. Ici c'est la SORTIE
+ * (métronome PyAudio ↔ morceau Web Audio) : autre chemin, autre valeur.
+ *
+ * Piste d'amélioration (non appliquée) : l'ancre du clip vise l'instant
+ * d'ÉMISSION ; l'instant ENTENDU vaut `émission + ctx.outputLatency` (~35 ms en
+ * Chrome sur ce poste). Le corriger décalerait toutes les prises et
+ * invaliderait la « Latence » d'entrée calibrée à l'œil — à décider avec Eric.
  */
 
-/** Compensation constante du départ du morceau, en ms (0 = aucune).
- *  Positif = le morceau démarre plus TÔT (on avance la musique vers le clic). */
-export const REC_METRO_COMP_MS = 0;
+/** Compensation constante du départ du morceau, en ms.
+ *  Positif = le morceau démarre plus TÔT (on avance la musique vers le clic).
+ *
+ *  ⚠️ VALEUR MESURÉE À L'OREILLE — 20 ms le 24/09/2026 (Eric : « le clic est en
+ *  avance d'environ 20 ms ») : le chemin du métronome (PyAudio/PipeWire) est plus
+ *  COURT que celui du navigateur (Web Audio). C'est une caractéristique du
+ *  MATÉRIEL : à réajuster si la sortie change (casque vs piano vs dongle). */
+export const REC_METRO_COMP_MS = 20;
 
 /**
  * Délai (ms) avant lequel le morceau doit être ENTENDU pour tomber sur
