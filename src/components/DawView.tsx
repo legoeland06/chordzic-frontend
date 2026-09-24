@@ -30,6 +30,7 @@ import type { PlayState } from './daw/dawTypes';
 import { useMidiTransport } from './daw/useMidiTransport';
 import { useAudioRecording } from './daw/useAudioRecording';
 import { useKitPlayers } from './daw/useKitPlayers';
+import { useDawPanels } from './daw/useDawPanels';
 import { useNavigTransport } from './daw/useNavigTransport';
 import { useLocators } from './daw/useLocators';
 import { useWorkMinHeight } from './daw/useWorkMinHeight';
@@ -315,25 +316,14 @@ export default function DawView({
    * COLONNES DU MIXEUR DÉPLIÉES (bouton « … ») — demande Eric 19/09/2026 :
    * les pistes s'affichent par défaut en forme RÉDUITE (nom + volume) et le
    * bouton « … » élargit la colonne pour retrouver la carte complète
-   * (instrument, kit, canal MIDI, FX, mute, solo, duplication…).
-   * Clés : `midi-<canal>` et `audio-<id>`.
-   */
-  const [mixerWide, setMixerWide] = useState<Set<string>>(new Set());
-  const mixerWideOf = (key: string) => mixerWide.has(key);
-  const toggleMixerWide = (key: string) => setMixerWide(prev => {
-    const next = new Set(prev);
-    if (next.has(key)) next.delete(key); else next.add(key);
-    return next;
-  });
-  /** Panneau « Variabilité reggae » (mode Navig) déployé ? */
-  const [reggaeVarsOpen, setReggaeVarsOpen] = useLayoutPref('reggaeVarsOpen', LAYOUT_DEFAULTS.reggaeVarsOpen);
-  /** Panneau « Accords (capsules) » (mode Navig) déployé ? */
-  const [chordGridOpen, setChordGridOpen] = useLayoutPref('chordGridOpen', LAYOUT_DEFAULTS.chordGridOpen);
-  /** Panneau « Accords & structure » (champ texte, mode Navig) déployé ? */
-  const [chordInputOpen, setChordInputOpen] = useLayoutPref('chordInputOpen', LAYOUT_DEFAULTS.chordInputOpen);
-  /** Panneau Annotations du champ d'édition — s'ouvre au clic dans le champ. */
-  const [annotationsOpen, setAnnotationsOpen] = useState(false);
-  /** Retour visuel du bouton « Réorganiser la structure ». */
+   * (instrument, kit, canal MIDI, FX, mute, solo, duplication…). */
+  // ── PANNEAUX & MIXEUR (état d'UI) : voir `daw/useDawPanels.ts`.
+  const {
+    mixerWideOf, toggleMixerWide, reggaeVarsOpen, setReggaeVarsOpen, chordGridOpen,
+    setChordGridOpen, chordInputOpen, setChordInputOpen, annotationsOpen, setAnnotationsOpen,
+    panelOpen, setPanelOpen, panelTab, setPanelTab, showInstruments, setShowInstruments,
+    showDrumKit, setShowDrumKit,
+  } = useDawPanels();
   const [reorgMsg, setReorgMsg] = useState('');
   /** Accord en cours pendant la lecture — calculé depuis
    *  le playhead, pour la grille en capsules. */
@@ -361,12 +351,6 @@ export default function DawView({
    * place de la table de mixage) ou 🎚 Mixer. L'onglet 🎼 Live a été SUPPRIMÉ
    * le 24/09/2026 (la vue Piano fait désormais aussi l'insertion dans la
    * grille) : la préférence persistée est normalisée par `normalizePanelTab`. */
-  const [panelOpen, setPanelOpen] = useLayoutPref('panelOpen', LAYOUT_DEFAULTS.panelOpen);
-  const [panelTabStored, setPanelTab] = useLayoutPref<'piano' | 'mixer' | 'live'>('panelTab', LAYOUT_DEFAULTS.panelTab);
-  const panelTab = normalizePanelTab(panelTabStored);
-  /** Modal 🎛️ Instruments du rendu (SFZ/VST3 par piste). */
-  const [showInstruments, setShowInstruments] = useState(false);
-  const [showDrumKit, setShowDrumKit] = useState(false);
   /** Noms des percussions du kit SFZ assigné au canal drums (null → GM). */
   const [drumMap, setDrumMap] = useState<Record<number, string> | null>(null);
 
