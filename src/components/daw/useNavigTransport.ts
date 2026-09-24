@@ -1,0 +1,190 @@
+/**
+ * TRANSPORT LOCAL de la vue Navig : Play / Pause / Stop / Begin, scrub au clic
+ * sur une lane, et le TICKER de 40 ms qui suit la tête de lecture.
+ *
+ * Le ticker programme aussi les coups du KIT DE BATTERIE PERSO à la même
+ * position (et au même wrap de boucle) que la tête → cohérence de boucle
+ * garantie, plus de ticker séparé (bug historique : batterie muette).
+ *
+ * Dépendances : l'objet `kit` rendu par `daw/useKitPlayers.ts`, la lecture MIDI
+ * globale (`daw/useMidiTransport.ts`) et l'état d'enregistrement audio
+ * (`daw/useAudioRecording.ts`) — d'où une signature large ASSUMÉE mais nommée.
+ *
+ * Extrait de DawView.tsx (découpage du 24/09/2026) — logique inchangée.
+ */
+import React, { useCallback, useEffect, useRef } from 'react';
+
+import { computeStartBeats, loopWindowSec, wrapLoopPositionSec } from '../../lib/navPosition';
+import type { AudioEngine } from '../../lib/audioEngine';
+import type { KitPlayers } from './useKitPlayers';
+import type { PlayState } from './dawTypes';
+
+export interface NavigTransportDeps {
+  engine: AudioEngine;
+  playState: PlayState;
+  setPlayState: (s: PlayState) => void;
+  setLevels: (levels: Record<number, number>) => void;
+  refreshLevels: (beats: number) => void;
+  midiPlaying: boolean;
+  startMidi: (fromBeats?: number, excludeChannel?: number, recAfterBeats?: number) => Promise<boolean>;
+  stopMidi: () => Promise<void>;
+  onPlay: (startAtBeats?: number) => void;
+  getPlayheadPosition: () => number;
+  setPlayheadPosition: (beats: number) => void;
+  tempo: number;
+  totalBeats: number;
+  loopOn: boolean;
+  locL: number;
+  locR: number;
+  contentSig: string;
+  renderSigRef: React.MutableRefObject<string>;
+  renderClickSigRef: React.MutableRefObject<string>;
+  getClickSig: () => string;
+  kit: KitPlayers;
+  /** ⚠️ Closures DIFFÉRÉES : le REC (hook suivant) dépend de `doPlay`/`doStop`
+   *  d'ici, donc on ne peut pas lui passer ses refs en dépendance (cycle TDZ).
+   *  Elles ne sont appelées qu'à l'exécution de `doStop`, après montage. */
+  audioRecIsOn: () => boolean;
+  stopAudioRec: () => void;
+}
+
+export function useNavigTransport(deps: NavigTransportDeps) {
+  const {
+    engine, playState, setPlayState, setLevels, refreshLevels, midiPlaying,
+    startMidi, stopMidi, onPlay, getPlayheadPosition, setPlayheadPosition,
+    tempo, totalBeats, loopOn, locL, locR, contentSig, renderSigRef,
+    renderClickSigRef, getClickSig, kit, audioRecIsOn, stopAudioRec,
+  } = deps;
+  const {
+    kitPlayerRef, kitSamplersRef, kitTickActiveRef, kitMapRef, midiPlayingRef,
+    stopAllKits, resumeAllKits,
+  } = kit;
+  const doStop = useCallback(() => {
+    stopMidi();
+    engine.stop();
+    // 🥁 Kit navigateur : couper les voix et armer un nouveau départ.
+    kitTickActiveRef.current = false;
+    kitPlayerRef.current?.stop();
+    stopAllKits();
+    setPlayState('idle');
+    setPlayheadPosition(0);
+    setLevels({});
+    // Si un enregistrement audio tourne (peu importe le bouton ■ utilisé :
+    // piste ou transport), on termine la prise proprement (commit du clip).
+    if (audioRecIsOn()) {
+      window.__audioDbg?.('■ transport pendant un REC audio → arrêt de la prise');
+      stopAudioRec();
+    }
+  }, [engine, stopMidi]);
+  const doBegin = useCallback(() => {
+    stopMidi();
+    engine.stop();
+    setPlayState('idle');
+    setPlayheadPosition(0);
+    setLevels({});
+  }, [engine, stopMidi]);
+  const doPlay = useCallback(() => {
+    // Réveil du contexte audio du kit DANS le geste utilisateur (sinon le
+    // navigateur peut garder le contexte « suspended » → batterie muette).
+    resumeAllKits();
+    if (playState === 'paused') {
+      engine.resumePianoRoll();
+      setPlayState('playing');
+      return;
+    }
+    // Re-rendre si le CONTENU a changé OU si la config du clic a changé
+    // (la case « Dans le rendu », la sortie, le son, le volume…). Sans ça,
+    // Play rejouait l'ancien buffer (rendu avant l'activation du clic).
+    // En mode SÉPARÉ (sortie dédiée), on re-rend TOUJOURS : la lecture est
+    // serveur (double canaux), il n'y a pas de buffer local à rejouer.
+    const clickSig = getClickSig();
+    let clickSeparated = false;
+    try { clickSeparated = !!(JSON.parse(clickSig) as { out_device?: string | null }).out_device; } catch { /* ignore */ }
+    // Démarrage : si le repeat boucle [L, R[ et que la tête est AU-DELÀ de
+    // l'intervalle, la lecture revient au locator gauche. Une tête avant L
+    // (dont 0 par défaut) joue depuis la tête — le premier Play doit
+    // entendre le début du morceau, pas sauter à L (bug locator L ≠ 001.1).
+    const startBeats = computeStartBeats(loopOn, locL, locR, getPlayheadPosition());
+    if (clickSeparated || contentSig !== renderSigRef.current || clickSig !== renderClickSigRef.current) {
+      renderSigRef.current = contentSig;
+      renderClickSigRef.current = clickSig;
+      setPlayheadPosition(startBeats);
+      onPlay(startBeats);
+    } else {
+      // Buffer déjà rendu → jouer depuis la position de la tête
+      engine.playNavigFrom((startBeats * 60) / tempo, loopOn);
+    }
+    setPlayState('playing');
+  }, [playState, contentSig, engine, onPlay, tempo, loopOn, locL, locR]);
+  const doPause = useCallback(() => {
+    engine.pausePianoRoll();
+    // 🥁 Kit navigateur : couper les voix ; la reprise recale la frontière.
+    kitTickActiveRef.current = false;
+    kitPlayerRef.current?.stop();
+    stopAllKits();
+    setPlayState('paused');
+  }, [engine]);
+  /** Scrub : clic sur une lane → déplace la tête. En lecture MIDI, relance
+   * la lecture MIDI depuis la position cliquée. */
+  const doScrub = useCallback(async (beats: number) => {
+    setPlayheadPosition(beats);
+    if (midiPlaying) {
+      await stopMidi();
+      startMidi(beats);
+      return;
+    }
+    if (playState === 'playing' || playState === 'paused') {
+      engine.seekNavig((beats * 60) / tempo);
+    }
+  }, [playState, engine, tempo, midiPlaying, stopMidi, startMidi]);
+  // Ticker : position de lecture → ligne verticale (+ détection de fin)
+  const doStopRef = useRef(doStop);
+  doStopRef.current = doStop;
+  useEffect(() => {
+    if (playState !== 'playing') return;
+    const id = setInterval(() => {
+      const raw = engine.getPianoRollPositionRaw();
+      const dur = engine.getPianoRollDuration();
+      if (raw < 0 || dur <= 0) return;
+      // Intervalle de boucle EFFECTIF : la fin est BORNÉE à la durée réelle du
+      // morceau — un locator droit placé APRÈS la dernière mesure ne doit pas
+      // empêcher le wrap (sinon la tête ne boucle plus et tout se décale).
+      const win = loopOn
+        ? loopWindowSec(locL, locR, tempo, dur)
+        : { start: 0, end: dur, looping: false };
+      const endSec = win.looping ? win.end : dur;
+      // ── 🥁 KIT DE BATTERIE PERSO : programmé PAR CE TICKER (même position
+      // et MÊME wrap que la tête de lecture → cohérence de boucle garantie).
+      // Plus de ticker séparé : il dépendait d'effets React (ordre, fermetures)
+      // et pouvait ne jamais démarrer (batterie muette jusqu'à un changement).
+      const sampler = kitSamplersRef.current.values().next().value?.sampler;
+      const player = kitPlayerRef.current;
+      if (kitMapRef.current.size > 0 && sampler && player && !midiPlayingRef.current) {
+        void sampler.resume();
+        const spb = 60 / Math.max(40, tempo);
+        const sec = win.looping ? wrapLoopPositionSec(raw, win.start, win.end) : raw;
+        const beat = sec / spb;
+        if (!kitTickActiveRef.current) {
+          player.start(beat);
+          kitTickActiveRef.current = true;
+        }
+        player.tick(beat, spb, sampler.currentTime, null);
+      }
+      if (raw >= endSec - 0.05) {
+        // Fin de boucle (wrap vers L) ou fin naturelle du buffer (Stop).
+        if (!win.looping) { doStopRef.current(); return; }
+        const wrapped = wrapLoopPositionSec(raw, win.start, win.end);
+        const b = (wrapped * tempo) / 60;
+        setPlayheadPosition(b);
+        refreshLevels(b);
+        return;
+      }
+      const b = (raw * tempo) / 60;
+      setPlayheadPosition(b);
+      refreshLevels(b);
+    }, 40);
+    return () => clearInterval(id);
+  }, [playState, engine, tempo, loopOn, refreshLevels, locL, locR]);
+
+  return { doPlay, doPause, doStop, doBegin, doScrub };
+}

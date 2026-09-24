@@ -29,6 +29,8 @@ import { useLevels } from './daw/useLevels';
 import type { PlayState } from './daw/dawTypes';
 import { useMidiTransport } from './daw/useMidiTransport';
 import { useAudioRecording } from './daw/useAudioRecording';
+import { useKitPlayers } from './daw/useKitPlayers';
+import { useNavigTransport } from './daw/useNavigTransport';
 import { useLocators } from './daw/useLocators';
 import { useWorkMinHeight } from './daw/useWorkMinHeight';
 import { useTimelineSplit } from './daw/useTimelineSplit';
@@ -472,172 +474,24 @@ export default function DawView({
     getPlayheadPosition, setPlayheadPosition, tempo, totalBeats, loopOn, locL, locR,
   });
 
-  const doStop = useCallback(() => {
-    stopMidi();
-    engine.stop();
-    // 🥁 Kit navigateur : couper les voix et armer un nouveau départ.
-    kitTickActiveRef.current = false;
-    kitPlayerRef.current?.stop();
-    stopAllKits();
-    setPlayState('idle');
-    setPlayheadPosition(0);
-    setLevels({});
-    // Si un enregistrement audio tourne (peu importe le bouton ■ utilisé :
-    // piste ou transport), on termine la prise proprement (commit du clip).
-    if (audioRecStateRef.current !== 'off') {
-      window.__audioDbg?.('■ transport pendant un REC audio → arrêt de la prise');
-      void stopAudioRecRef.current();
-    }
-  }, [engine, stopMidi]);
+  // ── 🥁 Kit de batterie perso : lecteurs/samplers par kit : voir `daw/useKitPlayers.ts`.
+  const kit = useKitPlayers(tracks, midiPlaying, volume);
+  const {
+    kitPlayerRef, kitSamplersRef, kitTickActiveRef, kitMap, kitMapRef, stopAllKits,
+    resumeAllKits, midiPlayingRef, hitSubsRef, subscribeHits, masterVolRef,
+  } = kit;
 
-  const doBegin = useCallback(() => {
-    stopMidi();
-    engine.stop();
-    setPlayState('idle');
-    setPlayheadPosition(0);
-    setLevels({});
-  }, [engine, stopMidi]);
+  // ── Transport local : Play/Pause/Stop/Begin + scrub + ticker : voir
+  //    `daw/useNavigTransport.ts`.
+  const { doPlay, doPause, doStop, doBegin, doScrub } = useNavigTransport({
+    engine, playState, setPlayState, setLevels, refreshLevels,
+    midiPlaying, startMidi, stopMidi, onPlay, getPlayheadPosition, setPlayheadPosition,
+    tempo, totalBeats, loopOn, locL, locR, contentSig, renderSigRef, renderClickSigRef,
+    getClickSig, kit,
+    audioRecIsOn: () => audioRecStateRef.current !== 'off',
+    stopAudioRec: () => { void stopAudioRecRef.current(); },
+  });
 
-  const doPlay = useCallback(() => {
-    // Réveil du contexte audio du kit DANS le geste utilisateur (sinon le
-    // navigateur peut garder le contexte « suspended » → batterie muette).
-    resumeAllKits();
-    if (playState === 'paused') {
-      engine.resumePianoRoll();
-      setPlayState('playing');
-      return;
-    }
-    // Re-rendre si le CONTENU a changé OU si la config du clic a changé
-    // (la case « Dans le rendu », la sortie, le son, le volume…). Sans ça,
-    // Play rejouait l'ancien buffer (rendu avant l'activation du clic).
-    // En mode SÉPARÉ (sortie dédiée), on re-rend TOUJOURS : la lecture est
-    // serveur (double canaux), il n'y a pas de buffer local à rejouer.
-    const clickSig = getClickSig();
-    let clickSeparated = false;
-    try { clickSeparated = !!(JSON.parse(clickSig) as { out_device?: string | null }).out_device; } catch { /* ignore */ }
-    // Démarrage : si le repeat boucle [L, R[ et que la tête est AU-DELÀ de
-    // l'intervalle, la lecture revient au locator gauche. Une tête avant L
-    // (dont 0 par défaut) joue depuis la tête — le premier Play doit
-    // entendre le début du morceau, pas sauter à L (bug locator L ≠ 001.1).
-    const startBeats = computeStartBeats(loopOn, locL, locR, getPlayheadPosition());
-    if (clickSeparated || contentSig !== renderSigRef.current || clickSig !== renderClickSigRef.current) {
-      renderSigRef.current = contentSig;
-      renderClickSigRef.current = clickSig;
-      setPlayheadPosition(startBeats);
-      onPlay(startBeats);
-    } else {
-      // Buffer déjà rendu → jouer depuis la position de la tête
-      engine.playNavigFrom((startBeats * 60) / tempo, loopOn);
-    }
-    setPlayState('playing');
-  }, [playState, contentSig, engine, onPlay, tempo, loopOn, locL, locR]);
-
-  const doPause = useCallback(() => {
-    engine.pausePianoRoll();
-    // 🥁 Kit navigateur : couper les voix ; la reprise recale la frontière.
-    kitTickActiveRef.current = false;
-    kitPlayerRef.current?.stop();
-    stopAllKits();
-    setPlayState('paused');
-  }, [engine]);
-
-  /** Scrub : clic sur une lane → déplace la tête. En lecture MIDI, relance
-   * la lecture MIDI depuis la position cliquée. */
-  const doScrub = useCallback(async (beats: number) => {
-    setPlayheadPosition(beats);
-    if (midiPlaying) {
-      await stopMidi();
-      startMidi(beats);
-      return;
-    }
-    if (playState === 'playing' || playState === 'paused') {
-      engine.seekNavig((beats * 60) / tempo);
-    }
-  }, [playState, engine, tempo, midiPlaying, stopMidi, startMidi]);
-
-  // Ticker : position de lecture → ligne verticale (+ détection de fin)
-  const doStopRef = useRef(doStop);
-  doStopRef.current = doStop;
-  useEffect(() => {
-    if (playState !== 'playing') return;
-    const id = setInterval(() => {
-      const raw = engine.getPianoRollPositionRaw();
-      const dur = engine.getPianoRollDuration();
-      if (raw < 0 || dur <= 0) return;
-      // Intervalle de boucle EFFECTIF : la fin est BORNÉE à la durée réelle du
-      // morceau — un locator droit placé APRÈS la dernière mesure ne doit pas
-      // empêcher le wrap (sinon la tête ne boucle plus et tout se décale).
-      const win = loopOn
-        ? loopWindowSec(locL, locR, tempo, dur)
-        : { start: 0, end: dur, looping: false };
-      const endSec = win.looping ? win.end : dur;
-      // ── 🥁 KIT DE BATTERIE PERSO : programmé PAR CE TICKER (même position
-      // et MÊME wrap que la tête de lecture → cohérence de boucle garantie).
-      // Plus de ticker séparé : il dépendait d'effets React (ordre, fermetures)
-      // et pouvait ne jamais démarrer (batterie muette jusqu'à un changement).
-      const sampler = kitSamplersRef.current.values().next().value?.sampler;
-      const player = kitPlayerRef.current;
-      if (kitMapRef.current.size > 0 && sampler && player && !midiPlayingRef.current) {
-        void sampler.resume();
-        const spb = 60 / Math.max(40, tempo);
-        const sec = win.looping ? wrapLoopPositionSec(raw, win.start, win.end) : raw;
-        const beat = sec / spb;
-        if (!kitTickActiveRef.current) {
-          player.start(beat);
-          kitTickActiveRef.current = true;
-        }
-        player.tick(beat, spb, sampler.currentTime, null);
-      }
-      if (raw >= endSec - 0.05) {
-        // Fin de boucle (wrap vers L) ou fin naturelle du buffer (Stop).
-        if (!win.looping) { doStopRef.current(); return; }
-        const wrapped = wrapLoopPositionSec(raw, win.start, win.end);
-        const b = (wrapped * tempo) / 60;
-        setPlayheadPosition(b);
-        refreshLevels(b);
-        return;
-      }
-      const b = (raw * tempo) / 60;
-      setPlayheadPosition(b);
-      refreshLevels(b);
-    }, 40);
-    return () => clearInterval(id);
-  }, [playState, engine, tempo, loopOn, refreshLevels, locL, locR]);
-
-  // ── 🥁 Kit de batterie perso : lecture par le NAVIGATEUR ───────────────
-  // Quand un kit est assigné, la piste batterie/percus est MUTÉE dans le
-  // rendu (engine) et jouée ici, en Web Audio, calée sur la tête de lecture.
-  const kitPlayerRef = useRef<KitTrackPlayer | null>(null);
-  /** 🥁 MULTI-KIT : un sampler PAR kit utilisé par les pistes de percussion. */
-  const kitSamplersRef = useRef(new Map<string, { sampler: DrumSampler; pads: Map<number, DrumSample> }>());
-  /** Vrai quand les coups du kit sont programmés pour la lecture en cours. */
-  const kitTickActiveRef = useRef(false);
-  /** Canal → kit de la piste de percussion (lu en LIVE par le déclencheur). */
-  const kitMap = useMemo(() => {
-    const m = new Map<number, string>();
-    for (const t of tracks) if ((t.channel === 9 || t.drums) && t.kit && t.kit.trim()) m.set(t.channel, t.kit.trim());
-    return m;
-  }, [tracks]);
-  const kitMapRef = useRef(kitMap);
-  kitMapRef.current = kitMap;
-  /** Coupe / réveille TOUS les samplers de kit. */
-  const stopAllKits = useCallback(() => {
-    for (const e of kitSamplersRef.current.values()) e.sampler.stopAll();
-  }, []);
-  const resumeAllKits = useCallback(() => {
-    for (const e of kitSamplersRef.current.values()) void e.sampler.resume();
-  }, []);
-  const midiPlayingRef = useRef(midiPlaying);
-  midiPlayingRef.current = midiPlaying;
-  /** Abonnés aux coups joués (l'éditeur fait clignoter les pads). */
-  const hitSubsRef = useRef(new Set<(note: number) => void>());
-  const subscribeHits = useCallback((cb: (note: number) => void) => {
-    hitSubsRef.current.add(cb);
-    return () => { hitSubsRef.current.delete(cb); };
-  }, []);
-  /** Volume master courant (lu par le déclencheur du kit — chaîne complète). */
-  const masterVolRef = useRef(volume);
-  masterVolRef.current = volume;
 
   /** SOLO actif (au moins une piste MIDI **ou** AUDIO en solo) : les pistes
    *  non solo sont coupées au mixage — lanes, mixeur, sampler de batterie et

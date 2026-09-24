@@ -728,8 +728,10 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   `useLocators` (barre des locators, snap, drag), `useLevels` (vumètres),
   `useMidiTransport` (lecture MIDI globale), `useAudioRecording` (**tout
   l'enregistrement d'une piste audio** : périphériques, latence, session REC,
-  commit du clip). `DawView.tsx` : 4 276 → **2 958 lignes** (15 fichiers dans
-  `components/daw/`). Aucun changement de comportement (mêmes tests, dont
+  commit du clip), `useKitPlayers` (lecteurs/samplers du kit de batterie) et
+  `useNavigTransport` (Play/Pause/Stop/Begin + scrub + ticker de la tête, avec le
+  kit programmé par ce même ticker). `DawView.tsx` : 4 276 → **2 812 lignes**
+  (17 fichiers dans `components/daw/`). Aucun changement de comportement (mêmes tests, dont
   « phase 2 » et le split horizontal qui couvrent les deux hooks).
 
 - **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**
