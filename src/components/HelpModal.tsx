@@ -499,10 +499,10 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             </>} />
             <Row k="Accord détecté" v="Le badge affiche l'accord plaqué en TRÈS GROS + ses notes en clair (ex. C · E · G). Règles : 2 notes = stricte ; 3+ = tolérance ; 1 note = la note seule. La basse réelle départage (C6 vs Am7) ; une basse imposée (≥ 1 octave sous le reste) est notée après un / (ex. C/G, Am7/D)." />
             <p className="font-bold text-white mt-3">📥 Insertion — « + Grille » (dans la grille)</p>
-            <Row k="+ Grille" v="Insère l'accord détecté dans la grille (1 ronde) : clic sur le bouton « + Grille ». Aucune piste sélectionnée requise." />
+            <Row k="Geste principal" v="Clic sur le GRAND accord détecté (ou bouton « + Grille », ou clic dans GraphChord) → l'accord s'écrit dans la GRILLE (1 ronde). AUCUNE piste sélectionnée requise — c'est le geste par défaut." />
             <Row k="⏱ Timer" v="Un accord tenu ≥ 3 s (réglable 1/2/3/5 s sur le badge) est inséré automatiquement dans la PISTE cible, sans lâcher le clavier. ⚠️ Pendant la LECTURE l'insertion automatique est SUSPENDUE (tu accompagnes, tu ne composes pas) : le timer repart de zéro à l'arrêt — le dernier accord entendu ne s'injecte jamais tout seul après un Stop. Sans clavier MIDI détecté, l'insertion est désactivée." />
             <p className="font-bold text-white mt-3">📥 Insertion — « ➕ Piste » (notes dans la piste)</p>
-            <Row k="➕ Piste" v="Insère l'accord en NOTES dans la piste cible — celle dont le Piano Roll intégré est ouvert (mention « → nom de la piste » dans le bandeau). Fin de la piste, durée = 1 mesure. Les notes insérées sont celles réellement jouées (hauteurs exactes, inversions comprises), dans l'ORDRE d'appui." />
+            <Row k="➕ Piste (action secondaire)" v="Insère l'accord en NOTES dans la piste cible — celle dont le Piano Roll intégré est ouvert (mention « → nom de la piste » dans le bandeau). Fin de la piste, durée = 1 mesure. Les notes insérées sont celles réellement jouées (hauteurs exactes, inversions comprises), dans l'ORDRE d'appui." />
             <p className="font-bold text-white mt-3">✨ Illumination (vue 🎹 Piano)</p>
             <Row k="✨ Piste ON/OFF" v="Pendant la lecture (WAV ou MIDI), les touches s'illument aussi au contenu de la piste jouée (fidèle, même tête de lecture). Le piano s'illume TOUJOURS quand tu joues sur le clavier. Préférence mémorisée." />
             <p className="font-bold text-white mt-3">🎛️ Son de la piste (vue 🎹 Piano)</p>

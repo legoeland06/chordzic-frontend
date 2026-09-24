@@ -170,7 +170,7 @@ describe('PianoLivePanel — son du Roland (mode unique)', () => {
   });
 });
 
-describe('PianoLivePanel — insertion : ➕ Piste (défaut) et + Grille (ex-Live)', () => {
+describe('PianoLivePanel — insertion : clic accord / « + Grille » / « ➕ Piste »', () => {
   let root: Root;
   let container: HTMLElement;
 
@@ -208,6 +208,26 @@ describe('PianoLivePanel — insertion : ➕ Piste (défaut) et + Grille (ex-Liv
     const btn = findBtn(container, '➕ Piste');
     expect(btn).toBeTruthy();
     expect(btn!.disabled).toBe(true);
+  });
+
+  it("le clic sur l'accord détecté insère dans la GRILLE, même SANS piste", async () => {
+    const onInsert = vi.fn();
+    const onInsertGrid = vi.fn();
+    ({ root, container } = renderPanel({
+      onInsert, onInsertGrid, targetTrackLabel: null,
+    }));
+    await settle();
+    // Le geste PRINCIPAL : le gros accord (classe text-4xl).
+    const gros = [...container.querySelectorAll('button')]
+      .find(b => (b.className || '').includes('text-4xl')) as HTMLButtonElement;
+    expect(gros).toBeTruthy();
+    expect(gros.textContent).toContain('Fm');
+    expect(gros.disabled).toBe(false); // aucune piste requise pour la grille
+    act(() => { gros.click(); });
+    expect(onInsertGrid).toHaveBeenCalledTimes(1);
+    expect(onInsert).not.toHaveBeenCalled();
+    // « ➕ Piste » reste bloqué tant qu'aucune piste n'est ciblée.
+    expect(findBtn(container, '➕ Piste')!.disabled).toBe(true);
   });
 
   it('« + Grille » : insère dans la GRILLE, y compris SANS piste sélectionnée', async () => {

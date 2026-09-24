@@ -207,7 +207,11 @@ function PianoLivePanel({
   const canInsert = detected !== null && detected.insertable;
   const noKeyboard = device === null;
   const noTrack = !targetTrackLabel;
-  const insertDisabled = !canInsert || noTrack;
+  /** Le geste PRINCIPAL (clic sur l'accord détecté, bouton « + Grille »)
+   *  écrit dans la GRILLE : aucune piste sélectionnée n'est requise — c'est
+   *  l'ex-comportement du mode Live, supprimé le 24/09/2026. L'insertion en
+   *  NOTES dans la piste est l'action SECONDAIRE (bouton « ➕ Piste »). */
+  const insertDisabled = !canInsert;
 
   // Illumination : les touches tenues du Roland (les deux sources sont
   // fusionnées) — les pitchs de la piste jouée viennent du store playhead
@@ -226,25 +230,32 @@ function PianoLivePanel({
     ? detected.classes.map(c => NOTE_NAMES[c]).join(' · ')
     : '';
 
-  const handleInsert = () => {
-    if (insertDisabled || !detected) return;
-    onInsert(detected, active);
+  /** Effet visuel commun aux deux insertions (« ✓ inséré »). */
+  const flashInserted = () => {
     setJustInserted(true);
     if (flashRef.current) clearTimeout(flashRef.current);
     flashRef.current = setTimeout(() => setJustInserted(false), 1200);
   };
 
-  const handleInsertGrid = () => {
-    if (!canInsert || !detected || !onInsertGrid) return;
-    onInsertGrid(detected, active);
-    setJustInserted(true);
-    if (flashRef.current) clearTimeout(flashRef.current);
-    flashRef.current = setTimeout(() => setJustInserted(false), 1200);
+  /** Geste principal : accord → GRILLE (1 ronde). Pas de piste requise. */
+  const insertIntoGrid = (chord: RecognizedChord | null = detected, pitches: number[] = active) => {
+    if (!canInsert || !chord) return;
+    (onInsertGrid ?? onInsert)(chord, pitches);
+    flashInserted();
   };
+
+  /** Action secondaire : accord → NOTES dans la piste cible (« ➕ Piste »). */
+  const insertIntoTrack = () => {
+    if (!canInsert || noTrack || !detected) return;
+    onInsert(detected, active);
+    flashInserted();
+  };
+
+  const handleInsertGrid = () => insertIntoGrid();
 
   /** Insertion depuis le GraphChord : le chiffrage cliqué (ex: "Cm7") est
-   *  re-parsé en un accord reconnu complet — le parent l'insère en NOTES dans
-   *  la piste sélectionnée, comme un accord détecté au clavier. */
+   *  re-parsé en un accord reconnu complet — même geste que le clic sur
+   *  l'accord détecté : il écrit dans la GRILLE (1 ronde). */
   const handleGraphPick = (label: string) => {
     const c = parseChord(label);
     const chord: RecognizedChord = {
@@ -257,13 +268,20 @@ function PianoLivePanel({
       insertable: true,
       bass: c.bass !== c.name ? c.bass : null,
     };
-    onInsert(chord, []);
-    setJustInserted(true);
-    if (flashRef.current) clearTimeout(flashRef.current);
-    flashRef.current = setTimeout(() => setJustInserted(false), 1200);
+    (onInsertGrid ?? onInsert)(chord, []);
+    flashInserted();
   };
 
   const insertTitle = noKeyboard
+    ? 'Aucun clavier MIDI détecté'
+    : detected === null
+      ? 'En attente de notes…'
+      : canInsert
+        ? 'Clique pour insérer l’accord dans la grille (1 ronde)'
+        : 'Accord non identifié (notes seules)';
+
+  /** Titre du bouton « ➕ Piste » — une piste cible est requise. */
+  const insertTrackTitle = noKeyboard
     ? 'Aucun clavier MIDI détecté'
     : noTrack
       ? 'Sélectionne d’abord une piste (clic sur son nom pour l’agrandir)'
@@ -274,13 +292,7 @@ function PianoLivePanel({
           : 'Accord non identifié (notes seules)';
 
   /** Titre du bouton « + Grille » — aucune piste requise (écrit dans la grille). */
-  const insertGridTitle = noKeyboard
-    ? 'Aucun clavier MIDI détecté'
-    : detected === null
-      ? 'En attente de notes…'
-      : canInsert
-        ? 'Insérer l’accord dans la grille (1 ronde)'
-        : 'Accord non identifié (notes seules)';
+  const insertGridTitle = insertTitle;
 
   return (
     <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3">
@@ -306,7 +318,7 @@ function PianoLivePanel({
               {justInserted && <span className="text-green-400 normal-case font-bold">✓ inséré</span>}
             </div>
             <button
-              onClick={handleInsert}
+              onClick={() => insertIntoGrid()}
               disabled={insertDisabled}
               title={insertTitle}
               className={`text-4xl sm:text-6xl font-bold font-mono leading-none transition-colors ${
@@ -396,7 +408,7 @@ function PianoLivePanel({
 
         {onInsertGrid && (
           <button
-            onClick={handleInsertGrid}
+            onClick={() => insertIntoGrid()}
             disabled={!canInsert}
             className={`shrink-0 text-xs px-2 py-1 rounded-md border transition-colors ${
               canInsert
@@ -410,14 +422,14 @@ function PianoLivePanel({
         )}
         {canInsert && (
           <button
-            onClick={handleInsert}
+            onClick={insertIntoTrack}
             disabled={noTrack}
             className={`shrink-0 text-xs px-2 py-1 rounded-md border transition-colors ${
               noTrack
                 ? 'bg-gray-800 border-gray-700 text-gray-600 cursor-not-allowed'
                 : 'bg-green-900/40 border-green-700/40 text-green-300 hover:bg-green-800/40'
             }`}
-            title={noTrack ? 'Sélectionne d’abord une piste' : insertTitle}
+            title={insertTrackTitle}
           >
             ➕ Piste
           </button>
