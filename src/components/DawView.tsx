@@ -24,6 +24,7 @@ import { FaderVU } from './daw/FaderVU';
 import { MiniVU } from './daw/MiniVU';
 import { TrackLane } from './daw/TrackLane';
 import { LocatorField, LocatorHandle, LocatorRuler } from './daw/Locators';
+import { useLaneZoom } from './daw/useLaneZoom';
 import { useTimelineSplit } from './daw/useTimelineSplit';
 import { useZoneOrder } from './daw/useZoneOrder';
 import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors, RotateCcw } from 'lucide-react';
@@ -406,24 +407,9 @@ export default function DawView({
     return Math.ceil(max);
   }, [input, pianoNotes]);
 
-  // ── Zoom molette des lanes (centré sur le curseur, tête de lecture intacte) ──
-  const [lanePpb, setLanePpb] = useState(LANE_PPB);
-  const lanePpbRef = useRef(LANE_PPB);
-  const lanesScrollRef = useRef<HTMLDivElement>(null);
-  /** Largeur VISIBLE du conteneur de scroll (px) — pour les canvas fenêtrés
-   * (fond des lanes, grille) : jamais plus large que le viewport. */
-  const [lanesViewportW, setLanesViewportW] = useState(0);
-  useEffect(() => {
-    const el = lanesScrollRef.current;
-    if (!el) return;
-    const measure = () => setLanesViewportW(el.clientWidth);
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    measure();
-    return () => ro.disconnect();
-  }, []);
+  // ── Zoom molette des lanes + viewport + fit-to-width : `daw/useLaneZoom.ts`.
+  const { lanePpb, lanesScrollRef, lanesViewportW } = useLaneZoom(totalBeats);
 
-  // ── Split HORIZONTAL interne à la timeline (phase 1b) : colonne des NOMS de
   // ── Split NOMS ⇄ LANES et ORDRE des zones : hooks dédiés (voir
   //    `daw/useTimelineSplit.ts` et `daw/useZoneOrder.ts`).
   const { timelineGroupRef, timelineSplitRef, namesPct, handleTimelineLayout, setTimelineNamesPx, timelineGroupW } = useTimelineSplit();
@@ -535,65 +521,6 @@ export default function DawView({
     }
   };
 
-  /** Ppb minimum pour montrer TOUTE la piste (fit-to-width). Le panneau
-   * de scroll ne contient que le CONTENU (labels séparés, fixes à gauche). */
-  const minPpbFor = (el: HTMLElement) => minLanePpb(el.clientWidth, totalBeats);
-
-  useEffect(() => {
-    const el = lanesScrollRef.current;
-    if (!el) return;
-    const handler = (e: WheelEvent) => {
-      // La molette sur le Piano Roll INTÉGRÉ est gérée par le composant
-      // (scroll vertical du registre / zoom Ctrl / scroll horizontal Shift) —
-      // ne PAS zoomer les lanes par-dessus (bug « le scroll zoome aussi »).
-      const t = e.target as HTMLElement | null;
-      if (t && t.closest && t.closest('[data-pr-scroll]')) return;
-      e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const xView = e.clientX - rect.left;              // souris dans le viewport
-      const oldPpb = lanePpbRef.current;
-      // Largeur réelle de la zone des notes (étirée si < viewport)
-      const contentW = Math.max(el.scrollWidth, 1);
-      // Beat pointé par la souris
-      const beat = ((xView + el.scrollLeft) * totalBeats) / contentW;
-      // Zoom exponentiel nuancé : fin au geste doux, rapide au geste fort
-      const factor = Math.exp(-e.deltaY * 0.0015);
-      const newPpb = clampLanePpb(oldPpb * factor, el.clientWidth, totalBeats, LANE_ZOOM_MAX);
-      if (Math.abs(newPpb - oldPpb) < 0.01) return;
-      lanePpbRef.current = newPpb;
-      setLanePpb(newPpb);
-      // Le beat pointé reste sous le curseur après le zoom
-      requestAnimationFrame(() => {
-        if (lanesScrollRef.current) {
-          const el2 = lanesScrollRef.current;
-          const newContentW = Math.max(totalBeats * newPpb, el2.clientWidth);
-          el2.scrollLeft = Math.max(0, (beat * newContentW) / totalBeats - xView);
-        }
-      });
-    };
-    el.addEventListener('wheel', handler, { passive: false });
-    return () => el.removeEventListener('wheel', handler);
-  }, [totalBeats]);
-
-  // Re-clamp quand la durée change (grille chargée) OU quand la ZONE est
-  // redimensionnée : `lanesViewportW` est remesuré par le ResizeObserver du
-  // conteneur de scroll → poignée de panneau, fenêtre et zoom navigateur
-  // passent tous par là (phase 1c : fit-to-width recalculé au resize).
-  useEffect(() => {
-    const el = lanesScrollRef.current;
-    if (!el) return;
-    const clamp = () => {
-      const minPpb = minPpbFor(el);
-      if (lanePpbRef.current < minPpb) {
-        lanePpbRef.current = minPpb;
-        setLanePpb(minPpb);
-      }
-    };
-    clamp();
-    window.addEventListener('resize', clamp);
-    return () => window.removeEventListener('resize', clamp);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [totalBeats, lanesViewportW]);
 
   /** Vrai quand le sampler navigateur a réellement chargé le kit (pads > 0).
    *  Entre dans la signature de rendu (voir contentSig). */
