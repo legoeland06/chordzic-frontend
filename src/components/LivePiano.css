@@ -23,6 +23,8 @@
 }
 
 .live-piano ul.set {
+  display: flow-root; /* contexte de formatage : le ul CONTIENT ses touches flottantes
+                        (sinon le cadre tombait à 4 px au lieu d'entourer les 170 px de touches) */
   margin: 0 auto;
   padding: 0 0 0.25em 0;
   list-style: none;
