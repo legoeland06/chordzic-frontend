@@ -275,30 +275,49 @@ describe('PianoLivePanel — insertion auto suspendue pendant la lecture', () =>
 
   it('pendant playing : aucune insertion auto ; après le Stop le timer repart de zéro', async () => {
     vi.useFakeTimers();
-    const onInsert = vi.fn();
+    const onInsertGrid = vi.fn();
+    const noop = () => {};
     mockKeyboardHeld();
 
-    // Une piste cible est requise pour l'insertion AUTOMATIQUE (cible piste).
-    const { root } = renderPanel({ onInsert, targetTrackLabel: 'Lead', playing: true });
+    // L'auto-insertion écrit dans la GRILLE — aucune piste requise.
+    const { root } = renderPanel({ onInsert: noop, onInsertGrid, playing: true });
     await settle();
 
     // Pendant la LECTURE : l'accord est tenu 4 s → AUCUNE insertion
     // (le pianiste accompagne, il ne compose pas).
     await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
-    expect(onInsert).not.toHaveBeenCalled();
+    expect(onInsertGrid).not.toHaveBeenCalled();
 
     // ARRÊT de la lecture : le timer repart de ZÉRO — le reliquat armé
     // pendant la lecture ne s'insère jamais rétroactivement. L'accord doit
     // être re-tenu 3 s (délai par défaut) pour se ré-armer.
     act(() => {
-      root.render(<PianoLivePanel onInsert={onInsert} targetTrackLabel="Lead" playing={false} />);
+      root.render(<PianoLivePanel onInsert={noop} onInsertGrid={onInsertGrid} playing={false} />);
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
-    expect(onInsert).not.toHaveBeenCalled();
+    expect(onInsertGrid).not.toHaveBeenCalled();
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
-    expect(onInsert).toHaveBeenCalledTimes(1);
+    expect(onInsertGrid).toHaveBeenCalledTimes(1);
 
     act(() => { root.unmount(); });
+  });
+
+  it('l\'auto-insertion écrit dans la GRILLE sans aucune piste sélectionnée', async () => {
+    vi.useFakeTimers();
+    const onInsert = vi.fn();
+    const onInsertGrid = vi.fn();
+    mockKeyboardHeld();
+    const { root } = renderPanel({
+      onInsert, onInsertGrid, targetTrackLabel: null,
+    });
+    try {
+      await settle();
+      await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+      expect(onInsertGrid).toHaveBeenCalledTimes(1);
+      expect(onInsert).not.toHaveBeenCalled();
+    } finally {
+      act(() => { root.unmount(); });
+    }
   });
 });
 

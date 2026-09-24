@@ -16,7 +16,7 @@
  *
  * Insertion : clic sur l'accord (ou « + Grille » / « + Piste ») immédiat,
  * ou ⏱ timer indépendant — un accord identifié tenu ≥ 3 s (réglable) est
- * inséré AUTOMATIQUEMENT dans la PISTE (les deux mains sont occupées à
+ * écrit AUTOMATIQUEMENT dans la GRILLE (les deux mains sont occupées à
  * jouer). L'insertion automatique est SUSPENDUE pendant la lecture : le
  * pianiste accompagne, il ne compose pas.
  */
@@ -161,21 +161,21 @@ function PianoLivePanel({
         // si une dép de l'effet est instable).
         setDetected(prev => (sameChord(prev, r) ? prev : r));
 
-        // ── Timer d'insertion automatique (cible : la PISTE sélectionnée,
-        //    comme avant — pas d'insertion sans piste cible) ──
+        // ── Timer d'insertion automatique : écrit dans la GRILLE (geste
+        //    principal, comme le clic sur l'accord et comme l'ancien mode
+        //    Live) — AUCUNE piste sélectionnée n'est requise. ──
         // Pendant la LECTURE, l'insertion automatique est SUSPENDUE : le
         // pianiste accompagne la séquence, il ne compose pas (conflit
         // lecture/insertion).
-        const noTrack = !targetTrackLabel;
         const duringPlayback = playing;
-        const insertable = (r?.insertable ?? false) && !noTrack && !duringPlayback;
+        const insertable = (r?.insertable ?? false) && !duringPlayback;
         const key = r ? `${r.label}|${r.classes.join(',')}` : null;
         const verdict = computeAutoInsert(
           timerRef.current, Date.now(), delayS * 1000, key, insertable,
         );
         timerRef.current = verdict.next;
         if (verdict.shouldInsert && r) {
-          onInsert(r, pitches);
+          (onInsertGrid ?? onInsert)(r, pitches);
           setJustInserted(true);
           if (flashRef.current) clearTimeout(flashRef.current);
           flashRef.current = setTimeout(() => setJustInserted(false), 1200);
@@ -195,7 +195,7 @@ function PianoLivePanel({
       clearInterval(id);
       if (flashRef.current) clearTimeout(flashRef.current);
     };
-  }, [delayS, onInsert, targetTrackLabel, playing]);
+  }, [delayS, onInsert, onInsertGrid, playing]);
 
   // Arrêt de la lecture : le timer d'insertion repart de ZÉRO — le reliquat
   // armé pendant la lecture (ou les notes encore tenues après le Stop) ne
