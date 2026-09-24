@@ -31,6 +31,7 @@ import { useMidiTransport } from './daw/useMidiTransport';
 import { useAudioRecording } from './daw/useAudioRecording';
 import { useKitPlayers } from './daw/useKitPlayers';
 import { useDawPanels } from './daw/useDawPanels';
+import { useDrumKit } from './daw/useDrumKit';
 import { useMarkers } from './daw/useMarkers';
 import { useNavigTransport } from './daw/useNavigTransport';
 import { useLocators } from './daw/useLocators';
@@ -419,29 +420,7 @@ export default function DawView({
 
 
 
-  /** Vrai quand le sampler navigateur a réellement chargé le kit (pads > 0).
-   *  Entre dans la signature de rendu (voir contentSig). */
-  const [kitBrowserReady, setKitBrowserReady] = useState(false);
-  /** 🥁 Noms des kits perso disponibles (sélecteur du Mixer). */
-  const [drumKitNames, setDrumKitNames] = useState<string[]>([]);
-  useEffect(() => {
-    listKits().then(ks => setDrumKitNames(ks.map(k => k.name))).catch(() => {});
-  }, [drumKitRev]);
 
-  const contentSig = useMemo(
-    () => JSON.stringify({
-      input, tempo,
-      notes: pianoNotes,
-      tracks: tracks.map(t => `${t.channel}:${t.program}:${t.volume}:${t.mute}:${t.label}:${JSON.stringify(t.fx ?? FX_ZERO)}`),
-      // ⚠️ LE KIT DOIT ÊTRE DANS LA SIGNATURE : sinon le buffer déjà rendu (avec
-      // les drums GM) est RÉUTILISÉ au ▶ Play alors que le sampler navigateur
-      // joue aussi le kit → DOUBLE batterie (charley décalé de quelques ms).
-      kit: drumKit ?? '',
-      kitRev: drumKitRev,
-      kitAudio: kitBrowserReady,
-    }),
-    [input, tempo, pianoNotes, tracks, drumKit, drumKitRev, kitBrowserReady],
-  );
 
   // ── Afficheurs (compteurs) ─────────────────────────────────────
   const beatsPerBar = (() => {
@@ -466,6 +445,32 @@ export default function DawView({
     resumeAllKits, midiPlayingRef, hitSubsRef, subscribeHits, masterVolRef,
   } = kit;
 
+  /** SOLO actif (au moins une piste MIDI **ou** AUDIO en solo) : les pistes
+   *  non solo sont coupées au mixage — lanes, mixeur, sampler de batterie et
+   *  tous les payloads de son (voir lib/solo.ts). */
+  const soloOn = useMemo(() => anySolo(tracks, audioTracks), [tracks, audioTracks]);
+
+  // ── 🥁 ÉTAT ET EFFETS DU KIT (chargement des samplers, notes, diagnostic,
+  //    file de sécurité serveur/navigateur) : voir `daw/useDrumKit.ts`.
+  const { kitBrowserReady, drumKitNames, kitNotes, kitDiag } = useDrumKit({
+    pianoNotes, tracks, soloOn, kit, drumKit, drumKitRev, engine,
+  });
+
+  const contentSig = useMemo(
+    () => JSON.stringify({
+      input, tempo,
+      notes: pianoNotes,
+      tracks: tracks.map(t => `${t.channel}:${t.program}:${t.volume}:${t.mute}:${t.label}:${JSON.stringify(t.fx ?? FX_ZERO)}`),
+      // ⚠️ LE KIT DOIT ÊTRE DANS LA SIGNATURE : sinon le buffer déjà rendu (avec
+      // les drums GM) est RÉUTILISÉ au ▶ Play alors que le sampler navigateur
+      // joue aussi le kit → DOUBLE batterie (charley décalé de quelques ms).
+      kit: drumKit ?? '',
+      kitRev: drumKitRev,
+      kitAudio: kitBrowserReady,
+    }),
+    [input, tempo, pianoNotes, tracks, drumKit, drumKitRev, kitBrowserReady],
+  );
+
   // ── Transport local : Play/Pause/Stop/Begin + scrub + ticker : voir
   //    `daw/useNavigTransport.ts`.
   const { doPlay, doPause, doStop, doBegin, doScrub } = useNavigTransport({
@@ -478,10 +483,6 @@ export default function DawView({
   });
 
 
-  /** SOLO actif (au moins une piste MIDI **ou** AUDIO en solo) : les pistes
-   *  non solo sont coupées au mixage — lanes, mixeur, sampler de batterie et
-   *  tous les payloads de son (voir lib/solo.ts). */
-  const soloOn = useMemo(() => anySolo(tracks, audioTracks), [tracks, audioTracks]);
 
   // ── 🚩 Piste Repères : voir `daw/useMarkers.ts`.
   const { markerList, selectedMarkerId, setSelectedMarkerId, selectedMarker, addMarkerAtPlayhead } =
@@ -490,100 +491,6 @@ export default function DawView({
   /** Notes de percussion à jouer (piano rolls du DAW, canaux de percussion),
    *  vélocités pondérées par le VOLUME DE PISTE — et piste MUTÉE (ou coupée
    *  par un SOLO) = silencieuse (le sampler doit refléter le mixeur). */
-  const kitNotes = useMemo(
-    () =>
-      kitNotesFromPianoRolls(
-        pianoNotes,
-        drumChannelsOf(tracks),
-        Object.fromEntries(tracks.map(t => [t.channel, { volume: t.volume, mute: effectiveMute(t, soloOn) }])),
-      ),
-    [pianoNotes, tracks, soloOn],
-  );
-
-  // Charge (décode) UN sampler PAR kit utilisé par les pistes de percussion.
-  useEffect(() => {
-    const names = [...new Set(kitMap.values())];
-    // Retire les samplers des kits qui ne sont plus utilisés.
-    for (const [name, entry] of kitSamplersRef.current) {
-      if (!names.includes(name)) { entry.sampler.stopAll(); kitSamplersRef.current.delete(name); }
-    }
-    if (names.length === 0) {
-      kitPlayerRef.current?.stop();
-      setKitBrowserReady(false);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      for (const name of names) {
-        if (cancelled) return;
-        if (kitSamplersRef.current.has(name)) continue;
-        try {
-          // ⚠️ MÊME contexte audio que la lecture (même sortie, même horloge).
-          const s = new DrumSampler(engine.ensureAudioContext());
-          s.onTrigger = (note: number) => { for (const cb of hitSubsRef.current) cb(note); };
-          const kit = await loadKit(name);
-          if (cancelled) return;
-          await s.loadKit(kit, f => kitFileUrl(name, f));
-          if (cancelled) return;
-          kitSamplersRef.current.set(name, {
-            sampler: s,
-            pads: new Map(kit.samples.map(x => [x.note, x])),
-          });
-        } catch {
-          /* kit indisponible : rendu serveur conservé (non muté) */
-        }
-      }
-      if (!cancelled) {
-        setKitBrowserReady([...kitSamplersRef.current.values()].some(e => e.sampler.loadedPads > 0));
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [kitMap, drumKitRev, engine]);
-
-  // Crée le planificateur UNE fois : il route chaque coup vers le sampler du
-  // kit de SA piste (multi-kit).
-  useEffect(() => {
-    if (kitPlayerRef.current) return;
-    kitPlayerRef.current = new KitTrackPlayer((n, when) => {
-      const name = kitMapRef.current.get(n.channel);
-      if (!name) return;
-      const entry = kitSamplersRef.current.get(name);
-      if (!entry) return;
-      const pad = entry.pads.get(n.pitch);
-      // Volume MASTER appliqué aussi (le sampler reflète toute la chaîne).
-      entry.sampler.noteOn(n.pitch, pad, n.velocity / 127, when, masterVolRef.current / 127);
-    }, 0.4);
-  }, []);
-
-  /** Diagnostic à l'écran du kit (notes / prêt / contexte audio) — visible
-   *  à côté du bouton 🥁 pendant la lecture. */
-  const [kitDiag, setKitDiag] = useState('');
-  useEffect(() => {
-    if (!drumKit) { setKitDiag(''); return; }
-    const upd = () => {
-      const s = kitSamplersRef.current.get(drumKit)?.sampler;
-      const n = kitNotes.length;
-      const warn = n === 0 || s?.state !== 'running';
-      setKitDiag(`${n === 0 ? '⚠️ 0' : n} notes batterie · ${kitBrowserReady ? 'prêt' : 'chargement…'} · audio ${s?.state ?? '—'}${warn ? ' ⚠️' : ''}`);
-    };
-    upd();
-    const id = window.setInterval(upd, 1000);
-    return () => clearInterval(id);
-  }, [drumKit, kitBrowserReady, kitNotes]);
-
-  // Fournit les notes au planificateur (le ticker du playhead les programme).
-  useEffect(() => { kitPlayerRef.current?.setNotes(kitNotes); }, [kitNotes]);
-
-  // 🛡️ FILE DE SÉCURITÉ — le navigateur ne prend la batterie QUE s'il a
-  // réellement des coups à jouer (kit chargé ET notes présentes). Sinon le
-  // RENDU SERVEUR garde la batterie (kit mixé côté serveur) → **jamais de
-  // silence**, même si le piano roll batterie est vide ou en cours de
-  // pré-remplissage. Source unique de vérité pour `kitBrowserActive`.
-  useEffect(() => {
-    const active = kitBrowserReady && kitNotes.length > 0;
-    engine.setKitBrowserActive(active);
-    engine.setKitBrowserChannels(active ? [...kitMap.keys()] : []);
-  }, [engine, kitBrowserReady, kitNotes, kitMap]);
   // Intervalle de boucle (locators) → moteur Web Audio : loopStart/loopEnd
   // des sources locales (mode « Dans le rendu ») + wrap de position.  // Grille EFFECTIVE (tempo MIDI µs arrondi, comme partout ailleurs) : le
   // WAV et le clic sont échantillonnés sur floor(60e6/tempo) µs/noire — une
