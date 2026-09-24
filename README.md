@@ -725,8 +725,11 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   `Locators`, et les hooks `useTimelineSplit` (split NOMS ⇄ LANES, en pixels),
   `useZoneOrder` (ordre des zones ⠿ + ▲/▼), `useLaneZoom` (zoom molette +
   fit-to-width), `useWorkMinHeight` (plancher de hauteur du plan de travail) et
-  `useLocators` (barre des locators, snap, drag). `DawView.tsx` : 4 276 →
-  **3 528 lignes** (12 fichiers dans `components/daw/`). Aucun changement de comportement (mêmes tests, dont
+  `useLocators` (barre des locators, snap, drag), `useLevels` (vumètres),
+  `useMidiTransport` (lecture MIDI globale), `useAudioRecording` (**tout
+  l'enregistrement d'une piste audio** : périphériques, latence, session REC,
+  commit du clip). `DawView.tsx` : 4 276 → **2 958 lignes** (15 fichiers dans
+  `components/daw/`). Aucun changement de comportement (mêmes tests, dont
   « phase 2 » et le split horizontal qui couvrent les deux hooks).
 
 - **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**
