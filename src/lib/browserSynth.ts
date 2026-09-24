@@ -1203,7 +1203,13 @@ export class BrowserSynth {
    * synchroniser avec le clic séparé joué par le serveur.
    * Reprend le contexte s'il était suspendu (pause précédente) : un source
    * créé sur un contexte suspendu ne produit aucun son. */
-  playBufferFrom(seconds: number, loop: boolean, whenSec = 0) {
+  /** Joue le buffer à partir de `seconds` (offset dans le morceau).
+   *  `delaySec` = DÉLAI avant le départ AUDIBLE (pas un temps absolu) : le REC
+   *  audio s'en sert pour planifier le temps 1 sur l'horloge audio et tomber
+   *  PILE sur le clic du métronome. ⚠️ Avant, la valeur était passée telle
+   *  quelle à `start()` → interprétée comme un temps depuis la création du
+   *  contexte, donc « immédiat » en pratique : le paramètre ne servait à rien. */
+  playBufferFrom(seconds: number, loop: boolean, delaySec = 0) {
     if (!this._buffer || !this.audioCtx) return;
     if (this.audioCtx.state === 'suspended') {
       this.audioCtx.resume().catch(() => {});
@@ -1224,8 +1230,13 @@ export class BrowserSynth {
       source.loopEnd = Math.min(this._loopEndSec, source.buffer.duration);
     }
     source.connect(gainNode);
-    this.ctxTimeAtStart = ctx.currentTime + whenSec - Math.max(0, seconds);
-    source.start(whenSec, Math.max(0, seconds));
+    // ⚠️ Départ PLANIFIÉ sur l'horloge audio (échantillon-précis) : un
+    // `setTimeout` côté appelant dérive de plusieurs ms, davantage sous charge.
+    // Sans délai : comportement HISTORIQUE inchangé (`start(0)` = tout de suite,
+    // 0 étant le cas particulier « dès que possible » de la spec).
+    const when = delaySec > 0 ? ctx.currentTime + delaySec : 0;
+    this.ctxTimeAtStart = ctx.currentTime + Math.max(0, delaySec) - Math.max(0, seconds);
+    source.start(when, Math.max(0, seconds));
     this.source = source;
     this._playing = true;
     this._syncSampleLoop();

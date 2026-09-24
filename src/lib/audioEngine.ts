@@ -557,9 +557,11 @@ export class AudioEngine {
   /** Position brute (sans modulo) : -1 si aucune source active. */
   getPianoRollPositionRaw(): number { return this.browserSynth.getPositionRaw(); }
 
-  /** Joue le buffer Navig courant depuis une position (scrub + lecture). */
-  playNavigFrom(seconds: number, loop: boolean): void {
-    this.browserSynth.playBufferFrom(seconds, loop);
+  /** Joue le buffer Navig courant depuis une position (scrub + lecture).
+   *  `delaySec` = délai avant le départ AUDIBLE (planifié sur l'horloge audio)
+   *  — utilisé par le REC audio pour tomber pile sur le clic du métronome. */
+  playNavigFrom(seconds: number, loop: boolean, delaySec = 0): void {
+    this.browserSynth.playBufferFrom(seconds, loop, delaySec);
   }
 
   /** Intervalle de boucle (locators) en secondes — appliqué aux sources

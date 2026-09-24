@@ -83,11 +83,16 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     setPlayheadPosition(0);
     setLevels({});
   }, [engine, stopMidi]);
-  const doPlay = useCallback(() => {
+  const doPlay = useCallback((delaySec = 0) => {
+    // ⚠️ `doPlay` sert AUSSI de handler de clic (`onClick={doPlay}`) : l'argument
+    // reçu est alors un événement React → on ne garde qu'un nombre fini positif.
+    const retard = typeof delaySec === 'number' && Number.isFinite(delaySec) && delaySec > 0 ? delaySec : 0;
     // Réveil du contexte audio du kit DANS le geste utilisateur (sinon le
     // navigateur peut garder le contexte « suspended » → batterie muette).
     resumeAllKits();
     if (playState === 'paused') {
+      // ⚠️ La reprise ne se PLANIFIE pas (resume d'un contexte/gain) : le délai
+      // est ignoré dans ce cas (le REC démarre d'un état arrêté, pas en pause).
       engine.resumePianoRoll();
       setPlayState('playing');
       return;
@@ -111,8 +116,10 @@ export function useNavigTransport(deps: NavigTransportDeps) {
       setPlayheadPosition(startBeats);
       onPlay(startBeats);
     } else {
-      // Buffer déjà rendu → jouer depuis la position de la tête
-      engine.playNavigFrom((startBeats * 60) / tempo, loopOn);
+      // Buffer déjà rendu → jouer depuis la position de la tête, départ
+      // PLANIFIÉ sur l'horloge audio quand un délai est demandé (REC audio :
+      // tomber pile sur le clic du métronome).
+      engine.playNavigFrom((startBeats * 60) / tempo, loopOn, retard);
     }
     setPlayState('playing');
   }, [playState, contentSig, engine, onPlay, tempo, loopOn, locL, locR]);

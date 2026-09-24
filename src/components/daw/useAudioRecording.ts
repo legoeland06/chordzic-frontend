@@ -25,6 +25,7 @@ import type { PlayState } from './dawTypes';
 import { API_BASE } from './dawLayout';
 import { ChunkAccumulator, REC_GAIN_DEFAULT_DB, REC_GAIN_MAX_DB, applyRecordGain, encodeWavPcm, rmsOf, samplesToDurationSec } from '../../lib/recordAudio';
 import { METRO_COUNT_IN_BEATS, METRO_PREROLL_MS, epochPourDecompte, startMetroRec, stopMetroRec } from '../../lib/metroPrefs';
+import { cibleWallMs } from '../../lib/recSync';
 import { beatsPerBarOf } from '../../lib/grilleDoc';
 import { countdownClicks } from '../../lib/recMidi';
 import { getClickSig } from '../../lib/clickPrefs';
@@ -36,7 +37,7 @@ export interface AudioRecordingDeps {
   audioTracksRef: React.MutableRefObject<AudioTrackState[]>;
   commitAudioTracks: (next: AudioTrackState[]) => void;
   contentSig: string;
-  doPlay: () => void;
+  doPlay: (delaySec?: number) => void;
   doStop: () => void;
   engine: AudioEngine;
   onPrepare?: () => Promise<void>;
@@ -188,10 +189,10 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
   /** Met la tête de lecture à `beats` puis démarre le transport (même
    * chemin que le bouton Play — buffer en cache = départ instantané, sinon
    * rendu puis lecture). Résout quand la lecture a EFFECTIVEMENT démarré. */
-  const startPlaybackAt = useCallback(async (beats: number): Promise<boolean> => {
+  const startPlaybackAt = useCallback(async (beats: number, delaySec = 0): Promise<boolean> => {
     try {
       setPlayheadPosition(beats);
-      doPlay();
+      doPlay(delaySec);
     } catch (e) {
       setAudioRecError('Play-along impossible : ' + (e instanceof Error ? e.message : String(e)));
       return false;
@@ -210,8 +211,10 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
   }, [engine, doPlay]);
   /** Démarre la session d'enregistrement réelle (ancre posée) :
    * - live      : ancre = 1er chunk audio (beat = tête de lecture) ;
-   * - countdown : ancre = 1er temps de la mesure en cours (play-along). */
-  const startAudioRecSession = async (mode: 'live' | 'countdown') => {
+   * - countdown : ancre = 1er temps de la mesure en cours (play-along), le
+   *   morceau étant PLANIFIÉ pour être entendu à `cibleMs` (horloge
+   *   `performance.now()`), c'est-à-dire pile sur le 5e clic du métronome. */
+  const startAudioRecSession = async (mode: 'live' | 'countdown', cibleMs?: number) => {
     if (audioRecStateRef.current === 'off') return;
     const gen = audioRecGenRef.current;
     audioRecModeRef.current = mode;
@@ -223,7 +226,10 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
       const barStart = head % bpb === 0 ? head : Math.ceil(head / bpb) * bpb;
       audioAnchorBeatRef.current = barStart;
       setAudioRecStarting(true);
-      const ok = await startPlaybackAt(barStart);
+      // Départ PLANIFIÉ : on transmet le temps restant jusqu'au temps 1 visé
+      // (le moteur démarre le buffer à cet instant, échantillon-précis).
+      const restantSec = cibleMs !== undefined ? Math.max(0, (cibleMs - performance.now()) / 1000) : 0;
+      const ok = await startPlaybackAt(barStart, restantSec);
       setAudioRecStarting(false);
       // STOP pendant le démarrage du play-along (rendu ~1-3 s) ? → abandon :
       // le contexte a été fermé par le stop, ne pas ré-activer la session.
@@ -239,7 +245,11 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
     } else {
       audioAnchorBeatRef.current = getPlayheadPosition();
     }
-    audioAnchorWallRef.current = performance.now();
+    // ANCRE = instant ABSOLU visé pour le temps 1 (départ planifié) : la prise
+    // démarre donc exactement quand le morceau est émis. ⚠️ Avant, l'ancre était
+    // posée APRÈS avoir attendu `pianoRollActive` (sondé toutes les 25 ms) → la
+    // prise pouvait être décalée de 0-25 ms par rapport à la grille.
+    audioAnchorWallRef.current = cibleMs ?? performance.now();
     // L'accumulateur repart de l'ancre → l'origine du pré-roll est l'ancre.
     audioAccStartWallRef.current = performance.now();
     audioAccRef.current.reset();
@@ -529,10 +539,20 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
       if (metroOk) {
         audioMetroRef.current = true;
         const echeance = t0 + METRO_COUNT_IN_BEATS * beatMs;
-        audioCountdownRef.current = setTimeout(
-          () => { void startAudioRecSession('countdown'); },
-          Math.max(0, echeance - Date.now()),
+        // ⚠️ AUCUN setTimeout ici : il dériverait de quelques ms (davantage sous
+        // charge), d'où le décalage métronome/morceau constaté. On vise l'instant
+        // ABSOLU du temps 1 et le moteur PLANIFIE son départ sur l'horloge audio.
+        const cible = cibleWallMs(echeance, performance.now());
+        // Journal : le temps restant ET la latence de sortie du navigateur
+        // (Web Audio) — l'autre chemin (métronome = PyAudio) a la sienne, c'est
+        // LEUR différence qui peut laisser un décalage constant à calibrer
+        // (`REC_METRO_COMP_MS`, lib/recSync.ts).
+        const lat = ctx.outputLatency ? Math.round(ctx.outputLatency * 1000) : null;
+        window.__audioDbg?.(
+          `décompte : temps 1 visé dans ${Math.round(cible - performance.now())} ms`
+          + ` · latence sortie Web Audio ${lat === null ? '?' : lat + ' ms'}`,
         );
+        void startAudioRecSession('countdown', cible);
       } else {
         const clicks = countdownClicks(tempo, 4);
         clicks.forEach((ms, i) => {
@@ -548,7 +568,9 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
           osc.stop(t + 0.1);
         });
         const afterLast = clicks[clicks.length - 1] + tempoMicrosPerBeat(Math.max(40, tempo)) / 1000;
-        audioCountdownRef.current = setTimeout(() => { void startAudioRecSession('countdown'); }, afterLast);
+        // Repli (clics Web Audio) : ces clics sont planifiés sur l'horloge audio
+        // → on vise la MÊME échelle pour le départ du morceau.
+        void startAudioRecSession('countdown', performance.now() + afterLast);
       }
     } catch (e) {
       if (audioStreamRef.current) {

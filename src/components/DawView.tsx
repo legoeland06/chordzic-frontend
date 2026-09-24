@@ -1126,7 +1126,7 @@ export default function DawView({
         {/* Transport : begin / play / stop / pause */}
         <button onClick={doBegin} title="Revenir au début (Begin)" className={tBtn}><SkipBack className="w-3.5 h-3.5" /></button>
         <button
-          onClick={doPlay}
+          onClick={() => doPlay()}
           disabled={playState === 'playing'}
           className={playState === 'paused' ? `${tBtn} bg-amber-800/70 border-amber-700 text-amber-100 hover:bg-amber-700` : tBtnPlay}
           title={playState === 'paused' ? 'Reprendre la lecture' : 'Lire depuis la tête de lecture (Play)'}
