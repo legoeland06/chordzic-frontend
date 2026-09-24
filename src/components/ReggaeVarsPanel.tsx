@@ -189,7 +189,7 @@ function ReggaeVarsPanel({ vars, onChange }: ReggaeVarsPanelProps) {
                     type="range"
                     min={f.min}
                     max={f.max}
-                    step={1}
+                    step={f.step ?? 1}
                     value={val}
                     onChange={(e) => onChange({ ...vars, [f.key]: Number(e.target.value) })}
                     aria-label={f.label}

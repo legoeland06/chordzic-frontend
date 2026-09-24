@@ -62,4 +62,15 @@ describe('reggaeVars — clamp', () => {
     const c = clampReggaeVars({ china_rate: NaN as unknown as number });
     expect(c.china_rate).toBe(REGGAE_DEFAULTS.china_rate);
   });
+
+  it('clampReggaeVars respecte le PAS des valeurs décimales (durée de la ghost)', () => {
+    // 0.13 → arrondi au pas de 0.025 → 0.125 (valeur historique du défaut)
+    expect(clampReggaeVars({ bass_ghost_dur: 0.13 }).bass_ghost_dur).toBeCloseTo(0.125, 5);
+    // Bornes appliquées
+    expect(clampReggaeVars({ bass_ghost_dur: 0.9 }).bass_ghost_dur).toBe(0.5);
+    expect(clampReggaeVars({ bass_ghost_dur: 0.01 }).bass_ghost_dur).toBe(0.05);
+    // Les champs entiers restent arrondis à l'unité
+    expect(clampReggaeVars({ bass_ghost_every: 2.4 }).bass_ghost_every).toBe(2);
+    expect(clampReggaeVars({ bass_ghost_vel: 200 }).bass_ghost_vel).toBe(127);
+  });
 });
