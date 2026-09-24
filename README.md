@@ -714,16 +714,19 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   **« sobre »** (servi par le catalogue du moteur, jamais recopié côté front) et kit
   de batterie **standard** (les pistes repartent de `DEFAULT_TRACKS`).
   Tests : 92 fichiers / **1155**, `tsc` 0.
-  🛡️ **Flake `vitest` sous charge machine** (signature « Test Files N failed » +
-  « Tests no tests », 0 transform) : `scripts/verify.sh` **relance une fois** — et
-  seulement sur cette signature, donc une vraie régression échoue toujours deux fois.
-  Détail et journaux : section dédiée de `AGENTS.md`.
+  🛡️ **`vitest` : « Tests no tests » = mauvais répertoire d'exécution** (et non un flake
+  de charge !) : les `setupFiles` sont résolus depuis le cwd, donc lancer vitest depuis
+  `src/` cherchait `src/src/test/setup.ts` et TOUS les fichiers échouaient à la collecte.
+  Corrigé par un chemin **absolu** dans `vite.config.ts`, verrouillé par
+  `src/test/vitestConfig.test.ts`. Détail : section dédiée de `AGENTS.md`.
   🧩 **Découpage de `DawView.tsx` (en cours)** : les briques feuilles partent dans
   `src/components/daw/` — `dawLayout.ts` (constantes + `trackColor`/`trackIcon`/
   `laneHeightFor`), `knobGeometry.ts`, `Knob`, `FaderVU`, `MiniVU`, `TrackLane`,
-  `Locators`, et deux **hooks** : `useTimelineSplit` (split NOMS ⇄ LANES, en
-  pixels) et `useZoneOrder` (ordre des zones ⠿ + ▲/▼). `DawView.tsx` : 4 276 →
-  **3 694 lignes**. Aucun changement de comportement (mêmes tests, dont
+  `Locators`, et les hooks `useTimelineSplit` (split NOMS ⇄ LANES, en pixels),
+  `useZoneOrder` (ordre des zones ⠿ + ▲/▼), `useLaneZoom` (zoom molette +
+  fit-to-width), `useWorkMinHeight` (plancher de hauteur du plan de travail) et
+  `useLocators` (barre des locators, snap, drag). `DawView.tsx` : 4 276 →
+  **3 528 lignes** (12 fichiers dans `components/daw/`). Aucun changement de comportement (mêmes tests, dont
   « phase 2 » et le split horizontal qui couvrent les deux hooks).
 
 - **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**
