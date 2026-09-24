@@ -4,7 +4,7 @@
  * MODE UNIQUE (navig) depuis le 24/09/2026 : le mode « Live » — qui insérait
  * l'accord reconnu dans la GRILLE — a été supprimé. Ce panneau fait désormais
  * les deux, l'utilisateur choisit la cible au moment d'insérer :
- * - « ➕ Piste » → l'accord s'insère en NOTES dans le piano roll de la piste
+ * - « + Piste » → l'accord s'insère en NOTES dans le piano roll de la piste
  *   sélectionnée en amont (celle dont la lane est agrandie), converti par
  *   `chordToPianoNotes` ;
  * - « + Grille » → l'accord s'insère dans la GRILLE (1 ronde), exactement
@@ -14,7 +14,7 @@
  * le contenu de la piste jouée (trackPitches, quel que soit le moteur de
  * lecture wav/midi) — activable / désactivable par l'utilisateur (toggle ✨).
  *
- * Insertion : clic sur l'accord (ou « + Grille » / « ➕ Piste ») immédiat,
+ * Insertion : clic sur l'accord (ou « + Grille » / « + Piste ») immédiat,
  * ou ⏱ timer indépendant — un accord identifié tenu ≥ 3 s (réglable) est
  * inséré AUTOMATIQUEMENT dans la PISTE (les deux mains sont occupées à
  * jouer). L'insertion automatique est SUSPENDUE pendant la lecture : le
@@ -210,7 +210,7 @@ function PianoLivePanel({
   /** Le geste PRINCIPAL (clic sur l'accord détecté, bouton « + Grille »)
    *  écrit dans la GRILLE : aucune piste sélectionnée n'est requise — c'est
    *  l'ex-comportement du mode Live, supprimé le 24/09/2026. L'insertion en
-   *  NOTES dans la piste est l'action SECONDAIRE (bouton « ➕ Piste »). */
+   *  NOTES dans la piste est l'action SECONDAIRE (bouton « + Piste »). */
   const insertDisabled = !canInsert;
 
   // Illumination : les touches tenues du Roland (les deux sources sont
@@ -244,7 +244,7 @@ function PianoLivePanel({
     flashInserted();
   };
 
-  /** Action secondaire : accord → NOTES dans la piste cible (« ➕ Piste »). */
+  /** Action secondaire : accord → NOTES dans la piste cible (« + Piste »). */
   const insertIntoTrack = () => {
     if (!canInsert || noTrack || !detected) return;
     onInsert(detected, active);
@@ -280,7 +280,7 @@ function PianoLivePanel({
         ? 'Clique pour insérer l’accord dans la grille (1 ronde)'
         : 'Accord non identifié (notes seules)';
 
-  /** Titre du bouton « ➕ Piste » — une piste cible est requise. */
+  /** Titre du bouton « + Piste » — une piste cible est requise. */
   const insertTrackTitle = noKeyboard
     ? 'Aucun clavier MIDI détecté'
     : noTrack
@@ -406,6 +406,11 @@ function PianoLivePanel({
           ⏱ {delayS}s
         </button>
 
+        {/* Les DEUX cibles d'insertion sont TOUJOURS visibles (grisées tant
+            qu'aucun accord n'est identifié) : un bouton qui apparaît puis
+            disparaît selon l'état du clavier déroute (signalé par Eric).
+            + Grille = geste principal (aucune piste requise) ·
+            + Piste  = notes dans la piste cible (piste requise). */}
         {onInsertGrid && (
           <button
             onClick={() => insertIntoGrid()}
@@ -420,20 +425,18 @@ function PianoLivePanel({
             + Grille
           </button>
         )}
-        {canInsert && (
-          <button
-            onClick={insertIntoTrack}
-            disabled={noTrack}
-            className={`shrink-0 text-xs px-2 py-1 rounded-md border transition-colors ${
-              noTrack
-                ? 'bg-gray-800 border-gray-700 text-gray-600 cursor-not-allowed'
-                : 'bg-green-900/40 border-green-700/40 text-green-300 hover:bg-green-800/40'
-            }`}
-            title={insertTrackTitle}
-          >
-            ➕ Piste
-          </button>
-        )}
+        <button
+          onClick={insertIntoTrack}
+          disabled={!canInsert || noTrack}
+          className={`shrink-0 text-xs px-2 py-1 rounded-md border transition-colors ${
+            canInsert && !noTrack
+              ? 'bg-green-900/40 border-green-700/40 text-green-300 hover:bg-green-800/40'
+              : 'bg-gray-800 border-gray-700 text-gray-600 cursor-not-allowed'
+          }`}
+          title={insertTrackTitle}
+        >
+          + Piste
+        </button>
         </div>
       </div>
 

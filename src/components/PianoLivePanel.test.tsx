@@ -185,14 +185,14 @@ describe('PianoLivePanel — insertion : clic accord / « + Grille » / « ➕ P
   const findBtn = (c: HTMLElement, label: string) =>
     [...c.querySelectorAll('button')].find(b => b.textContent?.includes(label)) as HTMLButtonElement | undefined;
 
-  it('➕ Piste : insère dans la PISTE quand une piste est sélectionnée', async () => {
+  it('+ Piste : insère dans la PISTE quand une piste est sélectionnée', async () => {
     const onInsert = vi.fn();
     const onInsertGrid = vi.fn();
     ({ root, container } = renderPanel({
       onInsert, onInsertGrid, targetTrackLabel: 'Lead',
     }));
     await settle();
-    const btn = findBtn(container, '➕ Piste');
+    const btn = findBtn(container, '+ Piste');
     expect(btn).toBeTruthy();
     expect(btn!.disabled).toBe(false);
     act(() => { btn!.click(); });
@@ -200,12 +200,12 @@ describe('PianoLivePanel — insertion : clic accord / « + Grille » / « ➕ P
     expect(onInsertGrid).not.toHaveBeenCalled();
   });
 
-  it('➕ Piste : DÉSACTIVÉ sans piste sélectionnée', async () => {
+  it('+ Piste : DÉSACTIVÉ sans piste sélectionnée', async () => {
     ({ root, container } = renderPanel({
       onInsert: () => {}, onInsertGrid: () => {}, targetTrackLabel: null,
     }));
     await settle();
-    const btn = findBtn(container, '➕ Piste');
+    const btn = findBtn(container, '+ Piste');
     expect(btn).toBeTruthy();
     expect(btn!.disabled).toBe(true);
   });
@@ -227,7 +227,7 @@ describe('PianoLivePanel — insertion : clic accord / « + Grille » / « ➕ P
     expect(onInsertGrid).toHaveBeenCalledTimes(1);
     expect(onInsert).not.toHaveBeenCalled();
     // « ➕ Piste » reste bloqué tant qu'aucune piste n'est ciblée.
-    expect(findBtn(container, '➕ Piste')!.disabled).toBe(true);
+    expect(findBtn(container, '+ Piste')!.disabled).toBe(true);
   });
 
   it('« + Grille » : insère dans la GRILLE, y compris SANS piste sélectionnée', async () => {
@@ -243,6 +243,22 @@ describe('PianoLivePanel — insertion : clic accord / « + Grille » / « ➕ P
     act(() => { btn!.click(); });
     expect(onInsertGrid).toHaveBeenCalledTimes(1);
     expect(onInsert).not.toHaveBeenCalled();
+  });
+
+  it('les DEUX boutons (+ Grille / + Piste) sont visibles sans accord détecté (grisés)', async () => {
+    // Signalement Eric : « + Piste » n'apparaissait QUE quand un accord était
+    // détecté → on ne voyait qu'un seul bouton et on ne comprenait pas.
+    globalThis.fetch = vi.fn(async () =>
+      ({ ok: true, json: async () => ({ device: 'Roland', active: [] }) }),
+    ) as unknown as typeof fetch;
+    ({ root, container } = renderPanel({ onInsert: () => {}, onInsertGrid: () => {} }));
+    await settle();
+    const grille = findBtn(container, '+ Grille')!;
+    const piste = findBtn(container, '+ Piste')!;
+    expect(grille).toBeTruthy();
+    expect(piste).toBeTruthy();
+    expect(grille.disabled).toBe(true); // aucun accord identifié
+    expect(piste.disabled).toBe(true);
   });
 
   it('« + Grille » : absent si le parent ne fournit pas onInsertGrid', async () => {

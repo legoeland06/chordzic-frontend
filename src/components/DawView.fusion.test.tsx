@@ -226,14 +226,14 @@ describe('DawView — mode UNIQUE (onglet 🎼 Live supprimé le 24/09/2026)', (
     expect(onGridInsert.mock.calls[0][0]).toMatchObject({ label: 'Fm' });
   });
 
-  it("la vue 🎹 Piano insère dans la PISTE (bouton « ➕ Piste »)", async () => {
+  it("la vue 🎹 Piano insère dans la PISTE (bouton « + Piste »)", async () => {
     const c = mount();
     await settle();
     act(() => { findTab(c, 'Piano').click(); });
     await settle();
 
     const insertBtn = [...c.querySelectorAll('button')]
-      .find(b => b.textContent?.includes('➕ Piste'));
+      .find(b => b.textContent?.includes('+ Piste'));
     expect(insertBtn).toBeTruthy();
     // Pas de piste agrandie → aucune piste cible (l'insertion reste bloquée).
     expect(c.textContent).toContain('aucune piste sélectionnée');

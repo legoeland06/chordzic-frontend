@@ -501,14 +501,14 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <p className="font-bold text-white mt-3">📥 Insertion — « + Grille » (dans la grille)</p>
             <Row k="Geste principal" v="Clic sur le GRAND accord détecté (ou bouton « + Grille », ou clic dans GraphChord) → l'accord s'écrit dans la GRILLE (1 ronde). AUCUNE piste sélectionnée requise — c'est le geste par défaut." />
             <Row k="⏱ Timer" v="Un accord tenu ≥ 3 s (réglable 1/2/3/5 s sur le badge) est inséré automatiquement dans la PISTE cible, sans lâcher le clavier. ⚠️ Pendant la LECTURE l'insertion automatique est SUSPENDUE (tu accompagnes, tu ne composes pas) : le timer repart de zéro à l'arrêt — le dernier accord entendu ne s'injecte jamais tout seul après un Stop. Sans clavier MIDI détecté, l'insertion est désactivée." />
-            <p className="font-bold text-white mt-3">📥 Insertion — « ➕ Piste » (notes dans la piste)</p>
-            <Row k="➕ Piste (action secondaire)" v="Insère l'accord en NOTES dans la piste cible — celle dont le Piano Roll intégré est ouvert (mention « → nom de la piste » dans le bandeau). Fin de la piste, durée = 1 mesure. Les notes insérées sont celles réellement jouées (hauteurs exactes, inversions comprises), dans l'ORDRE d'appui." />
+            <p className="font-bold text-white mt-3">📥 Insertion — « + Piste » (notes dans la piste)</p>
+            <Row k="+ Piste (action secondaire)" v="Insère l'accord en NOTES dans la piste cible — celle dont le Piano Roll intégré est ouvert (mention « → nom de la piste » dans le bandeau). Fin de la piste, durée = 1 mesure. Les notes insérées sont celles réellement jouées (hauteurs exactes, inversions comprises), dans l'ORDRE d'appui." />
             <p className="font-bold text-white mt-3">✨ Illumination (vue 🎹 Piano)</p>
             <Row k="✨ Piste ON/OFF" v="Pendant la lecture (WAV ou MIDI), les touches s'illument aussi au contenu de la piste jouée (fidèle, même tête de lecture). Le piano s'illume TOUJOURS quand tu joues sur le clavier. Préférence mémorisée." />
             <p className="font-bold text-white mt-3">🎛️ Son de la piste (vue 🎹 Piano)</p>
             <Row k="Program change" v="Avec une piste sélectionnée et ✨ ON, le Roland reçoit le program change de la piste : tes notes sont renvoyées au clavier sur son canal → tu entends l'instrument de la piste en jouant. La pédale de sustain est relayée (les notes renvoyées durent avec la pédale)." />
             <p className="font-bold text-white mt-3">🔀 Boutons charnières</p>
-            <Row k="🎹 Piano / 🎚 Mixer" v="Les DEUX vues du panneau supérieur (un seul mode) : 🎹 Piano gère la reconnaissance d'accords (insertion dans la piste cible « ➕ Piste » ou dans la grille « + Grille »), 🎚 Mixer règle les pistes. Le vue 🎼 Live a été supprimée le 24/09/2026." />
+            <Row k="🎹 Piano / 🎚 Mixer" v="Les DEUX vues du panneau supérieur (un seul mode) : 🎹 Piano gère la reconnaissance d'accords (insertion dans la piste cible « + Piste » ou dans la grille « + Grille »), 🎚 Mixer règle les pistes. La vue 🎼 Live a été supprimée le 24/09/2026." />
           </Section>
 
           {/* ── GraphChord ── */}
@@ -890,7 +890,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="🎹 (icône Piano Roll)" v={<><b>Bouton du mixeur</b> (onglet 🎚 Mixer) : sur chaque carte de piste, l'<b>icône 🎹</b> — placée <b>à gauche du titre de la piste</b>, en haut de sa barre de volume — ouvre/ferme le <b>Piano Roll intégré</b> de cette piste (équivalent au clic sur son nom dans les pistes). Elle s'allume en jaune quand la piste est dépliée. Dans la barre d'outils du Piano Roll intégré, le bouton <b>⛶</b> ouvre le même Piano Roll en <b>modal plein écran</b> (100 % de l'écran, hauteur et largeur — le registre s'étend automatiquement pour remplir toute la hauteur) pour travailler à de meilleures échelles — les deux restent <b>parfaitement synchronisés</b> (mêmes notes, modification instantanée des deux côtés). <b>Sélecteur de piste</b> en haut du modal : sauter d'une piste à l'autre <b>sans fermer</b> (même position de lecture / scroll / zoom — seules les notes changent).</>} />
             <Row k="🎹 LivePiano" v={<>
               Le <b>panneau piano</b> (vue 🎹 Piano) : 88 touches illuminées en direct, accord détecté en
-              gros + notes en clair, insertion dans la piste (« ➕ Piste ») ou dans la grille (« + Grille »), ✨ illumination
+              gros + notes en clair, insertion dans la piste (« + Piste ») ou dans la grille (« + Grille »), ✨ illumination
               piste, 🎛️ son de la piste (program change + sustain) — voir la section <b>« LivePiano »</b>.
             </>} />
             <p className="text-xs text-gray-500">
