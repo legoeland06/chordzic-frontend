@@ -51,6 +51,16 @@ export type CalibResultat = {
   arrivee_web_ms?: number;
   pic_metro?: number;
   pic_web?: number;
+  /** Fiabilité de la mesure : « haute » (train de clics régulier), « moyenne »
+   *  (train court ou résidus plus larges), « faible » (à NE PAS appliquer). */
+  confiance?: 'haute' | 'moyenne' | 'faible' | string;
+  /** Nombre de clics du métronome détectés (preuve que le train est réel). */
+  clics_metro?: number;
+  /** Espacement réel mesuré entre clics (ms) vs attendu 60000/tempo. */
+  espacement_ms?: number;
+  ecart_espacement_ms?: number;
+  /** Résidu maximal de l'ajustement du train de clics (ms). */
+  residu_max_ms?: number;
   /** Valeurs écrites dans les deux champs quand la mesure a réussi. */
   rec?: number;
   lecture?: number;
@@ -182,7 +192,19 @@ export async function calibrerMetro(opts: {
     });
     const d = (await r.json().catch(() => ({}))) as CalibResultat & { error?: string };
     if (!r.ok) return { ok: false, erreur: d?.error || `Erreur ${r.status}` };
-    if (!d.ok) return { ok: false, erreur: d?.erreur || 'mesure impossible' };
+    if (!d.ok) return { ok: false, confiance: d?.confiance, erreur: d?.erreur || 'mesure impossible' };
+    // 🚧 Garde-fou : une mesure « faible » (train de clics non validé, pics
+    // noyés dans le bruit) n'est PAS appliquée — mieux vaut ne rien changer que
+    // d'écrire un décalage faux (mesures instables vues : 94 … 122 ms).
+    if (d.confiance === 'faible') {
+      return {
+        ...d,
+        ok: false,
+        erreur:
+          d.erreur ||
+          'mesure peu fiable (clics du métronome non validés) — réessaie, ou règle à la main',
+      };
+    }
     const applique = (opts.appliquer ?? appliquerCalib)(d.comp_ms ?? 0);
     return { ...d, ...applique };
   } catch (e) {

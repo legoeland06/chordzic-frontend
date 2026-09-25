@@ -125,8 +125,10 @@ export default function MetroButton({ tempo, sig }: Props) {
         // calibrerMetro a écrit les deux champs → on relit pour rafraîchir l'UI.
         setRecComp(lireCompMs());
         setLectureComp(lireCompLectureMs());
+        const fiab = r.confiance === 'moyenne' ? ' · fiabilité moyenne' : '';
         setCalibMsg(
           `écart mesuré : ${(r.comp_ms ?? 0) >= 0 ? '+' : ''}${r.comp_ms ?? 0} ms` +
+            ` (${r.clics_metro ?? '?'} clics valides${fiab})` +
             ` → REC ${lireCompMs()} / LECTURE ${lireCompLectureMs()} ms`,
         );
       })

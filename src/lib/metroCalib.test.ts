@@ -69,7 +69,7 @@ describe('calibration acoustique du métronome', () => {
       corps = JSON.parse(String(init?.body)) as Record<string, unknown>;
       expect(url.endsWith('/metro-calibrate')).toBe(true);
       return Promise.resolve(
-        json({ ok: true, comp_ms: -42, arrivee_metro_ms: 2474, arrivee_web_ms: 3632 }),
+        json({ ok: true, comp_ms: -42, confiance: 'haute', clics_metro: 6 }),
       );
     }) as unknown as typeof fetch;
 
@@ -107,7 +107,7 @@ describe('calibration acoustique du métronome', () => {
 
   it('mémorise le décalage mesuré dans les deux champs (localStorage)', async () => {
     const fetchImpl = (() =>
-      Promise.resolve(json({ ok: true, comp_ms: 65 }))) as unknown as typeof fetch;
+      Promise.resolve(json({ ok: true, comp_ms: 65, confiance: 'haute', clics_metro: 5 }))) as unknown as typeof fetch;
     const r = await calibrerMetro({
       tempo: 100,
       sig: '3/4',
@@ -127,6 +127,30 @@ describe('calibration acoustique du métronome', () => {
     expect(r.ok).toBe(false);
     expect(r.erreur).toContain('capture vide');
     expect(localStorage.getItem(REC_COMP_KEY)).toBeNull();
+  });
+
+  it('une mesure de confiance FAIBLE n’est PAS appliquée (garde-fou)', async () => {
+    // Mesure instable (train de clics non validé) : on ne touche pas aux champs.
+    const fetchImpl = (() =>
+      Promise.resolve(
+        json({ ok: true, comp_ms: 122, confiance: 'faible', clics_metro: 1, erreur: 'train trop court' }),
+      )) as unknown as typeof fetch;
+    localStorage.setItem(REC_COMP_KEY, '65');
+    const r = await calibrerMetro({ tempo: 120, sig: '4/4', now: () => T0, jouer: () => 0, fetchImpl });
+    expect(r.ok).toBe(false);
+    expect(r.erreur).toContain('train trop court');
+    // Les champs gardent leur valeur précédente.
+    expect(Number(localStorage.getItem(REC_COMP_KEY))).toBe(65);
+    expect(localStorage.getItem(LECTURE_COMP_KEY)).toBeNull();
+  });
+
+  it('une mesure de confiance MOYENNE est appliquée (train court)', async () => {
+    const fetchImpl = (() =>
+      Promise.resolve(json({ ok: true, comp_ms: 90, confiance: 'moyenne', clics_metro: 2 }))) as unknown as typeof fetch;
+    const r = await calibrerMetro({ tempo: 30, sig: '4/4', now: () => T0, jouer: () => 0, fetchImpl });
+    expect(r.ok).toBe(true);
+    expect(Number(localStorage.getItem(REC_COMP_KEY))).toBe(90);
+    expect(Number(localStorage.getItem(LECTURE_COMP_KEY))).toBe(-90);
   });
 
   it('remonte l’échec de MESURE renvoyé par le serveur (ok:false)', async () => {

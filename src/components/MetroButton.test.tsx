@@ -52,7 +52,17 @@ function mockFetch(state: { running: boolean }, failStart = false): Call[] {
     }
     if (url.endsWith('/metro-calibrate')) {
       return Promise.resolve(
-        json({ ok: true, comp_ms: -42, arrivee_metro_ms: 2474, arrivee_web_ms: 3632 }),
+        json({
+          ok: true,
+          comp_ms: -42,
+          arrivee_metro_ms: 2474,
+          arrivee_web_ms: 3632,
+          confiance: 'haute',
+          clics_metro: 6,
+          espacement_ms: 500,
+          ecart_espacement_ms: 0,
+          residu_max_ms: 0.4,
+        }),
       );
     }
     return Promise.resolve(json({}));
@@ -274,6 +284,7 @@ describe('<MetroButton /> — métronome externe metro1.2.py', () => {
     const msg = document.querySelector('.text-sky-300') as HTMLElement;
     expect(msg.textContent).toContain('écart mesuré');
     expect(msg.textContent).toContain('-42');
+    expect(msg.textContent).toContain('6 clics valides');
   });
 
   it('« Calibrer » est refusé pendant la marche du métronome', async () => {
