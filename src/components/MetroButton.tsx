@@ -14,12 +14,13 @@
  * Ces trois réglages sont mémorisés (localStorage) et appliqués AU LANCEMENT
  * (le script ne les change pas à chaud) → ils sont désactivés pendant la marche.
  */
-import { Metronome, Square } from 'lucide-react';
+import { Metronome, Square, Target } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { backendUrl } from '../lib/chordUtils';
 import { METRO_SINK_KEY, METRO_VISUAL_KEY, METRO_VOLUME_KEY } from '../lib/metroPrefs';
 import { ecrireCompLectureMs, ecrireCompMs, lireCompLectureMs, lireCompMs } from '../lib/recSync';
 import { ecrireDecomptePlay, lireDecomptePlay } from '../lib/metroPrefs';
+import { calibrerMetro } from '../lib/metroCalib';
 
 const API_BASE = backendUrl();
 /** Préférences locales (mémorisées entre deux sessions) — partagées avec les
@@ -97,9 +98,40 @@ export default function MetroButton({ tempo, sig }: Props) {
   /** Décompte d'une MESURE au ▶ Play : le clic est entendu une mesure AVANT la
    *  mesure 1 du morceau (le morceau démarre alors une mesure après le ▶). */
   const [decomptePlay, setDecomptePlay] = useState(() => lireDecomptePlay());
+  /** Auto-calibration acoustique (« Calibrer ») : mesure le décalage réel entre
+   *  le chemin du métronome et celui du navigateur, puis remplit les DEUX champs. */
+  const [calibBusy, setCalibBusy] = useState(false);
+  const [calibMsg, setCalibMsg] = useState<string | null>(null);
+  const [calibErr, setCalibErr] = useState<string | null>(null);
   const changeDecomptePlay = (on: boolean) => {
     setDecomptePlay(on);
     ecrireDecomptePlay(on);
+  };
+
+  /** Lance la calibration : l'app émet son clic 4 kHz à une échéance connue, le
+   *  serveur fait cliquer le métronome et capture les deux sons, puis renvoie
+   *  l'écart mesuré (les deux champs sont renseignés automatiquement). */
+  const calibrer = () => {
+    setCalibBusy(true);
+    setCalibErr(null);
+    setCalibMsg('mesure en cours… (quelques secondes)');
+    calibrerMetro({ tempo, sig, sink, volume })
+      .then((r) => {
+        if (!r.ok) {
+          setCalibErr(r.erreur || 'mesure impossible');
+          setCalibMsg(null);
+          return;
+        }
+        // calibrerMetro a écrit les deux champs → on relit pour rafraîchir l'UI.
+        setRecComp(lireCompMs());
+        setLectureComp(lireCompLectureMs());
+        setCalibMsg(
+          `écart mesuré : ${(r.comp_ms ?? 0) >= 0 ? '+' : ''}${r.comp_ms ?? 0} ms` +
+            ` → REC ${lireCompMs()} / LECTURE ${lireCompLectureMs()} ms`,
+        );
+      })
+      .catch((e: unknown) => setCalibErr(e instanceof Error ? e.message : String(e)))
+      .finally(() => setCalibBusy(false));
   };
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -308,11 +340,26 @@ export default function MetroButton({ tempo, sig }: Props) {
         Décompte au Play (1 mesure)
       </label>
 
+      <button
+        type="button"
+        onClick={calibrer}
+        disabled={busy || calibBusy || running}
+        aria-label="Calibrer le décalage métronome"
+        title={
+          running
+            ? 'Arrête le métronome pour calibrer (la mesure en a besoin pour cliquer)'
+            : 'Auto-calibration acoustique : le métronome clique une fois et l’app émet son propre clic 4 kHz ; le serveur capture les deux sons et mesure le décalage réel des deux chemins audio → les deux champs sont renseignés. À refaire si tu changes de sortie audio. Utilise « Sortie : défaut » (le navigateur y est déjà).'
+        }
+        className={`${ctl} flex items-center gap-1 px-1.5 py-1 hover:text-white`}
+      >
+        <Target className="w-3 h-3 text-sky-400" />
+        {calibBusy ? '…' : 'Calibrer'}
+      </button>
+
       <label
         className="flex items-center gap-1 text-[10px] text-gray-400 cursor-pointer"
         title="Ouvrir la fenêtre du script au lancement (visualiseur + compteur de mesures). Décoche pour n'avoir que le clic."
-      >
-        <input
+      >        <input
           type="checkbox"
           checked={visual}
         aria-label="Afficher la fenêtre du métronome"
@@ -322,6 +369,13 @@ export default function MetroButton({ tempo, sig }: Props) {
         />
         fenêtre
       </label>
+
+      {calibMsg && <span className="text-[10px] text-sky-300 max-w-[190px] leading-tight" title={calibMsg}>🎯 {calibMsg}</span>}
+      {calibErr && (
+        <span className="text-[10px] text-red-400 max-w-[190px] leading-tight" title={calibErr}>
+          ⚠ calibration : {calibErr}
+        </span>
+      )}
 
       {err && (
         <span className="text-[10px] text-red-400 max-w-[140px] truncate" title={err}>

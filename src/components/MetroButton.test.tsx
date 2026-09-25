@@ -50,6 +50,11 @@ function mockFetch(state: { running: boolean }, failStart = false): Call[] {
       state.running = false;
       return Promise.resolve(json({ ok: true, stopped: 1 }));
     }
+    if (url.endsWith('/metro-calibrate')) {
+      return Promise.resolve(
+        json({ ok: true, comp_ms: -42, arrivee_metro_ms: 2474, arrivee_web_ms: 3632 }),
+      );
+    }
     return Promise.resolve(json({}));
   };
   vi.stubGlobal('fetch', impl);
@@ -75,6 +80,42 @@ function select(): HTMLSelectElement {
 
 function volumeInput(): HTMLInputElement {
   return document.querySelector('input[aria-label="Volume du métronome"]') as HTMLInputElement;
+}
+
+/** Parcours d'un champ de décalage (REC / LECTURE). */
+function compInput(label: string): HTMLInputElement {
+  return document.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+}
+
+/** Faux AudioContext : jsdom n'en a pas, la calibration en a besoin pour
+ *  planifier son clic 4 kHz (chaque méthode réellement appelée est comptée). */
+function stubAudio(): { demarrages: number; stops: number } {
+  const compte = { demarrages: 0, stops: 0 };
+  const ctx = {
+    state: 'running',
+    currentTime: 0,
+    destination: { tag: 'out' },
+    resume: () => Promise.resolve(),
+    createOscillator: () => ({
+      type: '',
+      frequency: { value: 0 },
+      connect: (n: unknown) => n,
+      start: () => {
+        compte.demarrages += 1;
+      },
+      stop: () => {
+        compte.stops += 1;
+      },
+    }),
+    createGain: () => ({
+      gain: { setValueAtTime: () => {}, linearRampToValueAtTime: () => {} },
+      connect: (n: unknown) => n,
+    }),
+  };
+  vi.stubGlobal('AudioContext', function FakeAC() {
+    return ctx;
+  });
+  return compte;
 }
 
 /** Laisse résoudre les promesses fetch + re-render React. */
@@ -205,5 +246,42 @@ describe('<MetroButton /> — métronome externe metro1.2.py', () => {
     expect(err.textContent).toContain('Tempo hors bornes');
     // Le bouton reste sur « Lancer » : rien n'a démarré.
     expect(button('Lancer le métronome')).not.toBeNull();
+  });
+
+  it('« Calibrer » émet le clic 4 kHz, mesure et remplit les DEUX champs', async () => {
+    const calls = mockFetch({ running: false });
+    const audio = stubAudio();
+    renderButton(rootRef);
+    await flush();
+
+    await act(async () => button('Calibrer le décalage métronome')!.click());
+    await flush();
+    await flush();
+
+    // Le clic de l'app est bien émis (oscillateur démarré puis arrêté)…
+    expect(audio.demarrages).toBe(1);
+    expect(audio.stops).toBe(1);
+    // … et la mesure serveur est demandée avec les échéances planifiées.
+    const calib = calls.find((c) => c.url.endsWith('/metro-calibrate'));
+    expect(calib?.method).toBe('POST');
+    const m = calib?.body?.metro_epoch_ms as number;
+    const w = calib?.body?.web_epoch_ms as number;
+    expect(w - m).toBe(1200);
+    expect(m - Date.now()).toBeGreaterThan(-5000);
+    // Champs remplis : REC = +comp, LECTURE = −comp (conventions opposées).
+    expect(compInput('Décalage du morceau au REC').value).toBe('-42');
+    expect(compInput('Décalage du clic en lecture').value).toBe('42');
+    const msg = document.querySelector('.text-sky-300') as HTMLElement;
+    expect(msg.textContent).toContain('écart mesuré');
+    expect(msg.textContent).toContain('-42');
+  });
+
+  it('« Calibrer » est refusé pendant la marche du métronome', async () => {
+    mockFetch({ running: false });
+    renderButton(rootRef);
+    await flush();
+    await act(async () => button('Lancer le métronome')!.click());
+    await flush();
+    expect(button('Calibrer le décalage métronome')!.disabled).toBe(true);
   });
 });
