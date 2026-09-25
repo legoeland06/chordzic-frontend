@@ -476,7 +476,7 @@ export default function DawView({
   const { doPlay, doPause, doStop, doBegin, doScrub } = useNavigTransport({
     engine, playState, setPlayState, setLevels, refreshLevels,
     midiPlaying, startMidi, stopMidi, onPlay, getPlayheadPosition, setPlayheadPosition,
-    tempo, totalBeats, loopOn, locL, locR, contentSig, renderSigRef, renderClickSigRef,
+    tempo, totalBeats, loopOn, locL, locR, contentSig, sig, renderSigRef, renderClickSigRef,
     getClickSig, kit,
     audioRecIsOn: () => audioRecStateRef.current !== 'off',
     stopAudioRec: () => { void stopAudioRecRef.current(); },

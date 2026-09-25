@@ -12,6 +12,7 @@
  *   s'arrête avec elle (`rec: true`).
  */
 import { backendUrl } from './chordUtils';
+import { lireCompMs } from './recSync';
 
 const API_BASE = backendUrl();
 
@@ -63,15 +64,15 @@ export function metroRecPayload(
 }
 
 /**
- * Lance le métronome pour un enregistrement : le PREMIER clic doit tomber à
- * `targetEpochMs` (ms Unix). Le métronome est marqué « REC » (il s'arrête avec
- * la session). Renvoie false si le serveur refuse (le REC continue alors avec
- * le clic interne en repli).
+ * Démarre le métronome externe (sans « REC ») : pour un DÉCOMPTE d'enregistrement
+ * (`rec: true` — il s'arrête avec la prise) ou pour une LECTURE (`rec: false`).
+ * Renvoie false si le serveur refuse.
  */
-export async function startMetroRec(opts: {
+export async function demarrerMetro(opts: {
   tempo: number;
   sig: string;
   targetEpochMs: number;
+  rec: boolean;
   prefs?: Partial<MetroPrefs>;
 }): Promise<boolean> {
   const p = { ...metroPrefs(), ...opts.prefs };
@@ -86,13 +87,28 @@ export async function startMetroRec(opts: {
         sink: p.sink,
         volume: p.volume,
         start_epoch_ms: Math.round(opts.targetEpochMs),
-        rec: true,
+        rec: opts.rec,
       }),
     });
     return r.ok;
   } catch {
     return false;
   }
+}
+
+/**
+ * Lance le métronome pour un enregistrement : le PREMIER clic doit tomber à
+ * `targetEpochMs` (ms Unix). Le métronome est marqué « REC » (il s'arrête avec
+ * la session). Renvoie false si le serveur refuse (le REC continue alors avec
+ * le clic interne en repli).
+ */
+export async function startMetroRec(opts: {
+  tempo: number;
+  sig: string;
+  targetEpochMs: number;
+  prefs?: Partial<MetroPrefs>;
+}): Promise<boolean> {
+  return demarrerMetro({ ...opts, rec: true });
 }
 
 /** Arrête le métronome (fin de prise). Sans effet s'il n'y en a pas. */
@@ -102,6 +118,62 @@ export async function stopMetroRec(): Promise<void> {
   } catch {
     /* backend injoignable : rien à faire */
   }
+}
+
+// ─── Métronome de LECTURE (▶ Play) ──────────────────────────────────────
+
+/**
+ * Époque du PREMIER clic pour une LECTURE : le premier temps (multiple du
+ * battement) qui laisse au script le temps de démarrer (pré-roll) — ainsi le
+ * clic tombe PILE sur la grille du morceau, jamais « entre deux temps ».
+ * Pur → testable.
+ */
+export function premierClicLectureMs(
+  posEpochMs: number,
+  tempo: number,
+  compMs = 0,
+  posBeats = 0,
+): number {
+  const beat = 60000 / Math.max(40, tempo);
+  // Prochain temps ENTIER après la position, puis recul d'un pré-roll (en temps).
+  const parts = Math.ceil(METRO_PREROLL_MS / beat);
+  const cibleBeat = Math.ceil(posBeats) + Math.max(1, parts);
+  return Math.round(posEpochMs + (cibleBeat - posBeats) * beat - compMs);
+}
+
+/** Un métronome de LECTURE tourne-t-il (démarré par ▶ Play) ? */
+let metroLecture = false;
+export function metroLectureActif(): boolean {
+  return metroLecture;
+}
+
+/**
+ * Démarre le métronome de LECTURE, aligné sur la grille (durée du morceau) : le
+ * 1er clic arrive au premier temps « atteignable » (> pré-roll), puis le clic
+ * continue pendant toute la lecture. Arrêt par `stopMetroLecture` (Stop, Pause,
+ * fin du morceau).
+ *
+ * ⚠️ Il y a UN SEUL métronome côté serveur : ne jamais démarrer celui-ci
+ * pendant un enregistrement (le décompte a le sien).
+ */
+export async function startMetroLecture(
+  tempo: number,
+  sig: string,
+  posBeats: number,
+  posEpochMs: number = Date.now(),
+): Promise<void> {
+  const cible = premierClicLectureMs(posEpochMs, tempo, lireCompMs(), posBeats);
+  metroLecture = await demarrerMetro({ tempo, sig, targetEpochMs: cible, rec: false });
+  if (metroLecture) {
+    window.__audioDbg?.(`métronome de LECTURE : 1er clic dans ${cible - Date.now()} ms`);
+  }
+}
+
+/** Arrête le métronome de LECTURE (sans effet s'il ne tourne pas). */
+export async function stopMetroLecture(): Promise<void> {
+  if (!metroLecture) return;
+  metroLecture = false;
+  await stopMetroRec();
 }
 
 /** Époque (ms Unix) du premier clic à partir de « maintenant + pré-roll ». */

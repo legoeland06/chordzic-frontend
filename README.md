@@ -741,7 +741,13 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   mélangeait deux horloges → mesure de +125 ms sur la sortie). Le **décalage
   résiduel** (chemins de sortie métronome PyAudio ↔ morceau Web Audio) se règle
   dans le panneau du métronome : **« Décalage REC (ms) »** (préférence locale,
-  positif = morceau plus tôt). `lib/recSync.ts` + tests. Aucun changement de comportement (mêmes tests, dont
+  positif = morceau plus tôt). `lib/recSync.ts` + tests.
+  🥁 **Le métronome clic aussi pendant la LECTURE** (▶ Play) : démarré par le
+  transport, il est **aligné sur la grille réelle du morceau** (on attend que le
+  moteur joue — un Play qui déclenche un rendu démarre 1-3 s après l'ordre — puis
+  le 1er clic tombe sur le prochain temps entier, en tenant compte de la position),
+  **réaligné au scrub**, arrêté par Stop/Pause/fin, et **jamais pendant un REC**
+  (le décompte a le sien, un seul métronome côté serveur). Aucun changement de comportement (mêmes tests, dont
   « phase 2 » et le split horizontal qui couvrent les deux hooks).
 
 - **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**

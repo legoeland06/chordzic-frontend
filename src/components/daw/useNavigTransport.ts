@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 
 import { computeStartBeats, loopWindowSec, wrapLoopPositionSec } from '../../lib/navPosition';
+import { metroLectureActif, startMetroLecture, stopMetroLecture } from '../../lib/metroPrefs';
 import type { AudioEngine } from '../../lib/audioEngine';
 import type { KitPlayers } from './useKitPlayers';
 import type { PlayState } from './dawTypes';
@@ -37,6 +38,8 @@ export interface NavigTransportDeps {
   locL: number;
   locR: number;
   contentSig: string;
+  /** Signature rythmique (grille du métronome de lecture). */
+  sig: string;
   renderSigRef: React.MutableRefObject<string>;
   renderClickSigRef: React.MutableRefObject<string>;
   getClickSig: () => string;
@@ -49,10 +52,29 @@ export interface NavigTransportDeps {
 }
 
 export function useNavigTransport(deps: NavigTransportDeps) {
+  /** 🥁 Aligne le métronome de LECTURE sur la GRILLE RÉELLE du morceau.
+   *
+   * ⚠️ Un Play qui déclenche un RENDU démarre 1-3 s après l'ordre : lancer le
+   * métronome à l'ordre le ferait cliquer à contretemps. On attend donc que le
+   * moteur JOUE (position ≥ 0) avant de placer le 1er clic sur le prochain temps
+   * entier (≥ pré-roll), en tenant compte de la position courante.
+   */
+  function alignerMetroLecture() {
+    const t0 = performance.now();
+    const tick = () => {
+      const posSec = engine.getPianoRollPositionRaw();
+      if (posSec >= 0) {
+        void startMetroLecture(tempo, sig, (posSec * tempo) / 60, Date.now());
+        return;
+      }
+      if (performance.now() - t0 < 5000) window.setTimeout(tick, 40);
+    };
+    window.setTimeout(tick, 0);
+  }
   const {
     engine, playState, setPlayState, setLevels, refreshLevels, midiPlaying,
     startMidi, stopMidi, onPlay, getPlayheadPosition, setPlayheadPosition,
-    tempo, totalBeats, loopOn, locL, locR, contentSig, renderSigRef,
+    tempo, totalBeats, loopOn, locL, locR, contentSig, sig, renderSigRef,
     renderClickSigRef, getClickSig, kit, audioRecIsOn, stopAudioRec,
   } = deps;
   const {
@@ -60,6 +82,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     stopAllKits, resumeAllKits,
   } = kit;
   const doStop = useCallback(() => {
+    void stopMetroLecture();
     stopMidi();
     engine.stop();
     // 🥁 Kit navigateur : couper les voix et armer un nouveau départ.
@@ -77,6 +100,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     }
   }, [engine, stopMidi]);
   const doBegin = useCallback(() => {
+    void stopMetroLecture();
     stopMidi();
     engine.stop();
     setPlayState('idle');
@@ -131,8 +155,14 @@ export function useNavigTransport(deps: NavigTransportDeps) {
       engine.playNavigFrom((startBeats * 60) / tempo, loopOn, retard);
     }
     setPlayState('playing');
-  }, [playState, contentSig, engine, onPlay, tempo, loopOn, locL, locR]);
+    // 🥁 Métronome de LECTURE : il clique pendant la lecture, aligné sur la
+    // grille (le 1er clic au premier temps atteignable — le script met ~700 ms à
+    // démarrer). ⚠️ Jamais pendant un ENREGISTREMENT : le décompte a le sien et
+    // il n'y a qu'un métronome côté serveur.
+    if (!audioRecIsOn()) alignerMetroLecture();
+  }, [playState, contentSig, engine, onPlay, tempo, sig, loopOn, locL, locR]);
   const doPause = useCallback(() => {
+    void stopMetroLecture();
     engine.pausePianoRoll();
     // 🥁 Kit navigateur : couper les voix ; la reprise recale la frontière.
     kitTickActiveRef.current = false;
@@ -151,6 +181,9 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     }
     if (playState === 'playing' || playState === 'paused') {
       engine.seekNavig((beats * 60) / tempo);
+      // 🥁 Scrub pendant la lecture : le métronome de lecture garde sa période →
+      // on le RÉALIGNE sur la nouvelle position (sinon il clique à contretemps).
+      if (metroLectureActif()) alignerMetroLecture();
     }
   }, [playState, engine, tempo, midiPlaying, stopMidi, startMidi]);
   // Ticker : position de lecture → ligne verticale (+ détection de fin)

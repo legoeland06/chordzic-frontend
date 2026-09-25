@@ -9,8 +9,17 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  METRO_COUNT_IN_BEATS, METRO_PREROLL_MS, METRO_SINK_KEY, METRO_VISUAL_KEY,
-  METRO_VOLUME_KEY, epochPourDecompte, metroPrefs, metroRecPayload, startMetroRec,
+  METRO_COUNT_IN_BEATS,
+  METRO_PREROLL_MS,
+  METRO_SINK_KEY,
+  METRO_VISUAL_KEY,
+  METRO_VOLUME_KEY,
+  epochPourDecompte,
+  metroLectureActif,
+  metroPrefs,
+  metroRecPayload,
+  premierClicLectureMs,
+  startMetroRec,
   stopMetroRec,
 } from './metroPrefs';
 
@@ -99,4 +108,39 @@ describe('pilotage du métronome pour un enregistrement', () => {
     expect(calls[0].url.endsWith('/metro-stop')).toBe(true);
     expect(calls[0].method).toBe('POST');
   });
+
+describe('métronome de LECTURE (▶ Play)', () => {
+  it('le 1er clic tombe sur la GRILLE, au premier temps atteignable', () => {
+    // 120 BPM : battement 500 ms, pré-roll 900 ms → 2 temps = 1000 ms.
+    expect(premierClicLectureMs(1_000_000, 120, 0, 0)).toBe(1_001_000);
+    // 60 BPM : battement 1000 ms → 1 temps.
+    expect(premierClicLectureMs(1_000_000, 60, 0, 0)).toBe(1_001_000);
+    // 200 BPM : battement 300 ms → 3 temps = 900 ms.
+    expect(premierClicLectureMs(1_000_000, 200, 0, 0)).toBe(1_000_900);
+    // ⚠️ Position NON entière (reprise/scrub) : le clic tombe sur le temps entier suivant.
+    // À 120 BPM depuis le temps 0,4 : cible = temps 3 → (3 − 0,4) × 500 = 1300 ms.
+    expect(premierClicLectureMs(1_000_000, 120, 0, 0.4)).toBe(1_001_300);
+  });
+
+  it('reste PILE sur la grille (multiple du battement après le départ)', () => {
+    for (const bpm of [80, 100, 120, 133, 160, 200]) {
+      const beat = 60000 / bpm;
+      const d = premierClicLectureMs(5_000_000, bpm, 0, 0) - 5_000_000;
+      // Le serveur reçoit une échéance en ms ENTIÈRES : on est donc sur la grille
+      // à l'arrondi près (≤ 0,5 ms), et la PÉRIODE reste exacte (pas de dérive).
+      const n = Math.round(d / beat);
+      expect(Math.abs(d - n * beat)).toBeLessThanOrEqual(1);
+      expect(n).toBeGreaterThanOrEqual(1);
+      expect(d).toBeGreaterThanOrEqual(700);               // laisse démarrer le script
+    }
+  });
+
+  it('suit le décalage réglé (positif = clic plus tôt)', () => {
+    expect(premierClicLectureMs(1_000_000, 120, 25, 0)).toBe(1_001_000 - 25);
+  });
+
+  it('aucun métronome de lecture n’est déclaré au chargement', () => {
+    expect(metroLectureActif()).toBe(false);
+  });
+});
 });
