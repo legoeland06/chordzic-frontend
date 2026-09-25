@@ -133,12 +133,23 @@ export function premierClicLectureMs(
   tempo: number,
   compMs = 0,
   posBeats = 0,
+  beatsParMesure = 4,
 ): number {
   const beat = 60000 / Math.max(40, tempo);
-  // Prochain temps ENTIER après la position, puis recul d'un pré-roll (en temps).
-  const parts = Math.ceil(METRO_PREROLL_MS / beat);
-  const cibleBeat = Math.ceil(posBeats) + Math.max(1, parts);
-  return Math.round(posEpochMs + (cibleBeat - posBeats) * beat - compMs);
+  const bpb = Math.max(1, Math.round(beatsParMesure) || 4);
+  // ⚠️ Le PREMIER clic du métronome est ACCENTUÉ (c'est le temps 1 de « sa »
+  // mesure) : il doit donc tomber sur un DÉBUT DE MESURE du morceau — sinon les
+  // accents tombent n'importe où (bug vécu : accent sur le 4e temps !) et un
+  // réglage en ms ne peut rien corriger. On vise le prochain début de mesure qui
+  // laisse au script le temps de démarrer (pré-roll).
+  const cible = Math.ceil((posBeats + METRO_PREROLL_MS / beat) / bpb) * bpb;
+  return Math.round(posEpochMs + (cible - posBeats) * beat - compMs);
+}
+
+/** Nombre de temps par mesure d'une signature « 4/4 » (numérateur), défaut 4. */
+export function beatsParMesureDe(sig: string): number {
+  const n = parseInt((sig || '4/4').split('/')[0] || '4', 10);
+  return Number.isFinite(n) && n > 0 ? n : 4;
 }
 
 /** Un métronome de LECTURE tourne-t-il (démarré par ▶ Play) ? */
@@ -162,7 +173,9 @@ export async function startMetroLecture(
   posBeats: number,
   posEpochMs: number = Date.now(),
 ): Promise<void> {
-  const cible = premierClicLectureMs(posEpochMs, tempo, lireCompLectureMs(), posBeats);
+  const cible = premierClicLectureMs(
+    posEpochMs, tempo, lireCompLectureMs(), posBeats, beatsParMesureDe(sig),
+  );
   metroLecture = await demarrerMetro({ tempo, sig, targetEpochMs: cible, rec: false });
   if (metroLecture) {
     window.__audioDbg?.(`métronome de LECTURE : 1er clic dans ${cible - Date.now()} ms`);

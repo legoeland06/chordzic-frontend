@@ -750,7 +750,9 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   (le décompte a le sien, un seul métronome côté serveur). Son décalage a son
   **propre réglage** (« Décalage LECTURE (ms) », panneau du métronome) : l'alignement
   en lecture s'appuie sur la POSITION DU MOTEUR, en REC sur une échéance absolue →
-  biais différents (mesuré à l'oreille : REC parfait à +65 ms, lecture ~200 ms). Aucun changement de comportement (mêmes tests, dont
+  biais différents. ⚠️ Le **1ᵉʳ clic est accentué** : il est calé sur un **début de
+  mesure** du morceau (sinon les accents tombent sur un temps quelconque — bug vu :
+  accent sur le 4ᵉ temps), donc à tempo lent le clic peut attendre jusqu'à une mesure. Aucun changement de comportement (mêmes tests, dont
   « phase 2 » et le split horizontal qui couvrent les deux hooks).
 
 - **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**

@@ -14,6 +14,7 @@ import {
   METRO_SINK_KEY,
   METRO_VISUAL_KEY,
   METRO_VOLUME_KEY,
+  beatsParMesureDe,
   epochPourDecompte,
   metroLectureActif,
   metroPrefs,
@@ -110,37 +111,43 @@ describe('pilotage du métronome pour un enregistrement', () => {
   });
 
 describe('métronome de LECTURE (▶ Play)', () => {
-  it('le 1er clic tombe sur la GRILLE, au premier temps atteignable', () => {
-    // 120 BPM : battement 500 ms, pré-roll 900 ms → 2 temps = 1000 ms.
-    expect(premierClicLectureMs(1_000_000, 120, 0, 0)).toBe(1_001_000);
-    // 60 BPM : battement 1000 ms → 1 temps.
-    expect(premierClicLectureMs(1_000_000, 60, 0, 0)).toBe(1_001_000);
-    // 200 BPM : battement 300 ms → 3 temps = 900 ms.
-    expect(premierClicLectureMs(1_000_000, 200, 0, 0)).toBe(1_000_900);
-    // ⚠️ Position NON entière (reprise/scrub) : le clic tombe sur le temps entier suivant.
-    // À 120 BPM depuis le temps 0,4 : cible = temps 3 → (3 − 0,4) × 500 = 1300 ms.
-    expect(premierClicLectureMs(1_000_000, 120, 0, 0.4)).toBe(1_001_300);
+  it('le 1er clic (ACCENTUÉ) tombe sur un DÉBUT DE MESURE', () => {
+    // 120 BPM (battement 500 ms), 4/4 : position 0 → prochaine mesure = temps 4 → +2000 ms.
+    expect(premierClicLectureMs(1_000_000, 120, 0, 0, 4)).toBe(1_002_000);
+    // Position 1,5 temps → encore la même mesure (temps 4) : (4 − 1,5) × 500 = 1250 ms.
+    expect(premierClicLectureMs(1_000_000, 120, 0, 1.5, 4)).toBe(1_001_250);
+    // Position 3,5 temps → mesure suivante (temps 8) : (8 − 3,5) × 500 = 2250 ms.
+    expect(premierClicLectureMs(1_000_000, 120, 0, 3.5, 4)).toBe(1_002_250);
+    // 3/4 (3 temps par mesure), position 0 : prochaine mesure = temps 3 → +1500 ms.
+    expect(premierClicLectureMs(1_000_000, 120, 0, 0, 3)).toBe(1_001_500);
   });
 
-  it('reste PILE sur la grille (multiple du battement après le départ)', () => {
-    for (const bpm of [80, 100, 120, 133, 160, 200]) {
-      const beat = 60000 / bpm;
-      const d = premierClicLectureMs(5_000_000, bpm, 0, 0) - 5_000_000;
-      // Le serveur reçoit une échéance en ms ENTIÈRES : on est donc sur la grille
-      // à l'arrondi près (≤ 0,5 ms), et la PÉRIODE reste exacte (pas de dérive).
-      const n = Math.round(d / beat);
-      expect(Math.abs(d - n * beat)).toBeLessThanOrEqual(1);
-      expect(n).toBeGreaterThanOrEqual(1);
-      expect(d).toBeGreaterThanOrEqual(700);               // laisse démarrer le script
+  it('laisse TOUJOURS le temps au script de démarrer (≥ pré-roll) et reste sur la mesure', () => {
+    for (const bpm of [60, 80, 120, 133, 200]) {
+      for (const bpb of [3, 4]) {
+        const beat = 60000 / bpm;
+        const d = premierClicLectureMs(5_000_000, bpm, 0, 0, bpb) - 5_000_000;
+        expect(d).toBeGreaterThanOrEqual(METRO_PREROLL_MS - 1);
+        const mesures = d / (beat * bpb);
+        expect(Math.abs(mesures - Math.round(mesures))).toBeLessThan(0.01);  // pile sur une mesure
+      }
     }
   });
 
   it('suit le décalage réglé (positif = clic plus tôt)', () => {
-    expect(premierClicLectureMs(1_000_000, 120, 25, 0)).toBe(1_001_000 - 25);
+    expect(premierClicLectureMs(1_000_000, 120, 65, 0, 4)).toBe(1_002_000 - 65);
+  });
+
+  it('lit le nombre de temps par mesure depuis la signature', () => {
+    expect(beatsParMesureDe('4/4')).toBe(4);
+    expect(beatsParMesureDe('3/4')).toBe(3);
+    expect(beatsParMesureDe('7/8')).toBe(7);
+    expect(beatsParMesureDe('n’importe quoi')).toBe(4);
   });
 
   it('aucun métronome de lecture n’est déclaré au chargement', () => {
     expect(metroLectureActif()).toBe(false);
   });
 });
+
 });
