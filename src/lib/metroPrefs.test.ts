@@ -15,7 +15,10 @@ import {
   METRO_VISUAL_KEY,
   METRO_VOLUME_KEY,
   beatsParMesureDe,
+  departMusiqueApresDecompteMs,
+  ecrireDecomptePlay,
   epochPourDecompte,
+  lireDecomptePlay,
   metroLectureActif,
   metroPrefs,
   metroRecPayload,
@@ -150,4 +153,24 @@ describe('métronome de LECTURE (▶ Play)', () => {
   });
 });
 
+
+describe('décompte d’une mesure au ▶ Play (option)', () => {
+  it('le morceau démarre UNE MESURE après le 1er clic (et non dessus)', () => {
+    // 120 BPM : battement 500 ms, 4/4 → +2000 ms après le 1er clic.
+    expect(departMusiqueApresDecompteMs(1_000_000, 120, 4, 0)).toBe(1_002_000);
+    // 3/4 → +1500 ms.
+    expect(departMusiqueApresDecompteMs(1_000_000, 120, 3, 0)).toBe(1_001_500);
+    // Le décalage réglé décale le morceau (positif = plus tôt).
+    expect(departMusiqueApresDecompteMs(1_000_000, 120, 4, 65)).toBe(1_002_000 - 65);
+  });
+
+  it('l’option est DÉSACTIVÉE par défaut et se mémorise', () => {
+    try { localStorage.clear(); } catch { /* ignore */ }
+    expect(lireDecomptePlay()).toBe(false);
+    ecrireDecomptePlay(true);
+    expect(lireDecomptePlay()).toBe(true);
+    ecrireDecomptePlay(false);
+    expect(lireDecomptePlay()).toBe(false);
+  });
+});
 });

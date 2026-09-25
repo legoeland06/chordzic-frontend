@@ -477,7 +477,7 @@ export default function DawView({
     engine, playState, setPlayState, setLevels, refreshLevels,
     midiPlaying, startMidi, stopMidi, onPlay, getPlayheadPosition, setPlayheadPosition,
     tempo, totalBeats, loopOn, locL, locR, contentSig, sig, renderSigRef, renderClickSigRef,
-    getClickSig, kit,
+    getClickSig, kit, onPrepare,
     audioRecIsOn: () => audioRecStateRef.current !== 'off',
     stopAudioRec: () => { void stopAudioRecRef.current(); },
   });

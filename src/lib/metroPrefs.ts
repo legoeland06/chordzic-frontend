@@ -158,6 +158,58 @@ export function metroLectureActif(): boolean {
   return metroLecture;
 }
 
+/** Clé du préférence « Décompte d'une mesure au Play » (métronome de lecture). */
+export const DECOMPTE_PLAY_KEY = 'chordz…y';
+
+/** Le décompte au Play est-il activé ? (défaut : NON — le morceau part tout de suite). */
+export function lireDecomptePlay(): boolean {
+  try {
+    return localStorage.getItem(DECOMPTE_PLAY_KEY) === 'yes';
+  } catch {
+    return false;
+  }
+}
+
+/** Active/désactive le décompte d'une mesure au ▶ Play. */
+export function ecrireDecomptePlay(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(DECOMPTE_PLAY_KEY, 'yes');
+    else localStorage.removeItem(DECOMPTE_PLAY_KEY);
+  } catch {
+    /* stockage indisponible : le réglage ne vaut que pour la session */
+  }
+}
+
+/**
+ * Instant (ms Unix) du DÉPART DU MORCEAU quand on fait un décompte d'UNE MESURE
+ * au Play : le métronome clique sa mesure (1er clic à `premierClicMs`), le
+ * morceau démarre une mesure plus tard — c'est alors le temps 1 de la mesure 1 du
+ * morceau, et la grille du clic coïncide avec celle du morceau (le clic est
+ * entendu une mesure avant). Pur → testable.
+ */
+export function departMusiqueApresDecompteMs(
+  premierClicMs: number,
+  tempo: number,
+  beatsParMesure = 4,
+  compMs = 0,
+): number {
+  const beat = 60000 / Math.max(40, tempo);
+  return Math.round(premierClicMs + Math.max(1, Math.round(beatsParMesure) || 4) * beat - compMs);
+}
+
+/**
+ * Démarre le métronome pour un DÉCOMPTE DE LECTURE (une mesure de clic avant le
+ * morceau) : le 1er clic tombe à `premierClicMs` (échéance absolue).
+ */
+export async function startMetroDecomptePlay(
+  tempo: number,
+  sig: string,
+  premierClicMs: number,
+): Promise<boolean> {
+  metroLecture = await demarrerMetro({ tempo, sig, targetEpochMs: premierClicMs, rec: false });
+  return metroLecture;
+}
+
 /**
  * Démarre le métronome de LECTURE, aligné sur la grille (durée du morceau) : le
  * 1er clic arrive au premier temps « atteignable » (> pré-roll), puis le clic

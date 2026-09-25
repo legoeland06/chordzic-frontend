@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { backendUrl } from '../lib/chordUtils';
 import { METRO_SINK_KEY, METRO_VISUAL_KEY, METRO_VOLUME_KEY } from '../lib/metroPrefs';
 import { ecrireCompLectureMs, ecrireCompMs, lireCompLectureMs, lireCompMs } from '../lib/recSync';
+import { ecrireDecomptePlay, lireDecomptePlay } from '../lib/metroPrefs';
 
 const API_BASE = backendUrl();
 /** Préférences locales (mémorisées entre deux sessions) — partagées avec les
@@ -92,6 +93,13 @@ export default function MetroButton({ tempo, sig }: Props) {
     const v = Math.max(-200, Math.min(200, Math.round(ms) || 0));
     setLectureComp(v);
     ecrireCompLectureMs(v);
+  };
+  /** Décompte d'une MESURE au ▶ Play : le clic est entendu une mesure AVANT la
+   *  mesure 1 du morceau (le morceau démarre alors une mesure après le ▶). */
+  const [decomptePlay, setDecomptePlay] = useState(() => lireDecomptePlay());
+  const changeDecomptePlay = (on: boolean) => {
+    setDecomptePlay(on);
+    ecrireDecomptePlay(on);
   };
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -289,11 +297,25 @@ export default function MetroButton({ tempo, sig }: Props) {
 
       <label
         className="flex items-center gap-1 text-[10px] text-gray-400 cursor-pointer"
+        title="Au ▶ Play : le métronome clique D'ABORD une mesure, puis le morceau démarre. Le clic est ainsi entendu une mesure avant la mesure 1 (sinon le script met ~1 s à démarrer et le clic ne peut rejoindre qu'à la mesure 2). Le Play attend donc une mesure."
+      >
+        <input
+          type="checkbox"
+          checked={decomptePlay}
+          onChange={(e) => changeDecomptePlay(e.target.checked)}
+          aria-label="Décompte d'une mesure au Play"
+        />
+        Décompte au Play (1 mesure)
+      </label>
+
+      <label
+        className="flex items-center gap-1 text-[10px] text-gray-400 cursor-pointer"
         title="Ouvrir la fenêtre du script au lancement (visualiseur + compteur de mesures). Décoche pour n'avoir que le clic."
       >
         <input
           type="checkbox"
           checked={visual}
+        aria-label="Afficher la fenêtre du métronome"
           onChange={(e) => toggleVisual(e.target.checked)}
           disabled={running}
           className="accent-amber-500"

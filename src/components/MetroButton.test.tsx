@@ -179,7 +179,10 @@ describe('<MetroButton /> — métronome externe metro1.2.py', () => {
     renderButton(rootRef);
     await flush();
 
-    const box = document.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    // ⚠️ Sélection par LIBELLÉ (pas par index) : une nouvelle case peut être
+    // ajoutée à côté (ex. « Décompte au Play ») sans casser ce test.
+    const box = (document.querySelector('input[aria-label="Afficher la fenêtre du métronome"]')
+      ?? document.querySelector('input[type="checkbox"]')) as HTMLInputElement;
     await act(async () => {
       box.click();
     });

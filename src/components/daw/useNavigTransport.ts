@@ -15,7 +15,11 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 
 import { computeStartBeats, loopWindowSec, wrapLoopPositionSec } from '../../lib/navPosition';
-import { metroLectureActif, startMetroLecture, stopMetroLecture } from '../../lib/metroPrefs';
+import {
+  departMusiqueApresDecompteMs, lireDecomptePlay, metroLectureActif,
+  startMetroDecomptePlay, startMetroLecture, stopMetroLecture, METRO_PREROLL_MS,
+} from '../../lib/metroPrefs';
+import { beatsParMesureDe } from '../../lib/metroPrefs';
 import type { AudioEngine } from '../../lib/audioEngine';
 import type { KitPlayers } from './useKitPlayers';
 import type { PlayState } from './dawTypes';
@@ -40,6 +44,9 @@ export interface NavigTransportDeps {
   contentSig: string;
   /** Signature rythmique (grille du métronome de lecture). */
   sig: string;
+  /** Chauffe le rendu (le morceau démarre alors instantanément) — utilisé par le
+   *  décompte d'une mesure au Play. */
+  onPrepare?: () => Promise<void>;
   renderSigRef: React.MutableRefObject<string>;
   renderClickSigRef: React.MutableRefObject<string>;
   getClickSig: () => string;
@@ -81,7 +88,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     engine, playState, setPlayState, setLevels, refreshLevels, midiPlaying,
     startMidi, stopMidi, onPlay, getPlayheadPosition, setPlayheadPosition,
     tempo, totalBeats, loopOn, locL, locR, contentSig, sig, renderSigRef,
-    renderClickSigRef, getClickSig, kit, audioRecIsOn, stopAudioRec,
+    renderClickSigRef, getClickSig, kit, audioRecIsOn, stopAudioRec, onPrepare,
   } = deps;
   const {
     kitPlayerRef, kitSamplersRef, kitTickActiveRef, kitMapRef, midiPlayingRef,
@@ -141,33 +148,64 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     // entendre le début du morceau, pas sauter à L (bug locator L ≠ 001.1).
     const startBeats = computeStartBeats(loopOn, locL, locR, getPlayheadPosition());
     const positionAvant = engine.getPianoRollPositionRaw();   // AVANT l'ordre
-    const rendu = clickSeparated || contentSig !== renderSigRef.current || clickSig !== renderClickSigRef.current;
-    // Diagnostic (badge de dev) : c'est LA question du REC audio — un départ
-    // PLANIFIÉ (buffer en cache) ou un RENDU (le délai demandé est alors ignoré,
-    // le morceau part quand le rendu est prêt ⇒ décalage avec le métronome).
-    window.__audioDbg?.(
-      `doPlay : branche=${rendu ? 'RENDU' : 'CACHE'}`
-      + `${clickSeparated ? ' (clic séparé)' : ''}`
-      + ` · retard=${Math.round(retard * 1000)} ms · playState=${playState}`,
-    );
-    if (rendu) {
-      renderSigRef.current = contentSig;
-      renderClickSigRef.current = clickSig;
-      setPlayheadPosition(startBeats);
-      onPlay(startBeats);
-    } else {
-      // Buffer déjà rendu → jouer depuis la position de la tête, départ
-      // PLANIFIÉ sur l'horloge audio quand un délai est demandé (REC audio :
-      // tomber pile sur le clic du métronome).
-      engine.playNavigFrom((startBeats * 60) / tempo, loopOn, retard);
+
+    /** Démarre réellement la musique (cache chaud = instantané, sinon rendu). */
+    const lancerLaMusique = (fromBeats: number, delaySec: number) => {
+      const rendu = clickSeparated || contentSig !== renderSigRef.current || clickSig !== renderClickSigRef.current;
+      window.__audioDbg?.(
+        `doPlay : branche=${rendu ? 'RENDU' : 'CACHE'}`
+        + `${clickSeparated ? ' (clic séparé)' : ''}`
+        + ` · retard=${Math.round(delaySec * 1000)} ms · playState=${playState}`,
+      );
+      if (rendu) {
+        renderSigRef.current = contentSig;
+        renderClickSigRef.current = clickSig;
+        setPlayheadPosition(fromBeats);
+        onPlay(fromBeats);
+      } else {
+        engine.playNavigFrom((fromBeats * 60) / tempo, loopOn, delaySec);
+      }
+      setPlayState('playing');
+    };
+
+    // 🥁 DÉCOMPTE D'UNE MESURE AU PLAY (option) : le métronome donne SA mesure,
+    // le morceau démarre au temps 1 suivant — le clic est donc entendu une mesure
+    // AVANT la mesure 1 du morceau, et les deux grilles coïncident ensuite.
+    // ⚠️ Jamais pendant un ENREGISTREMENT (le décompte du REC a le sien).
+    if (lireDecomptePlay() && !audioRecIsOn()) {
+      const bpb = beatsParMesureDe(sig);
+      const premierClic = Date.now() + METRO_PREROLL_MS;
+      const cible = departMusiqueApresDecompteMs(premierClic, tempo, bpb, 0);
+      window.__audioDbg?.(`décompte au Play : mesure de clic, morceau dans ${Math.round(cible - Date.now())} ms`);
+      void (async () => {
+        // Chauffe le rendu AVANT de compter (sinon le morceau démarrerait après
+        // le rendu = décalé, exactement comme le bug du REC corrigé avant).
+        if (onPrepare && contentSig !== renderSigRef.current) {
+          try {
+            await onPrepare();
+            renderSigRef.current = contentSig;
+            renderClickSigRef.current = getClickSig();
+          } catch { /* on jouera avec ce qu'on a */ }
+        }
+        const restant = cible - Date.now();
+        await new Promise<void>(resolve => {
+          window.setTimeout(() => {
+            while (Date.now() < cible) { /* attente active ≤ 20 ms */ }
+            resolve();
+          }, Math.max(0, restant - 20));
+        });
+        lancerLaMusique(startBeats, 0);
+      })();
+      void startMetroDecomptePlay(tempo, sig, premierClic);
+      return;
     }
-    setPlayState('playing');
+
+    lancerLaMusique(startBeats, retard);
     // 🥁 Métronome de LECTURE : il clique pendant la lecture, aligné sur la
-    // grille (le 1er clic au premier temps atteignable — le script met ~700 ms à
-    // démarrer). ⚠️ Jamais pendant un ENREGISTREMENT : le décompte a le sien et
-    // il n'y a qu'un métronome côté serveur.
+    // grille. ⚠️ Jamais pendant un ENREGISTREMENT : le décompte a le sien et il
+    // n'y a qu'un métronome côté serveur.
     if (!audioRecIsOn()) alignerMetroLecture(startBeats, positionAvant);
-  }, [playState, contentSig, engine, onPlay, tempo, sig, loopOn, locL, locR]);
+  }, [playState, contentSig, engine, onPlay, tempo, sig, loopOn, locL, locR, onPrepare]);
   const doPause = useCallback(() => {
     void stopMetroLecture();
     engine.pausePianoRoll();
