@@ -70,9 +70,18 @@ export function ecrireCompMs(ms: number): void {
   ecrirePrefComp(REC_COMP_KEY, ms);
 }
 
-/** Décalage RÉGLÉ pour la LECTURE (0 si non réglé), borné (±200 ms). */
+/** Décalage RÉGLÉ pour la LECTURE.
+ *  ⚠️ Par défaut : on REPREND le réglage du REC — mêmes deux chemins audio
+ *  (métronome PyAudio ↔ morceau Web Audio), donc le même ordre de grandeur ;
+ *  l'utilisateur peut toujours le régler séparément s'il en a besoin. */
 export function lireCompLectureMs(): number {
-  return lirePrefComp(LECTURE_COMP_KEY);
+  try {
+    const brut = localStorage.getItem(LECTURE_COMP_KEY);
+    if (brut === null) return lireCompMs();
+    return lirePrefComp(LECTURE_COMP_KEY);
+  } catch {
+    return lireCompMs();
+  }
 }
 
 /** Mémorise le décalage de LECTURE (borné). */
