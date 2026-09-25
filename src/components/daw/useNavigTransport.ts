@@ -59,15 +59,21 @@ export function useNavigTransport(deps: NavigTransportDeps) {
    * moteur JOUE (position ≥ 0) avant de placer le 1er clic sur le prochain temps
    * entier (≥ pré-roll), en tenant compte de la position courante.
    */
-  function alignerMetroLecture() {
+  function alignerMetroLecture(startBeats: number, positionAvant: number) {
     const t0 = performance.now();
     const tick = () => {
       const posSec = engine.getPianoRollPositionRaw();
-      if (posSec >= 0) {
-        void startMetroLecture(tempo, sig, (posSec * tempo) / 60, Date.now());
+      // Démarrage de la NOUVELLE lecture : position présente ET différente de
+      // celle d'AVANT l'ordre. ⚠️ Sans ce garde-fou on pouvait lire la position
+      // d'une source PRÉCÉDENTE (ou de la boucle sample) → la grille du clic
+      // partait décalée d'un nombre ENTIER de temps (bug vécu : accent au 4e).
+      const nouvelle = posSec >= 0 && (positionAvant < 0 || Math.abs(posSec - positionAvant) > 1e-4);
+      if (nouvelle) {
+        // La GRILLE vient du départ CONNU (startBeats), pas de la position lue.
+        void startMetroLecture(tempo, sig, startBeats, Date.now());
         return;
       }
-      if (performance.now() - t0 < 5000) window.setTimeout(tick, 40);
+      if (performance.now() - t0 < 5000) window.setTimeout(tick, 20);
     };
     window.setTimeout(tick, 0);
   }
@@ -134,6 +140,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     // (dont 0 par défaut) joue depuis la tête — le premier Play doit
     // entendre le début du morceau, pas sauter à L (bug locator L ≠ 001.1).
     const startBeats = computeStartBeats(loopOn, locL, locR, getPlayheadPosition());
+    const positionAvant = engine.getPianoRollPositionRaw();   // AVANT l'ordre
     const rendu = clickSeparated || contentSig !== renderSigRef.current || clickSig !== renderClickSigRef.current;
     // Diagnostic (badge de dev) : c'est LA question du REC audio — un départ
     // PLANIFIÉ (buffer en cache) ou un RENDU (le délai demandé est alors ignoré,
@@ -159,7 +166,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     // grille (le 1er clic au premier temps atteignable — le script met ~700 ms à
     // démarrer). ⚠️ Jamais pendant un ENREGISTREMENT : le décompte a le sien et
     // il n'y a qu'un métronome côté serveur.
-    if (!audioRecIsOn()) alignerMetroLecture();
+    if (!audioRecIsOn()) alignerMetroLecture(startBeats, positionAvant);
   }, [playState, contentSig, engine, onPlay, tempo, sig, loopOn, locL, locR]);
   const doPause = useCallback(() => {
     void stopMetroLecture();
@@ -183,7 +190,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
       engine.seekNavig((beats * 60) / tempo);
       // 🥁 Scrub pendant la lecture : le métronome de lecture garde sa période →
       // on le RÉALIGNE sur la nouvelle position (sinon il clique à contretemps).
-      if (metroLectureActif()) alignerMetroLecture();
+      if (metroLectureActif()) alignerMetroLecture(beats, engine.getPianoRollPositionRaw());
     }
   }, [playState, engine, tempo, midiPlaying, stopMidi, startMidi]);
   // Ticker : position de lecture → ligne verticale (+ détection de fin)
