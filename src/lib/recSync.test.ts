@@ -2,17 +2,16 @@
  * Garde-fous de la synchro du départ (REC audio) : le morceau doit tomber sur
  * le clic du métronome, pas « quelques ms après » (ou avant).
  */
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { REC_METRO_COMP_MS, cibleWallMs, delaiDepartMs } from './recSync';
+import { REC_COMP_KEY, REC_METRO_COMP_MS, cibleWallMs, delaiDepartMs, ecrireCompMs, lireCompMs } from './recSync';
 
 describe('recSync — départ planifié du morceau sur le clic', () => {
   it('rend le temps restant jusqu’à l’échéance (aucune compensation demandée)', () => {
     expect(delaiDepartMs(10_900, 10_000, 0)).toBe(900);
   });
 
-  it('applique PAR DÉFAUT la compensation calibrée (clic en avance → on avance le morceau)', () => {
-    // Eric (24/09/2026) : « le clic est en avance d'environ 20 ms ».
-    expect(REC_METRO_COMP_MS).toBe(20);
+  it('PAR DÉFAUT : aucune compensation (le paramètre existe mais vaut 0)', () => {
     expect(delaiDepartMs(10_900, 10_000)).toBe(900 - REC_METRO_COMP_MS);
   });
 
@@ -32,5 +31,21 @@ describe('recSync — départ planifié du morceau sur le clic', () => {
     // performance.now() ≠ Date.now() : on ne mélange pas les deux horloges.
     expect(cibleWallMs(10_900, 5_000, 10_000, 0)).toBe(5_900);
     expect(cibleWallMs(10_900, 5_000, 10_000, 20)).toBe(5_880);
+  });
+
+  it('le décalage RÉGLÉ par l’utilisateur est lu, borné, et sert de défaut', () => {
+    try { localStorage.removeItem(REC_COMP_KEY); } catch { /* ignore */ }
+    expect(lireCompMs()).toBe(0);
+    ecrireCompMs(35);
+    expect(lireCompMs()).toBe(35);
+    // Il pilote le calcul : +35 ms ⇒ le morceau part 35 ms plus tôt.
+    expect(delaiDepartMs(10_900, 10_000)).toBe(900 - 35);
+    expect(cibleWallMs(10_900, 5_000, 10_000)).toBe(5_000 + 865);
+    // Bornes (±200 ms) : au-delà, c'est un autre problème.
+    ecrireCompMs(9999);
+    expect(lireCompMs()).toBe(200);
+    ecrireCompMs(-9999);
+    expect(lireCompMs()).toBe(-200);
+    try { localStorage.removeItem(REC_COMP_KEY); } catch { /* ignore */ }
   });
 });

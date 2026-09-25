@@ -26,14 +26,47 @@
  * invaliderait la « Latence » d'entrée calibrée à l'œil — à décider avec Eric.
  */
 
-/** Compensation constante du départ du morceau, en ms.
+/**
+ * Compensation du départ du morceau par rapport au clic, en ms.
  *  Positif = le morceau démarre plus TÔT (on avance la musique vers le clic).
  *
- *  ⚠️ VALEUR MESURÉE À L'OREILLE — 20 ms le 24/09/2026 (Eric : « le clic est en
- *  avance d'environ 20 ms ») : le chemin du métronome (PyAudio/PipeWire) est plus
- *  COURT que celui du navigateur (Web Audio). C'est une caractéristique du
- *  MATÉRIEL : à réajuster si la sortie change (casque vs piano vs dongle). */
-export const REC_METRO_COMP_MS = 20;
+ * ⚠️ C'est une propriété du MATÉRIEL : le métronome sort par PyAudio/PipeWire,
+ * le morceau par Web Audio → deux chemins, deux latences de sortie. La valeur
+ * dépend donc de la sortie choisie (casque, piano, dongle USB).
+ *
+ * Réglable par l'utilisateur dans le panneau du métronome (préférence locale) :
+ * c'est la seule façon FIABLE de la régler (une mesure au micro est trop
+ * imprécise : attaque du morceau douce, ∓30 ms). Défaut ci-dessous = 0.
+ */
+export const REC_METRO_COMP_MS = 0;
+
+/** Clé de la préférence locale du décalage REC (ms). */
+export const REC_COMP_KEY = 'chordzic_rec_comp_ms';
+
+/** Bornes du décalage réglable (± 200 ms : au-delà, c'est un autre problème). */
+export const REC_COMP_MIN = -200;
+export const REC_COMP_MAX = 200;
+
+/** Décalage RÉGLÉ par l'utilisateur (0 si non réglé / illisible), borné. */
+export function lireCompMs(): number {
+  try {
+    const v = parseInt(localStorage.getItem(REC_COMP_KEY) || '', 10);
+    if (!Number.isFinite(v)) return REC_METRO_COMP_MS;
+    return Math.max(REC_COMP_MIN, Math.min(REC_COMP_MAX, v));
+  } catch {
+    return REC_METRO_COMP_MS;
+  }
+}
+
+/** Mémorise le décalage réglé par l'utilisateur (borné). */
+export function ecrireCompMs(ms: number): void {
+  try {
+    const v = Math.max(REC_COMP_MIN, Math.min(REC_COMP_MAX, Math.round(ms)));
+    localStorage.setItem(REC_COMP_KEY, String(v));
+  } catch {
+    /* stockage indisponible : le réglage ne vaut que pour la session */
+  }
+}
 
 /**
  * Délai (ms) avant lequel le morceau doit être ENTENDU pour tomber sur
@@ -43,7 +76,7 @@ export const REC_METRO_COMP_MS = 20;
 export function delaiDepartMs(
   echeanceEpochMs: number,
   nowMs: number = Date.now(),
-  compMs: number = REC_METRO_COMP_MS,
+  compMs: number = lireCompMs(),
 ): number {
   return Math.max(0, echeanceEpochMs - nowMs - compMs);
 }
@@ -58,7 +91,7 @@ export function cibleWallMs(
   echeanceEpochMs: number,
   perfNowMs: number,
   nowMs: number = Date.now(),
-  compMs: number = REC_METRO_COMP_MS,
+  compMs: number = lireCompMs(),
 ): number {
   return perfNowMs + delaiDepartMs(echeanceEpochMs, nowMs, compMs);
 }

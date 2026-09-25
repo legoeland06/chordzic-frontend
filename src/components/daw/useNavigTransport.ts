@@ -110,7 +110,16 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     // (dont 0 par défaut) joue depuis la tête — le premier Play doit
     // entendre le début du morceau, pas sauter à L (bug locator L ≠ 001.1).
     const startBeats = computeStartBeats(loopOn, locL, locR, getPlayheadPosition());
-    if (clickSeparated || contentSig !== renderSigRef.current || clickSig !== renderClickSigRef.current) {
+    const rendu = clickSeparated || contentSig !== renderSigRef.current || clickSig !== renderClickSigRef.current;
+    // Diagnostic (badge de dev) : c'est LA question du REC audio — un départ
+    // PLANIFIÉ (buffer en cache) ou un RENDU (le délai demandé est alors ignoré,
+    // le morceau part quand le rendu est prêt ⇒ décalage avec le métronome).
+    window.__audioDbg?.(
+      `doPlay : branche=${rendu ? 'RENDU' : 'CACHE'}`
+      + `${clickSeparated ? ' (clic séparé)' : ''}`
+      + ` · retard=${Math.round(retard * 1000)} ms · playState=${playState}`,
+    );
+    if (rendu) {
       renderSigRef.current = contentSig;
       renderClickSigRef.current = clickSig;
       setPlayheadPosition(startBeats);

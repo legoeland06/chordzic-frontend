@@ -18,6 +18,7 @@ import { Metronome, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { backendUrl } from '../lib/chordUtils';
 import { METRO_SINK_KEY, METRO_VISUAL_KEY, METRO_VOLUME_KEY } from '../lib/metroPrefs';
+import { ecrireCompMs, lireCompMs } from '../lib/recSync';
 
 const API_BASE = backendUrl();
 /** Préférences locales (mémorisées entre deux sessions) — partagées avec les
@@ -76,6 +77,14 @@ export default function MetroButton({ tempo, sig }: Props) {
     const v = parseInt(prefs(VOLUME_KEY) || '100', 10);
     return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 100;
   });
+  /** Décalage REC (ms) : le morceau vs le clic du métronome. Dépend de la
+   *  SORTIE (deux chemins audio : PyAudio ↔ Web Audio) → réglé à l'oreille. */
+  const [recComp, setRecComp] = useState(() => lireCompMs());
+  const changeRecComp = (ms: number) => {
+    const v = Math.max(-200, Math.min(200, Math.round(ms) || 0));
+    setRecComp(v);
+    ecrireCompMs(v);
+  };
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   /** Relit l'état côté serveur (un métronome peut aussi avoir été lancé au
@@ -232,6 +241,24 @@ export default function MetroButton({ tempo, sig }: Props) {
           className={`${ctl} w-12`}
         />
         %
+      </label>
+
+      <label
+        className="flex items-center gap-1 text-[10px] text-gray-400"
+        title="Décalage du MORCEAU par rapport au clic pendant un enregistrement. Le métronome sort par PyAudio/PipeWire et le morceau par Web Audio : deux chemins, deux latences → le décalage dépend de la sortie choisie. Positif = le morceau démarre plus tôt (si tu l'entends EN RETARD sur le clic, augmente ; s'il est en avance, diminue). Enregistre un REC, écoute, ajuste de quelques ms."
+      >
+        Décalage REC
+        <input
+          type="number"
+          min={-200}
+          max={200}
+          step={5}
+          value={recComp}
+          onChange={(e) => changeRecComp(Number(e.target.value))}
+          aria-label="Décalage du morceau au REC"
+          className={`${ctl} w-14`}
+        />
+        ms
       </label>
 
       <label

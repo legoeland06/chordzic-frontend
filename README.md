@@ -734,7 +734,14 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   panneaux rétractables, onglets, modales), `useMarkers` (piste Repères) et
   `useDrumKit` (chargement des samplers de kit, notes à jouer, diagnostic, file de
   sécurité serveur/navigateur). `DawView.tsx` : 4 276 → **2 694 lignes**
-  (20 fichiers dans `components/daw/`). Aucun changement de comportement (mêmes tests, dont
+  (20 fichiers dans `components/daw/`).
+  🥁 **REC audio — le morceau ne part plus sur un `setTimeout`** : le décompte
+  attend l'instant visé en **horloge murale** (timer + attente active des 20
+  derniers ms) puis démarre immédiatement (une planification via `ctx.currentTime`
+  mélangeait deux horloges → mesure de +125 ms sur la sortie). Le **décalage
+  résiduel** (chemins de sortie métronome PyAudio ↔ morceau Web Audio) se règle
+  dans le panneau du métronome : **« Décalage REC (ms) »** (préférence locale,
+  positif = morceau plus tôt). `lib/recSync.ts` + tests. Aucun changement de comportement (mêmes tests, dont
   « phase 2 » et le split horizontal qui couvrent les deux hooks).
 
 - **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**
