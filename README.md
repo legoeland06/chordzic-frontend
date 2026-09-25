@@ -742,18 +742,19 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   résiduel** (chemins de sortie métronome PyAudio ↔ morceau Web Audio) se règle
   dans le panneau du métronome : **« Décalage REC (ms) »** (préférence locale,
   positif = morceau plus tôt). `lib/recSync.ts` + tests.
-  🥁 **Le métronome clic aussi pendant la LECTURE** (▶ Play) : démarré par le
-  transport, il est **aligné sur la grille réelle du morceau** (on attend que le
-  moteur joue — un Play qui déclenche un rendu démarre 1-3 s après l'ordre — puis
-  le 1er clic tombe sur le prochain temps entier, en tenant compte de la position),
-  **réaligné au scrub**, arrêté par Stop/Pause/fin, et **jamais pendant un REC**
-  (le décompte a le sien, un seul métronome côté serveur). Son décalage a son
-  **propre réglage** (« Décalage LECTURE (ms) », panneau du métronome) : l'alignement
-  en lecture s'appuie sur la POSITION DU MOTEUR, en REC sur une échéance absolue →
-  biais différents. ⚠️ Le **1ᵉʳ clic est accentué** : il est calé sur un **début de
-  mesure** du morceau (sinon les accents tombent sur un temps quelconque — bug vu :
-  accent sur le 4ᵉ temps), donc à tempo lent le clic peut attendre jusqu'à une mesure. Aucun changement de comportement (mêmes tests, dont
-  « phase 2 » et le split horizontal qui couvrent les deux hooks).
+  🥁 **Le métronome n'est PLUS lancé automatiquement par la lecture** (26/09/2026) :
+  le transport ne le démarre plus au ▶ Play (ni ne le réajuste au scrub ni ne
+  l'arrête à Stop/Pause) — le morceau peut démarrer sur un RENDU (1-3 s de retard)
+  ou sur un cache, et le script met ~1 s à ouvrir sa sortie : l'alignement
+  automatique finissait décalé d'un nombre entier de temps.
+  C'est désormais **l'utilisateur qui déclenche le métronome** (bouton
+  « Métronome » du transport, à l'arrêt comme en lecture). La seule règle tenue par
+  l'app : le **1ᵉʳ clic est son temps FORT** (accent) → il doit tomber sur le
+  **temps 1 d'une mesure**. Lancé PENDANT la lecture, le 1ᵉʳ clic est donc posé sur
+  le **prochain temps 1** de la mesure du morceau (pré-roll + « Décalage
+  LECTURE (ms) » appliqués) ; lancé à l'arrêt, il clique immédiatement.
+  Il tourne jusqu'à ce qu'on le stoppe (le bouton bascule).
+  L'option « Décompte d'une mesure au ▶ Play » a été **supprimée** avec le reste.
 
 - **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**
 

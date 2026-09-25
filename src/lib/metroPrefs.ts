@@ -120,13 +120,27 @@ export async function stopMetroRec(): Promise<void> {
   }
 }
 
-// ─── Métronome de LECTURE (▶ Play) ──────────────────────────────────────
+// ─── MÉTRONOME DE LECTURE : déclenché PAR L'UTILISATEUR ────────────────────
+//
+// Historique : le métronome était lancé AUTOMATIQUEMENT au ▶ Play (et à chaque
+// scrub), ce qui n'a jamais été fiable — le morceau peut démarrer sur un RENDU
+// (1-3 s de retard) ou sur un cache, et le script met ~1 s à ouvrir sa sortie :
+// la grille du clic finissait décalée d'un nombre entier de temps.
+//
+// Depuis le 26/09/2026, la règle est : **c'est l'utilisateur qui déclenche le
+// métronome** (bouton « Métronome » du transport, à l'arrêt comme en lecture).
+// La seule contrainte tenue par l'app : son PREMIER clic est son temps FORT
+// (l'accent) → il doit tomber sur le **temps 1 d'une mesure** du morceau. On le
+// pose donc sur le prochain temps 1 (voir `premierClicLectureMs`), en tenant
+// compte du décalage de LECTURE réglé dans le panneau du métronome.
 
 /**
- * Époque du PREMIER clic pour une LECTURE : le premier temps (multiple du
- * battement) qui laisse au script le temps de démarrer (pré-roll) — ainsi le
- * clic tombe PILE sur la grille du morceau, jamais « entre deux temps ».
- * Pur → testable.
+ * Époque du PREMIER clic quand on lance le métronome PENDANT la lecture : le
+ * prochain DÉBUT DE MESURE du morceau qui laisse au script le temps de démarrer
+ * (pré-roll) — le temps fort du clic tombe donc PILE sur le temps 1, jamais
+ * « entre deux temps ». `compMs` = décalage de LECTURE (positif = clic plus tôt,
+ * il compense le fait que le chemin audio du clic est plus lent que celui du
+ * morceau). Pur → testable.
  */
 export function premierClicLectureMs(
   posEpochMs: number,
@@ -152,96 +166,30 @@ export function beatsParMesureDe(sig: string): number {
   return Number.isFinite(n) && n > 0 ? n : 4;
 }
 
-/** Un métronome de LECTURE tourne-t-il (démarré par ▶ Play) ? */
-let metroLecture = false;
-export function metroLectureActif(): boolean {
-  return metroLecture;
-}
-
-/** Clé du préférence « Décompte d'une mesure au Play » (métronome de lecture). */
-export const DECOMPTE_PLAY_KEY = 'chordz…y';
-
-/** Le décompte au Play est-il activé ? (défaut : NON — le morceau part tout de suite). */
-export function lireDecomptePlay(): boolean {
-  try {
-    return localStorage.getItem(DECOMPTE_PLAY_KEY) === 'yes';
-  } catch {
-    return false;
-  }
-}
-
-/** Active/désactive le décompte d'une mesure au ▶ Play. */
-export function ecrireDecomptePlay(on: boolean): void {
-  try {
-    if (on) localStorage.setItem(DECOMPTE_PLAY_KEY, 'yes');
-    else localStorage.removeItem(DECOMPTE_PLAY_KEY);
-  } catch {
-    /* stockage indisponible : le réglage ne vaut que pour la session */
-  }
-}
-
 /**
- * Instant (ms Unix) du DÉPART DU MORCEAU quand on fait un décompte d'UNE MESURE
- * au Play : le métronome clique sa mesure (1er clic à `premierClicMs`), le
- * morceau démarre une mesure plus tard — c'est alors le temps 1 de la mesure 1 du
- * morceau, et la grille du clic coïncide avec celle du morceau (le clic est
- * entendu une mesure avant). Pur → testable.
+ * Démarre le métronome À LA DEMANDE pendant la lecture : son premier clic (le
+ * temps fort) est posé sur le prochain temps 1 de la mesure du morceau.
+ * `posBeats`/`posEpochMs` = position de lecture et instant correspondant (lus
+ * dans le MÊME geste utilisateur). Renvoie false si le serveur refuse.
  */
-export function departMusiqueApresDecompteMs(
-  premierClicMs: number,
-  tempo: number,
-  beatsParMesure = 4,
-  compMs = 0,
-): number {
-  const beat = 60000 / Math.max(40, tempo);
-  return Math.round(premierClicMs + Math.max(1, Math.round(beatsParMesure) || 4) * beat - compMs);
-}
-
-/**
- * Démarre le métronome pour un DÉCOMPTE DE LECTURE (une mesure de clic avant le
- * morceau) : le 1er clic tombe à `premierClicMs` (échéance absolue).
- */
-export async function startMetroDecomptePlay(
-  tempo: number,
-  sig: string,
-  premierClicMs: number,
-): Promise<boolean> {
-  metroLecture = await demarrerMetro({ tempo, sig, targetEpochMs: premierClicMs, rec: false });
-  return metroLecture;
-}
-
-/**
- * Démarre le métronome de LECTURE, aligné sur la grille (durée du morceau) : le
- * 1er clic arrive au premier temps « atteignable » (> pré-roll), puis le clic
- * continue pendant toute la lecture. Arrêt par `stopMetroLecture` (Stop, Pause,
- * fin du morceau).
- *
- * ⚠️ Il y a UN SEUL métronome côté serveur : ne jamais démarrer celui-ci
- * pendant un enregistrement (le décompte a le sien).
- */
-export async function startMetroLecture(
+export async function startMetroLigneLecture(
   tempo: number,
   sig: string,
   posBeats: number,
-  posEpochMs: number = Date.now(),
-): Promise<void> {
+  posEpochMs: number,
+  prefs: Partial<MetroPrefs> = {},
+): Promise<boolean> {
   const cible = premierClicLectureMs(
     posEpochMs, tempo, lireCompLectureMs(), posBeats, beatsParMesureDe(sig),
   );
-  metroLecture = await demarrerMetro({ tempo, sig, targetEpochMs: cible, rec: false });
-  if (metroLecture) {
-    window.__audioDbg?.(`métronome de LECTURE : 1er clic dans ${cible - Date.now()} ms`);
-  }
+  return demarrerMetro({ tempo, sig, targetEpochMs: cible, rec: false, prefs });
 }
 
-/** Arrête le métronome de LECTURE (sans effet s'il ne tourne pas). */
-export async function stopMetroLecture(): Promise<void> {
-  if (!metroLecture) return;
-  metroLecture = false;
-  await stopMetroRec();
-}
+// ─── Décomptes d'ENREGISTREMENT (le métronome est lancé côté serveur) ───────
 
-/** Époque (ms Unix) du premier clic à partir de « maintenant + pré-roll ». */
+/**
+ * Époque (ms Unix) du premier clic à partir de « maintenant + pré-roll ».
+ */
 export function epochPourDecompte(prerollMs = METRO_PREROLL_MS, nowMs = Date.now()): number {
   return Math.round(nowMs + prerollMs);
 }

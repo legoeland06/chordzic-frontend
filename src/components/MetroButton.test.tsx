@@ -71,10 +71,15 @@ function mockFetch(state: { running: boolean }, failStart = false): Call[] {
   return calls;
 }
 
-function renderButton(root: { current: Root | null }, tempo = 120, sig = '4/4'): Root {
+function renderButton(
+  root: { current: Root | null },
+  tempo = 120,
+  sig = '4/4',
+  position?: () => { beats: number; epochMs: number } | null,
+): Root {
   const r = createRoot(document.body);
   act(() => {
-    r.render(<MetroButton tempo={tempo} sig={sig} />);
+    r.render(<MetroButton tempo={tempo} sig={sig} position={position} />);
   });
   root.current = r;
   return r;
@@ -287,8 +292,24 @@ describe('<MetroButton /> — métronome externe metro1.2.py', () => {
     expect(msg.textContent).toContain('6 clics valides');
   });
 
-  it('« Calibrer » est refusé pendant la marche du métronome', async () => {
-    mockFetch({ running: false });
+  it('en LECTURE : le 1er clic (temps FORT) est posé sur le prochain temps 1', async () => {
+    localStorage.clear(); // ⚠️ les tests voisins peuvent laisser un décalage LECTURE
+    const calls = mockFetch({ running: false });
+    // Position 1,5 temps à 120 BPM en 4/4 → prochain temps 1 = +1250 ms.
+    renderButton(rootRef, 120, '4/4', () => ({ beats: 1.5, epochMs: 1_000_000 }));
+    await flush();
+
+    await act(async () => button('Lancer le métronome')!.click());
+    await flush();
+
+    const start = calls.find((c) => c.url.endsWith('/metro-start'));
+    expect(start?.method).toBe('POST');
+    expect(start?.body?.start_epoch_ms).toBe(1_001_250);
+    // ⚠️ Jamais « rec » : le métronome de lecture s’arrête à la main.
+    expect(start?.body?.rec).toBe(false);
+  });
+
+  it('« Calibrer » est refusé pendant la marche du métronome', async () => {    mockFetch({ running: false });
     renderButton(rootRef);
     await flush();
     await act(async () => button('Lancer le métronome')!.click());

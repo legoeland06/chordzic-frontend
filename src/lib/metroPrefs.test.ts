@@ -15,17 +15,15 @@ import {
   METRO_VISUAL_KEY,
   METRO_VOLUME_KEY,
   beatsParMesureDe,
-  departMusiqueApresDecompteMs,
-  ecrireDecomptePlay,
   epochPourDecompte,
-  lireDecomptePlay,
-  metroLectureActif,
   metroPrefs,
   metroRecPayload,
   premierClicLectureMs,
+  startMetroLigneLecture,
   startMetroRec,
   stopMetroRec,
 } from './metroPrefs';
+import { ecrireCompLectureMs } from './recSync';
 
 type Call = { url: string; method: string; body: Record<string, unknown> | null };
 
@@ -113,7 +111,7 @@ describe('pilotage du métronome pour un enregistrement', () => {
     expect(calls[0].method).toBe('POST');
   });
 
-describe('métronome de LECTURE (▶ Play)', () => {
+describe('métronome de LECTURE : déclenché PAR L’UTILISATEUR', () => {
   it('le 1er clic (ACCENTUÉ) tombe sur un DÉBUT DE MESURE', () => {
     // 120 BPM (battement 500 ms), 4/4 : position 0 → prochaine mesure = temps 4 → +2000 ms.
     expect(premierClicLectureMs(1_000_000, 120, 0, 0, 4)).toBe(1_002_000);
@@ -148,29 +146,30 @@ describe('métronome de LECTURE (▶ Play)', () => {
     expect(beatsParMesureDe('n’importe quoi')).toBe(4);
   });
 
-  it('aucun métronome de lecture n’est déclaré au chargement', () => {
-    expect(metroLectureActif()).toBe(false);
-  });
-});
-
-
-describe('décompte d’une mesure au ▶ Play (option)', () => {
-  it('le morceau démarre UNE MESURE après le 1er clic (et non dessus)', () => {
-    // 120 BPM : battement 500 ms, 4/4 → +2000 ms après le 1er clic.
-    expect(departMusiqueApresDecompteMs(1_000_000, 120, 4, 0)).toBe(1_002_000);
-    // 3/4 → +1500 ms.
-    expect(departMusiqueApresDecompteMs(1_000_000, 120, 3, 0)).toBe(1_001_500);
-    // Le décalage réglé décale le morceau (positif = plus tôt).
-    expect(departMusiqueApresDecompteMs(1_000_000, 120, 4, 65)).toBe(1_002_000 - 65);
+  it('startMetroLigneLecture : 1er clic sur le prochain temps 1, jamais `rec`', async () => {
+    const calls = mockFetch();
+    // Lancé à la position 1,5 temps (120 BPM, 4/4) → prochain temps 1 = +1250 ms.
+    const ok = await startMetroLigneLecture(120, '4/4', 1.5, 1_000_000);
+    expect(ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url.endsWith('/metro-start')).toBe(true);
+    expect(calls[0].method).toBe('POST');
+    expect(calls[0].body?.bpm).toBe(120);
+    expect(calls[0].body?.start_epoch_ms).toBe(1_001_250);
+    // ⚠️ Jamais marqué « rec » : le métronome de lecture s’arrête à la main.
+    expect(calls[0].body?.rec).toBe(false);
   });
 
-  it('l’option est DÉSACTIVÉE par défaut et se mémorise', () => {
-    try { localStorage.clear(); } catch { /* ignore */ }
-    expect(lireDecomptePlay()).toBe(false);
-    ecrireDecomptePlay(true);
-    expect(lireDecomptePlay()).toBe(true);
-    ecrireDecomptePlay(false);
-    expect(lireDecomptePlay()).toBe(false);
+  it('startMetroLigneLecture suit le décalage de LECTURE réglé', async () => {
+    ecrireCompLectureMs(65);   // clic plus tôt de 65 ms
+    const calls = mockFetch();
+    await startMetroLigneLecture(120, '4/4', 0, 1_000_000);
+    expect(calls[0].body?.start_epoch_ms).toBe(1_002_000 - 65);
+  });
+
+  it('startMetroLigneLecture : serveur qui refuse → false (pas de métronome)', async () => {
+    mockFetch(false);
+    expect(await startMetroLigneLecture(120, '4/4', 0, 1_000_000)).toBe(false);
   });
 });
 });

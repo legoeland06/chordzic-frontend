@@ -19,7 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { backendUrl } from '../lib/chordUtils';
 import { METRO_SINK_KEY, METRO_VISUAL_KEY, METRO_VOLUME_KEY } from '../lib/metroPrefs';
 import { ecrireCompLectureMs, ecrireCompMs, lireCompLectureMs, lireCompMs } from '../lib/recSync';
-import { ecrireDecomptePlay, lireDecomptePlay } from '../lib/metroPrefs';
+import { startMetroLigneLecture } from '../lib/metroPrefs';
 import { calibrerMetro } from '../lib/metroCalib';
 
 const API_BASE = backendUrl();
@@ -31,7 +31,14 @@ const VOLUME_KEY = METRO_VOLUME_KEY;
 /** Période de surveillance quand le métronome tourne (ms). */
 const POLL_MS = 3000;
 
-type Props = { tempo: number; sig: string };
+type Props = {
+  tempo: number;
+  sig: string;
+  /** Position de lecture (temps + instant) si le morceau JOUE — sert à poser le
+   *  PREMIER clic du métronome sur le prochain temps 1 de la mesure. Absente ou
+   *  null = morceau à l'arrêt → clic immédiat. */
+  position?: () => { beats: number; epochMs: number } | null;
+};
 
 type Sink = { id: number; name: string; label: string };
 
@@ -68,7 +75,7 @@ function bpmLabel(tempo: number): string {
   return Number.isInteger(tempo) ? tempo.toFixed(0) : String(tempo);
 }
 
-export default function MetroButton({ tempo, sig }: Props) {
+export default function MetroButton({ tempo, sig, position }: Props) {
   const [running, setRunning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -95,18 +102,11 @@ export default function MetroButton({ tempo, sig }: Props) {
     setLectureComp(v);
     ecrireCompLectureMs(v);
   };
-  /** Décompte d'une MESURE au ▶ Play : le clic est entendu une mesure AVANT la
-   *  mesure 1 du morceau (le morceau démarre alors une mesure après le ▶). */
-  const [decomptePlay, setDecomptePlay] = useState(() => lireDecomptePlay());
   /** Auto-calibration acoustique (« Calibrer ») : mesure le décalage réel entre
    *  le chemin du métronome et celui du navigateur, puis remplit les DEUX champs. */
   const [calibBusy, setCalibBusy] = useState(false);
   const [calibMsg, setCalibMsg] = useState<string | null>(null);
   const [calibErr, setCalibErr] = useState<string | null>(null);
-  const changeDecomptePlay = (on: boolean) => {
-    setDecomptePlay(on);
-    ecrireDecomptePlay(on);
-  };
 
   /** Lance la calibration : l'app émet son clic 4 kHz à une échéance connue, le
    *  serveur fait cliquer le métronome et capture les deux sons, puis renvoie
@@ -190,16 +190,29 @@ export default function MetroButton({ tempo, sig }: Props) {
   const start = () => {
     setBusy(true);
     setErr(null);
-    fetch(`${API_BASE}/metro-start`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ bpm: tempo, signature: sig, visual, sink, volume }),
-    })
-      .then(async (r) => {
-        const d = (await r.json().catch(() => ({}))) as { error?: string };
-        if (!r.ok) throw new Error(d?.error || `Erreur ${r.status}`);
-        setRunning(true);
-      })
+    // 🥁 Lancé PENDANT la lecture : le premier clic du script est son temps FORT
+    // (l'accent) → on le pose sur le prochain temps 1 de la mesure du morceau
+    // (décalage de LECTURE appliqué) : le temps fort tombe donc sur le temps 1.
+    // À l'arrêt : aucune mesure à rejoindre → clic immédiat.
+    const pos = position?.() ?? null;
+    const requete = pos
+      ? startMetroLigneLecture(tempo, sig, pos.beats, pos.epochMs, { visual, sink, volume }).then(
+          (ok) => {
+            if (!ok) throw new Error('Le serveur a refusé le lancement du métronome');
+            return true;
+          },
+        )
+      : fetch(`${API_BASE}/metro-start`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bpm: tempo, signature: sig, visual, sink, volume }),
+        }).then(async (r) => {
+          const d = (await r.json().catch(() => ({}))) as { error?: string };
+          if (!r.ok) throw new Error(d?.error || `Erreur ${r.status}`);
+          return true;
+        });
+    requete
+      .then(() => setRunning(true))
       .catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)))
       .finally(() => setBusy(false));
   };
@@ -221,7 +234,8 @@ export default function MetroButton({ tempo, sig }: Props) {
     ? `Arrêter le métronome (script metro1.2.py) — lancé à ${bpmLabel(tempo)} BPM, ${sig}`
     : `Lancer le métronome d'Eric (metro1.2.py) sur ce morceau :` +
       ` ${bpmLabel(tempo)} BPM · ${sig} · volume ${volume}%` +
-      `${visual ? ' · avec fenêtre' : ' · clic seul'}`;
+      `${visual ? ' · avec fenêtre' : ' · clic seul'}` +
+      ` — en lecture, son premier temps FORT est posé sur le prochain temps 1 de la mesure.`;
 
   const ctl =
     'bg-gray-800 text-gray-300 text-[10px] rounded-md px-1 py-1 border border-gray-700 disabled:opacity-50';
@@ -327,19 +341,6 @@ export default function MetroButton({ tempo, sig }: Props) {
           className={`${ctl} w-14`}
         />
         ms
-      </label>
-
-      <label
-        className="flex items-center gap-1 text-[10px] text-gray-400 cursor-pointer"
-        title="Au ▶ Play : le métronome clique D'ABORD une mesure, puis le morceau démarre. Le clic est ainsi entendu une mesure avant la mesure 1 (sinon le script met ~1 s à démarrer et le clic ne peut rejoindre qu'à la mesure 2). Le Play attend donc une mesure."
-      >
-        <input
-          type="checkbox"
-          checked={decomptePlay}
-          onChange={(e) => changeDecomptePlay(e.target.checked)}
-          aria-label="Décompte d'une mesure au Play"
-        />
-        Décompte au Play (1 mesure)
       </label>
 
       <button

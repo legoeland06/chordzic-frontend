@@ -476,11 +476,20 @@ export default function DawView({
   const { doPlay, doPause, doStop, doBegin, doScrub } = useNavigTransport({
     engine, playState, setPlayState, setLevels, refreshLevels,
     midiPlaying, startMidi, stopMidi, onPlay, getPlayheadPosition, setPlayheadPosition,
-    tempo, totalBeats, loopOn, locL, locR, contentSig, sig, renderSigRef, renderClickSigRef,
-    getClickSig, kit, onPrepare,
+    tempo, totalBeats, loopOn, locL, locR, contentSig, renderSigRef, renderClickSigRef,
+    getClickSig, kit,
     audioRecIsOn: () => audioRecStateRef.current !== 'off',
     stopAudioRec: () => { void stopAudioRecRef.current(); },
   });
+
+  /** 🥁 Position pour le lancement MANUEL du métronome (bouton du transport) :
+   *  si le morceau JOUE, on fournit la position (en temps) ET l'instant
+   *  correspondant → le premier clic du métronome (son temps FORT) est posé sur
+   *  le prochain temps 1 de la mesure. À l'arrêt : null (clic immédiat). */
+  const positionMetro = useCallback(
+    () => (playState === 'playing' ? { beats: getPlayheadPosition(), epochMs: Date.now() } : null),
+    [playState, getPlayheadPosition],
+  );
 
 
 
@@ -1247,7 +1256,7 @@ export default function DawView({
 
         {/* Métronome EXTERNE (script metro1.2.py d'Eric) — tempo + signature du
             morceau, lancé/arrêté d'un clic (voir MetroButton). */}
-        <MetroButton tempo={tempo} sig={sig} />
+        <MetroButton tempo={tempo} sig={sig} position={positionMetro} />
 
         {/* Boucle sample (répétée pendant la lecture, offset en direct) */}
         <LoopControl tempo={tempo} sig={sig} cfg={sampleLoop} onChange={onSampleLoopChange} />
