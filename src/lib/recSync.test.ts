@@ -57,9 +57,9 @@ describe('recSync — départ planifié du morceau sur le clic', () => {
     // Le REC est parfait à +65 ms (Eric, 25/09/2026) et ne doit PAS fuir dans la lecture.
     ecrireCompMs(65);
     expect(lireCompMs()).toBe(65);
-    // La lecture REPREND le réglage du REC tant qu'elle n'a pas le sien
-    // (mêmes deux chemins audio) — mais elle garde sa clé propre.
-    expect(lireCompLectureMs()).toBe(65);
+    // ⚠️ La lecture NE reprend PAS le réglage du REC : à l'oreille (25/09/2026)
+    // 0 ms est bien meilleur — les deux alignements n'ont pas le même biais.
+    expect(lireCompLectureMs()).toBe(0);
     // La lecture a son propre réglage (clic ~200 ms en retard à l'écoute → +200).
     ecrireCompLectureMs(200);
     expect(lireCompLectureMs()).toBe(200);
