@@ -4,7 +4,10 @@
  */
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { REC_COMP_KEY, REC_METRO_COMP_MS, cibleWallMs, delaiDepartMs, ecrireCompMs, lireCompMs } from './recSync';
+import {
+  LECTURE_COMP_KEY, REC_COMP_KEY, REC_METRO_COMP_MS, cibleWallMs, delaiDepartMs,
+  ecrireCompLectureMs, ecrireCompMs, lireCompLectureMs, lireCompMs,
+} from './recSync';
 
 describe('recSync — départ planifié du morceau sur le clic', () => {
   it('rend le temps restant jusqu’à l’échéance (aucune compensation demandée)', () => {
@@ -47,5 +50,22 @@ describe('recSync — départ planifié du morceau sur le clic', () => {
     ecrireCompMs(-9999);
     expect(lireCompMs()).toBe(-200);
     try { localStorage.removeItem(REC_COMP_KEY); } catch { /* ignore */ }
+  });
+
+  it('les décalages REC et LECTURE sont INDÉPENDANTS (chemins différents)', () => {
+    try { localStorage.clear(); } catch { /* ignore */ }
+    // Le REC est parfait à +65 ms (Eric, 25/09/2026) et ne doit PAS fuir dans la lecture.
+    ecrireCompMs(65);
+    expect(lireCompMs()).toBe(65);
+    expect(lireCompLectureMs()).toBe(0);
+    // La lecture a son propre réglage (clic ~200 ms en retard à l'écoute → +200).
+    ecrireCompLectureMs(200);
+    expect(lireCompLectureMs()).toBe(200);
+    expect(lireCompMs()).toBe(65);
+    // Bornes identiques.
+    ecrireCompLectureMs(9999);
+    expect(lireCompLectureMs()).toBe(200);
+    expect(LECTURE_COMP_KEY).not.toBe(REC_COMP_KEY);
+    try { localStorage.clear(); } catch { /* ignore */ }
   });
 });

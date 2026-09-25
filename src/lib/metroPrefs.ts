@@ -12,7 +12,7 @@
  *   s'arrête avec elle (`rec: true`).
  */
 import { backendUrl } from './chordUtils';
-import { lireCompMs } from './recSync';
+import { lireCompLectureMs } from './recSync';
 
 const API_BASE = backendUrl();
 
@@ -162,7 +162,7 @@ export async function startMetroLecture(
   posBeats: number,
   posEpochMs: number = Date.now(),
 ): Promise<void> {
-  const cible = premierClicLectureMs(posEpochMs, tempo, lireCompMs(), posBeats);
+  const cible = premierClicLectureMs(posEpochMs, tempo, lireCompLectureMs(), posBeats);
   metroLecture = await demarrerMetro({ tempo, sig, targetEpochMs: cible, rec: false });
   if (metroLecture) {
     window.__audioDbg?.(`métronome de LECTURE : 1er clic dans ${cible - Date.now()} ms`);

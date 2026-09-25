@@ -18,7 +18,7 @@ import { Metronome, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { backendUrl } from '../lib/chordUtils';
 import { METRO_SINK_KEY, METRO_VISUAL_KEY, METRO_VOLUME_KEY } from '../lib/metroPrefs';
-import { ecrireCompMs, lireCompMs } from '../lib/recSync';
+import { ecrireCompLectureMs, ecrireCompMs, lireCompLectureMs, lireCompMs } from '../lib/recSync';
 
 const API_BASE = backendUrl();
 /** Préférences locales (mémorisées entre deux sessions) — partagées avec les
@@ -84,6 +84,14 @@ export default function MetroButton({ tempo, sig }: Props) {
     const v = Math.max(-200, Math.min(200, Math.round(ms) || 0));
     setRecComp(v);
     ecrireCompMs(v);
+  };
+  /** Décalage du clic en LECTURE (▶ Play) — réglage SÉPARÉ du REC : l'alignement
+   *  s'appuie sur la position du moteur, donc le biais n'est pas le même. */
+  const [lectureComp, setLectureComp] = useState(() => lireCompLectureMs());
+  const changeLectureComp = (ms: number) => {
+    const v = Math.max(-200, Math.min(200, Math.round(ms) || 0));
+    setLectureComp(v);
+    ecrireCompLectureMs(v);
   };
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -256,6 +264,24 @@ export default function MetroButton({ tempo, sig }: Props) {
           value={recComp}
           onChange={(e) => changeRecComp(Number(e.target.value))}
           aria-label="Décalage du morceau au REC"
+          className={`${ctl} w-14`}
+        />
+        ms
+      </label>
+
+      <label
+        className="flex items-center gap-1 text-[10px] text-gray-400"
+        title="Décalage du CLIC pendant une LECTURE (▶ Play). Réglage SÉPARÉ de celui du REC : en lecture, l'alignement s'appuie sur la position du moteur, donc le biais diffère. Positif = le clic arrive plus tôt (si tu l'entends EN RETARD sur le morceau, augmente ; s'il est en avance, diminue)."
+      >
+        Décalage LECTURE
+        <input
+          type="number"
+          min={-200}
+          max={200}
+          step={5}
+          value={lectureComp}
+          onChange={(e) => changeLectureComp(Number(e.target.value))}
+          aria-label="Décalage du clic en lecture"
           className={`${ctl} w-14`}
         />
         ms

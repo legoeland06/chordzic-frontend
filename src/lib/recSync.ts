@@ -43,6 +43,13 @@ export const REC_METRO_COMP_MS = 0;
 /** Clé de la préférence locale du décalage REC (ms). */
 export const REC_COMP_KEY = 'chordzic_rec_comp_ms';
 
+/** Clé du décalage de LECTURE (ms) — métronome pendant ▶ Play.
+ *  ⚠️ RÉGLAGE SÉPARÉ de celui du REC : en lecture l'alignement s'appuie sur la
+ *  POSITION DU MOTEUR (`getPianoRollPositionRaw`), en REC sur une échéance
+ *  absolue — les deux chemins n'ont donc pas le même biais (mesuré à l'oreille
+ *  par Eric : REC parfait à +65 ms, LECTURE en retard d'environ 200 ms). */
+export const LECTURE_COMP_KEY = 'chordzic_lecture_comp_ms';
+
 /** Bornes du décalage réglable (± 200 ms : au-delà, c'est un autre problème). */
 export const REC_COMP_MIN = -200;
 export const REC_COMP_MAX = 200;
@@ -60,9 +67,35 @@ export function lireCompMs(): number {
 
 /** Mémorise le décalage réglé par l'utilisateur (borné). */
 export function ecrireCompMs(ms: number): void {
+  ecrirePrefComp(REC_COMP_KEY, ms);
+}
+
+/** Décalage RÉGLÉ pour la LECTURE (0 si non réglé), borné (±200 ms). */
+export function lireCompLectureMs(): number {
+  return lirePrefComp(LECTURE_COMP_KEY);
+}
+
+/** Mémorise le décalage de LECTURE (borné). */
+export function ecrireCompLectureMs(ms: number): void {
+  ecrirePrefComp(LECTURE_COMP_KEY, ms);
+}
+
+/** Lecture d'une préférence de décalage (défaut = `REC_METRO_COMP_MS`, bornée). */
+function lirePrefComp(cle: string): number {
+  try {
+    const v = parseInt(localStorage.getItem(cle) || '', 10);
+    if (!Number.isFinite(v)) return REC_METRO_COMP_MS;
+    return Math.max(REC_COMP_MIN, Math.min(REC_COMP_MAX, v));
+  } catch {
+    return REC_METRO_COMP_MS;
+  }
+}
+
+/** Écriture d'une préférence de décalage (bornée). */
+function ecrirePrefComp(cle: string, ms: number): void {
   try {
     const v = Math.max(REC_COMP_MIN, Math.min(REC_COMP_MAX, Math.round(ms)));
-    localStorage.setItem(REC_COMP_KEY, String(v));
+    localStorage.setItem(cle, String(v));
   } catch {
     /* stockage indisponible : le réglage ne vaut que pour la session */
   }

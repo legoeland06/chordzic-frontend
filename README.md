@@ -747,7 +747,10 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
   moteur joue — un Play qui déclenche un rendu démarre 1-3 s après l'ordre — puis
   le 1er clic tombe sur le prochain temps entier, en tenant compte de la position),
   **réaligné au scrub**, arrêté par Stop/Pause/fin, et **jamais pendant un REC**
-  (le décompte a le sien, un seul métronome côté serveur). Aucun changement de comportement (mêmes tests, dont
+  (le décompte a le sien, un seul métronome côté serveur). Son décalage a son
+  **propre réglage** (« Décalage LECTURE (ms) », panneau du métronome) : l'alignement
+  en lecture s'appuie sur la POSITION DU MOTEUR, en REC sur une échéance absolue →
+  biais différents (mesuré à l'oreille : REC parfait à +65 ms, lecture ~200 ms). Aucun changement de comportement (mêmes tests, dont
   « phase 2 » et le split horizontal qui couvrent les deux hooks).
 
 - **v2.19.1 (20/09/2026)** — 🐛 **DEUX CORRECTIFS signalés par Eric**
