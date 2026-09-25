@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 
 import { computeStartBeats, loopWindowSec, wrapLoopPositionSec } from '../../lib/navPosition';
+import { lireCompMs } from '../../lib/recSync';
 import {
   departMusiqueApresDecompteMs, lireDecomptePlay, metroLectureActif,
   startMetroDecomptePlay, startMetroLecture, stopMetroLecture, METRO_PREROLL_MS,
@@ -175,7 +176,9 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     if (lireDecomptePlay() && !audioRecIsOn()) {
       const bpb = beatsParMesureDe(sig);
       const premierClic = Date.now() + METRO_PREROLL_MS;
-      const cible = departMusiqueApresDecompteMs(premierClic, tempo, bpb, 0);
+      // ⚠️ En mode DÉCOMPTE, l'alignement est référencé sur le CLIC (comme le
+      // REC) → c'est le réglage du REC qui s'applique (même décalage physique).
+      const cible = departMusiqueApresDecompteMs(premierClic, tempo, bpb, lireCompMs());
       window.__audioDbg?.(`décompte au Play : mesure de clic, morceau dans ${Math.round(cible - Date.now())} ms`);
       void (async () => {
         // Chauffe le rendu AVANT de compter (sinon le morceau démarrerait après
