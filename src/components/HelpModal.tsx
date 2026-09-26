@@ -176,6 +176,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
     { id: 'sauvegarde', icon: '💾', title: 'Sauvegarde & fichiers', keys: 'save load export import json grilles auto restauration actualisation perte' },
     { id: 'presets', icon: '🎛', title: 'Presets de session', keys: 'preset presets session appliquer enregistrer kit batterie instruments pattern groove walking signature reggae variabilite fx effets volume reggae cool jazz trio rock usine' },
     { id: 'midiexport', icon: '🎼', title: 'Export MIDI', keys: 'midi export smf midifile format 1 multi-pistes multipiste piste sequencer cubase reaper logic daw program change tempo signature canal 9 drums percussion import' },
+    { id: 'export4musicians', icon: '🎧', title: 'Export4Musicians', keys: 'export4musicians export 4 musicians musicien mp3 sans piste moins piste muette basse bassiste travailler partie accompagnement playback moins un fichier par piste less mute arrière-plan' },
     { id: 'harmony', icon: '🎼', title: 'Assistant d’harmonie', keys: 'harmonie tonalite tonalité analyse accord suivant suite probable degre degré majeur mineur cadence dominante sous-dominante relatif emprunt bVII suggestion proposer composer assistant grille' },
     { id: 'copiercoller', icon: '📋', title: 'Copier / coller entre pistes', keys: 'copier coller piste presse-papiers miroir emplacements valeurs' },
     { id: 'boucles', icon: '🎵', title: 'Boucle sample (DAW)', keys: 'boucle échantillon sample offset drums navig' },
@@ -1204,6 +1205,20 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="Multi-pistes (format 1)" v={<>Un seul fichier contenant <b className="text-white">une piste par piste du projet</b>, chacune <b className="text-white">nommée d'après son libellé</b> (Lead, Bass, Nappes, Drums, Accent, Percus…). Le tempo et la signature sont dans une piste conducteur ; chaque piste porte son <b className="text-white">programme</b> et son <b className="text-white">volume</b>. Les percussions sont écrites sur le <b className="text-white">canal 9</b> (kit GM). Le WAV, lui, passe par un format 0 (toutes pistes mêlées) : d'où cette fonction.</>} />
             <Row k="Par piste" v={<>Le bouton <b className="text-white">⬇ .mid</b> de chaque ligne exporte <b className="text-white">cette piste seule</b> (format 0) — pour retravailler une partie sans les autres.</>} />
             <Row k="Ce qu'on exporte" v={<>Le fichier correspond à la <b className="text-white">lecture courante</b> (même seed de session, même groove, mêmes kits). La case <b className="text-white">« inclure les pistes muettes »</b> permet d'emporter aussi ce qui ne joue pas (le mute ne concerne que la lecture).</>} />
+          </Section>
+
+          {/* ── Export4Musicians ── */}
+          <Section id="export4musicians" icon="🎧" title="Export4Musicians" onSpeak={speakSection} speaking={speakingId === 'export4musicians'}>
+            <p>
+              Le bouton <b className="text-white">🎧 Export4Musicians</b> (barre d'outils) exporte le morceau en
+              <b className="text-white"> MP3 SANS une ou plusieurs pistes</b> : coche dans la modale les pistes que le
+              musicien doit entendre <b className="text-white">sans</b> (ex. la <b className="text-white">Bass</b> pour le
+              bassiste), valide, et l'application produit <b className="text-white">un fichier par piste cochée</b> —
+              le mix complet privé de cette seule piste. De quoi travailler sa partie en accompagnement.
+            </p>
+            <Row k="Nom des fichiers" v={<>Chaque fichier s'appelle <code className="text-gray-400">&lt;morceau&gt;_&lt;tempo&gt;_&lt;piste&gt;_LESS.mp3</code> (ex. <code className="text-gray-400">Mon_Morceau_120_Bass_LESS.mp3</code>). 3 pistes cochées ⇒ 3 MP3.</>} />
+            <Row k="Contenu du mix" v={<>Le mix exporté est celui qu'on entend (tempo, groove, instruments, patterns, kits, ext. 9e/6e, 432 Hz, pistes audio et boucle sample inclus), <b className="text-white">moins la piste cochée</b>. Le clic métronome n'y figure pas. Les pistes MIDI comme les pistes audio peuvent être cochées.</>} />
+            <Row k="Arrière-plan" v={<>L'export est <b className="text-white">séquentiel et non bloquant</b> : tu peux fermer la modale, l'appli reste utilisable pendant que les fichiers se rendent et se téléchargent (progression dans le bouton et la barre d'état). Un export peut être long : compte quelques secondes par piste.</>} />
           </Section>
 
           {/* ── Assistant d'harmonie ── */}

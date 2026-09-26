@@ -685,6 +685,20 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **26/09/2026 — 🎧 Export4Musicians (nouveau)** : bouton **🎧 Export4Musicians** dans
+  la barre d'outils. Il ouvre une modale où l'on **coche une ou plusieurs pistes** ;
+  chaque piste cochée produit **un MP3 du morceau privé de cette piste**, nommé
+  `<morceau>_<tempo>_<piste>_LESS.mp3` — pour qu'un musicien travaille sa partie en
+  accompagnement (ex. le bassiste sans la basse). Le mix exporté correspond à ce qu'on
+  entend (tempo, groove, instruments, patterns, kits, 432 Hz, ext. 9e/6e, pistes audio
+  et boucle sample), **sans la piste cochée** et **sans le clic métronome** ; pistes MIDI
+  **comme** pistes audio. L'export est **séquentiel et en arrière-plan** : rendu serveur
+  par piste, mix Web Audio hors-ligne, encodage MP3 **par tranches** (l'application reste
+  fluide, la modale peut être fermée pendant l'export). Nouveautés techniques : module
+  pur `lib/export4musicians.ts` (+ tests), composant `Export4MusiciansModal`,
+  `wavBlobToMp3` rendu non bloquant (`yieldEvery`/`onProgress`),
+  `BrowserSynth.mixForExport` (mix sample + clips à la demande).
+
 - **24/09/2026 — 🎼 VUE LIVE SUPPRIMÉE (fusionnée dans la vue 🎹 Piano)** : l'onglet
   🎼 Live n'apportait plus qu'une capacité propre — insérer l'accord reconnu dans la
   **GRILLE**. Elle est désormais le bouton **« + Grille »** de la vue 🎹 Piano (les

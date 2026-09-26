@@ -1026,8 +1026,10 @@ export class BrowserSynth {
   }
 
   /** Mixe sample bouclé (si actif) PUIS clips audio (si présents) dans le
-   * morceau `main`, et encode le résultat. null si aucun mix possible. */
-  private async _extractMixed(main: AudioBuffer): Promise<Blob | null> {
+   * morceau `main`, et encode le résultat. null si aucun mix possible.
+   * `clips` : source des clips audio — par défaut les clips courants ; les
+   * exports passent une liste filtrée (piste audio muette exclue). */
+  private async _extractMixed(main: AudioBuffer, clips = this._audioClips): Promise<Blob | null> {
     const cfg = this._sampleLoop;
     const sampleActive = !!(cfg && cfg.enabled && cfg.sample);
     let out: AudioBuffer = main;
@@ -1036,13 +1038,28 @@ export class BrowserSynth {
       const m = await this._renderSampleMixed(out);
       if (m) { out = m; mixed = true; }
     }
-    if (this._audioClips.length > 0) {
+    if (clips.length > 0) {
       // Fenêtre = morceau entier : les clips au-delà de la fin sont ignorés
       // (comme à la lecture — la passe s arrête à la fin du morceau).
-      out = await this._mixAudioClipsOn(out, 0, out.duration);
+      out = await this._mixAudioClipsOn(out, 0, out.duration, clips);
       mixed = true;
     }
     return mixed ? encodeWav(out) : null;
+  }
+
+  /** EXPORT « à la demande » : mixe la boucle sample (si active) + les clips
+   * audio FOURNIS dans un WAV rendu, et renvoie le WAV encodé (ou le WAV
+   * d'origine tel quel s'il n'y a rien à mixer). Utilisé par
+   * « Export4Musicians » : le parent fournit les clips en EXCLUANT la piste
+   * audio cochée (l'export est le mix sans cette piste). */
+  async mixForExport(wavBlob: Blob, clips: EngineAudioClip[]): Promise<Blob> {
+    const cfg = this._sampleLoop;
+    const sampleActive = !!(cfg && cfg.enabled && cfg.sample);
+    if (!sampleActive && clips.length === 0) return wavBlob;
+    const main = await this._decodeWav(wavBlob);
+    if (!main) return wavBlob;
+    const out = await this._extractMixed(main, clips);
+    return out ?? wavBlob;
   }
 
   /** Mixe la boucle sample dans `main` (OfflineAudioContext, mêmes
@@ -1104,9 +1121,11 @@ export class BrowserSynth {
    * même graphe que la lecture (gain volume/100 + compresseur de piste) →
    * buffer rendu. `main` est joué tel quel à 0 (WAV du morceau entier ou de
    * la section, déjà fenêtré par le serveur). */
-  private async _mixAudioClipsOn(main: AudioBuffer, w0: number, w1: number): Promise<AudioBuffer> {
+  private async _mixAudioClipsOn(
+    main: AudioBuffer, w0: number, w1: number, clips = this._audioClips,
+  ): Promise<AudioBuffer> {
     const plays = planWindowClips(
-      this._audioClips.map(c => ({
+      clips.map(c => ({
         id: c.id, trackId: c.trackId, volume: c.volume, compressor: c.compressor,
         buffer: c.buffer, startSec: c.startSec, srcStartSec: c.srcStartSec, durationSec: c.durationSec,
       })),

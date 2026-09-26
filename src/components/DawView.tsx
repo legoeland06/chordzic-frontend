@@ -214,6 +214,9 @@ interface DawViewProps {
   onPresets: () => void;
   /** EXPORT MIDI (multi-pistes format 1 / par piste). */
   onMidiExport: () => void;
+  /** EXPORT4MUSICIANS — un MP3 par piste cochée (le morceau SANS cette
+   *  piste), pour qu'un musicien travaille sa partie en accompagnement. */
+  onExport4Musicians?: () => void;
   /** Informations utilisateur de l'en-tête (ex-« Top » droite) — FIGÉES dans
    *  la barre de transport sticky pour rester visibles au scroll. */
   status?: string;
@@ -280,6 +283,7 @@ export default function DawView({
   onExportPdf,
   onPresets,
   onMidiExport,
+  onExport4Musicians,
   volume, onSetVolume, use432, onSet432, walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
   groove, onSetGroove,
   reggaeVars, onReggaeVarsChange, reggaeCatalog = null,
@@ -1403,6 +1407,13 @@ export default function DawView({
           className={tBtn}
         >
           🎼
+        </button>
+        <button
+          onClick={onExport4Musicians}
+          title="Export4Musicians — exporter le morceau en MP3 SANS une ou plusieurs pistes (ex. sans la basse, pour que le bassiste travaille sa partie). Chaque piste cochée donne un fichier <morceau>_<tempo>_<piste>_LESS.mp3 ; l'export tourne en arrière-plan."
+          className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#141a24] border border-[#242c3a] text-[#7fb6d8] hover:text-white hover:border-cyan-500/50 text-[10.5px] font-semibold transition-colors shrink-0"
+        >
+          🎧 Export4Musicians
         </button>
         <button onClick={onImport} title="Importer un fichier JSON" className={tBtn}><Download className="w-3.5 h-3.5" /></button>
 

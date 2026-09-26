@@ -33,7 +33,7 @@ export interface MidiExportResult {
  * Nom de fichier sûr — MÊME logique que `safe_file_stem` (serveur) : lettres,
  * chiffres, `_` et `-`, suites de `_` réduites, repli « morceau ».
  */
-export function midiFileStem(name: string): string {
+export function midiFileStem(name: string, fallback = 'morceau'): string {
   const cleaned = Array.from(name ?? '').map(c =>
     /[\p{L}\p{N}]/u.test(c) || c === '_' || c === '-' ? c : '_',
   ).join('');
@@ -49,7 +49,7 @@ export function midiFileStem(name: string): string {
     out += c;
   }
   out = out.replace(/^_+|_+$/g, '');
-  return out || 'morceau';
+  return out || fallback;
 }
 
 /** Nom du fichier téléchargé : « Morceau.mid » ou « Morceau_Lead.mid ». */

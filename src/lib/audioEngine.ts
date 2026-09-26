@@ -607,6 +607,14 @@ export class AudioEngine {
     return this.browserSynth.mixAudioClipsOnWindow(wavBlob, w0, w1);
   }
 
+  /** EXPORT4MUSICIANS : mixe la boucle sample (si active) + les clips audio
+   * FOURNIS dans un WAV rendu et renvoie le WAV (ou l'entrée telle quelle si
+   * rien à mixer). Le parent passe les clips en EXCLUANT la piste audio
+   * cochée — l'export est le mix sans cette piste. */
+  mixForExport(wavBlob: Blob, clips: import('./audioClip').EngineAudioClip[]): Promise<Blob> {
+    return this.browserSynth.mixForExport(wavBlob, clips);
+  }
+
   /** Joue une note en direct (preview PianoRoll) via le backend.
    * Fire-and-forget : ne bloque jamais l'édition. */
   async playPreviewNote(channel: number, pitch: number): Promise<void> {

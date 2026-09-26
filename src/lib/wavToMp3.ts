@@ -13,8 +13,24 @@ function floatTo16(v: number): number {
   return clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
 }
 
+/** Options d'encodage (utilisées par les exports longs, ex. Export4Musicians). */
+export interface Mp3EncodeOptions {
+  /** Ratio d'avancement 0..1 — appelé à chaque pause (best-effort). */
+  onProgress?: (ratio: number) => void;
+  /** Nombre de frames MP3 encodées entre deux pauses. La pause rend la main
+   *  à l'event loop (macrotâche) → l'application reste fluide pendant
+   *  l'encodage. 0 = aucune pause (encodage d'un bloc, historique). */
+  yieldEvery?: number;
+}
+
+/** Rend la main à l'event loop le temps d'une macrotâche (laisse le
+ *  navigateur repeindre l'UI et traiter les événements). */
+function yieldToEventLoop(): Promise<void> {
+  return new Promise<void>(resolve => setTimeout(resolve, 0));
+}
+
 /** Convertit un blob WAV en blob MP3 (audio/mpeg). */
-export async function wavBlobToMp3(wav: Blob): Promise<Blob> {
+export async function wavBlobToMp3(wav: Blob, opts: Mp3EncodeOptions = {}): Promise<Blob> {
   const arrayBuffer = await wav.arrayBuffer();
   const Ctor: typeof AudioContext =
     window.AudioContext ??
@@ -37,6 +53,10 @@ export async function wavBlobToMp3(wav: Blob): Promise<Blob> {
   const blockSize = 1152; // échantillons par frame MP3
 
   const chunks: BlobPart[] = [];
+  // Pause périodique (macrotâche) : l'encodage d'un long morceau ne fige pas
+  // l'interface — c'est ce qui rend « Export4Musicians » non bloquant.
+  const yieldEvery = Math.max(0, Math.floor(opts.yieldEvery ?? 0));
+  let frames = 0;
   for (let i = 0; i < samples; i += blockSize) {
     const end = Math.min(i + blockSize, samples);
     const len = end - i;
@@ -49,7 +69,13 @@ export async function wavBlobToMp3(wav: Blob): Promise<Blob> {
     }
     const mp3 = encoder.encodeBuffer(l, r ?? undefined);
     if (mp3 && mp3.length > 0) chunks.push(mp3 as BlobPart);
+    frames++;
+    if (yieldEvery > 0 && frames % yieldEvery === 0) {
+      opts.onProgress?.(i / samples);
+      await yieldToEventLoop();
+    }
   }
+  opts.onProgress?.(1);
   const tail = encoder.flush();
   if (tail && tail.length > 0) chunks.push(tail as BlobPart);
 

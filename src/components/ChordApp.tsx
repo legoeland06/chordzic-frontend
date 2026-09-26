@@ -34,6 +34,17 @@ import ChordDetailModal from './ChordDetailModal';
 import { SaveModal, LoadModal, NewProjectModal } from './SaveLoadModal';
 import { SessionPresetModal } from './SessionPresetModal';
 import { MidiExportModal } from './MidiExportModal';
+import { Export4MusiciansModal } from './Export4MusiciansModal';
+import {
+  excludeAudioClips,
+  export4FileName,
+  exportableTracks,
+  mutedAudioTrackIds,
+  mutedMidiChannels,
+  selectAll as selectAllExport4,
+  toggleItem,
+  withMutedChannels,
+} from '../lib/export4musicians';
 import { downloadBlob, exportMidi as exportMidiApi } from '../lib/midiExport';
 import { tonalityPayload } from '../lib/harmony';
 import { metroRecPayload } from '../lib/metroPrefs';
@@ -725,6 +736,13 @@ export default function ChordApp() {
   const [midiMsg, setMidiMsg] = useState<string | null>(null);
   /** Exporter aussi les pistes muettes ? (défaut : non — on exporte ce qu'on entend). */
   const [midiIncludeMuted, setMidiIncludeMuted] = useState(false);
+
+  // ── Export4Musicians (Eric 26/09/2026) : un MP3 par piste cochée ──
+  const [showExport4, setShowExport4] = useState(false);
+  const [export4Sel, setExport4Sel] = useState<string[]>([]);
+  const [export4Busy, setExport4Busy] = useState(false);
+  const [export4Msg, setExport4Msg] = useState<string | null>(null);
+  const [export4Progress, setExport4Progress] = useState<{ done: number; total: number; label: string } | null>(null);
   /** Nom du projet courant (grille chargée/sauvegardée, sans extension) —
    * affiché à côté du titre. null = aucun projet nommé. */
   const [projectName, setProjectName] = useState<string | null>(null);
@@ -1777,6 +1795,94 @@ export default function ChordApp() {
     setShowMidiExport(true);
   };
 
+  // ─── EXPORT4MUSICIANS (chantier Eric 26/09/2026) ────────────────
+  // Pour chaque piste cochée : rendu du morceau SANS cette piste → MP3
+  // `<morceau>_<tempo>_<piste>_LESS.mp3`. Séquentiel, en arrière-plan.
+
+  /** Pistes proposées au choix (pistes MIDI puis pistes audio). */
+  const export4Items = useMemo(
+    () => exportableTracks(tracks, audioTracks),
+    [tracks, audioTracks],
+  );
+
+  /** Ouvre la modale : sélection remise à zéro (l'utilisateur part de rien). */
+  const handleOpenExport4 = () => {
+    setExport4Msg(null);
+    setExport4Progress(null);
+    setExport4Sel([]);
+    setShowExport4(true);
+  };
+
+  const toggleExport4 = (id: string) => setExport4Sel(prev => toggleItem(prev, id));
+  const toggleAllExport4 = (selectAll: boolean) => setExport4Sel(selectAllExport4(export4Items, selectAll));
+
+  /** Exporte un MP3 par piste cochée (mix privé de cette piste). Chaque
+   *  étape est asynchrone (fetch serveur, mix Web Audio hors-ligne,
+   *  encodage MP3 par tranches) : l'application reste fluide. */
+  const handleExport4Musicians = async () => {
+    const selected = export4Items.filter(i => export4Sel.includes(i.id));
+    if (selected.length === 0) { setExport4Msg('❌ Coche au moins une piste'); return; }
+    // Grille à jour (même règle que les autres exports : re-parse si la frappe
+    // n'a pas encore déclenché le debounce).
+    let chordsToExport = chords;
+    if (input !== lastParsedInput.current) {
+      lastParsedInput.current = input;
+      try { chordsToExport = parseGrille(input, tempo).chords; } catch { /* grille conservée */ }
+    }
+    const customNotes = pianoNotesToCustom(pianoNotes);
+    if (!hasPlayableContent(chordsToExport.length, customNotes.length)) {
+      setExport4Msg('❌ Rien à exporter — entre des accords (Live) ou des notes (Navig)');
+      return;
+    }
+    setExport4Busy(true);
+    setExport4Msg(null);
+    // Corps de rendu commun (hors mutes) — réutilisé pour chaque piste.
+    const body = midiBody();
+    // Clips audio du mix courant : on en exclura la piste audio cochée.
+    const baseClips = clipsForEngine(audioTracks, tempo, { solo: soloOn });
+    const songStem = projectName ?? (sanitizeFileName(input.slice(0, 24)) || 'grille');
+    const written: string[] = [];
+    try {
+      for (let i = 0; i < selected.length; i++) {
+        const item = selected[i];
+        setExport4Progress({ done: i, total: selected.length, label: item.label });
+        setExport4Msg(`⏳ ${i + 1}/${selected.length} — « ${item.label} » : rendu…`);
+        // 1) Rendu WAV complet SANS cette piste (mute forcé sur son canal).
+        const tracksApi = withMutedChannels(body.tracks, mutedMidiChannels([item]));
+        const resp = await fetch(`${API_BASE}/render-wav`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...body, tracks: tracksApi }),
+        });
+        if (!resp.ok) throw new Error(`rendu échoué (${resp.status}) — piste « ${item.label} »`);
+        let wav: Blob = await resp.blob();
+        // 2) Boucle sample + pistes audio mixées (sans la piste audio cochée).
+        const clips = excludeAudioClips(baseClips, mutedAudioTrackIds([item]));
+        wav = (await engineRef.current?.mixForExport(wav, clips)) ?? wav;
+        // 3) Encodage MP3 par tranches : l'event loop respire (non bloquant).
+        const mp3 = await wavBlobToMp3(wav, {
+          yieldEvery: 64,
+          onProgress: r => setExport4Msg(
+            `⏳ ${i + 1}/${selected.length} — « ${item.label} » : encodage ${Math.round(r * 100)} %`,
+          ),
+        });
+        // 4) Téléchargement : `<morceau>_<tempo>_<piste>_LESS.mp3`.
+        const name = export4FileName(songStem, tempo, item.label);
+        downloadBlob(mp3, name);
+        written.push(name);
+        setExport4Progress({ done: i + 1, total: selected.length, label: item.label });
+      }
+      setExport4Msg(`✅ ${written.length} fichier(s) exporté(s) : ${written.join(' · ')}`);
+      setStatus(`🎧 Export4Musicians : ${written.length} fichier(s) téléchargé(s)`);
+      setStatusColor('text-green-400');
+    } catch (e) {
+      setExport4Msg(`❌ ${(e as Error).message}`);
+      setStatus('❌ Export4Musicians échoué'); setStatusColor('text-red-400');
+    } finally {
+      setExport4Busy(false);
+      setExport4Progress(null);
+    }
+  };
+
   // ─── Nouveau projet ─────────────────────────────────────────────
 
   /** Vrai si le projet courant ne contient rien (grille vide, aucune note
@@ -2505,6 +2611,7 @@ export default function ChordApp() {
             onExportSection={exportSection}
             onExportPdf={handlePdf}
             onMidiExport={handleOpenMidiExport}
+            onExport4Musicians={handleOpenExport4}
             reggaeVars={reggaeVars}
             reggaeCatalog={reggaeCatalog}
             onReggaeVarsChange={setReggaeVars}
@@ -2585,6 +2692,21 @@ export default function ChordApp() {
           onExportTrack={handleExportMidiTrack}
           busy={midiBusy}
           status={midiMsg}
+        />
+
+        {/* EXPORT4MUSICIANS — un MP3 par piste cochée (mix sans cette piste) */}
+        <Export4MusiciansModal
+          show={showExport4}
+          onClose={() => setShowExport4(false)}
+          items={export4Items}
+          selected={export4Sel}
+          onToggle={toggleExport4}
+          onToggleAll={toggleAllExport4}
+          onExport={handleExport4Musicians}
+          songName={projectName ?? (sanitizeFileName(input.slice(0, 24)) || 'grille')}
+          busy={export4Busy}
+          progress={export4Progress}
+          status={export4Msg}
         />
 
         {/* PRESETS DE SESSION — kit, instruments, pattern, groove, variabilité, FX */}
