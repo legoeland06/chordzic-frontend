@@ -13,6 +13,7 @@
  * Fichier produit : `<morceau>_<tempo>_<piste>_LESS.mp3`.
  */
 import { useEffect, useRef } from 'react';
+import type { CountInKind } from '../lib/countIn';
 import type { Export4TrackItem } from '../lib/export4musicians';
 
 interface Export4MusiciansModalProps {
@@ -29,6 +30,9 @@ interface Export4MusiciansModalProps {
   onExport: () => void | Promise<void>;
   /** Nom du morceau (aperçu du nom de fichier). */
   songName: string;
+  /** Décompte ajouté en tête de CHAQUE fichier exporté. */
+  countIn: CountInKind;
+  onCountInChange: (k: CountInKind) => void;
   busy?: boolean;
   /** Avancement : piste en cours / total. */
   progress?: { done: number; total: number; label: string } | null;
@@ -37,7 +41,7 @@ interface Export4MusiciansModalProps {
 
 export function Export4MusiciansModal({
   show, onClose, items, selected, onToggle, onToggleAll, onExport,
-  songName, busy = false, progress = null, status = null,
+  songName, countIn, onCountInChange, busy = false, progress = null, status = null,
 }: Export4MusiciansModalProps) {
   // Case maître : état indéterminé quand une PARTIE seulement est cochée.
   const masterRef = useRef<HTMLInputElement>(null);
@@ -76,8 +80,8 @@ export function Export4MusiciansModal({
           Coche les pistes que le musicien doit <b className="text-gray-300">entendre sans</b> :
           chaque piste cochée produit <b className="text-gray-300">un MP3 du morceau privé de cette piste</b>
           {' '}(<code className="text-gray-400">{songName || 'morceau'}_&lt;tempo&gt;_&lt;piste&gt;_LESS.mp3</code>).
-          Idéal pour travailler sa partie en accompagnement. L'export tourne en arrière-plan :
-          l'application reste utilisable.
+          Chaque fichier commence par <b className="text-gray-300">2 mesures de décompte</b> pour que le
+          musicien entre au bon moment. L'export tourne en arrière-plan : l'application reste utilisable.
         </p>
 
         <label className="flex items-center gap-2 text-[11px] text-gray-300 mb-2 cursor-pointer select-none">
@@ -122,6 +126,29 @@ export function Export4MusiciansModal({
         </div>
 
         <div className="mt-3 pt-3 border-t border-gray-800">
+          <div className="flex items-center gap-2 mb-2 text-[11px] text-gray-300">
+            <span className="text-gray-400">Décompte en tête :</span>
+            {([
+              ['metronome', '⏱ Métronome'],
+              ['charley', '🥁 Charley'],
+              ['none', '∅ Aucun'],
+            ] as Array<[CountInKind, string]>).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => onCountInChange(k)}
+                disabled={busy}
+                className={`px-2 h-6 rounded-md border text-[10.5px] font-semibold transition-colors disabled:opacity-40 ${
+                  countIn === k
+                    ? 'bg-[#1d2b1f] border-cyan-500/60 text-cyan-200'
+                    : 'bg-[#141a24] border-[#242c3a] text-gray-400 hover:text-white'
+                }`}
+                title={k === 'none' ? 'Pas de décompte' : `2 mesures puis le morceau`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
           <button
             onClick={() => { void onExport(); }}
             disabled={busy || selected.length === 0}

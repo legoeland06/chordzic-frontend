@@ -615,6 +615,15 @@ export class AudioEngine {
     return this.browserSynth.mixForExport(wavBlob, clips);
   }
 
+  /** EXPORT4MUSICIANS : ajoute `bars` mesures de DÉCOMPTE (métronome ou
+   *  charley) devant un WAV rendu. */
+  prependCountIn(
+    wavBlob: Blob,
+    opts: { bars: number; tempo: number; sig: string; kind: import('./countIn').CountInKind },
+  ): Promise<Blob> {
+    return this.browserSynth.prependCountIn(wavBlob, opts);
+  }
+
   /** Joue une note en direct (preview PianoRoll) via le backend.
    * Fire-and-forget : ne bloque jamais l'édition. */
   async playPreviewNote(channel: number, pitch: number): Promise<void> {

@@ -37,6 +37,8 @@ const base = {
   onToggleAll: () => {},
   onExport: () => {},
   songName: 'Mon Morceau',
+  countIn: 'metronome' as const,
+  onCountInChange: () => {},
 };
 
 afterEach(() => {
@@ -102,6 +104,16 @@ describe('<Export4MusiciansModal />', () => {
       .find(b => /Exporter/.test(b.textContent ?? ''))!;
     act(() => { exportBtn.click(); });
     expect(onExport).toHaveBeenCalledTimes(1);
+    root.unmount();
+  });
+
+  it('le décompte se choisit (métronome / charley / aucun)', () => {
+    const onCountInChange = vi.fn();
+    const root = render(<Export4MusiciansModal {...base} onCountInChange={onCountInChange} />);
+    const charley = buttons().find(b => /Charley/.test(b.textContent ?? ''))!;
+    act(() => { charley.click(); });
+    expect(onCountInChange).toHaveBeenCalledWith('charley');
+    expect(document.body.textContent).toContain('2 mesures de décompte');
     root.unmount();
   });
 

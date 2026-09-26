@@ -685,19 +685,24 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
-- **26/09/2026 — 🎧 Export4Musicians (nouveau)** : bouton **🎧 Export4Musicians** dans
-  la barre d'outils. Il ouvre une modale où l'on **coche une ou plusieurs pistes** ;
-  chaque piste cochée produit **un MP3 du morceau privé de cette piste**, nommé
-  `<morceau>_<tempo>_<piste>_LESS.mp3` — pour qu'un musicien travaille sa partie en
-  accompagnement (ex. le bassiste sans la basse). Le mix exporté correspond à ce qu'on
-  entend (tempo, groove, instruments, patterns, kits, 432 Hz, ext. 9e/6e, pistes audio
-  et boucle sample), **sans la piste cochée** et **sans le clic métronome** ; pistes MIDI
-  **comme** pistes audio. L'export est **séquentiel et en arrière-plan** : rendu serveur
-  par piste, mix Web Audio hors-ligne, encodage MP3 **par tranches** (l'application reste
-  fluide, la modale peut être fermée pendant l'export). Nouveautés techniques : module
-  pur `lib/export4musicians.ts` (+ tests), composant `Export4MusiciansModal`,
-  `wavBlobToMp3` rendu non bloquant (`yieldEvery`/`onProgress`),
-  `BrowserSynth.mixForExport` (mix sample + clips à la demande).
+- **26/09/2026 — 🎧 Export4Musicians + décompte de tête (nouveau)** : bouton
+  **🎧 Export4Musicians** dans la barre d'outils. Il ouvre une modale où l'on
+  **coche une ou plusieurs pistes** ; chaque piste cochée produit **un MP3 du morceau
+  privé de cette piste**, nommé `<morceau>_<tempo>_<piste>_LESS.mp3` — pour qu'un
+  musicien travaille sa partie en accompagnement (ex. le bassiste sans la basse).
+  Chaque fichier s'ouvre par **2 mesures de décompte** (choix dans la modale :
+  **métronome**, **charley** ou aucun) pour que le morceau n'entre pas pile sur le
+  premier temps à l'écoute. Le mix exporté correspond à ce qu'on entend (tempo,
+  groove, instruments, patterns, kits, 432 Hz, ext. 9e/6e, pistes audio
+  et boucle sample), **sans la piste cochée** et **sans le clic métronome** du
+  morceau ; pistes MIDI **comme** pistes audio. L'export est **séquentiel et en
+  arrière-plan** : rendu serveur par piste, mix Web Audio hors-ligne, décompte,
+  encodage MP3 **par tranches** (l'application reste fluide, la modale peut être
+  fermée pendant l'export). Nouveautés techniques : modules purs
+  `lib/export4musicians.ts` + `lib/countIn.ts` (+ tests), composant
+  `Export4MusiciansModal`, `wavBlobToMp3` rendu non bloquant
+  (`yieldEvery`/`onProgress`), `BrowserSynth.mixForExport` (mix sample + clips à la
+  demande) et `BrowserSynth.prependCountIn` (décompte métronome/charley).
 
 - **24/09/2026 — 🎼 VUE LIVE SUPPRIMÉE (fusionnée dans la vue 🎹 Piano)** : l'onglet
   🎼 Live n'apportait plus qu'une capacité propre — insérer l'accord reconnu dans la

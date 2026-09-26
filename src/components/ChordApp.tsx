@@ -45,6 +45,7 @@ import {
   toggleItem,
   withMutedChannels,
 } from '../lib/export4musicians';
+import { EXPORT_COUNT_IN_BARS, type CountInKind } from '../lib/countIn';
 import { downloadBlob, exportMidi as exportMidiApi } from '../lib/midiExport';
 import { tonalityPayload } from '../lib/harmony';
 import { metroRecPayload } from '../lib/metroPrefs';
@@ -743,6 +744,8 @@ export default function ChordApp() {
   const [export4Busy, setExport4Busy] = useState(false);
   const [export4Msg, setExport4Msg] = useState<string | null>(null);
   const [export4Progress, setExport4Progress] = useState<{ done: number; total: number; label: string } | null>(null);
+  /** Décompte ajouté en tête de chaque fichier exporté (2 mesures). */
+  const [export4CountIn, setExport4CountIn] = useState<CountInKind>('metronome');
   /** Nom du projet courant (grille chargée/sauvegardée, sans extension) —
    * affiché à côté du titre. null = aucun projet nommé. */
   const [projectName, setProjectName] = useState<string | null>(null);
@@ -1858,6 +1861,11 @@ export default function ChordApp() {
         // 2) Boucle sample + pistes audio mixées (sans la piste audio cochée).
         const clips = excludeAudioClips(baseClips, mutedAudioTrackIds([item]));
         wav = (await engineRef.current?.mixForExport(wav, clips)) ?? wav;
+        // 2bis) DÉCOMPTE de tête (2 mesures, métronome ou charley) — le morceau
+        //     ne démarre pas pile sur le premier temps à l'écoute.
+        wav = (await engineRef.current?.prependCountIn(wav, {
+          bars: EXPORT_COUNT_IN_BARS, tempo, sig, kind: export4CountIn,
+        })) ?? wav;
         // 3) Encodage MP3 par tranches : l'event loop respire (non bloquant).
         const mp3 = await wavBlobToMp3(wav, {
           yieldEvery: 64,
@@ -2704,6 +2712,8 @@ export default function ChordApp() {
           onToggleAll={toggleAllExport4}
           onExport={handleExport4Musicians}
           songName={projectName ?? (sanitizeFileName(input.slice(0, 24)) || 'grille')}
+          countIn={export4CountIn}
+          onCountInChange={setExport4CountIn}
           busy={export4Busy}
           progress={export4Progress}
           status={export4Msg}

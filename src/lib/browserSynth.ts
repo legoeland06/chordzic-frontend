@@ -14,6 +14,7 @@ import { computeSamplePhase, fitSampleToGrid, measureDurationSec, tempoMicrosPer
 import { estimatePositionSec, navStartAtBeats, wrapLoopPositionSec } from './navPosition';
 import { clickModeForRenderer, renderEndpoint, type Renderer } from './renderMode';
 import { planClips, planWindowClips, type EngineAudioClip } from './audioClip';
+import { countInDurationSec, countInHits, type CountInKind } from './countIn';
 
 export interface TrackCfg {
   channel: number;
@@ -1060,6 +1061,73 @@ export class BrowserSynth {
     if (!main) return wavBlob;
     const out = await this._extractMixed(main, clips);
     return out ?? wavBlob;
+  }
+
+  /** EXPORT4MUSICIANS : ajoute `bars` mesures de DÉCOMPTE devant un WAV rendu
+   *  (métronome ou charley), pour que le morceau ne démarre pas pile sur le
+   *  premier temps à l'écoute. Rend hors-ligne : [décompte][morceau] → WAV.
+   *  `kind = 'none'` (ou 0 mesure) renvoie le WAV tel quel. */
+  async prependCountIn(
+    wavBlob: Blob,
+    opts: { bars: number; tempo: number; sig: string; kind: CountInKind },
+  ): Promise<Blob> {
+    if (opts.kind === 'none' || opts.bars <= 0) return wavBlob;
+    const main = await this._decodeWav(wavBlob);
+    if (!main) return wavBlob;
+    const sr = main.sampleRate;
+    const channels = main.numberOfChannels;
+    const countDur = countInDurationSec(opts.bars, opts.tempo, opts.sig);
+    if (countDur <= 0) return wavBlob;
+    const hits = countInHits(opts.bars, opts.tempo, opts.sig, opts.kind);
+    const ctx = new OfflineAudioContext(
+      channels,
+      Math.ceil((countDur + main.duration) * sr),
+      sr,
+    );
+    // Le morceau démarre APRÈS le décompte.
+    const srcMain = ctx.createBufferSource();
+    srcMain.buffer = main;
+    srcMain.connect(ctx.destination);
+    srcMain.start(countDur);
+    // Les coups du décompte (métronome = bip ; charley = bruit filtré).
+    for (const h of hits) {
+      this._scheduleCountHit(ctx, h.timeSec, h.accent, opts.kind);
+    }
+    const out = await ctx.startRendering();
+    return encodeWav(out);
+  }
+
+  /** Programme UN coup du décompte dans un contexte hors-ligne. */
+  private _scheduleCountHit(
+    ctx: BaseAudioContext, at: number, accent: boolean, kind: CountInKind,
+  ): void {
+    const g = ctx.createGain();
+    const peak = accent ? 0.9 : 0.5;
+    const decay = kind === 'charley' ? 0.07 : 0.045;
+    g.gain.setValueAtTime(peak, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+    g.connect(ctx.destination);
+    if (kind === 'charley') {
+      const len = Math.max(1, Math.ceil(ctx.sampleRate * decay));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 7000;
+      src.connect(hp);
+      hp.connect(g);
+      src.start(at);
+    } else {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = accent ? 2000 : 1000;
+      osc.connect(g);
+      osc.start(at);
+      osc.stop(at + decay + 0.01);
+    }
   }
 
   /** Mixe la boucle sample dans `main` (OfflineAudioContext, mêmes
