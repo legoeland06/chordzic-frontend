@@ -1,0 +1,264 @@
+/**
+ * LearningPanel — panneau « 🎓 Apprentissage » (phase 3).
+ *
+ * L'algorithme de génération a des règles en dur ; ce panneau lui permet de
+ * les AFFINER depuis un corpus d'exemples (des grilles JSON déposées dans
+ * `~/ChordZIC/corpus/` géré par le serveur) :
+ *   - voir la liste du corpus (pattern / groove / mesures) ;
+ *   - ajouter un exemple (fichier JSON) ou en retirer un ;
+ *   - relancer l'apprentissage et lire le RAPPORT différentiel
+ *     (profil appris vs règles en dur du moteur) ;
+ *   - ACTIVER le profil appris (le moteur suit alors le corpus) ou le couper.
+ *
+ * Toutes les données viennent du serveur (aucune logique métier ici).
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  addCorpus,
+  clearRules,
+  deleteCorpus,
+  getRulesReport,
+  getRulesState,
+  listCorpus,
+  runLearn,
+  setRulesEnabled,
+  type CorpusFile,
+  type RulesReport,
+  type RulesState,
+} from '../lib/learningApi';
+
+/** Style affiché (« reggae|binaire » → « reggae · binaire »). */
+function styleLabel(f: CorpusFile): string {
+  const p = f.pattern || 'inconnu';
+  const g = f.groove || 'ternaire';
+  return `${p} · ${g}`;
+}
+
+function dateLabel(ms: number): string {
+  if (!ms) return '—';
+  try {
+    return new Date(ms * 1000).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+  } catch {
+    return '—';
+  }
+}
+
+function LearningPanel() {
+  const [files, setFiles] = useState<CorpusFile[]>([]);
+  const [state, setState] = useState<RulesState | null>(null);
+  const [report, setReport] = useState<RulesReport | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showReport, setShowReport] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const [f, s, r] = await Promise.all([listCorpus(), getRulesState(), getRulesReport()]);
+      setFiles(f);
+      setState(s);
+      setReport(r);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  /** Exécute une action serveur avec verrou + rafraîchissement. */
+  const act = useCallback(
+    async (fn: () => Promise<unknown>) => {
+      setBusy(true);
+      setError(null);
+      try {
+        await fn();
+        await refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh],
+  );
+
+  const onPickFile = async (fileList: FileList | null) => {
+    const file = fileList?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const doc = JSON.parse(text);
+      await act(() => addCorpus(doc));
+    } catch (e) {
+      setError(`Fichier illisible : ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (inputRef.current) inputRef.current.value = '';
+  };
+
+  const active = Boolean(state?.enabled);
+
+  return (
+    <div className="rounded-xl border border-gray-800 bg-gradient-to-b from-gray-900/80 to-gray-950/60 shadow-inner text-gray-300">
+      {/* ── En-tête : statut + actions ── */}
+      <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5 pb-2 border-b border-gray-800/80">
+        <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-300">
+          <span className="text-sm">🎓</span> Apprentissage
+        </span>
+        {active ? (
+          <span
+            className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+            title="Le moteur génère la batterie/percussions depuis le corpus appris"
+          >
+            ACTIF
+          </span>
+        ) : (
+          <span
+            className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-gray-800 text-gray-500 border border-gray-700"
+            title="Le moteur garde ses règles historiques en dur"
+          >
+            inactif
+          </span>
+        )}
+        {state && (
+          <span className="text-[10px] text-gray-500">
+            {state.filesAnalyzed} exemple{state.filesAnalyzed > 1 ? 's' : ''} appris
+            {state.styles.length > 0 && ` · ${state.styles.join(', ')}`}
+          </span>
+        )}
+
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <button
+            onClick={() => act(runLearn)}
+            disabled={busy}
+            className="px-2 py-1 rounded-md text-[11px] border border-sky-700/50 bg-sky-900/20 text-sky-200 hover:border-sky-500 hover:bg-sky-900/40 disabled:opacity-40 transition-colors"
+            title="Relire tout le corpus et reconstruire le profil de règles"
+          >
+            ♻ Réapprendre
+          </button>
+          <button
+            onClick={() => act(() => setRulesEnabled(!active, state?.manualWeight))}
+            disabled={busy}
+            className={`px-2 py-1 rounded-md text-[11px] border transition-colors disabled:opacity-40 ${
+              active
+                ? 'border-rose-700/50 bg-rose-900/20 text-rose-200 hover:border-rose-500 hover:bg-rose-900/40'
+                : 'border-emerald-700/50 bg-emerald-900/20 text-emerald-200 hover:border-emerald-500 hover:bg-emerald-900/40'
+            }`}
+            title={active ? 'Revenir aux règles historiques du moteur' : 'Faire suivre le corpus au moteur'}
+          >
+            {active ? '⏻ Désactiver' : '⏻ Activer'}
+          </button>
+          <button
+            onClick={() => act(clearRules)}
+            disabled={busy}
+            className="px-2 py-1 rounded-md text-[11px] border border-gray-700 bg-gray-800/40 text-gray-400 hover:text-gray-200 hover:border-gray-500 disabled:opacity-40 transition-colors"
+            title="Effacer le profil appris (le corpus est conservé)"
+          >
+            🗑 Effacer
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <p className="px-3 py-1.5 text-[11px] text-rose-300 bg-rose-950/30 border-b border-rose-900/40">
+          {error}
+        </p>
+      )}
+
+      {/* ── Corpus ── */}
+      <div className="px-3 py-2">
+        <div className="flex items-center gap-2 mb-1.5">
+          <span className="text-[10px] uppercase tracking-wider text-gray-500">
+            Corpus d'exemples (~/ChordZIC/corpus/)
+          </span>
+          <span className="text-[10px] text-gray-500">{files.length}</span>
+          <button
+            onClick={() => inputRef.current?.click()}
+            disabled={busy}
+            className="ml-auto px-2 py-0.5 rounded-md text-[11px] border border-gray-700 bg-gray-800/40 text-gray-300 hover:text-white hover:border-gray-500 disabled:opacity-40 transition-colors"
+            title="Déposer une grille JSON comme exemple (le moteur ré-apprend aussitôt)"
+          >
+            ＋ Ajouter un exemple
+          </button>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            aria-label="Fichier d'exemple"
+            onChange={e => void onPickFile(e.target.files)}
+          />
+        </div>
+
+        {files.length === 0 ? (
+          <p className="text-[11px] text-gray-500 py-1">
+            Aucun exemple. Dépose une grille JSON pour que l'algorithme apprenne tes patterns.
+          </p>
+        ) : (
+          <ul className="flex flex-wrap gap-1.5">
+            {files.map(f => (
+              <li
+                key={f.file}
+                className={`flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] border ${
+                  f.valid
+                    ? 'border-gray-700 bg-gray-800/40 text-gray-300'
+                    : 'border-rose-900/50 bg-rose-950/20 text-rose-300'
+                }`}
+                title={`${f.file} — ${styleLabel(f)} — ${f.measures} mesure(s) — ${dateLabel(f.date)}`}
+              >
+                <span className="truncate max-w-[16rem]">{f.file.replace(/\.json$/, '')}</span>
+                <span className="text-gray-500">{styleLabel(f)}</span>
+                <span className="text-gray-600 tabular-nums">{f.measures} m</span>
+                <button
+                  onClick={() => act(() => deleteCorpus(f.file.replace(/\.json$/, '')))}
+                  disabled={busy}
+                  className="text-gray-500 hover:text-rose-300 disabled:opacity-40"
+                  title="Retirer cet exemple du corpus"
+                >
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* ── Rapport ── */}
+      {report && report.filesAnalyzed > 0 && (
+        <div className="border-t border-gray-800/80">
+          <div className="flex items-center gap-2 px-3 py-1.5">
+            <button
+              onClick={() => setShowReport(v => !v)}
+              className="flex items-center gap-1.5 text-[11px] text-gray-400 hover:text-gray-200 transition-colors"
+              aria-expanded={showReport}
+            >
+              <span>{showReport ? '▼' : '▶'}</span> Rapport différentiel
+              {report.styles.length > 0 && (
+                <span className="text-gray-600">({report.styles.length} style(s))</span>
+              )}
+            </button>
+            <span className="ml-auto text-[10px] text-gray-600">
+              empreinte {report.corpusHash.slice(0, 8)} · {report.generatedAt.slice(0, 16).replace('T', ' ')}
+            </span>
+          </div>
+          {showReport && (
+            <pre className="mx-3 mb-2 max-h-72 overflow-auto rounded-lg bg-black/40 border border-gray-800/80 px-2.5 py-2 text-[10.5px] leading-snug text-gray-300 whitespace-pre">
+              {report.text}
+            </pre>
+          )}
+        </div>
+      )}
+
+      {/* ── Pied : rappel ── */}
+      <p className="text-[10px] text-gray-500 px-3 py-2 leading-snug border-t border-gray-800/60">
+        Les notes <b className="text-gray-400">manuelles</b> du corpus font foi (vérité terrain).
+        Tant que le profil est <b className="text-gray-400">inactif</b>, le moteur garde ses règles
+        historiques : aucune régression.
+      </p>
+    </div>
+  );
+}
+
+export default LearningPanel;

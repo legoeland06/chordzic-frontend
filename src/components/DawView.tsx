@@ -61,6 +61,7 @@ import { fetchDrumMap } from '../lib/drumNames';
 import LiveSettingsBar from './LiveSettingsBar';
 import CollapsiblePanel from './CollapsiblePanel';
 import ReggaeVarsPanel from './ReggaeVarsPanel';
+import LearningPanel from './LearningPanel';
 import HarmonyAssistant from './HarmonyAssistant';
 import ChordGrid from './ChordGrid';
 import ChordInput from './ChordInput';
@@ -331,6 +332,8 @@ export default function DawView({
     showDrumKit, setShowDrumKit,
   } = useDawPanels();
   const [reorgMsg, setReorgMsg] = useState('');
+  /** Ouverture du panneau « 🎓 Apprentissage » (panneau autonome local). */
+  const [learningOpen, setLearningOpen] = useState(false);
   /** Accord en cours pendant la lecture — calculé depuis
    *  le playhead, pour la grille en capsules. */
   const [navChordIdx, setNavChordIdx] = useState(-1);
@@ -1332,6 +1335,16 @@ export default function DawView({
           {reggaeCatalog
             ? <ReggaeVarsPanel vars={reggaeVars} onChange={onReggaeVarsChange} catalog={reggaeCatalog} />
             : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
+        </CollapsiblePanel>
+        {/* 🎓 Apprentissage — corpus d'exemples → règles affinées (le moteur
+            suit le corpus quand le profil est ACTIF). Panneau autonome :
+            il interroge directement les routes /corpus, /learn, /rules. */}
+        <CollapsiblePanel
+          title="🎓 Apprentissage"
+          open={learningOpen}
+          onToggle={() => setLearningOpen(v => !v)}
+        >
+          <LearningPanel />
         </CollapsiblePanel>
         {/* 🧱 Grille d'accords en capsules — accessible aussi en mode Navig. */}
         <CollapsiblePanel
