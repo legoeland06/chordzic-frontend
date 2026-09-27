@@ -87,6 +87,23 @@ describe('LearningPanel', () => {
     expect(mocked.setRulesEnabled).toHaveBeenCalledWith(true, 100);
   });
 
+  it('applique la pondération des notes manuelles (POST /rules-enabled)', async () => {
+    mocked.getRulesState.mockResolvedValue({ enabled: true, manualWeight: 100, filesAnalyzed: 1, styles: ['reggae|binaire'] });
+    await mount();
+    const slider = container.querySelector(
+      'input[type="range"][aria-label="Poids des notes manuelles"]',
+    ) as HTMLInputElement;
+    expect(slider).toBeTruthy();
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(slider, '300');
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(mocked.setRulesEnabled).toHaveBeenCalledWith(true, 300);
+    expect(container.textContent).toContain('×3.00');
+  });
+
   it('relance l’apprentissage (POST /learn)', async () => {
     await mount();
     const btn = Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes('Réapprendre'));

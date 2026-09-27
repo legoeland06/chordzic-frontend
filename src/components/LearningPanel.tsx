@@ -50,6 +50,8 @@ function LearningPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showReport, setShowReport] = useState(false);
+  /** Pondération des notes manuelles (vérité terrain), en % (100 = neutre). */
+  const [weight, setWeight] = useState(100);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
@@ -67,6 +69,11 @@ function LearningPanel() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  /** Synchronise le curseur de pondération avec l'état serveur. */
+  useEffect(() => {
+    if (state) setWeight(state.manualWeight || 100);
+  }, [state]);
 
   /** Exécute une action serveur avec verrou + rafraîchissement. */
   const act = useCallback(
@@ -99,6 +106,12 @@ function LearningPanel() {
   };
 
   const active = Boolean(state?.enabled);
+
+  /** Applique la pondération des notes manuelles (POST /rules-enabled). */
+  const applyWeight = (w: number) => {
+    setWeight(w);
+    void act(() => setRulesEnabled(active, w));
+  };
 
   return (
     <div className="rounded-xl border border-gray-800 bg-gradient-to-b from-gray-900/80 to-gray-950/60 shadow-inner text-gray-300">
@@ -223,6 +236,33 @@ function LearningPanel() {
             ))}
           </ul>
         )}
+      </div>
+
+      {/* ── Pondération des notes manuelles (vérité terrain) ── */}
+      <div className="flex flex-wrap items-center gap-2 px-3 pb-2">
+        <span className="text-[10px] uppercase tracking-wider text-gray-500" title="1.00 = distribution observée ; au-delà, une note que tu as écrite pèse plus lourd qu'une note générée">
+          Poids des notes manuelles
+        </span>
+        <input
+          type="range"
+          min={100}
+          max={500}
+          step={25}
+          value={weight}
+          onChange={e => applyWeight(Number(e.target.value))}
+          disabled={busy}
+          aria-label="Poids des notes manuelles"
+          className="w-40 h-1.5 appearance-none rounded-full bg-gray-700 cursor-pointer disabled:opacity-40
+            [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
+            [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-violet-400 [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-gray-950
+            [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-violet-400"
+        />
+        <span className="text-[11px] tabular-nums font-semibold text-gray-200">
+          ×{(weight / 100).toFixed(2)}
+        </span>
+        <span className="text-[10px] text-gray-600">
+          1.00 = distribution observée · &gt; 1 = le terrain domine
+        </span>
       </div>
 
       {/* ── Rapport ── */}
