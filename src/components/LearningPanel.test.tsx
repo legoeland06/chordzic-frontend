@@ -17,6 +17,7 @@ vi.mock('../lib/learningApi', () => ({
   addCorpus: vi.fn(),
   deleteCorpus: vi.fn(),
   setRulesEnabled: vi.fn(),
+  setRulesInfluence: vi.fn(),
   clearRules: vi.fn(),
 }));
 
@@ -35,7 +36,7 @@ describe('LearningPanel', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     mocked.listCorpus.mockResolvedValue([]);
-    mocked.getRulesState.mockResolvedValue({ enabled: false, manualWeight: 100, filesAnalyzed: 0, styles: [] });
+    mocked.getRulesState.mockResolvedValue({ enabled: false, manualWeight: 100, filesAnalyzed: 0, styles: [], influence: null, fullMeasures: 6000 });
     mocked.getRulesReport.mockResolvedValue(EMPTY_REPORT);
     mocked.runLearn.mockResolvedValue(undefined);
     mocked.setRulesEnabled.mockResolvedValue(undefined);
@@ -70,7 +71,7 @@ describe('LearningPanel', () => {
     mocked.listCorpus.mockResolvedValue([
       { file: 'Chega.json', size: 10, date: 1_700_000_000, valid: true, pattern: 'reggae', groove: 'binaire', tempo: 126, sig: '4/4', measures: 49, percussiveChannels: [9] },
     ]);
-    mocked.getRulesState.mockResolvedValue({ enabled: false, manualWeight: 100, filesAnalyzed: 1, styles: ['reggae|binaire'] });
+    mocked.getRulesState.mockResolvedValue({ enabled: false, manualWeight: 100, filesAnalyzed: 1, styles: ['reggae|binaire'], influence: null, fullMeasures: 6000 });
     await mount();
     expect(container.textContent).toContain('Chega');
     expect(container.textContent).toContain('reggae · binaire');
@@ -88,7 +89,7 @@ describe('LearningPanel', () => {
   });
 
   it('applique la pondération des notes manuelles (POST /rules-enabled)', async () => {
-    mocked.getRulesState.mockResolvedValue({ enabled: true, manualWeight: 100, filesAnalyzed: 1, styles: ['reggae|binaire'] });
+    mocked.getRulesState.mockResolvedValue({ enabled: true, manualWeight: 100, filesAnalyzed: 1, styles: ['reggae|binaire'], influence: null, fullMeasures: 6000 });
     await mount();
     const slider = container.querySelector(
       'input[type="range"][aria-label="Poids des notes manuelles"]',

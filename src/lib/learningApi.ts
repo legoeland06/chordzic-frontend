@@ -88,6 +88,10 @@ export interface RulesState {
   manualWeight: number;
   filesAnalyzed: number;
   styles: string[];
+  /** Influence manuelle du profil (0..100 %) — `null` = automatique. */
+  influence: number | null;
+  /** Seuil de saturation (mesures) du mode automatique. */
+  fullMeasures: number;
 }
 
 export async function getRulesState(url?: string): Promise<RulesState> {
@@ -101,7 +105,29 @@ export async function getRulesState(url?: string): Promise<RulesState> {
     manualWeight: Number(r.manual_weight ?? 100),
     filesAnalyzed: Number(profile.files_analyzed ?? 0),
     styles,
+    influence:
+      r.influence === null || r.influence === undefined ? null : Number(r.influence),
+    fullMeasures: Number(r.influence_full_measures ?? 6000),
   };
+}
+
+/** Règle l'INFLUENCE du profil sur le moteur (POST /rules-influence).
+ *  `influence: null` = mode automatique (gradué par les données). */
+export async function setRulesInfluence(
+  influence: number | null,
+  fullMeasures?: number,
+  url?: string,
+): Promise<void> {
+  const body: Record<string, unknown> = {};
+  if (influence === null) body.auto = true;
+  else body.influence = influence;
+  if (fullMeasures !== undefined) body.full_measures = fullMeasures;
+  const res = await fetch(`${base(url)}/rules-influence`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  await asJson(res);
 }
 
 export async function setRulesEnabled(

@@ -22,6 +22,7 @@ import {
   listCorpus,
   runLearn,
   setRulesEnabled,
+  setRulesInfluence,
   type CorpusFile,
   type RulesReport,
   type RulesState,
@@ -52,6 +53,10 @@ function LearningPanel() {
   const [showReport, setShowReport] = useState(false);
   /** Pondération des notes manuelles (vérité terrain), en % (100 = neutre). */
   const [weight, setWeight] = useState(100);
+  /** Influence : mode automatique (gradué par les données) ou manuel. */
+  const [inflAuto, setInflAuto] = useState(true);
+  const [inflValue, setInflValue] = useState(30);
+  const [fullMeasures, setFullMeasures] = useState(6000);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
@@ -73,6 +78,18 @@ function LearningPanel() {
   /** Synchronise le curseur de pondération avec l'état serveur. */
   useEffect(() => {
     if (state) setWeight(state.manualWeight || 100);
+  }, [state]);
+
+  /** Synchronise le réglage d'influence avec l'état serveur. */
+  useEffect(() => {
+    if (!state) return;
+    if (state.influence === null) {
+      setInflAuto(true);
+    } else {
+      setInflAuto(false);
+      setInflValue(state.influence);
+    }
+    setFullMeasures(state.fullMeasures || 6000);
   }, [state]);
 
   /** Exécute une action serveur avec verrou + rafraîchissement. */
@@ -113,6 +130,14 @@ function LearningPanel() {
     void act(() => setRulesEnabled(active, w));
   };
 
+  /** Applique l'influence du profil (POST /rules-influence). */
+  const applyInfluence = (auto: boolean, val: number, full: number) => {
+    setInflAuto(auto);
+    setInflValue(val);
+    setFullMeasures(full);
+    void act(() => setRulesInfluence(auto ? null : val, full));
+  };
+
   return (
     <div className="rounded-xl border border-gray-800 bg-gradient-to-b from-gray-900/80 to-gray-950/60 shadow-inner text-gray-300">
       {/* ── En-tête : statut + actions ── */}
@@ -123,7 +148,7 @@ function LearningPanel() {
         {active ? (
           <span
             className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-            title="Le moteur génère la batterie/percussions depuis le corpus appris"
+            title="Le profil appris pondère le moteur (batterie/percussions et ajouts mélodiques) sans l'écraser"
           >
             ACTIF
           </span>
@@ -263,6 +288,69 @@ function LearningPanel() {
         <span className="text-[10px] text-gray-600">
           1.00 = distribution observée · &gt; 1 = le terrain domine
         </span>
+      </div>
+
+      {/* ── Influence du profil (pondère le moteur sans l'écraser) ── */}
+      <div className="px-3 pb-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className="text-[10px] uppercase tracking-wider text-gray-500"
+            title="Poids du profil appris sur le moteur : 0 % = moteur seul, 100 % = le profil prend le pas. Le moteur n'est jamais écrasé (influence progressive)."
+          >
+            Influence du profil
+          </span>
+          <label className="flex items-center gap-1 text-[11px] text-gray-400 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={inflAuto}
+              disabled={busy}
+              onChange={e => applyInfluence(e.target.checked, inflValue, fullMeasures)}
+              className="accent-emerald-400"
+            />
+            Auto
+          </label>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={inflValue}
+            disabled={busy || inflAuto}
+            onChange={e => applyInfluence(false, Number(e.target.value), fullMeasures)}
+            aria-label="Influence du profil"
+            className="w-40 h-1.5 appearance-none rounded-full bg-gray-700 cursor-pointer disabled:opacity-40
+              [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
+              [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-emerald-400 [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-gray-950
+              [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-emerald-400"
+          />
+          <span className="text-[11px] tabular-nums font-semibold text-gray-200">
+            {inflAuto ? 'auto' : `${inflValue} %`}
+          </span>
+          <label
+            className="flex items-center gap-1 text-[10px] text-gray-500"
+            title="Mode auto : nombre de mesures à partir duquel l'influence atteint son maximum (plus le corpus grandit, plus la pondération du moteur diminue)."
+          >
+            saturation&nbsp;
+            <input
+              type="number"
+              min={200}
+              max={200000}
+              step={500}
+              value={fullMeasures}
+              disabled={busy || !inflAuto}
+              onChange={e => setFullMeasures(Number(e.target.value))}
+              onBlur={e =>
+                applyInfluence(true, inflValue, Math.max(200, Number(e.target.value) || 6000))
+              }
+              className="w-20 bg-gray-800/60 border border-gray-700 rounded px-1 py-0.5 text-[10px] tabular-nums text-gray-200 disabled:opacity-40"
+            />
+            m
+          </label>
+        </div>
+        <p className="text-[10px] text-gray-600 mt-0.5">
+          Auto : l'influence grandit avec le corpus (aujourd'hui légère, plus forte à mesure que tu
+          ajoutes des morceaux). Décoche « Auto » pour la fixer à la main.
+        </p>
       </div>
 
       {/* ── Rapport ── */}
