@@ -1250,14 +1250,24 @@ export default function ChordApp() {
   const structureAllSig = useMemo(() => JSON.stringify(structureOfInput()), [structureOfInput]);
 
   /** 🎻 PISTE NAPPES — la balise `<NAPPES>` demande des nappes tenues
-   *  (violons GM 48, ou Pad 2 (warm) GM 89 via `<NAPPES PAD>`). Si le projet
-   *  n'a PAS de piste Nappes (canal 3, supprimée par l'utilisateur), elle est
-   *  CRÉÉE — visible et éditable — MUETTE (la balise l'ACTIVE sur sa plage
-   *  sans l'imposer au reste du morceau). Jamais de doublon. */
+   *  (violons GM 48, ou Pad 2 (warm) GM 89 via `<NAPPES PAD>`). Elle IMPOSE
+   *  l'INSTRUMENT de la piste Nappes (canal 3) : si la piste manque, elle est
+   *  CRÉÉE (visible/éditable, MUETTE — la balise l'ACTIVE sur sa plage) ; si
+   *  elle existe, son PROGRAMME est remplacé par celui demandé (violons / Pad). */
   useEffect(() => {
-    if (tracks.some(t => t.channel === 3)) return;
     const prog = nappesProgramFromStructure(structureOfInput());
     if (prog === null) return;
+    const existing = tracks.find(t => t.channel === 3);
+    if (existing) {
+      // La balise PROVOQUE le changement d'instrument de la piste Nappes.
+      if (existing.program !== prog) {
+        setLocalTracks(prev => prev.map(t => (t.channel === 3 ? { ...t, program: prog } : t)));
+        engineRef.current?.setTrack(3, { program: prog });
+        setStatus(`🎻 Balise <NAPPES> : instrument de la piste Nappes → ${nappesSoundLabel(prog)}`);
+        setStatusColor('text-purple-300');
+      }
+      return;
+    }
     const t = createTrack(3, { label: 'Nappes', program: prog, volume: 60, mute: true });
     setLocalTracks(prev => (prev.some(x => x.channel === 3) ? prev : [...prev, t]));
     engineRef.current?.addTrack(t);
