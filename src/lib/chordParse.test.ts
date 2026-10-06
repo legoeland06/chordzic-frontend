@@ -401,6 +401,19 @@ describe('parseGrille — structure (balises + annotations `**`) envoyée au gé
     const g = parseGrille('<Couplet>\n1:C 1:C\n</Couplet>', 120);
     expect(g.structure).toEqual([{ beat: 0, tag: 'Couplet' }]);
   });
+
+  // ── NO SKANK / NO BASS / NAPPES — demande Eric 06/10 ──
+  it('NO SKANK / NO BASS / NAPPES sont des annotations de PLAGE', () => {
+    const g = parseGrille(
+      '<NO SKANK>\n1:C 1:C\n</NO SKANK>\n<NO BASS>\n1:F 1:G\n</NO BASS>\n<NAPPES>\n1:F\n</NAPPES>',
+      120,
+    );
+    expect(g.structure).toEqual([
+      { beat: 0, mark: 'NO SKANK', end_beat: 8, depth: 0 },
+      { beat: 8, mark: 'NO BASS', end_beat: 16, depth: 0 },
+      { beat: 16, mark: 'NAPPES', end_beat: 20, depth: 0 },
+    ]);
+  });
 });
 
 describe('** GIMIC — annotation de figure de piano (14/09)', () => {
@@ -412,6 +425,12 @@ describe('** GIMIC — annotation de figure de piano (14/09)', () => {
     expect(isAnnotationWord('WB')).toBe(true);
     expect(isAnnotationWord('WALKING')).toBe(true);
     expect(isAnnotationWord('WALKING BASS')).toBe(true);
+    // NO SKANK / NO BASS / NAPPES (demande Eric 06/10).
+    expect(isAnnotationWord('NO SKANK')).toBe(true);
+    expect(isAnnotationWord('no skank')).toBe(true);
+    expect(isAnnotationWord('NO BASS')).toBe(true);
+    expect(isAnnotationWord('NAPPES')).toBe(true);
+    expect(isAnnotationWord('NAPPES PAD')).toBe(true);
     // Les paroles libres restent ignorées (aucune action musicale).
     expect(isAnnotationWord('Bébé je t’aime')).toBe(false);
   });

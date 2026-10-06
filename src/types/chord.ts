@@ -79,6 +79,8 @@ export function isAnnotationWord(raw: string): boolean {
     || has('SOLO') || has('VAMP') || has('STAB') || has('RIFF')
     || has('GIMIC') || has('GIMMICK')
     || has('WB') || has('WALKING')
+    || has('NO', 'SKANK') || has('NO', 'BASS')
+    || has('NAPPES')
   );
 }
 
