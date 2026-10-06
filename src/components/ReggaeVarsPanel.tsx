@@ -83,7 +83,7 @@ function ReggaeVarsPanel({ vars, onChange, catalog }: ReggaeVarsPanelProps) {
   const fields = allFields.filter(f => f.group === tab);
 
   return (
-    <div className="rounded-xl border border-gray-800 bg-gradient-to-b from-gray-900/80 to-gray-950/60 shadow-inner">
+    <div data-tel-zone="reggae" className="rounded-xl border border-gray-800 bg-gradient-to-b from-gray-900/80 to-gray-950/60 shadow-inner">
       {/* ── En-tête : titre + état + presets ── */}
       <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5 pb-2 border-b border-gray-800/80">
         <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-300">

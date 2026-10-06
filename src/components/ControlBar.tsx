@@ -48,7 +48,7 @@ function ControlBar({
   rightSlot,
 }: ControlBarProps) {
   return (
-    <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3 mb-2 overflow-x-auto">
+    <div data-tel-zone="transport" className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3 mb-2 overflow-x-auto">
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
         {/* ── Boutons de lecture ── */}
         <button
