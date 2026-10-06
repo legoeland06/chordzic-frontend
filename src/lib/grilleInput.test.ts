@@ -91,6 +91,19 @@ describe('inputSegments — découpage du champ d’édition', () => {
     expect(segs.filter(s => s.kind === 'raw')).toHaveLength(4);
     expect(segs.filter(s => s.kind === 'chords')).toHaveLength(1);
   });
+
+  it('balises COMPOSÉES (<NO SKANK>, <NAPPES PAD>) : lignes raw + indices cohérents', () => {
+    const input = '<NO SKANK>\n4:C 4:G\n</NO SKANK>\n<NAPPES PAD>\n4:Am\n</NAPPES PAD>';
+    const segs = inputSegments(input);
+    // Les 4 lignes de balise sont « raw » (JAMAIS comptées comme accords).
+    expect(segs.filter(s => s.kind === 'raw')).toHaveLength(4);
+    const chords = segs.filter(s => s.kind === 'chords');
+    expect(chords.map(s => s.capacity)).toEqual([2, 1]);
+    // Blocs distincts : NO SKANK ≠ NAPPES PAD.
+    expect(chords[0].block).not.toBe(chords[1].block);
+    // Invariant : total des capacités = nombre d'accords de parseGrille.
+    expect(chords.reduce((n, s) => n + (s.capacity ?? 0), 0)).toBe(parseGrille(input).chords.length);
+  });
 });
 
 describe('structuredInputFromChords — préserve la structure', () => {

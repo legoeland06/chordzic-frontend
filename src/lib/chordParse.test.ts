@@ -299,6 +299,41 @@ describe('grilleGroups — blocs d’accords par structure (capsules mode Live)'
   it('une balise sans fermeture reste ouverte jusqu’au bout', () => {
     expect(grilleGroups('<Pont>\n4:G7 4:C')).toEqual([{ tag: 'Pont', indices: [0, 1] }]);
   });
+
+  it('balises COMPOSÉES (<NO SKANK>, <NAPPES PAD>) : pas d’accords fantômes, groupes intacts', () => {
+    const input = '<Intro>\n1:C\n<NO SKANK>\n1:F 1:G\n</NO SKANK>\n<NAPPES PAD>\n1:Am\n</NAPPES PAD>';
+    const g = parseGrille(input);
+    // Les lignes de balise composée ne produisent AUCUN accord.
+    expect(g.chords).toHaveLength(4);
+    expect(g.structure).toEqual([
+      { beat: 0, tag: 'Intro' },
+      { beat: 4, mark: 'NO SKANK', end_beat: 12, depth: 0 },
+      { beat: 12, mark: 'NAPPES PAD', end_beat: 16, depth: 0 },
+    ]);
+    // Le regroupement en capsules suit les balises (indices alignés).
+    expect(grilleGroups(input)).toEqual([
+      { tag: 'Intro', indices: [0] },
+      { tag: 'NO SKANK', indices: [1, 2] },
+      { tag: 'NAPPES PAD', indices: [3] },
+    ]);
+    // Invariant : somme des indices = nombre d’accords.
+    const total = grilleGroups(input).reduce((n, b) => n + b.indices.length, 0);
+    expect(total).toBe(g.chords.length);
+  });
+
+  it('accepte AUSSI l’underscore / le tiret pour les balises composées', () => {
+    const input = '<NO_SKANK>\n1:C\n</NO_SKANK>\n<NAPPES-PAD>\n1:F\n</NAPPES-PAD>';
+    expect(parseGrille(input).structure).toEqual([
+      { beat: 0, mark: 'NO_SKANK', end_beat: 4, depth: 0 },
+      { beat: 4, mark: 'NAPPES-PAD', end_beat: 8, depth: 0 },
+    ]);
+    expect(grilleGroups(input)).toEqual([
+      { tag: 'NO_SKANK', indices: [0] },
+      { tag: 'NAPPES-PAD', indices: [1] },
+    ]);
+    // Aucun accord fantôme (mêmes invariants).
+    expect(parseGrille(input).chords).toHaveLength(2);
+  });
 });
 
 describe('mergeRepeatedGroups — sections identiques consécutives en « ×N »', () => {
@@ -431,6 +466,12 @@ describe('** GIMIC — annotation de figure de piano (14/09)', () => {
     expect(isAnnotationWord('NO BASS')).toBe(true);
     expect(isAnnotationWord('NAPPES')).toBe(true);
     expect(isAnnotationWord('NAPPES PAD')).toBe(true);
+    // Variantes underscore / tiret : même vocabulaire (séparateurs ignorés).
+    expect(isAnnotationWord('NO_SKANK')).toBe(true);
+    expect(isAnnotationWord('NO-SKANK')).toBe(true);
+    expect(isAnnotationWord('NO_BASS')).toBe(true);
+    expect(isAnnotationWord('NAPPES_PAD')).toBe(true);
+    expect(isAnnotationWord('NAPPES-PAD')).toBe(true);
     // Les paroles libres restent ignorées (aucune action musicale).
     expect(isAnnotationWord('Bébé je t’aime')).toBe(false);
   });

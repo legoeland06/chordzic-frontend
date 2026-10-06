@@ -9,7 +9,7 @@
  */
 import { citationTagOn, collapseDuplicateSections, expandSectionCitations } from './sectionRefs';
 import type { ChordData } from '../types/chord';
-import { isAnnotationWord, parseRepeat } from '../types/chord';
+import { hasTag, isAnnotationWord, parseRepeat, tagSegments } from '../types/chord';
 
 /** Reconstruit la chaîne de saisie depuis les accords (ordre courant). */
 export function inputFromChords(chords: ChordData[]): string {
@@ -92,27 +92,27 @@ export function inputSegments(input: string): InputSegment[] {
     // Citation SANS définition : conservée comme ligne brute (jamais comptée
     // comme des accords).
     if (citationTagOn(line, isAnnotationWord)) { segs.push({ kind: 'raw', text: rawLine }); continue; }
+    // Commentaire (lyrics…) — AVANT la détection de balise : une ligne `**`
+    // reste un commentaire même si elle contient un « < » (même ordre que
+    // `parseGrille`). La section courante reste ouverte.
+    if (/^\s*\*\*/.test(line)) { segs.push({ kind: 'raw', text: rawLine }); continue; }
     // Ligne avec balise(s) : conservée telle quelle + suivi des sections.
-    if (/<\/?[A-Za-z][A-Za-z0-9]*>/.test(line)) {
-      const segRe = /<(\/?)([A-Za-z][A-Za-z0-9]*)>|([^<]+)/g;
-      let m: RegExpExecArray | null;
-      while ((m = segRe.exec(line)) !== null) {
-        if (m[0].startsWith('<')) {
-          if (m[1] === '/') {
-            current = null;
-          } else {
-            const o = (occ.get(m[2]) ?? 0) + 1;
-            occ.set(m[2], o);
-            current = { block: tagBlockKey(m[2], o), tag: m[2] };
-          }
+    // ⚠️ Noms COMPOSÉS acceptés (`<NO SKANK>`, `<NAPPES PAD>`) — même grammaire
+    // que `parseGrille` (une regex restrictive décalerait les indices).
+    if (hasTag(line)) {
+      for (const { close, name } of tagSegments(line)) {
+        if (close) {
+          current = null;
+        } else {
+          const o = (occ.get(name) ?? 0) + 1;
+          occ.set(name, o);
+          current = { block: tagBlockKey(name, o), tag: name };
         }
       }
       afterTag = true;
       segs.push({ kind: 'raw', text: rawLine });
       continue;
     }
-    // Commentaire : conservé tel quel (la section courante reste ouverte).
-    if (/^\s*\*\*/.test(line)) { segs.push({ kind: 'raw', text: rawLine }); continue; }
     // Ligne d'accords.
     let capacity = 0;
     for (const p of line.split(/\s+/)) {

@@ -109,9 +109,36 @@ export function isCommentLine(line: string): boolean {
 }
 
 /** Retire les balises `<…>` / `</…>` d'une ligne (gardée pour le contenu des
- *  sections ; le parseur d'accords, lui, ne voit que les tokens restants). */
+ *  sections ; le parseur d'accords, lui, ne voit que les tokens restants).
+ *  Le NOM peut être COMPOSÉ (espaces, underscores, tirets) — ex. `<NO SKANK>`,
+ *  `<NAPPES PAD>`, `<DRUMS ONLY>` : même grammaire que `parseGrille`. */
 export function stripSectionTags(line: string): string {
-  return line.replace(/<\/?[A-Za-z][A-Za-z0-9]*>/g, ' ');
+  return line.replace(/<\/?[^<>]+>/g, ' ');
+}
+
+/** Une ligne porte-t-elle au moins une BALISE `<…>` (nom QUELCONQUE : espaces,
+ *  underscores, tirets admis) ? À utiliser PARTOUT où l'on distingue une ligne
+ *  de structure d'une ligne d'accords — une regex restrictive
+ *  (`[A-Za-z][A-Za-z0-9]*`) casserait le regroupement des capsules pour les
+ *  balises composées (`<NO SKANK>`, `<NAPPES PAD>`). */
+export function hasTag(line: string): boolean {
+  return /<\/?[^<>]+>/.test(line);
+}
+
+/** Balises d'une ligne, DANS L'ORDRE : `{ close, name }`. Le nom est débarrassé
+ *  des espaces de bord et du « / » d'auto-fermeture (`<Couplet/>` → « Couplet »).
+ *  Le texte ENTRE les balises (contenu de section) est ignoré. Source UNIQUE de
+ *  la segmentation des balises pour le regroupement (capsules/sections) — voir
+ *  `grilleGroups` et `inputSegments`. */
+export function tagSegments(line: string): Array<{ close: boolean; name: string }> {
+  const out: Array<{ close: boolean; name: string }> = [];
+  const re = /<(\/?)([^<>]+)>/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(line)) !== null) {
+    const name = m[2].trim().replace(/\/$/, '').trim();
+    if (name) out.push({ close: m[1] === '/', name });
+  }
+  return out;
 }
 
 /** Contenu CONCATÉNÉ d'un tag (toutes les occurrences, ex: tous les
@@ -539,16 +566,12 @@ export function grilleGroups(input: string): GrilleChordGroup[] {
     // accords — on la saute (le regroupement par balise reste intact).
     if (citationTagOn(line, isAnnotationWord)) continue;
     // Ligne avec balise(s) = ligne de STRUCTURE (jamais d'accords dessus).
-    if (/<\/?[A-Za-z][A-Za-z0-9]*>/.test(line)) {
-      const segRe = /<(\/?)([A-Za-z][A-Za-z0-9]*)>|([^<]+)/g;
-      let m: RegExpExecArray | null;
-      while ((m = segRe.exec(line)) !== null) {
-        if (m[0].startsWith('<')) {
-          if (m[1] === '/') flush();
-          else { flush(); current = { tag: m[2], indices: [] }; }
-        }
-        // Texte entre balises d'une même ligne : contenu de section, pas des
-        // accords (parseGrille ne les parse pas non plus).
+    // ⚠️ Noms COMPOSÉS acceptés (`<NO SKANK>`, `<NAPPES PAD>`) : une regex
+    // restrictive casserait la répartition/groupement des capsules.
+    if (hasTag(line)) {
+      for (const { close, name } of tagSegments(line)) {
+        if (close) flush();
+        else { flush(); current = { tag: name, indices: [] }; }
       }
       continue;
     }
