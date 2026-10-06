@@ -18,6 +18,7 @@ import { reorganizeStructure } from '../lib/structureFormat';
 import { hasPlayableContent, hasSaveableContent } from '../lib/playGuard';
 import type { PianoNote } from '../lib/pianoRollTypes';
 import { AudioEngine, TrackConfig, createTrack } from '../lib/audioEngine';
+import { nappesProgramFromStructure, nappesSoundLabel } from '../lib/nappesTrack';
 import type { Renderer } from '../lib/renderMode';
 import type { SampleLoopCfg } from '../lib/browserSynth';
 import { deriveRenderEngine } from '../lib/browserSynth';
@@ -1241,6 +1242,29 @@ export default function ChordApp() {
   useEffect(() => {
     setMarkers(prev => syncMarkers(prev, structureOfInput(), totalBeatsForMarkers));
   }, [structureSig, totalBeatsForMarkers, structureOfInput]);
+
+  /** Signature COMPLÈTE de la structure (balises ET annotations) — sert aux
+   *  effets qui doivent réagir aux ANNOTATIONS `**`/`<…>` (ex. création de la
+   *  piste Nappes par `<NAPPES>`, absent de `structureSig` qui ne garde que
+   *  les tags de section). */
+  const structureAllSig = useMemo(() => JSON.stringify(structureOfInput()), [structureOfInput]);
+
+  /** 🎻 PISTE NAPPES — la balise `<NAPPES>` demande des nappes tenues
+   *  (violons GM 48, ou Pad 2 (warm) GM 89 via `<NAPPES PAD>`). Si le projet
+   *  n'a PAS de piste Nappes (canal 3, supprimée par l'utilisateur), elle est
+   *  CRÉÉE — visible et éditable — MUETTE (la balise l'ACTIVE sur sa plage
+   *  sans l'imposer au reste du morceau). Jamais de doublon. */
+  useEffect(() => {
+    if (tracks.some(t => t.channel === 3)) return;
+    const prog = nappesProgramFromStructure(structureOfInput());
+    if (prog === null) return;
+    const t = createTrack(3, { label: 'Nappes', program: prog, volume: 60, mute: true });
+    setLocalTracks(prev => (prev.some(x => x.channel === 3) ? prev : [...prev, t]));
+    engineRef.current?.addTrack(t);
+    setStatus(`🎻 Piste « Nappes » créée (balise <NAPPES>) — son tenu ${nappesSoundLabel(prog)}`);
+    setStatusColor('text-purple-300');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [structureAllSig, tracks]);
 
   /** Clé de fraîcheur pour `chordsFor` — UNE SEULE définition, partagée par
    *  le pré-remplissage, l'effet et la lecture (cf. lib/prefill.ts). Ajouter

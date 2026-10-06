@@ -307,7 +307,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               <div>** BREAK2 · CYMBAL BREAK · PÊCHE → caisse claire + crash sur 2 temps, reprise sans cymbales</div>
               <div>** SOLO → lead en avant · ** VAMP → comping seul</div>
               <div>** STAB → accord court accentué · ** RIFF → phrase de lead (voir ci-dessous) · ** GIMIC → figure de piano adaptée à l'accord (plusieurs figures, octaves variées) · ** WB → walking bass LOCALISÉ (aussi <code>&lt;WB&gt;…&lt;/WB&gt;</code> pour une plage)</div>
-              <div>** NO SKANK → coupe la pompe/skank du LEAD · ** NO BASS → coupe la BASSE · ** NAPPES → force la piste Nappes (accord TENU : violons GM, ou Pad 2 (warm) avec <code>&lt;NAPPES PAD&gt;</code>) — en plage (<code>&lt;NAPPES&gt;…&lt;/NAPPES&gt;</code>), même si la piste est absente (elle est créée)</div>
+              <div>** NO SKANK → coupe la pompe/skank du LEAD <b>et l'Accent</b> (le RIFF éventuel est CONSERVÉ) · ** NO BASS → coupe la BASSE · ** NAPPES → force la piste Nappes en accord TENU (legato) : violons GM, ou Pad 2 (warm) avec <code>&lt;NAPPES PAD&gt;</code> — en plage (<code>&lt;NAPPES&gt;…&lt;/NAPPES&gt;</code>) ; si la piste n'existe pas, elle est créée (visible/éditable, muette, activée par la balise)</div>
               <div>RIFF et GIMIC respectent le <b>type rythmique</b> du contexte : en <b>ternaire</b> (♪) leurs contretemps sont swingués sur le 3<sup>e</sup> triolet, en <b>binaire</b> (♫) ils restent sur la croche (les doubles-croches et syncopes du RIFF ne sortent qu'en binaire, les triolets qu'en ternaire).</div>
               <div className="text-gray-400">
                 <b className="text-white">RIFF — banque de PHRASES</b> : arpèges, pédales, syncopes,

@@ -14,7 +14,7 @@ pistes drums/audio, table de mixage, exports (WAV/MP3/MIDI/PDF) et PostProd.
 npm install
 npm run dev      # vite → http://localhost:5176
 npm run build    # tsc && vite build → dist/   (doit sortir 0 erreur)
-npm run test     # vitest run — 100 fichiers / 1223 tests (~10 s)
+npm run test     # vitest run — 101 fichiers / 1227 tests (~10 s)
 npx vitest run src/lib/chordCapsule.test.ts     # un seul fichier
 npx vitest run -t "nom du test"                 # un seul test
 npx tsc --noEmit                                # typage seul (0 erreur exigé)
