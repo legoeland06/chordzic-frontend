@@ -23,6 +23,7 @@ describe('tracksToApi', () => {
       channel: 0, program: 51, volume: 60, mute: true, drums: true,
       bank_msb: 1, bank_lsb: 2,
       effects: { reverb: 0, chorus: 0, delay: 0, drive: 0 },
+      transpose: 0,
       label: 'P0',
     });
   });
@@ -48,6 +49,15 @@ describe('tracksToApi', () => {
     const fx = { reverb: 40, chorus: 0, delay: 25, drive: 10 };
     const api = tracksToApi([track({ channel: 5, fx })]);
     expect(api[0].effects).toEqual(fx);
+  });
+
+  it('la transposition GLOBALE de piste est transmise (défaut 0)', () => {
+    const api = tracksToApi([
+      track({ channel: 0, transpose: 12 }),
+      track({ channel: 2 }),
+    ]);
+    expect(api[0].transpose).toBe(12);
+    expect(api[1].transpose).toBe(0);
   });
 
   it('opts.banks=false : pas de bank_msb/lsb (rendu de section /render-wav)', () => {

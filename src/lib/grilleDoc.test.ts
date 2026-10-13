@@ -83,6 +83,18 @@ describe('buildGrilleDoc', () => {
     expect(doc.tracks?.[1]).toMatchObject({ channel: 2, drums: false, bank_msb: 0 });
   });
 
+  it('persiste la TRANSPOSITION GLOBALE de piste (défaut 0, round-trip)', () => {
+    const state: GrilleState = {
+      ...baseState,
+      tracks: [{ ...baseState.tracks[0], transpose: 12 }, baseState.tracks[1]],
+    };
+    const doc = buildGrilleDoc(state);
+    expect(doc.tracks?.[0].transpose).toBe(12);
+    expect(doc.tracks?.[1].transpose).toBe(0); // défaut quand absent
+    const back = parseAutosave(JSON.stringify(doc));
+    expect(back?.tracks?.[0].transpose).toBe(12);
+  });
+
   it('n’inclut pianoNotes que s’il y a des notes', () => {
     expect(buildGrilleDoc(baseState).pianoNotes).toBeUndefined();
     const withNotes = buildGrilleDoc({ ...baseState, pianoNotes: { 0: [{ id: 'a', startTime: 0, pitch: 60, duration: 1, velocity: 100 }] } });

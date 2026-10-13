@@ -1679,6 +1679,25 @@ export default function DawView({
               </div>
               )}
 
+              {/* 🎼 TRANSPOSITION GLOBALE de la piste (12/10/2026) — potentiomètre
+                  cranté −36..+36 demi-tons, sur les pistes MÉLODIQUES uniquement
+                  (jamais la percussion : la hauteur d'un kit GM n'a pas de sens).
+                  Visible en forme ÉLARGIE. */}
+              {mixerWideOf(`midi-${t.channel}`) && !isPercussion(t) && (
+              <div className="flex items-center justify-center px-2 py-1 border-b border-gray-800/60 bg-black/10">
+                <Knob
+                  label="Transpo"
+                  value={t.transpose ?? 0}
+                  min={-36}
+                  max={36}
+                  step={1}
+                  onChange={(v) => onUpdateTrack(t.channel, { transpose: v })}
+                  fmt={(v) => (v > 0 ? `+${v}` : `${v}`)}
+                  title="Transposition globale de la piste (−36..+36 demi-tons) — décale toutes les notes au rendu et à la lecture. Double-clic : remettre à 0."
+                />
+              </div>
+              )}
+
               {/* Forme RÉDUITE (par défaut) : nom + bouton « … » + volume */}
               {!mixerWideOf(`midi-${t.channel}`) && (
                 <div className="px-1 pt-1.5 pb-1 border-b border-gray-800/80 flex flex-col items-center gap-1 bg-black/20">

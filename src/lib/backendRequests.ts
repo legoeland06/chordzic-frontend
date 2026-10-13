@@ -18,6 +18,8 @@ export interface ApiTrack {
   bank_msb?: number;
   bank_lsb?: number;
   effects: TrackConfig['fx'] extends infer F ? NonNullable<F> : never;
+  /** TRANSPOSITION GLOBALE de la piste (demi-tons, −36..+36) — 0 par défaut. */
+  transpose?: number;
   /** Libellé de la piste — NOMME les pistes de l'export MIDI (Lead, Drums…). */
   label?: string;
 }
@@ -43,6 +45,7 @@ export function tracksToApi(
     drums: t.drums ?? false,
     ...(withBanks ? { bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0 } : {}),
     effects: t.fx ?? FX_ZERO,
+    transpose: t.transpose ?? 0,
     ...(t.label ? { label: t.label } : {}),
   }));
 }

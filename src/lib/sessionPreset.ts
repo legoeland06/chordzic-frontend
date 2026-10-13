@@ -101,6 +101,7 @@ export function presetTrackDoc(t: TrackConfig): GrilleTrackDoc {
     bank_msb: t.bankMsb ?? 0,
     bank_lsb: t.bankLsb ?? 0,
     fx: t.fx ?? { ...FX_ZERO },
+    transpose: t.transpose ?? 0,
     ...(t.kit ? { kit: t.kit } : { kit: null }),
   };
 }
@@ -116,6 +117,7 @@ export function presetTrackFromDoc(doc: GrilleTrackDoc): TrackConfig {
     ...(doc.bank_msb !== undefined ? { bankMsb: doc.bank_msb } : {}),
     ...(doc.bank_lsb !== undefined ? { bankLsb: doc.bank_lsb } : {}),
     fx: doc.fx ?? { ...FX_ZERO },
+    ...(doc.transpose !== undefined ? { transpose: doc.transpose } : {}),
     kit: doc.kit ?? null,
   });
 }
@@ -143,6 +145,7 @@ export function mergePresetTracks(current: TrackConfig[], presetTracks: GrilleTr
       bankMsb: doc.bank_msb ?? t.bankMsb,
       bankLsb: doc.bank_lsb ?? t.bankLsb,
       fx: doc.fx ?? t.fx,
+      transpose: doc.transpose ?? t.transpose,
       kit: doc.kit ?? null,
     };
   });

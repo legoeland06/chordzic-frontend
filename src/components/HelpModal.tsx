@@ -946,6 +946,18 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               💡 Reverb/Chorus sont aussi audibles en moteur live (envoyés au synthé via CC91/93) ;
               delay et overdrive ne s'entendent qu'au rendu WAV.
             </p>
+            <p className="font-bold text-white mt-2">Transposition globale de la piste (hors percussion)</p>
+            <p>
+              Chaque piste <b className="text-white">mélodique</b> possède un potentiomètre cranté{' '}
+              <b className="text-white">Transpo</b> qui décale <b>toutes les notes de la piste</b> de{' '}
+              <b className="text-white">−36 à +36 demi-tons</b> (chromatique). Le réglage agit sur le{' '}
+              <b>son</b> (rendu WAV, MIDI, export) — le <b>Piano Roll garde les notes d'origine</b>,
+              donc l'édition reste lisible : c'est un réglage de piste non destructif.
+              Le Piano Roll affiche, lui, les notes NON transposées. <b>Drag vertical</b> pour régler
+              (vers le haut = +), <b>double-clic</b> pour remettre à 0 ; la valeur s'affiche en
+              <b> +N / −N</b>. Les pistes de <b className="text-white">percussion</b> n'ont pas ce contrôle
+              (la hauteur d'un kit GM n'a pas de sens musical). Sauvegardé avec la grille.
+            </p>
             <p className="font-bold text-white mt-4">Mode 🎚 PostProd (post-traitement audio)</p>
             <p>
               Quand le travail MIDI est terminé, le bouton{' '}

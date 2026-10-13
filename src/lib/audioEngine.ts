@@ -48,6 +48,11 @@ export interface TrackConfig {
    *  kit global du projet (historique). Plusieurs pistes de percussion
    *  peuvent jouer des kits différents (Eric 15/09/2026). */
   kit?: string | null;
+  /** TRANSPOSITION GLOBALE de la piste (demi-tons, −36..+36) — toutes les
+   *  notes de la piste sont décalées au RENDU / à la LECTURE (le PianoRoll
+   *  affiche, lui, les notes NON transposées). Sans effet sur les pistes de
+   *  percussion (hauteur des kits GM). 0/absent = aucun décalage. */
+  transpose?: number;
 }
 
 /** Effets d'une piste : reverb / chorus / delay / overdrive (0-100). */
@@ -76,6 +81,7 @@ export function createTrack(channel: number, overrides: Partial<TrackConfig> = {
     mute: false,
     solo: false,
     fx: { ...FX_ZERO },
+    transpose: 0,
     ...overrides,
   };
 }
@@ -248,6 +254,7 @@ export class AudioEngine {
           channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
             drums: t.drums ?? false,
           effects: t.fx ?? FX_ZERO,
+          transpose: t.transpose ?? 0,
         })),
         pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(),
         walking: this.walking, diatonic_ext: this.diatonicExt,
@@ -304,6 +311,7 @@ export class AudioEngine {
         tracks: this.tracks.map(t => ({
           channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
           drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
+          transpose: t.transpose ?? 0,
         })),
       });
       return;
@@ -326,6 +334,7 @@ export class AudioEngine {
           tracks: this.tracks.map(t => ({
             channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
             drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
+            transpose: t.transpose ?? 0,
           })),
         }),
       });
@@ -362,6 +371,7 @@ export class AudioEngine {
         mute: this.effMute(t) || (this.kitBrowserActive && this.browserKitChannels.has(t.channel)),
         drums: t.drums ?? false,
         effects: t.fx ?? FX_ZERO,
+        transpose: t.transpose ?? 0,
       })),
       // Structure (balises + annotations `**`) → transitions du générateur
       // (fill, crash de section, break, shot…) appliquées à la lecture.
@@ -433,6 +443,7 @@ export class AudioEngine {
               channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
             drums: t.drums ?? false,
               effects: t.fx ?? FX_ZERO,
+              transpose: t.transpose ?? 0,
             })),
             custom_notes: customNotes || [],
             ...(grille.structure && grille.structure.length > 0 ? { structure: grille.structure } : {}),
@@ -509,6 +520,7 @@ export class AudioEngine {
         mute: opts?.ignoreMute ? false : t.mute,
         drums: t.drums ?? false,
         effects: t.fx ?? FX_ZERO,
+        transpose: t.transpose ?? 0,
       })),
     });
   }
@@ -537,6 +549,7 @@ export class AudioEngine {
         channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
             drums: t.drums ?? false,
         effects: t.fx ?? FX_ZERO,
+        transpose: t.transpose ?? 0,
       })),
     });
   }

@@ -241,6 +241,31 @@ describe('DawView — mixeur : changement de canal MIDI', () => {
     act(() => { btn.click(); });
   }
 
+  /** Colonne (carte) du mixeur portant le nom de piste `name`. */
+  function mixerColumnNamed(c: HTMLElement, name: string): HTMLElement {
+    const col = mixerColumns(c).find(d =>
+      [...d.querySelectorAll('span')].some(s => s.textContent?.trim() === name) ||
+      [...d.querySelectorAll('input')].some(i => (i as HTMLInputElement).value === name));
+    if (!col) throw new Error(`colonne « ${name} » introuvable`);
+    return col;
+  }
+
+  /** SVG du potentiomètre « Transpo » d'une colonne du mixeur. */
+  function transposeKnob(col: HTMLElement): SVGElement {
+    const span = [...col.querySelectorAll('span')].find(s => s.textContent?.trim() === 'Transpo');
+    const svg = span?.closest('div')?.querySelector('svg');
+    if (!svg) throw new Error('potentiomètre « Transpo » introuvable');
+    return svg as unknown as SVGElement;
+  }
+
+  /** Drag vertical d'un potentiomètre : pointerdown puis pointermove de `dy` px
+   *  vers le HAUT (dy > 0 augmente la valeur). */
+  function dragKnob(svg: Element, dy: number) {
+    svg.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientY: 100 }));
+    svg.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientY: 100 - dy }));
+    svg.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+  }
+
   it('forme RÉDUITE par défaut : nom + bouton « … » + volume, sans instrument', async () => {
     const c = mount();
     await settle();
@@ -361,5 +386,49 @@ describe('DawView — mixeur : changement de canal MIDI', () => {
     const sel = channelSelect(c, 0);
     act(() => { setSelectValue(sel, '0'); });
     expect(onTrackChannelChange).not.toHaveBeenCalled();
+  });
+
+  // ── TRANSPOSITION GLOBALE de piste (12/10/2026) ──────────────────
+
+  it('piste MÉLODIQUE : potentiomètre « Transpo » (−36..+36) ; absent en PERCUSSION', async () => {
+    const c = mount();
+    await settle();
+    act(() => { findTab(c, 'Mixer').click(); });
+    expandColumn(c, 'Lead');
+    expandColumn(c, 'Drums');
+
+    const lead = mixerColumnNamed(c, 'Lead');
+    const drums = mixerColumnNamed(c, 'Drums');
+    expect(lead.textContent).toContain('Transpo');
+    expect(transposeKnob(lead)).toBeTruthy();
+    // Valeur affichée : 0 par défaut
+    expect(lead.textContent).toContain('0');
+    // La percussion n'a PAS de transposition (hauteur d'un kit GM)
+    expect(drums.textContent).not.toContain('Transpo');
+  });
+
+  it('draguer le potentiomètre remonte { transpose } au parent (cranté au demi-ton)', async () => {
+    const onUpdateTrack = vi.fn();
+    const c = mount({ onUpdateTrack });
+    await settle();
+    act(() => { findTab(c, 'Mixer').click(); });
+    expandColumn(c, 'Lead');
+
+    const svg = transposeKnob(mixerColumnNamed(c, 'Lead'));
+    // Plage 72 demi-tons sur 110 px → +18,34 px ≈ +12 demi-tons.
+    act(() => { dragKnob(svg, 18.34); });
+    expect(onUpdateTrack).toHaveBeenCalledWith(0, { transpose: 12 });
+  });
+
+  it('la transposition est bornée (−36..+36)', async () => {
+    const onUpdateTrack = vi.fn();
+    const c = mount({ onUpdateTrack });
+    await settle();
+    act(() => { findTab(c, 'Mixer').click(); });
+    expandColumn(c, 'Lead');
+
+    const svg = transposeKnob(mixerColumnNamed(c, 'Lead'));
+    act(() => { dragKnob(svg, 300); }); // largement au-delà du maximum
+    expect(onUpdateTrack).toHaveBeenCalledWith(0, { transpose: 36 });
   });
 });
