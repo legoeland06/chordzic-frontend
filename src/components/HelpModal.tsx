@@ -950,13 +950,12 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <p>
               Chaque piste <b className="text-white">mélodique</b> possède un potentiomètre cranté{' '}
               <b className="text-white">Transpo</b> qui décale <b>toutes les notes de la piste</b> de{' '}
-              <b className="text-white">−36 à +36 demi-tons</b> (chromatique). Le réglage agit sur le{' '}
-              <b>son</b> (rendu WAV, MIDI, export) — le <b>Piano Roll garde les notes d'origine</b>,
-              donc l'édition reste lisible : c'est un réglage de piste non destructif.
-              Le Piano Roll affiche, lui, les notes NON transposées. <b>Drag vertical</b> pour régler
-              (vers le haut = +), <b>double-clic</b> pour remettre à 0 ; la valeur s'affiche en
-              <b> +N / −N</b>. Les pistes de <b className="text-white">percussion</b> n'ont pas ce contrôle
-              (la hauteur d'un kit GM n'a pas de sens musical). Sauvegardé avec la grille.
+              <b className="text-white">−36 à +36 demi-tons</b> (chromatique). Le <b>Piano Roll SUIT</b>
+              la transposition : les notes <b>se déplacent verticalement</b> (vers le haut si +, vers le
+              bas si −), et le <b>son</b> (rendu WAV, MIDI, exports) est décalé d'autant.
+              <b>Drag vertical</b> pour régler (vers le haut = +), <b>double-clic</b> pour remettre à 0 ;
+              la valeur s'affiche en <b>+N / −N</b>. Les pistes de <b className="text-white">percussion</b>
+              n'ont pas ce contrôle (la hauteur d'un kit GM n'a pas de sens musical). Sauvegardé avec la grille.
             </p>
             <p className="font-bold text-white mt-4">Mode 🎚 PostProd (post-traitement audio)</p>
             <p>

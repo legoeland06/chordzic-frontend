@@ -225,7 +225,7 @@ liens en courbes de Bézier, zoom/pan interpolés).
   transmet au Roland le **program change** de la piste (son de la piste, pédale de sustain relayée)
 - **Table de mixage** : nom, instrument, **MUTE**, **SOLO (S)**, fader-vumètre, effets (reverb/chorus/delay/drive),
   **transposition globale** de la piste (potentiomètre **Transpo**, −36..+36 demi-tons, pistes mélodiques
-  uniquement — non destructif : le Piano Roll garde les notes d'origine),
+  uniquement — le Piano Roll suit la transposition : les notes se déplacent verticalement),
   ajout/suppression/réordonnancement des pistes
 - **MUTE / SOLO** — chaque piste (MIDI **et** audio) a son **M** et son **S**, dans sa lane comme dans
   sa colonne de mixeur. Un solo **coupe TOUTES les autres pistes, MIDI comme audio** (les deux sont
@@ -690,13 +690,14 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 - **13/10/2026 — 🎼 Transposition globale par piste (nouveau)** : chaque piste MIDI
   **mélodique** du Mixer reçoit un potentiomètre cranté **Transpo** (−36 à **+36**
   demi-tons, drag vertical, double-clic = 0, valeur affichée **+N / −N**). Il décale
-  **toutes les notes de la piste** (chromatique) au **son** : rendu WAV, lecture MIDI,
-  exports (WAV/MP3/MIDI) et pré-écoutes — c'est un réglage **non destructif**, le
-  **Piano Roll garde les notes d'origine**. Les pistes de **percussion** n'ont pas le
-  contrôle (hauteur d'un kit GM). Sauvegardé avec la grille (et les presets de session).
-  Côté serveur : `transpose` sur la piste, appliqué aux sorties son (SMF WAV, MIDI
-  temps réel, exports) — jamais à l'affichage `/render-notes` ni à la percussion.
-  5 tests serveur + 5 tests frontend ajoutés.
+  **toutes les notes de la piste** (chromatique) : le **Piano Roll SUIT** la
+  transposition (les notes **se déplacent verticalement**) et le **son** est décalé
+  d'autant (rendu WAV, lecture MIDI, exports WAV/MP3/MIDI, pré-écoutes). Les pistes de
+  **percussion** n'ont pas le contrôle (hauteur d'un kit GM). Sauvegardé avec la grille
+  (et les presets de session). Côté serveur : la transposition est appliquée à la
+  sortie de `generate_notes` (choke point de tous les chemins) — les notes du Piano
+  Roll étant déjà transposées côté client, il n'y a jamais de double décalage.
+  6 tests serveur + 6 tests frontend ajoutés.
 
 - **26/09/2026 — 🎧 Export4Musicians + décompte de tête (nouveau)** : bouton
   **🎧 Export4Musicians** dans la barre d'outils. Il ouvre une modale où l'on

@@ -17,6 +17,7 @@ import { annotationTagPair } from '../lib/annotations';
 import { reorganizeStructure } from '../lib/structureFormat';
 import { hasPlayableContent, hasSaveableContent } from '../lib/playGuard';
 import type { PianoNote } from '../lib/pianoRollTypes';
+import { applyTransposeToNotes } from '../lib/transpose';
 import { AudioEngine, TrackConfig, createTrack } from '../lib/audioEngine';
 import { nappesProgramFromStructure, nappesSoundLabel } from '../lib/nappesTrack';
 import type { Renderer } from '../lib/renderMode';
@@ -181,6 +182,11 @@ export default function ChordApp() {
    *  l'utilisateur — ex. auto-config Reggae). */
   const tracksRef = useRef(tracks);
   tracksRef.current = tracks;
+  /** TRANSPOSITION GLOBALE — niveau de transposition DÉJÀ appliqué aux notes
+   *  Piano Roll, par canal. Mis à jour de façon SYNCHRONE à chaque tour du
+   *  potentiomètre (indépendamment du re-render) : un drag rapide reste juste.
+   *  Resynchronisé sur la liste des pistes au chargement / changement de canal. */
+  const transposeAppliedRef = useRef<Record<number, number>>({});
   /** Instruments du rendu par canal (SFZ/VST3) — vide = FluidSynth (GM).
    * Persisté en localStorage (préférence de session, comme le piano ✨). */
   const [renderInstruments, setRenderInstruments] = useState<
@@ -319,6 +325,21 @@ export default function ChordApp() {
   }, []);
 
   const updateTrack = (channel: number, cfg: Partial<TrackConfig>) => {
+    // TRANSPOSITION GLOBALE : les notes de la piste SUIVENT le potentiomètre
+    // (elles se déplacent verticalement dans le Piano Roll). On décale les
+    // notes STOCKÉES du DELTA de transposition — la valeur de référence vient
+    // du ref (synchrone) pour rester juste pendant un drag rapide.
+    // Le serveur, lui, ne transposera QUE les canaux régénérés : les notes du
+    // Piano Roll (une fois décalées ici) lui sont envoyées déjà transposées.
+    if (cfg.transpose !== undefined) {
+      const prev = transposeAppliedRef.current[channel]
+        ?? (tracksRef.current.find(t => t.channel === channel)?.transpose ?? 0);
+      const delta = cfg.transpose - prev;
+      if (delta !== 0) {
+        transposeAppliedRef.current[channel] = cfg.transpose;
+        setPianoNotes(pn => applyTransposeToNotes(pn, channel, delta));
+      }
+    }
     setLocalTracks(prev => {
       if (prev.some(t => t.channel === channel)) {
         return prev.map(t => t.channel === channel ? { ...t, ...cfg } : t);
@@ -346,6 +367,7 @@ export default function ChordApp() {
     setLocalTracks(res.tracks);
     setPianoNotes(res.pianoNotes);
     setRenderInstruments(res.renderInstruments);
+    transposeAppliedRef.current = Object.fromEntries(res.tracks.map(t => [t.channel, t.transpose ?? 0]));
     // Le marqueur « piste éditée à la main » suit la piste
     if (editedChannelsRef.current.has(from)) {
       editedChannelsRef.current.delete(from);
@@ -367,6 +389,10 @@ export default function ChordApp() {
       if (!nextChannels.has(t.channel)) engineRef.current?.removeTrack(t.channel);
     }
     setLocalTracks(nextTracks);
+    // Les notes chargées sont DÉJÀ à la transposition enregistrée → le niveau
+    // de référence suit les pistes chargées (sinon un tour du potentiomètre
+    // calculerait un delta faux).
+    transposeAppliedRef.current = Object.fromEntries(nextTracks.map(t => [t.channel, t.transpose ?? 0]));
     for (const t of nextTracks) engineRef.current?.setTrack(t.channel, t);
   };
 
