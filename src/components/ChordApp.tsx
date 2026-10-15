@@ -92,7 +92,7 @@ import {
   REGGAE_TRACK_PATCHES,
   shouldAddReggaePercus,
 } from '../lib/reggaeAutoConfig';
-import { beatsPerBarFromSig, mergeSeedNotes, ownedBars, sameNotes, touchedBars } from '../lib/seedBars';
+import { beatsPerBarFromSig, lockedBarsOf, mergeSeedNotes, ownedBars, releaseBars, sameNotes, touchedBars } from '../lib/seedBars';
 import { tracksToApi } from '../lib/backendRequests';
 import { anySolo } from '../lib/solo';
 import {
@@ -372,6 +372,17 @@ export default function ChordApp() {
     if (editedChannelsRef.current.has(from)) {
       editedChannelsRef.current.delete(from);
       editedChannelsRef.current.add(to);
+    }
+    // …et les MESURES verrouillées aussi : sans ça, un déplacement de piste
+    // faisait perdre le verrou des mesures simplement VIDÉES (le badge ne les
+    // annonçait plus et le générateur les regarnissait — revue A2, 15/10/2026).
+    const movedBars = editedBarsRef.current.get(from);
+    if (movedBars) {
+      editedBarsRef.current.delete(from);
+      editedBarsRef.current.set(
+        to,
+        new Set([...(editedBarsRef.current.get(to) ?? []), ...movedBars]),
+      );
     }
     setStatus(`🎛️ Piste déplacée sur le canal MIDI ${to + 1}${to === 9 ? ' (percussion GM)' : ''}`);
     setStatusColor('text-cyan-300');
@@ -697,6 +708,26 @@ export default function ChordApp() {
    * (écrite ou VIDÉE volontairement) n'est plus remplie par le générateur,
    * qui remplit tout le reste (règle Eric 10/09/2026). */
   const editedBarsRef = useRef<Map<number, Set<number>>>(new Map());
+
+  /** Mesures VERROUILLÉES par une édition, par canal — état DÉRIVÉ pour
+   *  l'affichage (« n mesures verrouillées par ton édition » + bouton
+   *  « ♻ Régénérer ces mesures »). Les refs ci-dessus ne déclenchent aucun
+   *  rendu : ce state les reflète à chaque changement de notes/signature. */
+  const [lockedBars, setLockedBars] = useState<Record<number, number[]>>({});
+
+  useEffect(() => {
+    const bpb = beatsPerBarFromSig(sig);
+    const next: Record<number, number[]> = {};
+    for (const t of tracks) {
+      const bars = lockedBarsOf(
+        pianoNotes[t.channel] ?? [],
+        editedBarsRef.current.get(t.channel) ?? new Set<number>(),
+        bpb,
+      );
+      if (bars.length > 0) next[t.channel] = bars;
+    }
+    setLockedBars(next);
+  }, [pianoNotes, sig, tracks]);
 
   const handlePianoRollChange = useCallback((channel: number, notes: PianoNote[]) => {
     const bpb = beatsPerBarFromSig(sig);
@@ -1372,6 +1403,41 @@ export default function ChordApp() {
     if (chords.length === 0) return;
     void ensurePrefillFresh(prefillKeyFor(chords), prefillRefs, () => prefillChords(chords));
   }, [chords, prefillChords, prefillKeyFor, prefillRefs]);
+
+  /** « ♻ Régénérer ces mesures » : libère les mesures verrouillées d'une piste
+   *  (marques d'édition + notes utilisateur qui s'y trouvent) puis relance le
+   *  pré-remplissage — le générateur remplit à nouveau ces mesures.
+   *  ⚠️ Défini APRÈS `prefillChords` (TS : pas d'usage avant déclaration). */
+  const handleRegenerateBars = useCallback((channel: number) => {
+    const bpb = beatsPerBarFromSig(sig);
+    const marked = editedBarsRef.current.get(channel) ?? new Set<number>();
+    const bars = lockedBarsOf(pianoNotes[channel] ?? [], marked, bpb);
+    if (bars.length === 0) return;
+    const label = tracks.find(t => t.channel === channel)?.label ?? `Piste ${channel}`;
+    const ok = window.confirm(
+      `Régénérer ${bars.length} mesure(s) verrouillée(s) de « ${label} » ?\n\n`
+      + `Mesures : ${bars.map(b => b + 1).join(', ')}\n\n`
+      + 'Les notes que tu y avais écrites seront remplacées par la génération.',
+    );
+    if (!ok) return;
+    // Libération : plus de marque d'édition, plus de note utilisateur sur ces
+    // mesures, et la piste redevient régénérable en entier.
+    const nextMarked = new Set(marked);
+    for (const b of bars) nextMarked.delete(b);
+    if (nextMarked.size === 0) editedBarsRef.current.delete(channel);
+    else editedBarsRef.current.set(channel, nextMarked);
+    editedChannelsRef.current.delete(channel);
+    setPianoNotes(prev => ({
+      ...prev,
+      [channel]: releaseBars(prev[channel] ?? [], bars, bpb),
+    }));
+    // Force un nouveau pré-remplissage : on invalide la clé PUIS on repasse par
+    // le CONTRAT de fraîcheur (keyRef + pendingKeyRef + promiseRef) — sinon un
+    // play() démarré pendant la requête en lancerait une SECONDE en parallèle
+    // (revue indépendante A1, 15/10/2026).
+    prefillKeyRef.current = '';
+    void ensurePrefillFresh(prefillKeyFor(chords), prefillRefs, () => prefillChords(chords));
+  }, [sig, pianoNotes, tracks, chords, prefillChords]);
 
   /** ▶ Jouer du modal détail : GÉNÈRE la capsule entière UNE SEULE FOIS
    *  (pas de boucle) — même algorithme que GraphChord (playChordLoop) : la
@@ -2646,6 +2712,8 @@ export default function ChordApp() {
             onTrackChannelChange={changeChannel}
             onReorderTracks={reorderTracks}
             onNotesChange={handlePianoRollChange}
+            lockedBars={lockedBars}
+            onRegenerateBars={handleRegenerateBars}
             onPlayMidiAll={playMidiAll}
             onHelp={() => setShowHelp(true)}
             engine={engineRef.current}

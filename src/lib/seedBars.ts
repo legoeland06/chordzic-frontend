@@ -106,6 +106,35 @@ export function mergeSeedNotes(
   );
 }
 
+/**
+ * Mesures VERROUILLÉES d'une piste : celles que le générateur ne remplit
+ * plus parce qu'elles appartiennent à l'utilisateur (note non-`seed-` ou
+ * mesure touchée par une édition, y compris pour la vider). Liste triée —
+ * sert à l'afficher (« n mesures verrouillées par ton édition »).
+ */
+export function lockedBarsOf(
+  existing: PianoNote[],
+  marked: Set<number>,
+  beatsPerBar: number,
+): number[] {
+  return [...ownedBars(existing, marked, beatsPerBar)].sort((a, b) => a - b);
+}
+
+/**
+ * Retire d'un ensemble de notes toutes celles situées dans les mesures
+ * `bars` — utilisé par « ♻ Régénérer ces mesures » : on libère les mesures
+ * verrouillées (notes utilisateur comprises) pour que le générateur les
+ * remplisse à nouveau au pré-remplissage suivant.
+ */
+export function releaseBars(
+  notes: PianoNote[],
+  bars: number[],
+  beatsPerBar: number,
+): PianoNote[] {
+  const set = new Set(bars);
+  return notes.filter(n => !set.has(barIndex(n.startTime, beatsPerBar)));
+}
+
 /** Deux tableaux de notes ont-ils le même contenu (ids ignorés) ? */
 export function sameNotes(a: PianoNote[], b: PianoNote[]): boolean {
   if (a.length !== b.length) return false;

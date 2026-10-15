@@ -196,6 +196,13 @@ interface DawViewProps {
   onReorderTracks: (from: number, to: number) => void;
   /** Met à jour les notes d'une piste (édition directe dans le PianoRoll intégré). */
   onNotesChange: (channel: number, notes: PianoNote[]) => void;
+  /** Mesures VERROUILLÉES par une édition utilisateur, par canal (règle du
+   *  10/09 : le générateur ne remplit plus ces mesures). Sert à l'afficher
+   *  dans l'en-tête de la lane quand son Piano Roll est ouvert. */
+  lockedBars?: Record<number, number[]>;
+  /** « ♻ Régénérer ces mesures » : libère les mesures verrouillées d'une piste
+   *  et relance le pré-remplissage (les notes utilisateur y sont remplacées). */
+  onRegenerateBars?: (channel: number) => void;
   /** Lecture MIDI globale (mode Navig) : toutes les pistes sur le port MIDI choisi. */
   onPlayMidiAll: (startAtBeats?: number, excludeChannel?: number, recAfterBeats?: number) => Promise<boolean>;
   onHelp: () => void;
@@ -296,6 +303,7 @@ export default function DawView({
   onSave, onLoad, onExport, onImport,
   sampleLoop, onSampleLoopChange,
   onAddTrack, onRemoveTrack, onDuplicateTrack, onUpdateTrack, onReorderTracks, onNotesChange, onPlayMidiAll, onHelp,
+  lockedBars, onRegenerateBars,
   onSelectMpe, mpeActive, onExportSection,
   onPostProd, bouncing,
   renderInstruments, onRenderInstrumentsChange,
@@ -2177,7 +2185,7 @@ export default function DawView({
                   </button>
                   {/* Nom + mini-vumètre (clic sur le nom = Piano Roll intégré) */}
                   <div
-                    className="flex-1 min-w-0 cursor-pointer hover:opacity-80"
+                    className="flex-1 min-w-0 overflow-hidden cursor-pointer hover:opacity-80"
                     onClick={() => toggleExpanded(t.channel)}
                     title={`${isExpanded ? 'Réduire' : 'Agrandir'} : Piano Roll intégré de ${t.label}`}
                   >
@@ -2193,6 +2201,33 @@ export default function DawView({
                       <span className="text-[9px] text-gray-600">
                         {(pianoNotes[t.channel] ?? []).length} note{(pianoNotes[t.channel] ?? []).length > 1 ? 's' : ''} · {effectiveMute(t, soloOn) ? (t.mute ? 'MUTE' : 'coupé par un solo') : 'On'}
                       </span>
+                    )}
+                    {/* Mesures VERROUILLÉES par une édition (règle du 10/09) :
+                        le générateur ne remplit plus ces mesures, la piste peut
+                        paraître presque vide sans explication — on le dit, et on
+                        offre de les rendre au générateur. */}
+                    {isExpanded && (lockedBars?.[t.channel]?.length ?? 0) > 0 && (
+                      /* `flex-wrap` + `overflow-hidden` + `min-w-0` : quand la
+                         colonne des noms est à sa largeur MINIMALE (120 px), le
+                         bouton passe à la ligne au lieu de déborder sur les
+                         boutons S / ⧉ de la lane (revue C4, 15/10/2026). */
+                      <div className="flex flex-wrap items-center gap-1 mt-0.5 min-w-0 max-w-full overflow-hidden">
+                        <span
+                          className="min-w-0 text-[9px] text-amber-500/90 truncate"
+                          title={`Mesures ${lockedBars![t.channel]!.map(b => b + 1).join(', ')} — éditée(s) par toi : le générateur ne les remplit pas (règle du 10/09).`}
+                        >
+                          🔒 {lockedBars![t.channel]!.length} mesure{lockedBars![t.channel]!.length > 1 ? 's' : ''} verrouillée{lockedBars![t.channel]!.length > 1 ? 's' : ''}
+                        </span>
+                        {onRegenerateBars && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); onRegenerateBars(t.channel); }}
+                            className="shrink-0 max-w-full text-[9px] px-1 py-0.5 rounded bg-gray-800 text-amber-300 hover:bg-gray-700"
+                            title="Régénérer ces mesures : tes notes y seront remplacées par le générateur"
+                          >
+                            ♻ Régénérer
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                   {/* SOLO — toujours visible (coupe TOUTES les autres pistes,

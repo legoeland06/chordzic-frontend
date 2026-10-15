@@ -255,6 +255,13 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <p className="text-xs text-gray-500">
               Chaque piste peut être éditée note par note dans le <b>Piano Roll</b> (bouton 🎹 sur la piste).
             </p>
+            <p className="text-xs text-gray-500">
+              Une mesure où tu écris ou modifies des notes devient <b className="text-amber-300">propriété utilisateur</b> : le
+              générateur ne la remplit plus (elle reste comme tu l'as laissée — même vidée). L'en-tête de la piste,
+              quand son Piano Roll intégré est ouvert, affiche alors <b className="text-amber-300">🔒 N mesure(s)
+              verrouillée(s)</b> (survol = liste des mesures) et propose <b className="text-amber-300">♻ Régénérer</b> pour
+              les rendre au générateur — tes notes y seront remplacées.
+            </p>
           </Section>
 
           {/* ── Saisie des accords ── */}

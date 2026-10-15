@@ -687,6 +687,18 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **15/10/2026 — 🔒 Mesures verrouillées visibles + « ♻ Régénérer » (nouveau)** : quand tu
+  écris ou modifies des notes dans une mesure du Piano Roll, cette mesure devient
+  **propriété utilisateur** — le générateur des pistes seed ne la remplit plus (règle du
+  10/09/2026). C'était **invisible** : une piste pouvait paraître presque vide sans
+  explication. L'en-tête de la piste, dès que son **Piano Roll intégré est ouvert**,
+  affiche maintenant **« 🔒 N mesure(s) verrouillée(s) »** (le survol donne la liste des
+  mesures) et un bouton **« ♻ Régénérer »** qui rend ces mesures au générateur
+  (confirmation demandée ; les notes que tu y avais écrites sont remplacées). Au passage :
+  **au déplacement d'une piste, les mesures verrouillées suivent la piste** — avant, un
+  déplacement les perdait et le générateur réécrasait tes mesures vidées (revue du 15/10).
+  20 tests ajoutés (13 purs + 7 d'interface).
+
 - **13/10/2026 — 🎼 Transposition globale par piste (nouveau)** : chaque piste MIDI
   **mélodique** du Mixer reçoit un potentiomètre cranté **Transpo** (−36 à **+36**
   demi-tons, drag vertical, double-clic = 0, valeur affichée **+N / −N**). Il décale
