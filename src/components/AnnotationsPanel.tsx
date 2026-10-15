@@ -46,7 +46,7 @@ export default function AnnotationsPanel({ open, onToggle, onInsert }: {
   const groups = groupByCategory(list ?? []);
 
   return (
-    <div className="mb-2 rounded-lg border border-amber-900/50 bg-amber-950/15 overflow-hidden">
+    <div className="h-full flex flex-col min-h-0 rounded-lg border border-amber-900/50 bg-amber-950/15 overflow-hidden">
       <button
         onClick={onToggle}
         className="w-full flex items-center gap-2 px-2 py-1 text-left text-[11px] font-bold text-amber-200/90 hover:bg-amber-900/20"
@@ -62,7 +62,7 @@ export default function AnnotationsPanel({ open, onToggle, onInsert }: {
       </button>
 
       {open && (
-        <div className="px-2 pb-2 pt-1 border-t border-amber-900/30 max-h-[220px] overflow-y-auto">
+        <div className="flex-1 min-h-0 px-2 pb-2 pt-1 border-t border-amber-900/30 overflow-y-auto">
           {busy && list === null && (
             <div className="text-[10px] text-amber-200/60 py-1">⏳ Chargement du catalogue…</div>
           )}

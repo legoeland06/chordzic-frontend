@@ -340,6 +340,11 @@ export default function DawView({
     showDrumKit, setShowDrumKit,
   } = useDawPanels();
   const [reorgMsg, setReorgMsg] = useState('');
+  /** 📁 Panneau « Fichiers & vues » (Save/Load/Presets/Export/PDF/MIDI/
+   *  Export4Musicians/Import/PostProd/Ports/Kit/Aide) — regroupé dans SON
+   *  panneau et remonté au-dessus des autres rangées du panneau de contrôle
+   *  (Eric, 15/10/2026). */
+  const [filesPanelOpen, setFilesPanelOpen] = useState(true);
   /** Ouverture du panneau « 🎓 Apprentissage » (panneau autonome local). */
   const [learningOpen, setLearningOpen] = useState(false);
   /** Accord en cours pendant la lecture — calculé depuis
@@ -1373,43 +1378,68 @@ export default function DawView({
           open={chordInputOpen}
           onToggle={() => setChordInputOpen(v => !v)}
         >
-          <div className="flex items-center justify-end gap-2 mb-1">
-            {reorgMsg && <span className="text-[10px] text-blue-300">{reorgMsg}</span>}
-            <button
-              onClick={() => {
-                const out = reorganizeStructure(input);
-                if (out === input) setReorgMsg('Déjà bien formée');
-                else { onInputChange(out); setReorgMsg('✓ Réorganisée'); }
-                window.setTimeout(() => setReorgMsg(''), 2500);
-              }}
-              className="px-2 py-0.5 rounded text-[11px] border border-gray-700 bg-gray-800/60 text-gray-300 hover:border-gray-500 hover:text-white transition-colors"
-              title="Reformater pour la lisibilité : indentation des imbrications, fermeture explicite des annotations encadrantes et au plus 8 accords par ligne"
-            >
-              🪄 Réorganiser la structure
-            </button>
+          {/* UN SEUL PANNEAU, DEUX COLONNES (Eric 15/10/2026) : annotations à
+              GAUCHE, édition à DROITE, hauteurs ÉGALES (la liste des annotations
+              défile dans sa colonne) ; la TONALITÉ du morceau est le PIED du
+              panneau, sur TOUTE sa largeur. Sous ~lg les colonnes s'empilent. */}
+          <div className="rounded-lg border border-[#242c3a] bg-[#0f141c]/40 overflow-hidden">
+            <div className="flex flex-col lg:flex-row items-stretch lg:h-[340px]">
+              {/* Colonne GAUCHE — annotations du générateur (catalogue serveur,
+                  insertion au curseur sous forme de paire de balises). */}
+              <div className="lg:w-[36%] lg:min-w-[220px] shrink-0 min-w-0 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-[#242c3a]">
+                <AnnotationsPanel
+                  open={annotationsOpen}
+                  onToggle={() => setAnnotationsOpen(v => !v)}
+                  onInsert={(label) => onInsertAnnotation?.(label)}
+                />
+              </div>
+              {/* Colonne DROITE — la fenêtre d'édition des accords. */}
+              <div className="flex-1 min-w-0 flex flex-col min-h-0 overflow-y-auto">
+                <div className="flex items-center justify-end gap-2 px-2 pt-1.5">
+                  {reorgMsg && <span className="text-[10px] text-blue-300">{reorgMsg}</span>}
+                  <button
+                    onClick={() => {
+                      const out = reorganizeStructure(input);
+                      if (out === input) setReorgMsg('Déjà bien formée');
+                      else { onInputChange(out); setReorgMsg('✓ Réorganisée'); }
+                      window.setTimeout(() => setReorgMsg(''), 2500);
+                    }}
+                    className="px-2 py-0.5 rounded text-[11px] border border-gray-700 bg-gray-800/60 text-gray-300 hover:border-gray-500 hover:text-white transition-colors"
+                    title="Reformater pour la lisibilité : indentation des imbrications, fermeture explicite des annotations encadrantes et au plus 8 accords par ligne"
+                  >
+                    🪄 Réorganiser la structure
+                  </button>
+                </div>
+                <div className="px-2 pb-1">
+                  <ChordInput
+                    input={input}
+                    onChange={onInputChange}
+                    cursorRef={inputCursorRef}
+                    caretRequestRef={inputCaretRef}
+                    onFocus={() => setAnnotationsOpen(true)}
+                  />
+                </div>
+              </div>
+            </div>
+            {/* PIED du panneau — tonalité du morceau + suites probables
+                (Eric 15/09), sur TOUTE la largeur. */}
+            <div className="border-t border-[#242c3a] px-2 py-1">
+              <HarmonyAssistant chords={chords} onInsert={(label) => onGridInsert?.({ label })} />
+            </div>
           </div>
-          {/* 🏷️ ANNOTATIONS du générateur — rappel cliquable (insertion au
-              curseur sous forme de paire de balises). Le catalogue vient du
-              SERVEUR (source unique de vérité côté moteur). */}
-          <AnnotationsPanel
-            open={annotationsOpen}
-            onToggle={() => setAnnotationsOpen(v => !v)}
-            onInsert={(label) => onInsertAnnotation?.(label)}
-          />
-          <ChordInput
-            input={input}
-            onChange={onInputChange}
-            cursorRef={inputCursorRef}
-            caretRequestRef={inputCaretRef}
-            onFocus={() => setAnnotationsOpen(true)}
-          />
-          {/* 🎼 Assistant d'harmonie : tonalité + suites probables (Eric 15/09). */}
-          <HarmonyAssistant chords={chords} onInsert={(label) => onGridInsert?.({ label })} />
         </CollapsiblePanel>
         {/* Accord en cours pendant la lecture : rendu UNE SEULE FOIS dans
             ChordApp (highlight du moteur) — plus ici (doublon). */}
-        {/* Rangée 3 — fichiers & vues */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        {/* ── 📁 Fichiers & vues — regroupée dans SON PANNEAU et remontée
+            AU-DESSUS des autres rangées du panneau de contrôle (ordre visuel
+            par `order-first` : le code ne bouge pas). ── */}
+        <div className="order-first">
+        <CollapsiblePanel
+          title="📁 Fichiers & vues"
+          open={filesPanelOpen}
+          onToggle={() => setFilesPanelOpen(v => !v)}
+        >
+        <div className="flex flex-wrap items-center gap-1.5 pl-1">
         {/* Fichiers */}
         <button onClick={onSave} title="Sauvegarder la grille (Save)" className={tBtn}><Save className="w-3.5 h-3.5" /></button>
         <button onClick={onLoad} title="Charger une grille (Load)" className={tBtn}><FolderOpen className="w-3.5 h-3.5" /></button>
@@ -1476,6 +1506,8 @@ export default function DawView({
           </button>
           <button onClick={onHelp} title="Aide" className={tBtn}><HelpCircle className="w-3.5 h-3.5" /></button>
         </div>
+        </div>
+        </CollapsiblePanel>
         </div>
       </div>
 
