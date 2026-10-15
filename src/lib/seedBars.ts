@@ -73,8 +73,27 @@ export function touchedBars(
 }
 
 /**
+ * Mesures que couvre une note (début → fin), bornes INCLUSES : une note
+ * utilisateur qui déborde d'une mesure sur la suivante verrouille LES DEUX
+ * (sinon le générateur remplissait la seconde → chevauchement — revue C3).
+ */
+export function barsSpanned(
+  startTime: number,
+  duration: number,
+  beatsPerBar: number,
+): number[] {
+  const first = barIndex(startTime, beatsPerBar);
+  const end = Math.max(startTime, startTime + duration - 1e-6);
+  const last = barIndex(end, beatsPerBar);
+  const out: number[] = [];
+  for (let b = first; b <= last; b++) out.push(b);
+  return out;
+}
+
+/**
  * Mesures « propriété utilisateur » : celles déjà marquées (mesures vidées /
- * éditées) + celles qui contiennent une note utilisateur (id ≠ seed-).
+ * éditées) + toutes celles COUVERTES par une note utilisateur (id ≠ seed-),
+ * débordement compris.
  */
 export function ownedBars(
   existing: PianoNote[],
@@ -83,7 +102,8 @@ export function ownedBars(
 ): Set<number> {
   const out = new Set<number>(marked);
   for (const n of existing) {
-    if (!isSeedNote(n.id)) out.add(barIndex(n.startTime, beatsPerBar));
+    if (isSeedNote(n.id)) continue;
+    for (const b of barsSpanned(n.startTime, n.duration, beatsPerBar)) out.add(b);
   }
   return out;
 }

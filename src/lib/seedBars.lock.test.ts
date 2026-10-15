@@ -9,7 +9,7 @@
  * Conventions reprises de ./seedBars.test.ts (mêmes helpers, mêmes données).
  */
 import { describe, expect, it } from 'vitest';
-import { lockedBarsOf, releaseBars } from './seedBars';
+import { barsSpanned, lockedBarsOf, releaseBars } from './seedBars';
 import type { PianoNote } from './pianoRollTypes';
 
 const seed = (bar: number, pitch = 60, id = 'seed-0-x'): PianoNote =>
@@ -91,5 +91,26 @@ describe('releaseBars — libère les mesures listées (♻ Régénérer)', () =
     expect(releaseBars(notes, [2], 3)).toEqual([]);            // floor(7/3) = 2 → retirée
     expect(releaseBars(notes, [1], 4)).toEqual([]);            // floor(7/4) = 1 → retirée
     expect(releaseBars(notes, [0], 4)).toEqual(notes);         // floor(7/4) ≠ 0 → conservée
+  });
+});
+
+describe('notes À CHEVAL sur deux mesures (revue C3) — aucune mesure ne doit être regarnie sous une note utilisateur', () => {
+  it('barsSpanned renvoie TOUTES les mesures couvertes par la note', () => {
+    expect(barsSpanned(3, 1, 4)).toEqual([0]);        // 3 → 4 : mesure 0 seulement
+    expect(barsSpanned(3, 3, 4)).toEqual([0, 1]);     // 3 → 6 : déborde en mesure 1
+    expect(barsSpanned(0, 8, 4)).toEqual([0, 1]);     // note de 2 mesures
+    expect(barsSpanned(2, 0.5, 4)).toEqual([0]);      // note très courte
+    expect(barsSpanned(0, 1, 4)).toEqual([0]);        // pile dans une mesure
+  });
+
+  it('une note utilisateur qui DÉBORDE verrouille les DEUX mesures', () => {
+    // commence à 3 (mesure 0), dure 2 temps → finit à 5 (mesure 1)
+    const n: PianoNote = { id: 'u-x', startTime: 3, pitch: 60, duration: 2, velocity: 100 };
+    expect(lockedBarsOf([n], new Set(), 4)).toEqual([0, 1]);
+  });
+
+  it('une note du GÉNÉRATEUR, même longue, ne verrouille rien', () => {
+    const n: PianoNote = { id: 'seed-0-1', startTime: 3, pitch: 60, duration: 6, velocity: 100 };
+    expect(lockedBarsOf([n], new Set(), 4)).toEqual([]);
   });
 });

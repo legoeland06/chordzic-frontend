@@ -437,6 +437,37 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
       .toEqual(['controle', 'superieur', 'timeline', 'transport']);
   });
 
+  it('un DÉPÔT DE TEXTE n’est PAS annulé par les zones (glisser du texte dans le champ)', async () => {
+    // Bug du 16/10/2026 : le conteneur de zone appelait preventDefault() sur
+    // TOUT drop → le navigateur n'insérait JAMAIS le texte déplacé dans le
+    // champ des accords (« je relâche et rien ne se passe »). Un drop de texte
+    // doit donc rester NON annulé ; un drop non-texte (fichier) reste annulé
+    // (sinon Chrome ouvrirait le fichier déposé).
+    const c = mount();
+    await settle();
+    const zone = c.querySelector('[data-panel-id="controle"]') as HTMLElement;
+    expect(zone).toBeTruthy();
+
+    const drop = (types: string[]) => {
+      const dt = { effectAllowed: 'move', dropEffect: 'move', types, setData() {}, getData: () => '' };
+      const e = new Event('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'dataTransfer', { value: dt });
+      act(() => { zone.dispatchEvent(e); });
+      return e;
+    };
+
+    // L'ordre des ZONES ne doit pas bouger sous l'effet d'un drop de texte
+    // (comparaison AVANT/APRÈS : l'ordre courant dépend des préférences
+    // mémorisées par les autres tests).
+    const order = () => [...c.querySelectorAll('[data-panel-id]')]
+      .map(p => p.getAttribute('data-panel-id')!)
+      .filter(id => ['transport', 'controle', 'superieur', 'timeline'].includes(id));
+    const avant = order();
+    expect(drop(['text/plain']).defaultPrevented).toBe(false);   // texte → le navigateur fait
+    expect(drop(['Files']).defaultPrevented).toBe(true);        // fichier → on intercepte
+    expect(order()).toEqual(avant);
+  });
+
   it('phase 3 : le rail ⠿ se pilote au CLAVIER (↑ / ↓)', async () => {
     localStorage.removeItem('chordzic_layout_v1');
     const c = mount();

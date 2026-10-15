@@ -55,6 +55,17 @@ export function useZoneOrder() {
     }
   }, []);
   const onZoneDrop = useCallback((zid: string, e: React.DragEvent) => {
+    const isZoneDrag = !!zoneDragIdRef.current;
+    // ⚠️ Un DÉPÔT DE TEXTE (sélection déplacée dans un champ, ex. l'éditeur
+    // d'accords) arrive ICI en remontant depuis le <textarea> : le
+    // `preventDefault()` annulait alors l'insertion NATIVE du navigateur —
+    // « je relâche et rien ne se passe » (bug du 16/10/2026). On laisse donc
+    // passer les drags de TEXTE ; on n'intercepte que les nôtres (zones) et
+    // on neutralise sinon ce qui n'est pas du texte (fichier déposé → sans
+    // preventDefault, Chrome ouvrirait le fichier).
+    const types = Array.from(e.dataTransfer?.types ?? []);
+    if (!isZoneDrag && !types.includes('text/plain')) e.preventDefault();
+    if (!isZoneDrag) return;
     e.preventDefault();
     moveZone(zoneDragIdRef.current, zid);
     zoneDragIdRef.current = null;

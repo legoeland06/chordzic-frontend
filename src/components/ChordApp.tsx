@@ -715,20 +715,6 @@ export default function ChordApp() {
    *  rendu : ce state les reflète à chaque changement de notes/signature. */
   const [lockedBars, setLockedBars] = useState<Record<number, number[]>>({});
 
-  useEffect(() => {
-    const bpb = beatsPerBarFromSig(sig);
-    const next: Record<number, number[]> = {};
-    for (const t of tracks) {
-      const bars = lockedBarsOf(
-        pianoNotes[t.channel] ?? [],
-        editedBarsRef.current.get(t.channel) ?? new Set<number>(),
-        bpb,
-      );
-      if (bars.length > 0) next[t.channel] = bars;
-    }
-    setLockedBars(next);
-  }, [pianoNotes, sig, tracks]);
-
   const handlePianoRollChange = useCallback((channel: number, notes: PianoNote[]) => {
     const bpb = beatsPerBarFromSig(sig);
     setPianoNotes(prev => {
@@ -1288,6 +1274,27 @@ export default function ChordApp() {
     return markerTotalBeats(sum, lastNoteEnd);
   }, [input, pianoNotes]);
 
+  /** 🔒 MESURES VERROUILLÉES (état DÉRIVÉ, pour l'affichage du badge) : les
+   *  marques d'édition persistent quand la grille RÉTRÉCIT, on ne montre donc
+   *  jamais de mesures au-delà de la fin du morceau (revue C2). Défini APRÈS
+   *  `totalBeatsForMarkers` (TS : pas d'usage avant déclaration). */
+  useEffect(() => {
+    const bpb = beatsPerBarFromSig(sig);
+    const totalBars = totalBeatsForMarkers > 0
+      ? Math.ceil(totalBeatsForMarkers / bpb)
+      : Number.POSITIVE_INFINITY;
+    const next: Record<number, number[]> = {};
+    for (const t of tracks) {
+      const bars = lockedBarsOf(
+        pianoNotes[t.channel] ?? [],
+        editedBarsRef.current.get(t.channel) ?? new Set<number>(),
+        bpb,
+      ).filter(b => b < totalBars);
+      if (bars.length > 0) next[t.channel] = bars;
+    }
+    setLockedBars(next);
+  }, [pianoNotes, sig, tracks, totalBeatsForMarkers]);
+
   /** 🚩 REPÈRES DE STRUCTURE : dès que la STRUCTURE du morceau change, les
    *  intervalles des balises (`<Intro>`, `<Couplet>`…) sont (re)créés —
    *  l'utilisateur en dispose AVANT même d'en créer lui-même. Ses propres
@@ -1411,7 +1418,7 @@ export default function ChordApp() {
   const handleRegenerateBars = useCallback((channel: number) => {
     const bpb = beatsPerBarFromSig(sig);
     const marked = editedBarsRef.current.get(channel) ?? new Set<number>();
-    const bars = lockedBarsOf(pianoNotes[channel] ?? [], marked, bpb);
+    const bars = lockedBars[channel] ?? [];
     if (bars.length === 0) return;
     const label = tracks.find(t => t.channel === channel)?.label ?? `Piste ${channel}`;
     const ok = window.confirm(
@@ -1437,7 +1444,7 @@ export default function ChordApp() {
     // (revue indépendante A1, 15/10/2026).
     prefillKeyRef.current = '';
     void ensurePrefillFresh(prefillKeyFor(chords), prefillRefs, () => prefillChords(chords));
-  }, [sig, pianoNotes, tracks, chords, prefillChords]);
+  }, [sig, pianoNotes, tracks, chords, prefillChords, lockedBars]);
 
   /** ▶ Jouer du modal détail : GÉNÈRE la capsule entière UNE SEULE FOIS
    *  (pas de boucle) — même algorithme que GraphChord (playChordLoop) : la

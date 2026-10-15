@@ -76,12 +76,14 @@ export const LAYOUT_DEFAULTS: {
   reggaeVarsOpen: boolean;
   chordGridOpen: boolean;
   chordInputOpen: boolean;
+  filesPanelOpen: boolean;
 } = {
   panelOpen: true,
   panelTab: 'piano',
   reggaeVarsOpen: false,
   chordGridOpen: true,
   chordInputOpen: false,
+  filesPanelOpen: true,
 };
 
 /**

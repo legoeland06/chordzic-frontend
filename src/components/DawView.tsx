@@ -336,15 +336,11 @@ export default function DawView({
   const {
     mixerWideOf, toggleMixerWide, reggaeVarsOpen, setReggaeVarsOpen, chordGridOpen,
     setChordGridOpen, chordInputOpen, setChordInputOpen, annotationsOpen, setAnnotationsOpen,
+    filesPanelOpen, setFilesPanelOpen,
     panelOpen, setPanelOpen, panelTab, setPanelTab, showInstruments, setShowInstruments,
     showDrumKit, setShowDrumKit,
   } = useDawPanels();
   const [reorgMsg, setReorgMsg] = useState('');
-  /** 📁 Panneau « Fichiers & vues » (Save/Load/Presets/Export/PDF/MIDI/
-   *  Export4Musicians/Import/PostProd/Ports/Kit/Aide) — regroupé dans SON
-   *  panneau et remonté au-dessus des autres rangées du panneau de contrôle
-   *  (Eric, 15/10/2026). */
-  const [filesPanelOpen, setFilesPanelOpen] = useState(true);
   /** Ouverture du panneau « 🎓 Apprentissage » (panneau autonome local). */
   const [learningOpen, setLearningOpen] = useState(false);
   /** Accord en cours pendant la lecture — calculé depuis
@@ -1543,6 +1539,7 @@ export default function DawView({
               setReggaeVarsOpen(LAYOUT_DEFAULTS.reggaeVarsOpen);
               setChordGridOpen(LAYOUT_DEFAULTS.chordGridOpen);
               setChordInputOpen(LAYOUT_DEFAULTS.chordInputOpen);
+              setFilesPanelOpen(LAYOUT_DEFAULTS.filesPanelOpen);
             }}
             className="p-1 rounded hover:bg-gray-800 text-gray-500 hover:text-gray-200 transition-colors"
             title="Réinitialiser la disposition : panneaux ouverts/repliés + largeur de la colonne des pistes (168 px)"
@@ -2187,6 +2184,10 @@ export default function DawView({
               const isExpanded = expandedCh === t.channel;
               const h = isExpanded ? LANE_PIANOROLL_H : LANE_COMPACT_H;
               const isDragging = dragTrackIdx === i;
+              /* Piste DUPLIQUÉE ? (ses notes portent l'id `dup-…`) — le libellé
+                 « éditée par toi » serait trompeur : régénérer REMPLACE la
+                 copie (revue C1). */
+              const isDuplicate = (pianoNotes[t.channel] ?? []).some(n => n.id.startsWith('dup-'));
               return (
                 <div
                   key={t.channel}
@@ -2246,7 +2247,7 @@ export default function DawView({
                       <div className="flex flex-wrap items-center gap-1 mt-0.5 min-w-0 max-w-full overflow-hidden">
                         <span
                           className="min-w-0 text-[9px] text-amber-500/90 truncate"
-                          title={`Mesures ${lockedBars![t.channel]!.map(b => b + 1).join(', ')} — éditée(s) par toi : le générateur ne les remplit pas (règle du 10/09).`}
+                          title={`Mesures ${lockedBars![t.channel]!.map(b => b + 1).join(', ')} — ${isDuplicate ? 'piste DUPLIQUÉE : la copie est protégée comme une édition' : 'éditée(s) par toi'} : le générateur ne les remplit pas (règle du 10/09).`}
                         >
                           🔒 {lockedBars![t.channel]!.length} mesure{lockedBars![t.channel]!.length > 1 ? 's' : ''} verrouillée{lockedBars![t.channel]!.length > 1 ? 's' : ''}
                         </span>
@@ -2254,7 +2255,9 @@ export default function DawView({
                           <button
                             onClick={(e) => { e.stopPropagation(); onRegenerateBars(t.channel); }}
                             className="shrink-0 max-w-full text-[9px] px-1 py-0.5 rounded bg-gray-800 text-amber-300 hover:bg-gray-700"
-                            title="Régénérer ces mesures : tes notes y seront remplacées par le générateur"
+                            title={isDuplicate
+                              ? '⚠️ Piste DUPLIQUÉE : régénérer REMPLACE la copie par la génération — tes modifications de la copie seront perdues'
+                              : 'Régénérer ces mesures : tes notes y seront remplacées par le générateur'}
                           >
                             ♻ Régénérer
                           </button>

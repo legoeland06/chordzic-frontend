@@ -28,6 +28,10 @@ export function useDawPanels() {
   const [chordGridOpen, setChordGridOpen] = useLayoutPref('chordGridOpen', LAYOUT_DEFAULTS.chordGridOpen);
   /** Panneau « Accords & structure » (champ texte, mode Navig) déployé ? */
   const [chordInputOpen, setChordInputOpen] = useLayoutPref('chordInputOpen', LAYOUT_DEFAULTS.chordInputOpen);
+  /** Panneau « 📁 Fichiers & vues » (Save/Load/Presets/Export/PostProd…)
+   *  déployé ? — remonté au-dessus des autres rangées du panneau de contrôle
+   *  (Eric, 15/10/2026). Préférence mémorisée comme les autres panneaux. */
+  const [filesPanelOpen, setFilesPanelOpen] = useLayoutPref('filesPanelOpen', LAYOUT_DEFAULTS.filesPanelOpen);
   /** Panneau Annotations du champ d'édition — s'ouvre au clic dans le champ. */
   const [annotationsOpen, setAnnotationsOpen] = useState(false);
   /** Retour visuel du bouton « Réorganiser la structure ». */
@@ -48,6 +52,8 @@ export function useDawPanels() {
     setChordGridOpen,
     chordInputOpen,
     setChordInputOpen,
+    filesPanelOpen,
+    setFilesPanelOpen,
     annotationsOpen,
     setAnnotationsOpen,
     panelOpen,
