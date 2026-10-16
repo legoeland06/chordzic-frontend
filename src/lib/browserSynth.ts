@@ -691,9 +691,13 @@ export class BrowserSynth {
   }
 
   /** Joue un aperçu d'un seul accord (boucle). */
-  async playChordPreview(chord: ChordData, tempo: number, opts?: RenderOptions): Promise<void> {
+  async playChordPreview(chord: ChordData, tempo: number, opts?: RenderOptions, measures = 4): Promise<void> {
     const notes = chordToNoteNames(chord);
-    await this._playSequence([{ notes, beats: 4.0 }], tempo, true, opts);
+    const bars = Math.max(1, Math.round(measures));
+    await this._playSequence(
+      Array.from({ length: bars }, () => ({ notes, beats: 4.0 })),
+      tempo, true, opts,
+    );
   }
 
   /** Joue une grille complète, avec ou sans boucle. */

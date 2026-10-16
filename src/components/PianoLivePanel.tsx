@@ -29,6 +29,7 @@ import type { PianoNote } from '../lib/pianoRollTypes';
 import { getPlayheadPosition } from '../lib/playhead';
 import LivePiano from './LivePiano';
 import GraphChord from './GraphChord';
+import TonnetzTree from './TonnetzTree';
 import { backendUrl } from '../lib/chordUtils';
 import { liveInstrumentLabel } from '../lib/liveInstrument';
 import type { LiveInstrumentState } from '../lib/liveInstrument';
@@ -73,9 +74,10 @@ interface PianoLivePanelProps {
    * de zéro à l'arrêt — le dernier accord entendu ne s'injecte jamais tout
    * seul après un Stop. */
   playing?: boolean;
-  /** GraphChord : survol > 4 s sur un accord → pré-écoute EN BOUCLE (ronde,
-   * toute l'instrumentation, style contextuel — moteur MIDI côté parent). */
-  onPreviewChord?: (label: string) => void;
+  /** GraphChord / Tonnetz : survol > 4 s sur un accord → pré-écoute EN
+   * BOUCLE (toute l'instrumentation, style contextuel — moteur MIDI côté
+   * parent). `measures` = mesures bouclées (défaut 4 ; Tonnetz = 2). */
+  onPreviewChord?: (label: string, measures?: number) => void;
   /** GraphChord : le survol s'est terminé → coupe la pré-écoute en boucle. */
   onPreviewStopChord?: () => void;
 }
@@ -138,6 +140,8 @@ function PianoLivePanel({
   const [justInserted, setJustInserted] = useState(false);
   /** Graphe d'accords (GraphChord) ouvert ? */
   const [graphOpen, setGraphOpen] = useState(false);
+  /** Rosace harmonique (TonnetzTree) ouverte ? */
+  const [tonnetzOpen, setTonnetzOpen] = useState(false);
 
   // État du timer d'insertion automatique (persisté entre les ticks).
   const timerRef = useRef(initialAutoInsertState());
@@ -397,6 +401,16 @@ function PianoLivePanel({
           </button>
         )}
 
+        {/* 🌀 Tonnetz : rosace harmonique (arbre des accords, centré sur C) —
+            même geste que le GraphChord, mais pré-écoute sur 2 MESURES. */}
+        <button
+          onClick={() => setTonnetzOpen(true)}
+          className="shrink-0 text-[10px] px-2 py-1 rounded-md border transition-colors bg-fuchsia-900/40 border-fuchsia-700/50 text-fuchsia-300 hover:bg-fuchsia-800/40"
+          title="Tonnetz — rosace des accords centrée sur C : survol = écoute (2 mesures), clic = insérer l'accord"
+        >
+          🌀 Tonnetz
+        </button>
+
         {/* Timer d'insertion automatique (délai réglable) */}
         <button
           onClick={cycleDelay}
@@ -448,6 +462,12 @@ function PianoLivePanel({
       {/* ── GraphChord : graphe interactif — clic = insertion ── */}
       {graphOpen && (
         <GraphChord onPick={handleGraphPick} onClose={() => setGraphOpen(false)} onPreview={onPreviewChord} onPreviewStop={onPreviewStopChord} />
+      )}
+
+      {/* ── Tonnetz : rosace harmonique — survol = écoute 2 mesures, clic = insertion ── */}
+      {tonnetzOpen && (
+        <TonnetzTree onPick={handleGraphPick} onClose={() => setTonnetzOpen(false)}
+                     onPreview={(l, m) => onPreviewChord?.(l, m)} onPreviewStop={onPreviewStopChord} />
       )}
     </div>
   );

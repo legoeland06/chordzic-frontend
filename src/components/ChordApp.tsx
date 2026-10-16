@@ -1496,7 +1496,7 @@ export default function ChordApp() {
    *  avec toute l'instrumentation, dans le style contextuel (moteur MIDI).
    *  Ne touche ni à l'état de lecture ni au highlight — c'est une écoute
    *  ponctuelle ; `stopGraphPreview` coupe la boucle quand le survol cesse. */
-  const previewGraphChord = useCallback(async (label: string) => {
+  const previewGraphChord = useCallback(async (label: string, measures = 4) => {
     const engine = await getEngine();
     if (!engine) return;
     // Contextualisation : on resynchronise l'engine avec l'état courant
@@ -1512,7 +1512,7 @@ export default function ChordApp() {
     engine.setPattern(drumPattern); engine.setSig(sig);
     try {
       const c = parseChord(label);
-      await engine.playChordLoop(c);
+      await engine.playChordLoop(c, measures);
     } catch (e) {
       console.warn('Pré-écoute GraphChord :', e);
     }

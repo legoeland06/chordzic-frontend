@@ -299,7 +299,8 @@ export class AudioEngine {
    * accord) ; la boucle s'arrête via `stop()` quand le survol se termine ou
    * au rollDown.
    */
-  async playChordLoop(chord: ChordData): Promise<void> {
+  async playChordLoop(chord: ChordData, measures = 4): Promise<void> {
+    const bars = Math.max(1, Math.round(measures));
     if (this._browserAudio) {
       // Mode navigateur : aperçu du synthétiseur local en boucle (jusqu'au stop).
       await this.stop();
@@ -313,7 +314,7 @@ export class AudioEngine {
           drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
           transpose: t.transpose ?? 0,
         })),
-      });
+      }, bars);
       return;
     }
     const noteNames = chordToNoteNames(chord);
@@ -324,9 +325,10 @@ export class AudioEngine {
         body: JSON.stringify({
           // `seq` (ChordEv) → le serveur passe par generate_notes : TOUTE
           // l'instrumentation (lead, basse, nappes, drums, accent, percus)
-          // dans le style courant. 4 mesures du même accord (4 × 4 temps),
-          // bouclées [0, 16[ — le générateur-hôte varie sur 4 mesures.
-          seq: Array.from({ length: 4 }, () => ({ notes: noteNames, beats: 4.0 })),
+          // dans le style courant. `bars` mesures du même accord (bars × 4
+          // temps), bouclées — le générateur-hôte varie sur la boucle.
+          // GraphChord = 4 mesures ; Tonnetz = 2 mesures (demande Eric).
+          seq: Array.from({ length: bars }, () => ({ notes: noteNames, beats: 4.0 })),
           tempo: this.tempo, sig: this.sig,
           pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432,
           loop_enabled: true,

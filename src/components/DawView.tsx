@@ -257,10 +257,11 @@ interface DawViewProps {
   /** Dernière erreur du moteur live (badge LivePiano : ⚠️). */
   liveError?: string | null;
   /** Pré-écoute GraphChord (survol > 4 s sur un accord) — même mécanique
-   *  que le mode Live : l'accord est joué EN BOUCLE (4 mesures) avec toute
-   *  l'instrumentation. Sans ces callbacks, le graphe s'ouvre mais reste
-   *  muet en mode Navig. */
-  onPreviewChord?: (label: string) => void;
+   *  que le mode Live : l'accord est joué EN BOUCLE avec toute
+   *  l'instrumentation. `measures` = nombre de mesures bouclées
+   *  (défaut 4 ; le Tonnetz demande 2). Sans ces callbacks, le graphe
+   *  s'ouvre mais reste muet en mode Navig. */
+  onPreviewChord?: (label: string, measures?: number) => void;
   /** Coupe la pré-écoute GraphChord (fin du survol / rollDown / fermeture). */
   onPreviewStopChord?: () => void;
   /** Vue Live : un accord reconnu au clavier est inséré dans la GRILLE

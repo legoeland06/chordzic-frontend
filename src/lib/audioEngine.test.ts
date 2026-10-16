@@ -42,6 +42,19 @@ describe('AudioEngine.playChordLoop — pré-écoute GraphChord', () => {
     expect(body.groove).toBe('ternaire');
     expect(body.tracks.length).toBeGreaterThan(0);
   });
+
+  it('measures=2 (Tonnetz) : SEULEMENT 2 mesures en boucle', async () => {
+    fetchMock.mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const engine = new AudioEngine();
+    await engine.playChordLoop(parseChord('D#m'), 2);
+
+    const body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
+    expect(body.loop_enabled).toBe(true);
+    expect(body.seq).toHaveLength(2);
+    expect(body.seq.every((ev: { beats: number }) => ev.beats === 4.0)).toBe(true);
+  });
 });
 
 describe('AudioEngine.playGrille — RÈGLE LOCATORS (repeat = [L, R[ uniquement)', () => {
