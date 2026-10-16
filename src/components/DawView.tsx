@@ -181,6 +181,10 @@ interface DawViewProps {
   onLoad: () => void;
   onExport: () => void;
   onImport: () => void;
+  /** Importe une GRILLE depuis un PDF : métadonnées chordZIC (restitution
+   *  exacte), couche texte (accords récupérés, durées à ajuster), ou scan
+   *  signalé (les accords sont des pixels : lecture visuelle requise). */
+  onImportPdf: () => void;
   /** Boucle sample (mode Navig) : config + mise à jour (appliquée en direct). */
   sampleLoop: SampleLoopCfg;
   onSampleLoopChange: (patch: Partial<SampleLoopCfg>) => void;
@@ -301,7 +305,7 @@ export default function DawView({
   onInputChange, inputCursorRef,
   onSetSig,
   onPlay, onExtractWav, onTempoChange, onSetLoop,
-  onSave, onLoad, onExport, onImport,
+  onSave, onLoad, onExport, onImport, onImportPdf,
   sampleLoop, onSampleLoopChange,
   onAddTrack, onRemoveTrack, onDuplicateTrack, onUpdateTrack, onReorderTracks, onNotesChange, onPlayMidiAll, onHelp,
   lockedBars, onRegenerateBars,
@@ -1464,6 +1468,13 @@ export default function DawView({
           🎧 Export4Musicians
         </button>
         <button onClick={onImport} title="Importer un fichier JSON" className={tBtn}><Download className="w-3.5 h-3.5" /></button>
+        <button
+          onClick={onImportPdf}
+          title="Importer une grille depuis un PDF (chart texte, ou PDF exporté par chordZIC = restitution exacte ; un scan, lui, demande la lecture visuelle)"
+          className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#141a24] border border-[#242c3a] text-[#9aa3b2] hover:text-white hover:border-[#3a7ab8]/60 text-[10.5px] font-semibold transition-colors shrink-0"
+        >
+          📄 Grille PDF
+        </button>
 
         <div className="ml-auto flex items-center gap-1.5">
           <button

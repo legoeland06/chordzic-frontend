@@ -12,6 +12,7 @@ import { Music, FilePlus2 } from 'lucide-react';
 
 import { parseChord, parseGrille, parseRepeat, ChordData, GrilleEvent } from '../types/chord';
 import { downloadGrillePdf } from '../lib/grillePdf';
+import { importGrillePdf } from '../lib/importGrillePdf';
 import { insertTokenAt } from '../lib/autocomplete';
 import { annotationTagPair } from '../lib/annotations';
 import { reorganizeStructure } from '../lib/structureFormat';
@@ -799,6 +800,7 @@ export default function ChordApp() {
   const [activeMpe, setActiveMpe] = useState<string | null>(null);
   const [savedGrilles, setSavedGrilles] = useState<GrilleEntry[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pdfImportRef = useRef<HTMLInputElement>(null);
 
   // ── 🚩 PISTE REPÈRES (marqueurs d'intervalle colorés du DAW) ──
   /** Intervalles nommés [début, fin[ — persistés avec le projet. Les repères
@@ -2372,6 +2374,37 @@ export default function ChordApp() {
     }
   };
 
+  /** Import d'une grille depuis un PDF (bouton « Grille PDF »). Le serveur
+   *  décide du mode : métadonnées chordZIC (restitution EXACTE), couche texte
+   *  (accords récupérés, une mesure par accord), ou scan (rien à extraire —
+   *  les accords sont des pixels, la lecture demande la vision). */
+  const handleImportPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // réimporter le même fichier reste possible
+    if (!file) return;
+    setStatus('📄 Lecture du PDF…');
+    setStatusColor('text-gray-300');
+    try {
+      const res = await importGrillePdf(file);
+      if (res.kind === 'text' && res.input) {
+        suppressAutoConfigRef.current = true;
+        setInput(res.input);
+        if (res.tempo) setTempo(res.tempo);
+        if (res.sig) setSig(res.sig);
+        if (res.pattern) setDrumPattern(res.pattern);
+        if (res.groove === 'ternaire' || res.groove === 'binaire') setGroove(res.groove);
+        setStatus(`📄 ${res.message}`);
+        setStatusColor(res.source === 'metadata' ? 'text-green-400' : 'text-amber-400');
+      } else {
+        setStatus(`📄 ${res.message}`);
+        setStatusColor('text-amber-400');
+      }
+    } catch (err) {
+      setStatus(`❌ ${err instanceof Error ? err.message : 'Import PDF impossible.'}`);
+      setStatusColor('text-red-400');
+    }
+  };
+
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -2710,6 +2743,7 @@ export default function ChordApp() {
             onPresets={handleOpenPresets}
             onExport={handleExport}
             onImport={() => fileInputRef.current?.click()}
+            onImportPdf={() => pdfImportRef.current?.click()}
             onAddTrack={() => setShowAddTrack(true)}
             sampleLoop={sampleLoop}
             onSampleLoopChange={updateSampleLoop}
@@ -2792,6 +2826,9 @@ export default function ChordApp() {
 
         {/* Input fichier caché (import JSON — utilisé dans les deux modes) */}
         <input ref={fileInputRef} type="file" accept=".json" onChange={handleImport} className="hidden" />
+
+        {/* Input fichier caché (import GRILLE depuis un PDF) */}
+        <input ref={pdfImportRef} type="file" accept=".pdf,application/pdf" onChange={handleImportPdf} className="hidden" />
 
         {/* Modals */}
         <SaveModal

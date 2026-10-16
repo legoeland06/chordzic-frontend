@@ -106,6 +106,7 @@ function baseProps(overrides: Partial<React.ComponentProps<typeof DawView>> = {}
     onLoad: noop,
     onExport: noop,
     onImport: noop,
+    onImportPdf: noop,
     sampleLoop: { enabled: false, sample: null, volume: 100, offsetMs: 0 } as never,
     onSampleLoopChange: noop,
     onAddTrack: noop,

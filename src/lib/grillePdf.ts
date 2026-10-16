@@ -29,6 +29,20 @@ export interface GrillePdfMeta {
   groove?: string;
 }
 
+/** Préfixe des métadonnées chordZIC : la grille source + les réglages
+ *  voyagent DANS le PDF (champ `Keywords`) → le bouton « Grille PDF » de
+ *  l'app retrouve le morceau à l'identique (serveur :
+ *  `server-rs/src/routes/pdf_import.rs`, client : `lib/importGrillePdf.ts`). */
+export const CHORDZIC_INPUT_PREFIX = 'chordzic-input:';
+
+/** base64 UTF-8 (`btoa` ne prend que du latin-1 : on passe par les octets). */
+export function b64encodeUtf8(s: string): string {
+  const bytes = new TextEncoder().encode(s);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
 /** Ligne typée du PDF : accords (monospace) ou texte libre (lyrics). */
 export interface PdfLine {
   kind: 'chords' | 'text';
@@ -119,6 +133,25 @@ export function mergePdfSections(sections: PdfSection[]): { sec: PdfSection; cou
 export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
   const { titre, sections, comments, chords } = buildPdfSections(input);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+
+  // Métadonnées chordZIC (round-trip) : la grille EXACTE + les réglages, en
+  // base64 (latin-1 sûr) dans `Keywords`. Elles ne s'impriment pas.
+  doc.setProperties({
+    title: (titre || meta.titre || 'Sans titre').trim(),
+    subject: 'chordZIC — grille',
+    keywords:
+      CHORDZIC_INPUT_PREFIX +
+      b64encodeUtf8(
+        JSON.stringify({
+          v: 1,
+          input,
+          tempo: meta.tempo,
+          sig: meta.sig,
+          pattern: meta.pattern,
+          groove: meta.groove,
+        }),
+      ),
+  });
   const W = PAGE_W;
   const H = PAGE_H;
   const M = MARGIN;

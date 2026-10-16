@@ -632,6 +632,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="💾 Save / 📂 Load" v="Sauvegarde / charge une grille sur le serveur (fichier JSON)." />
             <Row k="📤 / 📥" v="Exporte la grille en fichier JSON / importe un fichier JSON." />
             <Row k="📄 PDF" v="Génère le PDF de présentation du morceau (lyrics + accords + structure) — voir la rubrique PDF." />
+            <Row k="📄 Grille PDF" v="Importe une grille DEPUIS un PDF. PDF exporté par chordZIC = restitution EXACTE (la grille et les réglages voyagent dans le fichier : structure, citations, tempo, signature, style). Chart avec couche texte = accords récupérés dans l'ordre (une mesure par accord, à ajuster). Scan (Real Book) = signalé honnêtement : les accords sont des pixels, la lecture demande la vision." />
             <Row k="Tempo" v="Slider 40–260 BPM + champ numérique éditable (rangée de réglages sous la barre de contrôle, à droite de la Mesure)." />
           </Section>
 
