@@ -7,7 +7,7 @@
  * parent (D#m vs Ebm…) — voir `lib/tonnetzTreeData.ts` (généré).
  *
  * Comportement (même contrat que GraphChord) :
- * - SURVOL MAINTENU sur un accord → pré-écoute EN BOUCLE avec toute
+ * - SURVOL MAINTENU (1,5 s) sur un accord → pré-écoute EN BOUCLE avec toute
  *   l'instrumentation, dans le style contextuel (moteur MIDI du parent) —
  *   ici sur 2 MESURES (demande Eric), un anneau de progression entoure le
  *   nœud pendant le chrono ; la boucle s'arrête dès qu'on quitte le nœud ;
@@ -21,8 +21,9 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { TONNETZ_LINKS, TONNETZ_NODES, TONNETZ_VIEWBOX } from '../lib/tonnetzTreeData';
 
-/** Délai de survol avant déclenchement de la pré-écoute (aligné GraphChord). */
-export const HOVER_DWELL_MS = 4000;
+/** Délai de survol avant déclenchement de la pré-écoute (1,5 s — réglé par
+ *  Eric le 16/10 : enchaîner les accords plus vite que le GraphChord, 4 s). */
+export const HOVER_DWELL_MS = 1500;
 /** Mesures jouées en boucle par la pré-écoute Tonnetz (demande Eric : 2). */
 export const PREVIEW_MEASURES = 2;
 
@@ -32,7 +33,7 @@ const MINOR = '#6fd3e6'; // cyan — accords mineurs
 interface TonnetzTreeProps {
   /** Insère l'accord (chiffrage, ex. "D#m") — même geste que le GraphChord. */
   onPick: (label: string) => void;
-  /** Survol maintenu → jouer l'accord EN BOUCLE (2 mesures). */
+  /** Survol maintenu (1,5 s) → jouer l'accord EN BOUCLE (2 mesures). */
   onPreview?: (label: string, measures?: number) => void;
   /** Arrête la pré-écoute en cours (survol terminé / changement de cible). */
   onPreviewStop?: () => void;
@@ -113,7 +114,7 @@ function TonnetzTree({ onPick, onPreview, onPreviewStop, onClose }: TonnetzTreeP
           <div className="min-w-0">
             <div className="text-sm font-bold text-white leading-tight">Tonnetz — rosace harmonique</div>
             <div className="text-[10px] text-gray-500 leading-tight">
-              survol maintenu = écoute (2 mesures) · clic = insérer l'accord
+              survol 1,5 s = écoute (2 mesures) · clic = insérer l'accord
             </div>
           </div>
           <div className="ml-auto text-[10px] text-gray-500 tabular-nums shrink-0">
