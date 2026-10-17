@@ -24,6 +24,9 @@ export function useDawPanels() {
   });
   /** Panneau « Variabilité reggae » (mode Navig) déployé ? */
   const [reggaeVarsOpen, setReggaeVarsOpen] = useLayoutPref('reggaeVarsOpen', LAYOUT_DEFAULTS.reggaeVarsOpen);
+  /** Panneaux « Variabilité salsa » et « Variabilité jazz » (18/10/2026). */
+  const [salsaVarsOpen, setSalsaVarsOpen] = useState(false);
+  const [jazzVarsOpen, setJazzVarsOpen] = useState(false);
   /** Panneau « Accords (capsules) » (mode Navig) déployé ? */
   const [chordGridOpen, setChordGridOpen] = useLayoutPref('chordGridOpen', LAYOUT_DEFAULTS.chordGridOpen);
   /** Panneau « Accords & structure » (champ texte, mode Navig) déployé ? */
@@ -48,6 +51,10 @@ export function useDawPanels() {
     toggleMixerWide,
     reggaeVarsOpen,
     setReggaeVarsOpen,
+    salsaVarsOpen,
+    setSalsaVarsOpen,
+    jazzVarsOpen,
+    setJazzVarsOpen,
     chordGridOpen,
     setChordGridOpen,
     chordInputOpen,

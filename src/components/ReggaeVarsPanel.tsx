@@ -19,6 +19,14 @@ interface ReggaeVarsPanelProps {
   /** Catalogue du MOTEUR (GET /reggae-vars) : champs, groupes, défauts,
    *  presets — le front n'en recopie AUCUN (source unique). */
   catalog: ReggaeVarsCatalog;
+  /** Titre affiché (défaut : « Variabilité reggae ») — le composant sert
+   *  aussi aux panneaux SALSA et JAZZ (18/10/2026). */
+  title?: string;
+  icon?: string;
+  /** Texte de pied (défaut : rappel one-drop). */
+  footer?: React.ReactNode;
+  /** Attribut data-tel-zone (défaut : reggae). */
+  zone?: string;
 }
 
 /** Signature de comparaison d'un jeu de variables.
@@ -61,6 +69,48 @@ const GROUP_STYLE: Record<string, {
     tabActive: 'text-rose-200 border-rose-400 bg-rose-500/10',
     thumb: '[&::-webkit-slider-thumb]:bg-rose-400 [&::-moz-range-thumb]:bg-rose-400',
   },
+  Clave: {
+    icon: '🥢', track: '#fbbf24', text: 'text-amber-300', dot: 'bg-amber-400',
+    ring: 'border-amber-500/30 bg-amber-500/5',
+    tabActive: 'text-amber-200 border-amber-400 bg-amber-500/10',
+    thumb: '[&::-webkit-slider-thumb]:bg-amber-400 [&::-moz-range-thumb]:bg-amber-400',
+  },
+  Batterie: {
+    icon: '🥁', track: '#fb923c', text: 'text-orange-300', dot: 'bg-orange-400',
+    ring: 'border-orange-500/30 bg-orange-500/5',
+    tabActive: 'text-orange-200 border-orange-400 bg-orange-500/10',
+    thumb: '[&::-webkit-slider-thumb]:bg-orange-400 [&::-moz-range-thumb]:bg-orange-400',
+  },
+  Percussions: {
+    icon: '🪘', track: '#c084fc', text: 'text-purple-300', dot: 'bg-purple-400',
+    ring: 'border-purple-500/30 bg-purple-500/5',
+    tabActive: 'text-purple-200 border-purple-400 bg-purple-500/10',
+    thumb: '[&::-webkit-slider-thumb]:bg-purple-400 [&::-moz-range-thumb]:bg-purple-400',
+  },
+  Montuno: {
+    icon: '🎹', track: '#22d3ee', text: 'text-cyan-300', dot: 'bg-cyan-400',
+    ring: 'border-cyan-500/30 bg-cyan-500/5',
+    tabActive: 'text-cyan-200 border-cyan-400 bg-cyan-500/10',
+    thumb: '[&::-webkit-slider-thumb]:bg-cyan-400 [&::-moz-range-thumb]:bg-cyan-400',
+  },
+  Ride: {
+    icon: '🎩', track: '#34d399', text: 'text-emerald-300', dot: 'bg-emerald-400',
+    ring: 'border-emerald-500/30 bg-emerald-500/5',
+    tabActive: 'text-emerald-200 border-emerald-400 bg-emerald-500/10',
+    thumb: '[&::-webkit-slider-thumb]:bg-emerald-400 [&::-moz-range-thumb]:bg-emerald-400',
+  },
+  Comping: {
+    icon: '🎼', track: '#a78bfa', text: 'text-violet-300', dot: 'bg-violet-400',
+    ring: 'border-violet-500/30 bg-violet-500/5',
+    tabActive: 'text-violet-200 border-violet-400 bg-violet-500/10',
+    thumb: '[&::-webkit-slider-thumb]:bg-violet-400 [&::-moz-range-thumb]:bg-violet-400',
+  },
+  Fûts: {
+    icon: '🪘', track: '#f472b6', text: 'text-pink-300', dot: 'bg-pink-400',
+    ring: 'border-pink-500/30 bg-pink-500/5',
+    tabActive: 'text-pink-200 border-pink-400 bg-pink-500/10',
+    thumb: '[&::-webkit-slider-thumb]:bg-pink-400 [&::-moz-range-thumb]:bg-pink-400',
+  },
 };
 
 const DEFAULT_STYLE = GROUP_STYLE.Charley;
@@ -72,7 +122,10 @@ function unitSuffix(unit?: string): string {
   return ` ${unit}`;
 }
 
-function ReggaeVarsPanel({ vars, onChange, catalog }: ReggaeVarsPanelProps) {
+function ReggaeVarsPanel({
+  vars, onChange, catalog, title = 'Variabilité reggae', icon = '🥁',
+  footer, zone = 'reggae',
+}: ReggaeVarsPanelProps) {
   const { fields: allFields, groups, presets, defaults } = catalog;
   const current = useMemo(() => sig(vars, allFields, defaults), [vars, allFields, defaults]);
   const modified = !isReggaeDefault(vars, allFields, defaults);
@@ -83,11 +136,11 @@ function ReggaeVarsPanel({ vars, onChange, catalog }: ReggaeVarsPanelProps) {
   const fields = allFields.filter(f => f.group === tab);
 
   return (
-    <div data-tel-zone="reggae" className="rounded-xl border border-gray-800 bg-gradient-to-b from-gray-900/80 to-gray-950/60 shadow-inner">
+    <div data-tel-zone={zone} className="rounded-xl border border-gray-800 bg-gradient-to-b from-gray-900/80 to-gray-950/60 shadow-inner">
       {/* ── En-tête : titre + état + presets ── */}
       <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5 pb-2 border-b border-gray-800/80">
         <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-300">
-          <span className="text-sm">🥁</span> Variabilité reggae
+          <span className="text-sm">{icon}</span> {title}
         </span>
         {modified ? (
           <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
@@ -224,10 +277,14 @@ function ReggaeVarsPanel({ vars, onChange, catalog }: ReggaeVarsPanelProps) {
 
       {/* ── Pied : rappel ── */}
       <p className="text-[10px] text-gray-500 px-3 py-2 leading-snug">
-        Le socle one-drop et les repères de phrase restent invariants : ces réglages ne changent que la
-        <b className="text-gray-400"> densité </b>et la<b className="text-gray-400"> couleur </b>du jeu.
-        Le repère gris sur chaque jauge indique la valeur historique · <b className="text-gray-400">↺</b> remet un réglage seul.
-        Modifier relance la génération.
+        {footer ?? (
+          <>
+            Le socle one-drop et les repères de phrase restent invariants : ces réglages ne changent que la
+            <b className="text-gray-400"> densité </b>et la<b className="text-gray-400"> couleur </b>du jeu.
+            Le repère gris sur chaque jauge indique la valeur historique · <b className="text-gray-400">↺</b> remet un réglage seul.
+            Modifier relance la génération.
+          </>
+        )}
       </p>
     </div>
   );

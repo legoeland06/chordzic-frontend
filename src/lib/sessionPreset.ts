@@ -35,6 +35,9 @@ export interface SessionPreset {
   use432Hz?: boolean;
   volume?: number;
   reggaeVars?: ReggaeVarsVals;
+  /** VARIABILITÉ des styles SALSA et JAZZ (18/10/2026). */
+  salsaVars?: ReggaeVarsVals;
+  jazzVars?: ReggaeVarsVals;
   tracks?: GrilleTrackDoc[];
   /** Instruments de RENDU par canal (SFZ/VST3/SF2) — vide = FluidSynth (GM). */
   renderInstruments?: Record<number, RenderInstrument>;
@@ -49,6 +52,8 @@ export interface SessionPresetState {
   use432: boolean;
   volume: number;
   reggaeVars: ReggaeVarsVals;
+  salsaVars?: ReggaeVarsVals;
+  jazzVars?: ReggaeVarsVals;
   tracks: TrackConfig[];
   renderInstruments?: Record<number, RenderInstrument>;
 }
@@ -170,6 +175,8 @@ export function buildSessionPreset(
     use432Hz: state.use432,
     volume: state.volume,
     reggaeVars: { ...(state.reggaeVars ?? EMPTY_REGGAE_VARS) },
+    ...(state.salsaVars ? { salsaVars: { ...state.salsaVars } } : {}),
+    ...(state.jazzVars ? { jazzVars: { ...state.jazzVars } } : {}),
     tracks: state.tracks.map(presetTrackDoc),
     ...(state.renderInstruments && Object.keys(state.renderInstruments).length > 0
       ? { renderInstruments: state.renderInstruments }
@@ -273,6 +280,27 @@ export const FACTORY_PRESETS: SessionPreset[] = [
       T(9, 'Drums', 1, 76),
       T(4, 'Accent', 2, 50, { mute: true }),
       T(1, 'Percus', 0, 70, { drums: true, mute: true }),
+    ],
+  },
+  {
+    type: PRESET_TYPE,
+    version: PRESET_VERSION,
+    name: 'Salsa',
+    factory: true,
+    pattern: 'salsa',
+    groove: 'binaire',
+    walkingBass: false,
+    sig: '4/4',
+    use432Hz: false,
+    volume: 127,
+    reggaeVars: { ...EMPTY_REGGAE_VARS },
+    tracks: [
+      T(0, 'Lead', 0, 70),
+      T(2, 'Bass', 33, 78),
+      T(3, 'Nappes', 48, 55, { mute: true }),
+      T(9, 'Drums', 1, 90),
+      T(4, 'Accent', 2, 45, { mute: true }),
+      T(1, 'Percus', 0, 80, { drums: true }),
     ],
   },
   {

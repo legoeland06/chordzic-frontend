@@ -28,9 +28,10 @@ import {
   type RulesState,
 } from '../lib/learningApi';
 
-/** Style affiché (« reggae|binaire » → « reggae · binaire »). */
+/** Style affiché (« reggae|binaire » → « reggae · binaire »).
+ *  Depuis le 18/10/2026, le style vient du SOUS-DOSSIER du corpus. */
 function styleLabel(f: CorpusFile): string {
-  const p = f.pattern || 'inconnu';
+  const p = f.style || f.pattern || 'inconnu';
   const g = f.groove || 'ternaire';
   return `${p} · ${g}`;
 }
@@ -244,7 +245,7 @@ function LearningPanel() {
                     ? 'border-gray-700 bg-gray-800/40 text-gray-300'
                     : 'border-rose-900/50 bg-rose-950/20 text-rose-300'
                 }`}
-                title={`${f.file} — ${styleLabel(f)} — ${f.measures} mesure(s) — ${dateLabel(f.date)}`}
+                title={`${f.path ?? f.file} — ${styleLabel(f)} — ${f.measures} mesure(s) — ${dateLabel(f.date)}`}
               >
                 <span className="truncate max-w-[16rem]">{f.file.replace(/\.json$/, '')}</span>
                 <span className="text-gray-500">{styleLabel(f)}</span>

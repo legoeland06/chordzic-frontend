@@ -163,8 +163,8 @@ describe('badges', () => {
 });
 
 describe('FACTORY_PRESETS', () => {
-  it('contient Reggae Cool, Jazz Trio et Rock — valides et avec pistes', () => {
-    expect(FACTORY_PRESETS.map(p => p.name)).toEqual(['Reggae Cool', 'Jazz Trio', 'Rock']);
+  it('contient Reggae Cool, Jazz Trio, Salsa et Rock — valides et avec pistes', () => {
+    expect(FACTORY_PRESETS.map(p => p.name)).toEqual(['Reggae Cool', 'Jazz Trio', 'Salsa', 'Rock']);
     for (const p of FACTORY_PRESETS) {
       expect(p.factory).toBe(true);
       expect(parseSessionPreset(p)).not.toBeNull();

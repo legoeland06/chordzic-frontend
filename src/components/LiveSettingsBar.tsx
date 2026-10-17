@@ -45,6 +45,7 @@ const PATTERNS = [
   { value: 'reggae', label: '🌴 Reggae' },
   { value: 'onedrop', label: '⏬ OneDrop' },
   { value: 'bossa', label: '🌊 Bossa' },
+  { value: 'salsa', label: '🎺 Salsa' },
   { value: 'jazz', label: '🎷 Jazz' },
 ];
 

@@ -96,6 +96,10 @@ export interface RenderOptions {
   /** VARIABILITÉ du style reggae (densité d'ornements, fills, basse…) —
    * miroir de `reggae::ReggaeVars` côté serveur. Absent = défauts. */
   reggae?: ReggaeVarsVals;
+  /** VARIABILITÉ du style SALSA — miroir de `salsa::SalsaVars`. */
+  salsa?: ReggaeVarsVals;
+  /** VARIABILITÉ du style JAZZ — miroir de `jazz::JazzVars`. */
+  jazz?: ReggaeVarsVals;
   /** KIT DE BATTERIE PERSO (🥁) : nom du kit — la piste batterie (canal 9)
    * est alors rendue avec les échantillons du kit au lieu de FluidSynth. */
   kit?: string;
@@ -729,6 +733,8 @@ export class BrowserSynth {
       if (opts.pattern) body.pattern = opts.pattern;
       if (opts.groove) body.groove = opts.groove;
       if (opts.reggae) body.reggae = opts.reggae;
+      if (opts.salsa) body.salsa = opts.salsa;
+      if (opts.jazz) body.jazz = opts.jazz;
       if (opts.kit) body.kit = opts.kit;
       if (opts.kits) body.kits = opts.kits;
       if (opts.walking !== undefined) body.walking = opts.walking;
@@ -786,6 +792,8 @@ export class BrowserSynth {
       if (opts.pattern) body.pattern = opts.pattern;
       if (opts.groove) body.groove = opts.groove;
       if (opts.reggae) body.reggae = opts.reggae;
+      if (opts.salsa) body.salsa = opts.salsa;
+      if (opts.jazz) body.jazz = opts.jazz;
       if (opts.kit) body.kit = opts.kit;
       if (opts.kits) body.kits = opts.kits;
       if (opts.walking !== undefined) body.walking = opts.walking;
@@ -919,6 +927,8 @@ export class BrowserSynth {
       if (opts.pattern) body.pattern = opts.pattern;
       if (opts.groove) body.groove = opts.groove;
       if (opts.reggae) body.reggae = opts.reggae;
+      if (opts.salsa) body.salsa = opts.salsa;
+      if (opts.jazz) body.jazz = opts.jazz;
       if (opts.kit) body.kit = opts.kit;
       if (opts.kits) body.kits = opts.kits;
       if (opts.walking !== undefined) body.walking = opts.walking;

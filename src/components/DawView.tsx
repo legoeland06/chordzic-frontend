@@ -158,6 +158,14 @@ interface DawViewProps {
   /** Catalogue du moteur (champs/groupes/défauts/presets) — null tant qu'il
    *  n'est pas chargé : le panneau n'est alors pas affiché. */
   reggaeCatalog?: ReggaeVarsCatalog | null;
+  /** VARIABILITÉ du style SALSA (panneau UI, 18/10/2026). */
+  salsaVars?: ReggaeVarsVals;
+  onSalsaVarsChange?: (v: ReggaeVarsVals) => void;
+  salsaCatalog?: ReggaeVarsCatalog | null;
+  /** VARIABILITÉ du style JAZZ (panneau UI, 18/10/2026). */
+  jazzVars?: ReggaeVarsVals;
+  onJazzVarsChange?: (v: ReggaeVarsVals) => void;
+  jazzCatalog?: ReggaeVarsCatalog | null;
   /** Grille d'accords (capsules) — affichée AUSSI en mode Navig (demande Eric). */
   chords: ChordData[];
   highlighted: number;
@@ -300,6 +308,8 @@ export default function DawView({
   volume, onSetVolume, use432, onSet432, walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
   groove, onSetGroove,
   reggaeVars, onReggaeVarsChange, reggaeCatalog = null,
+  salsaVars = {}, onSalsaVarsChange = () => {}, salsaCatalog = null,
+  jazzVars = {}, onJazzVarsChange = () => {}, jazzCatalog = null,
   chords, highlighted, dragIdx,
   onClickChord, onDragStart, onDragOver, onDrop, onDragEnd, onDeleteRun,
   onInputChange, inputCursorRef,
@@ -339,7 +349,8 @@ export default function DawView({
    * (instrument, kit, canal MIDI, FX, mute, solo, duplication…). */
   // ── PANNEAUX & MIXEUR (état d'UI) : voir `daw/useDawPanels.ts`.
   const {
-    mixerWideOf, toggleMixerWide, reggaeVarsOpen, setReggaeVarsOpen, chordGridOpen,
+    mixerWideOf, toggleMixerWide, reggaeVarsOpen, setReggaeVarsOpen,
+    salsaVarsOpen, setSalsaVarsOpen, jazzVarsOpen, setJazzVarsOpen, chordGridOpen,
     setChordGridOpen, chordInputOpen, setChordInputOpen, annotationsOpen, setAnnotationsOpen,
     filesPanelOpen, setFilesPanelOpen,
     panelOpen, setPanelOpen, panelTab, setPanelTab, showInstruments, setShowInstruments,
@@ -1260,6 +1271,91 @@ export default function DawView({
         </div>
 
         </div>
+        {/* ── 📁 Fichiers & vues — MÊME PANNEAU que le contrôle général
+            (play/stop), demande Eric 18/10/2026 : une seule zone d'outils. ── */}
+        <div className="pt-1.5 mt-0.5 border-t border-[#1c2430]/80">
+        <CollapsiblePanel
+          title="📁 Fichiers & vues"
+          open={filesPanelOpen}
+          onToggle={() => setFilesPanelOpen(v => !v)}
+        >
+        <div className="flex flex-wrap items-center gap-1.5 pl-1">
+        {/* Fichiers */}
+        <button onClick={onSave} title="Sauvegarder la grille (Save)" className={tBtn}><Save className="w-3.5 h-3.5" /></button>
+        <button onClick={onLoad} title="Charger une grille (Load)" className={tBtn}><FolderOpen className="w-3.5 h-3.5" /></button>
+        <button
+          onClick={onPresets}
+          title="Presets de session — mémorise kit de batterie, instruments, pattern, groove, variabilité reggae et FX (Reggae Cool, Jazz Trio…), et les réapplique au projet courant"
+          className={tBtn}
+        >
+          🎛
+        </button>
+        <button onClick={onExport} title="Exporter en JSON" className={tBtn}><Upload className="w-3.5 h-3.5" /></button>
+        <button onClick={onExportPdf} title="Générer le PDF du morceau (lyrics + accords + structure)" className={tBtn}>📄</button>
+        <button
+          onClick={onMidiExport}
+          title="Exporter l'arrangement en MIDI — un fichier multi-pistes (format 1, une piste nommée par piste) ou une piste à part"
+          className={tBtn}
+        >
+          🎼
+        </button>
+        <button
+          onClick={onExport4Musicians}
+          title="Export4Musicians — exporter le morceau en MP3 SANS une ou plusieurs pistes (ex. sans la basse, pour que le bassiste travaille sa partie). Chaque piste cochée donne un fichier <morceau>_<tempo>_<piste>_LESS.mp3 ; l'export tourne en arrière-plan."
+          className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#141a24] border border-[#242c3a] text-[#7fb6d8] hover:text-white hover:border-cyan-500/50 text-[10.5px] font-semibold transition-colors shrink-0"
+        >
+          🎧 Export4Musicians
+        </button>
+        <button onClick={onImport} title="Importer un fichier JSON" className={tBtn}><Download className="w-3.5 h-3.5" /></button>
+        <button
+          onClick={onImportPdf}
+          title="Importer une grille depuis un PDF (chart texte, ou PDF exporté par chordZIC = restitution exacte ; un scan, lui, demande la lecture visuelle)"
+          className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#141a24] border border-[#242c3a] text-[#9aa3b2] hover:text-white hover:border-[#3a7ab8]/60 text-[10.5px] font-semibold transition-colors shrink-0"
+        >
+          📄 Grille PDF
+        </button>
+
+        <div className="ml-auto flex items-center gap-1.5">
+          <button
+            onClick={onPostProd}
+            disabled={bouncing}
+            className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#1d2118] text-[#c9a45c] border border-[#c9a45c]/40 hover:bg-[#2a2a1e] text-[10.5px] font-semibold transition-colors shrink-0 disabled:opacity-50"
+            title="Bouncer les pistes MIDI en audio (WAV, avec leurs effets) et ouvrir le mode PostProd"
+          >
+            {bouncing ? '⏳ Bounce…' : '🎚 PostProd'}
+          </button>
+          <button onClick={() => setShowPorts(true)} title="Ports MIDI & Audio — choisir vers quoi brancher l'application" className={tBtn}><Settings className="w-3.5 h-3.5" /></button>
+          <button
+            onClick={() => {
+              const perc = tracks.filter(t => t.channel === 9 || t.drums);
+              if (!perc.some(t => t.channel === kitTarget) && perc[0]) onKitTargetChange?.(perc[0].channel);
+              setShowDrumKit(true);
+            }}
+            title="Kit de batterie perso (🥁) — importer tes échantillons (wav/mp3/flac…), les mapper sur les pads MIDI et les écouter (piste ciblée dans le Mixer)"
+            className={`${tBtn} ${drumKit ? 'text-amber-300 border-amber-500/50' : ''}`}
+          >
+            🥁
+          </button>
+          {drumKit && (
+            <span
+              className={`text-[9px] font-mono whitespace-nowrap ${kitNotes.length === 0 ? 'text-amber-400' : 'text-gray-500'}`}
+              title="Diagnostic du kit : notes de batterie jouées au navigateur · état du sampler · état du contexte audio. Si les notes sont 0 ou l'audio non running, c'est le SERVEUR qui joue la batterie (aucun silence)."
+            >
+              {kitDiag}
+            </span>
+          )}
+          <button
+            onClick={() => setShowInstruments(true)}
+            title="Instruments — moteur live (Surge/FluidSynth) + rendu par piste"
+            className={`${tBtn} ${Object.keys(renderInstruments).length > 0 || live.source !== 'thru' ? 'text-cyan-300 border-cyan-500/50' : ''}`}
+          >
+            🎛️
+          </button>
+          <button onClick={onHelp} title="Aide" className={tBtn}><HelpCircle className="w-3.5 h-3.5" /></button>
+        </div>
+        </div>
+        </CollapsiblePanel>
+        </div>
       </div>
 
       </>
@@ -1350,6 +1446,35 @@ export default function DawView({
             ? <ReggaeVarsPanel vars={reggaeVars} onChange={onReggaeVarsChange} catalog={reggaeCatalog} />
             : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
         </CollapsiblePanel>
+        {/* Variabilité SALSA (18/10/2026) — même panneau générique, catalogue
+            servi par GET /salsa-vars. */}
+        <CollapsiblePanel
+          title="🎺 Variabilité salsa"
+          open={salsaVarsOpen}
+          onToggle={() => setSalsaVarsOpen(v => !v)}
+        >
+          {salsaCatalog
+            ? <ReggaeVarsPanel
+                vars={salsaVars} onChange={onSalsaVarsChange} catalog={salsaCatalog}
+                title="Variabilité salsa" icon="🎺" zone="salsa"
+                footer={<>La clave, le tumbao et le montuno restent les repères : ces réglages changent la <b className="text-gray-400">densité</b> et la <b className="text-gray-400">couleur</b> du jeu. Modifier relance la génération.</>}
+              />
+            : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
+        </CollapsiblePanel>
+        {/* Variabilité JAZZ (18/10/2026) — catalogue GET /jazz-vars. */}
+        <CollapsiblePanel
+          title="🎷 Variabilité jazz"
+          open={jazzVarsOpen}
+          onToggle={() => setJazzVarsOpen(v => !v)}
+        >
+          {jazzCatalog
+            ? <ReggaeVarsPanel
+                vars={jazzVars} onChange={onJazzVarsChange} catalog={jazzCatalog}
+                title="Variabilité jazz" icon="🎷" zone="jazz"
+                footer={<>Le socle ride + charley pédale et les repères de phrase restent invariants : ces réglages changent la <b className="text-gray-400">densité du comping</b>, les <b className="text-gray-400">ornements</b> et les <b className="text-gray-400">fills</b>. Modifier relance la génération.</>}
+              />
+            : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
+        </CollapsiblePanel>
         {/* 🎓 Apprentissage — corpus d'exemples → règles affinées (le moteur
             suit le corpus quand le profil est ACTIF). Panneau autonome :
             il interroge directement les routes /corpus, /learn, /rules. */}
@@ -1431,92 +1556,6 @@ export default function DawView({
         </CollapsiblePanel>
         {/* Accord en cours pendant la lecture : rendu UNE SEULE FOIS dans
             ChordApp (highlight du moteur) — plus ici (doublon). */}
-        {/* ── 📁 Fichiers & vues — regroupée dans SON PANNEAU et remontée
-            AU-DESSUS des autres rangées du panneau de contrôle (ordre visuel
-            par `order-first` : le code ne bouge pas). ── */}
-        <div className="order-first">
-        <CollapsiblePanel
-          title="📁 Fichiers & vues"
-          open={filesPanelOpen}
-          onToggle={() => setFilesPanelOpen(v => !v)}
-        >
-        <div className="flex flex-wrap items-center gap-1.5 pl-1">
-        {/* Fichiers */}
-        <button onClick={onSave} title="Sauvegarder la grille (Save)" className={tBtn}><Save className="w-3.5 h-3.5" /></button>
-        <button onClick={onLoad} title="Charger une grille (Load)" className={tBtn}><FolderOpen className="w-3.5 h-3.5" /></button>
-        <button
-          onClick={onPresets}
-          title="Presets de session — mémorise kit de batterie, instruments, pattern, groove, variabilité reggae et FX (Reggae Cool, Jazz Trio…), et les réapplique au projet courant"
-          className={tBtn}
-        >
-          🎛
-        </button>
-        <button onClick={onExport} title="Exporter en JSON" className={tBtn}><Upload className="w-3.5 h-3.5" /></button>
-        <button onClick={onExportPdf} title="Générer le PDF du morceau (lyrics + accords + structure)" className={tBtn}>📄</button>
-        <button
-          onClick={onMidiExport}
-          title="Exporter l'arrangement en MIDI — un fichier multi-pistes (format 1, une piste nommée par piste) ou une piste à part"
-          className={tBtn}
-        >
-          🎼
-        </button>
-        <button
-          onClick={onExport4Musicians}
-          title="Export4Musicians — exporter le morceau en MP3 SANS une ou plusieurs pistes (ex. sans la basse, pour que le bassiste travaille sa partie). Chaque piste cochée donne un fichier <morceau>_<tempo>_<piste>_LESS.mp3 ; l'export tourne en arrière-plan."
-          className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#141a24] border border-[#242c3a] text-[#7fb6d8] hover:text-white hover:border-cyan-500/50 text-[10.5px] font-semibold transition-colors shrink-0"
-        >
-          🎧 Export4Musicians
-        </button>
-        <button onClick={onImport} title="Importer un fichier JSON" className={tBtn}><Download className="w-3.5 h-3.5" /></button>
-        <button
-          onClick={onImportPdf}
-          title="Importer une grille depuis un PDF (chart texte, ou PDF exporté par chordZIC = restitution exacte ; un scan, lui, demande la lecture visuelle)"
-          className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#141a24] border border-[#242c3a] text-[#9aa3b2] hover:text-white hover:border-[#3a7ab8]/60 text-[10.5px] font-semibold transition-colors shrink-0"
-        >
-          📄 Grille PDF
-        </button>
-
-        <div className="ml-auto flex items-center gap-1.5">
-          <button
-            onClick={onPostProd}
-            disabled={bouncing}
-            className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#1d2118] text-[#c9a45c] border border-[#c9a45c]/40 hover:bg-[#2a2a1e] text-[10.5px] font-semibold transition-colors shrink-0 disabled:opacity-50"
-            title="Bouncer les pistes MIDI en audio (WAV, avec leurs effets) et ouvrir le mode PostProd"
-          >
-            {bouncing ? '⏳ Bounce…' : '🎚 PostProd'}
-          </button>
-          <button onClick={() => setShowPorts(true)} title="Ports MIDI & Audio — choisir vers quoi brancher l'application" className={tBtn}><Settings className="w-3.5 h-3.5" /></button>
-          <button
-            onClick={() => {
-              const perc = tracks.filter(t => t.channel === 9 || t.drums);
-              if (!perc.some(t => t.channel === kitTarget) && perc[0]) onKitTargetChange?.(perc[0].channel);
-              setShowDrumKit(true);
-            }}
-            title="Kit de batterie perso (🥁) — importer tes échantillons (wav/mp3/flac…), les mapper sur les pads MIDI et les écouter (piste ciblée dans le Mixer)"
-            className={`${tBtn} ${drumKit ? 'text-amber-300 border-amber-500/50' : ''}`}
-          >
-            🥁
-          </button>
-          {drumKit && (
-            <span
-              className={`text-[9px] font-mono whitespace-nowrap ${kitNotes.length === 0 ? 'text-amber-400' : 'text-gray-500'}`}
-              title="Diagnostic du kit : notes de batterie jouées au navigateur · état du sampler · état du contexte audio. Si les notes sont 0 ou l'audio non running, c'est le SERVEUR qui joue la batterie (aucun silence)."
-            >
-              {kitDiag}
-            </span>
-          )}
-          <button
-            onClick={() => setShowInstruments(true)}
-            title="Instruments — moteur live (Surge/FluidSynth) + rendu par piste"
-            className={`${tBtn} ${Object.keys(renderInstruments).length > 0 || live.source !== 'thru' ? 'text-cyan-300 border-cyan-500/50' : ''}`}
-          >
-            🎛️
-          </button>
-          <button onClick={onHelp} title="Aide" className={tBtn}><HelpCircle className="w-3.5 h-3.5" /></button>
-        </div>
-        </div>
-        </CollapsiblePanel>
-        </div>
       </div>
 
       </>

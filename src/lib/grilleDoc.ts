@@ -51,6 +51,10 @@ export interface GrilleDoc {
   tracks?: GrilleTrackDoc[];
   /** VARIABILITÉ du style reggae (panneau UI) — absente = défauts. */
   reggaeVars?: ReggaeVarsVals;
+  /** VARIABILITÉ du style SALSA (18/10/2026) — absente = défauts. */
+  salsaVars?: ReggaeVarsVals;
+  /** VARIABILITÉ du style JAZZ (18/10/2026) — absente = défauts. */
+  jazzVars?: ReggaeVarsVals;
   /** KIT DE BATTERIE PERSO (🥁 sampler maison) assigné à la piste Drums —
    * nom du kit stocké côté serveur (`~/samples/drums/kits/<nom>/`). */
   drumKit?: string;
@@ -105,6 +109,10 @@ export interface GrilleEntry {
   pianoNotes?: Record<number, PianoNote[]>;
   /** VARIABILITÉ du style reggae (panneau UI) — absente = défauts. */
   reggaeVars?: ReggaeVarsVals;
+  /** VARIABILITÉ du style SALSA (18/10/2026) — absente = défauts. */
+  salsaVars?: ReggaeVarsVals;
+  /** VARIABILITÉ du style JAZZ (18/10/2026) — absente = défauts. */
+  jazzVars?: ReggaeVarsVals;
   /** Kit de batterie perso (🥁) assigné à la piste Drums. */
   drumKit?: string;
   audioTracks?: AudioTrackDoc[];
@@ -143,6 +151,9 @@ export interface GrilleState {
   locL: number;
   locR: number;
   reggaeVars?: ReggaeVarsVals;
+  /** VARIABILITÉ salsa / jazz (18/10/2026). */
+  salsaVars?: ReggaeVarsVals;
+  jazzVars?: ReggaeVarsVals;
   /** Kit de batterie perso (🥁) assigné à la piste Drums (canal 9). */
   drumKit?: string;
   pianoNotes: Record<number, PianoNote[]>;
@@ -247,6 +258,8 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
     locL: state.locL,
     locR: state.locR,
     reggaeVars: state.reggaeVars,
+    ...(state.salsaVars ? { salsaVars: state.salsaVars } : {}),
+    ...(state.jazzVars ? { jazzVars: state.jazzVars } : {}),
     ...(state.drumKit ? { drumKit: state.drumKit } : {}),
     ...(hasPianoNotes ? { pianoNotes: state.pianoNotes } : {}),
     ...(state.audioTracks.length > 0 ? { audioTracks: state.audioTracks } : {}),

@@ -30,6 +30,7 @@ import {
   EMPTY_REGGAE_VARS, clampReggaeVars, loadReggaeCatalog,
   type ReggaeVarsCatalog, type ReggaeVarsVals,
 } from '../lib/reggaeVars';
+import { loadStyleCatalog } from '../lib/styleVars';
 import { prefillFreshnessKey, ensurePrefillFresh, type PrefillRefs } from '../lib/prefill';
 import ChordNowModal from './ChordNowModal';
 import { getMpeModule } from './mpe/registry';
@@ -578,6 +579,44 @@ export default function ChordApp() {
     return () => { annule = true; };
   }, []);
 
+  /** VARIABILITÉ des styles SALSA et JAZZ (panneaux UI, 18/10/2026).
+   *  Même contrat que le reggae : catalogues servis par le moteur. */
+  const [salsaVars, setSalsaVars] = useState<ReggaeVarsVals>({});
+  const [jazzVars, setJazzVars] = useState<ReggaeVarsVals>({});
+  const [salsaCatalog, setSalsaCatalog] = useState<ReggaeVarsCatalog | null>(null);
+  const [jazzCatalog, setJazzCatalog] = useState<ReggaeVarsCatalog | null>(null);
+
+  useEffect(() => {
+    let annule = false;
+    loadStyleCatalog('salsa')
+      .then(c => { if (!annule) setSalsaCatalog(c); })
+      .catch(() => { /* serveur indisponible : panneau masqué */ });
+    loadStyleCatalog('jazz')
+      .then(c => { if (!annule) setJazzCatalog(c); })
+      .catch(() => { /* serveur indisponible : panneau masqué */ });
+    return () => { annule = true; };
+  }, []);
+
+  const clampSalsa = useCallback(
+    (v: ReggaeVarsVals): ReggaeVarsVals =>
+      salsaCatalog ? clampReggaeVars(v, salsaCatalog.fields, salsaCatalog.defaults) : v,
+    [salsaCatalog],
+  );
+  const clampJazz = useCallback(
+    (v: ReggaeVarsVals): ReggaeVarsVals =>
+      jazzCatalog ? clampReggaeVars(v, jazzCatalog.fields, jazzCatalog.defaults) : v,
+    [jazzCatalog],
+  );
+
+  useEffect(() => {
+    if (salsaCatalog && Object.keys(salsaVars).length === 0) setSalsaVars({ ...salsaCatalog.defaults });
+  }, [salsaCatalog, salsaVars]);
+  useEffect(() => {
+    if (jazzCatalog && Object.keys(jazzVars).length === 0) setJazzVars({ ...jazzCatalog.defaults });
+  }, [jazzCatalog, jazzVars]);
+  useEffect(() => { engineRef.current?.setSalsaVars(salsaVars); }, [salsaVars]);
+  useEffect(() => { engineRef.current?.setJazzVars(jazzVars); }, [jazzVars]);
+
   /** Borne un jeu de variables avec le catalogue (si chargé). */
   const clampReggae = useCallback(
     (v: ReggaeVarsVals): ReggaeVarsVals =>
@@ -1014,6 +1053,8 @@ export default function ChordApp() {
     if (doc.pattern) setDrumPattern(doc.pattern);
     if (doc.groove) setGroove(doc.groove);
     if (doc.reggaeVars) setReggaeVars(clampReggae(doc.reggaeVars));
+    if (doc.salsaVars) setSalsaVars(clampSalsa(doc.salsaVars));
+    if (doc.jazzVars) setJazzVars(clampJazz(doc.jazzVars));
     if (doc.use432Hz !== undefined) setUse432(doc.use432Hz);
     if (doc.loopOn !== undefined) setLoopOn(doc.loopOn);
     if (doc.walkingBass !== undefined) setWalkingBass(doc.walkingBass);
@@ -1075,6 +1116,8 @@ export default function ChordApp() {
       diatonicExt,
         audioTracks: audioTracks.map(audioTrackToDoc),
         reggaeVars,
+        salsaVars,
+        jazzVars,
         drumKit: drumKit ?? undefined,
         markers: markersToDoc(markers),
       },
@@ -1348,7 +1391,7 @@ export default function ChordApp() {
    *  test le vérifie (prefill.test.ts). */
   const prefillKeyFor = useCallback((chordsFor: ChordData[]) => prefillFreshnessKey({
     chords: chordsFor, tempo, walkingBass, drumPattern, groove, sig,
-    channelsKey, structure: structureOfInput(), reggae: reggaeVars, tonality,
+    channelsKey, structure: structureOfInput(), reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, tonality,
   }), [tempo, walkingBass, drumPattern, groove, sig, channelsKey, structureOfInput, reggaeVars, tonality]);
 
   /** Régénère les pistes seed pour `chordsFor` (une note par temps, idem
@@ -1755,7 +1798,7 @@ export default function ChordApp() {
   /** Session COURANTE → document de preset (kit par piste, instruments,
    * pattern, groove, walking, signature, 432 Hz, variabilité, FX, volume). */
   const currentSessionPreset = (name: string): SessionPreset => buildSessionPreset(
-    { pattern: drumPattern, groove, walkingBass, sig, use432, volume, reggaeVars, tracks, renderInstruments },
+    { pattern: drumPattern, groove, walkingBass, sig, use432, volume, reggaeVars, salsaVars, jazzVars, tracks, renderInstruments },
     { name },
   );
 
@@ -1795,6 +1838,8 @@ export default function ChordApp() {
       engineRef.current?.setVolume(preset.volume);
     }
     if (preset.reggaeVars) setReggaeVars(clampReggae(preset.reggaeVars));
+    if (preset.salsaVars) setSalsaVars(clampSalsa(preset.salsaVars));
+    if (preset.jazzVars) setJazzVars(clampJazz(preset.jazzVars));
     if (preset.tracks && preset.tracks.length > 0) {
       // Les presets mémorisent l'instrument/volume/mute/kit — PAS le solo
       // (état de mixage transitoire) : l'application d'un preset REMET les
@@ -1874,7 +1919,7 @@ export default function ChordApp() {
       tempo, sig,
       pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, use432, groove,
       ...(structure.length > 0 ? { structure } : {}),
-      reggae: reggaeVars, ...(tonality ? { tonality } : {}),
+      reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, ...(tonality ? { tonality } : {}),
       kits: kitsFromTracks(),
       master_vol: volume,
       tracks: tracksToApi(tracks, { banks: false, solo: soloOn }),
@@ -2175,7 +2220,7 @@ export default function ChordApp() {
       tempo, sig,
       pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, use432, groove,
       ...(structure.length > 0 ? { structure } : {}),
-      reggae: reggaeVars, ...(tonality ? { tonality } : {}),
+      reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, ...(tonality ? { tonality } : {}),
       kits: kitsFromTracks(),
       master_vol: volume,
       tracks: tracksToApi(tracks, { banks: false, solo: soloOn }),
@@ -2251,7 +2296,7 @@ export default function ChordApp() {
     const body: Record<string, unknown> = {
       sequence, tempo, pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, use432, sig, groove,
       ...(structure.length > 0 ? { structure } : {}),
-      reggae: reggaeVars, ...(tonality ? { tonality } : {}),
+      reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, ...(tonality ? { tonality } : {}),
       loop_enabled: loopOn,
       tracks: tracksToApi(tracks, { solo: soloOn }),
       master_vol: volume,
@@ -2312,7 +2357,7 @@ export default function ChordApp() {
       const body: Record<string, unknown> = {
         sequence, tempo, pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, use432, sig, groove,
         ...(structure.length > 0 ? { structure } : {}),
-        reggae: reggaeVars, ...(tonality ? { tonality } : {}),
+        reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, ...(tonality ? { tonality } : {}),
         kits: kitsFromTracks(),
         tracks: tracksToApi(tracks, { solo: soloOn }),
         master_vol: volume,
@@ -2791,6 +2836,12 @@ export default function ChordApp() {
             onExport4Musicians={handleOpenExport4}
             reggaeVars={reggaeVars}
             reggaeCatalog={reggaeCatalog}
+            salsaVars={salsaVars}
+            onSalsaVarsChange={(v) => setSalsaVars(clampSalsa(v))}
+            salsaCatalog={salsaCatalog}
+            jazzVars={jazzVars}
+            onJazzVarsChange={(v) => setJazzVars(clampJazz(v))}
+            jazzCatalog={jazzCatalog}
             onReggaeVarsChange={setReggaeVars}
             drumKit={drumKit}
             drumKitRev={drumKitRev}

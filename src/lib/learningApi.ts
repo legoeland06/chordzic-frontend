@@ -16,6 +16,11 @@
 
 export interface CorpusFile {
   file: string;
+  /** Chemin relatif au corpus (`reggae/x.json`) — depuis le 18/10/2026 le
+   *  corpus est organisé en sous-dossiers PAR STYLE. */
+  path?: string;
+  /** Style du sous-dossier (ou pattern déclaré pour un fichier racine). */
+  style?: string;
   size: number;
   date: number;
   valid: boolean;

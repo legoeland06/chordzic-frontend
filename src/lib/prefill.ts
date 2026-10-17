@@ -36,6 +36,10 @@ export interface PrefillParams {
   structure: GrilleEvent[];
   /** Variabilité du style reggae (curseurs). */
   reggae: ReggaeVarsVals;
+  /** Variabilité du style SALSA (18/10/2026). */
+  salsa?: ReggaeVarsVals;
+  /** Variabilité du style JAZZ (18/10/2026). */
+  jazz?: ReggaeVarsVals;
   /** Tonalité détectée (assistant d'harmonie) — `null` = inconnue. */
   tonality: { tonic: number; minor: boolean } | null;
 }
@@ -57,6 +61,8 @@ export function prefillFreshnessKey(p: PrefillParams): string {
     channelsKey: p.channelsKey,
     structure: p.structure,
     reggae: p.reggae,
+    ...(p.salsa ? { salsa: p.salsa } : {}),
+    ...(p.jazz ? { jazz: p.jazz } : {}),
     ...(p.tonality ? { tonality: p.tonality } : {}),
   });
 }

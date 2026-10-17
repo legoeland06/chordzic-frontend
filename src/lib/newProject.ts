@@ -53,6 +53,9 @@ export interface NewProjectSettings {
   locR: number;
   /** Variabilité reggae : `{}` à l'amorçage (voir `newProjectReggaeVars`). */
   reggaeVars: ReggaeVarsVals;
+  /** Variabilité salsa / jazz : `{}` à l'amorçage (défauts moteur). */
+  salsaVars: ReggaeVarsVals;
+  jazzVars: ReggaeVarsVals;
 }
 
 const BPB_NEUF = beatsPerBarOf(NEW_PROJECT_SIG);
@@ -72,6 +75,8 @@ export const NEW_PROJECT_SETTINGS: NewProjectSettings = {
   locL: locMesToBeat(NEW_PROJECT_LOCATORS.L, BPB_NEUF) ?? 0,
   locR: locMesToBeat(NEW_PROJECT_LOCATORS.R, BPB_NEUF) ?? 0,
   reggaeVars: {},
+  salsaVars: {},
+  jazzVars: {},
 };
 
 /**
@@ -114,6 +119,8 @@ export const CLASSIFICATION_ETAT: Record<keyof GrilleState, 'neuf' | 'conserve' 
   locL: 'neuf',
   locR: 'neuf',
   reggaeVars: 'neuf',      // preset « sobre » du catalogue moteur
+  salsaVars: 'neuf',
+  jazzVars: 'neuf',
   // Le kit de batterie suit les PISTES (chaque piste remplacée par
   // DEFAULT_TRACKS, sans kit → kit standard) : c'est du contenu.
   drumKit: 'contenu',
