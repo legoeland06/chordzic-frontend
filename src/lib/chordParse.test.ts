@@ -432,6 +432,13 @@ describe('parseGrille — structure (balises + annotations `**`) envoyée au gé
     expect(g.structure).toEqual([{ beat: 0, mark: 'NO DRUMS', end_beat: 8, depth: 0 }]);
   });
 
+  it('les balises de STYLE LOCAL sont des annotations de PLAGE', () => {
+    const g = parseGrille('<REGGAE DRUMS>\n1:C 1:F\n</REGGAE DRUMS>', 120);
+    expect(g.structure).toEqual([{ beat: 0, mark: 'REGGAE DRUMS', end_beat: 8, depth: 0 }]);
+    const g2 = parseGrille('<JAZZ BASSE>\n1:Dm7 1:G7\n</JAZZ BASSE>', 120);
+    expect(g2.structure).toEqual([{ beat: 0, mark: 'JAZZ BASSE', end_beat: 8, depth: 0 }]);
+  });
+
   it('une balise de SECTION reste une balise (pas une plage)', () => {
     const g = parseGrille('<Couplet>\n1:C 1:C\n</Couplet>', 120);
     expect(g.structure).toEqual([{ beat: 0, tag: 'Couplet' }]);
@@ -460,6 +467,14 @@ describe('** GIMIC — annotation de figure de piano (14/09)', () => {
     expect(isAnnotationWord('WB')).toBe(true);
     expect(isAnnotationWord('WALKING')).toBe(true);
     expect(isAnnotationWord('WALKING BASS')).toBe(true);
+    // STYLES LOCAUX (18/10/2026).
+    expect(isAnnotationWord('REGGAE')).toBe(true);
+    expect(isAnnotationWord('REGGAE DRUMS')).toBe(true);
+    expect(isAnnotationWord('REGGAE BASSE')).toBe(true);
+    expect(isAnnotationWord('JAZZ')).toBe(true);
+    expect(isAnnotationWord('JAZZ BASSE')).toBe(true);
+    expect(isAnnotationWord('SALSA')).toBe(true);
+    expect(isAnnotationWord('SALSA DRUMS')).toBe(true);
     // NO SKANK / NO BASS / NAPPES (demande Eric 06/10).
     expect(isAnnotationWord('NO SKANK')).toBe(true);
     expect(isAnnotationWord('no skank')).toBe(true);

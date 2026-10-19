@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import {
+  missingStyleTracks,
+  parseStyleTag,
+  requiredChannels,
+  styleTagsFromStructure,
+} from './styleTags';
+
+describe('parseStyleTag', () => {
+  it('reconnaît les styles et les portées', () => {
+    expect(parseStyleTag('REGGAE')).toEqual({ style: 'reggae', scope: 'all' });
+    expect(parseStyleTag('Reggae Drums')).toEqual({ style: 'reggae', scope: 'drums' });
+    expect(parseStyleTag('REGGAE BASSE')).toEqual({ style: 'reggae', scope: 'bass' });
+    expect(parseStyleTag('JAZZ')).toEqual({ style: 'jazz', scope: 'all' });
+    expect(parseStyleTag('JAZZ BASS')).toEqual({ style: 'jazz', scope: 'bass' });
+    expect(parseStyleTag('SALSA')).toEqual({ style: 'salsa', scope: 'all' });
+    expect(parseStyleTag('Salsa drums')).toEqual({ style: 'salsa', scope: 'drums' });
+  });
+
+  it('ignore les autres annotations', () => {
+    expect(parseStyleTag('FILL')).toBeNull();
+    expect(parseStyleTag('WB')).toBeNull();
+    expect(parseStyleTag('')).toBeNull();
+    expect(parseStyleTag(null)).toBeNull();
+  });
+
+  it('extrait les balises d’une structure', () => {
+    const tags = styleTagsFromStructure([
+      { mark: 'REGGAE DRUMS' },
+      { mark: null },
+      { mark: 'JAZZ' },
+    ]);
+    expect(tags).toEqual([
+      { style: 'reggae', scope: 'drums' },
+      { style: 'jazz', scope: 'all' },
+    ]);
+  });
+});
+
+describe('requiredChannels / missingStyleTracks', () => {
+  it('drums → canal 9 seulement ; basse → canal 2', () => {
+    expect(requiredChannels([{ style: 'reggae', scope: 'drums' }])).toEqual([9]);
+    expect(requiredChannels([{ style: 'reggae', scope: 'bass' }])).toEqual([2]);
+  });
+
+  it('style global → tous les canaux du style', () => {
+    expect(requiredChannels([{ style: 'salsa', scope: 'all' }])).toEqual([0, 1, 2, 3, 4, 9]);
+  });
+
+  it('ne crée que les pistes manquantes', () => {
+    const out = missingStyleTracks(
+      [{ style: 'reggae', scope: 'drums' }, { style: 'reggae', scope: 'bass' }],
+      [{ channel: 9 }],
+    );
+    expect(out.map(t => t.channel)).toEqual([2]);
+    expect(out[0].label).toBe('Bass');
+    expect(out[0].program).toBe(33);
+  });
+
+  it('crée la batterie pour <REGGAE DRUMS> quand elle manque', () => {
+    const out = missingStyleTracks([{ style: 'reggae', scope: 'drums' }], []);
+    expect(out.map(t => t.channel)).toEqual([9]);
+    expect(out[0].label).toBe('Drums');
+    expect(out[0].program).toBe(1);
+  });
+
+  it('ne duplique pas une piste existante', () => {
+    const out = missingStyleTracks([{ style: 'jazz', scope: 'all' }], [{ channel: 9 }, { channel: 2 }]);
+    expect(out.map(t => t.channel)).toEqual([0, 1, 3, 4]);
+  });
+});

@@ -31,6 +31,7 @@ import {
   type ReggaeVarsCatalog, type ReggaeVarsVals,
 } from '../lib/reggaeVars';
 import { loadStyleCatalog } from '../lib/styleVars';
+import { missingStyleTracks, styleTagsFromStructure } from '../lib/styleTags';
 import { prefillFreshnessKey, ensurePrefillFresh, type PrefillRefs } from '../lib/prefill';
 import ChordNowModal from './ChordNowModal';
 import { getMpeModule } from './mpe/registry';
@@ -1384,6 +1385,25 @@ export default function ChordApp() {
     setStatusColor('text-purple-300');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [structureAllSig, tracks]);
+  /** 🎺 STYLES LOCAUX — `<REGGAE>`, `<REGGAE DRUMS>`, `<JAZZ BASSE>`… :
+   *  crée les pistes MANQUANTES (drums, basse, ou tous les instruments du
+   *  style) pour que la génération soit visible et jouée. Les pistes
+   *  existantes ne sont jamais modifiées. */
+  useEffect(() => {
+    const tags = styleTagsFromStructure(structureOfInput());
+    if (tags.length === 0) return;
+    const missing = missingStyleTracks(tags, tracks);
+    if (missing.length === 0) return;
+    setLocalTracks(prev => {
+      const add = missing.filter(m => !prev.some(t => t.channel === m.channel));
+      return add.length > 0 ? [...prev, ...add] : prev;
+    });
+    for (const t of missing) engineRef.current?.addTrack(t);
+    setStatus(`🎼 Balise de style : piste(s) créée(s) — ${missing.map(t => t.label).join(', ')}`);
+    setStatusColor('text-cyan-300');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [structureAllSig, tracks]);
+
 
   /** Clé de fraîcheur pour `chordsFor` — UNE SEULE définition, partagée par
    *  le pré-remplissage, l'effet et la lecture (cf. lib/prefill.ts). Ajouter

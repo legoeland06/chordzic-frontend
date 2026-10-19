@@ -81,6 +81,9 @@ export function isAnnotationWord(raw: string): boolean {
     || has('WB') || has('WALKING')
     || has('NO', 'SKANK') || has('NO', 'BASS')
     || has('NAPPES')
+    // STYLES LOCAUX (18/10/2026) : <REGGAE>, <REGGAE DRUMS>, <REGGAE BASSE>,
+    // <JAZZ>, <JAZZ DRUMS>, <JAZZ BASSE>, <SALSA>…
+    || has('REGGAE') || has('JAZZ') || has('SALSA')
   );
 }
 
