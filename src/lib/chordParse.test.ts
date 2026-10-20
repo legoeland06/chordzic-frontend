@@ -475,6 +475,8 @@ describe('** GIMIC — annotation de figure de piano (14/09)', () => {
     expect(isAnnotationWord('JAZZ BASSE')).toBe(true);
     expect(isAnnotationWord('SALSA')).toBe(true);
     expect(isAnnotationWord('SALSA DRUMS')).toBe(true);
+    expect(isAnnotationWord('REGGAE T')).toBe(true);
+    expect(isAnnotationWord('JAZZ BASSE B')).toBe(true);
     // NO SKANK / NO BASS / NAPPES (demande Eric 06/10).
     expect(isAnnotationWord('NO SKANK')).toBe(true);
     expect(isAnnotationWord('no skank')).toBe(true);

@@ -15,6 +15,12 @@ describe('parseStyleTag', () => {
     expect(parseStyleTag('JAZZ BASS')).toEqual({ style: 'jazz', scope: 'bass' });
     expect(parseStyleTag('SALSA')).toEqual({ style: 'salsa', scope: 'all' });
     expect(parseStyleTag('Salsa drums')).toEqual({ style: 'salsa', scope: 'drums' });
+    // Variantes T (ternaire) / B (binaire) : le groove est géré par le
+    // moteur, la portée reste la même pour la création des pistes.
+    expect(parseStyleTag('REGGAE T')).toEqual({ style: 'reggae', scope: 'all' });
+    expect(parseStyleTag('REGGAE DRUMS T')).toEqual({ style: 'reggae', scope: 'drums' });
+    expect(parseStyleTag('JAZZ BASSE B')).toEqual({ style: 'jazz', scope: 'bass' });
+    expect(parseStyleTag('SALSA B')).toEqual({ style: 'salsa', scope: 'all' });
   });
 
   it('ignore les autres annotations', () => {
