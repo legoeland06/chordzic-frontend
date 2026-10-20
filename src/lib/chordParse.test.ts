@@ -439,6 +439,13 @@ describe('parseGrille — structure (balises + annotations `**`) envoyée au gé
     expect(g2.structure).toEqual([{ beat: 0, mark: 'JAZZ BASSE', end_beat: 8, depth: 0 }]);
   });
 
+  it('les balises d’ISOLATION sont des annotations de PLAGE', () => {
+    const g = parseGrille('<BASS ONLY>\n1:C 1:F\n</BASS ONLY>', 120);
+    expect(g.structure).toEqual([{ beat: 0, mark: 'BASS ONLY', end_beat: 8, depth: 0 }]);
+    const g2 = parseGrille('<SKANK ONLY>\n1:Cm 1:Fm\n</SKANK ONLY>', 120);
+    expect(g2.structure).toEqual([{ beat: 0, mark: 'SKANK ONLY', end_beat: 8, depth: 0 }]);
+  });
+
   it('une balise de SECTION reste une balise (pas une plage)', () => {
     const g = parseGrille('<Couplet>\n1:C 1:C\n</Couplet>', 120);
     expect(g.structure).toEqual([{ beat: 0, tag: 'Couplet' }]);
@@ -477,6 +484,19 @@ describe('** GIMIC — annotation de figure de piano (14/09)', () => {
     expect(isAnnotationWord('SALSA DRUMS')).toBe(true);
     expect(isAnnotationWord('REGGAE T')).toBe(true);
     expect(isAnnotationWord('JAZZ BASSE B')).toBe(true);
+    // ISOLATIONS / MUTES résilients.
+    expect(isAnnotationWord('BASS ONLY')).toBe(true);
+    expect(isAnnotationWord('ONLY BASS')).toBe(true);
+    expect(isAnnotationWord('SKANK ONLY')).toBe(true);
+    expect(isAnnotationWord('ONLY SKANK')).toBe(true);
+    expect(isAnnotationWord('LEAD ONLY')).toBe(true);
+    expect(isAnnotationWord('NAPPES ONLY')).toBe(true);
+    expect(isAnnotationWord('ACCENT ONLY')).toBe(true);
+    expect(isAnnotationWord('SANS BASSE')).toBe(true);
+    expect(isAnnotationWord('BASS OFF')).toBe(true);
+    expect(isAnnotationWord('MUTE BASS')).toBe(true);
+    expect(isAnnotationWord('SANS BATTERIE')).toBe(true);
+    expect(isAnnotationWord('BATTERIE SEULE')).toBe(true);
     // NO SKANK / NO BASS / NAPPES (demande Eric 06/10).
     expect(isAnnotationWord('NO SKANK')).toBe(true);
     expect(isAnnotationWord('no skank')).toBe(true);

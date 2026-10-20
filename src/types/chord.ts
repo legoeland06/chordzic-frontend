@@ -68,7 +68,19 @@ export function isAnnotationWord(raw: string): boolean {
   const s = String(raw).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
   const tok = s.split(/[^A-Z0-9]+/).filter(Boolean);
   const has = (...w: string[]) => w.every(x => tok.includes(x));
+  // ISOLATIONS / MUTES résilients (20/10/2026) : ONLY/SEULE… + instrument,
+  // ou NO/SANS/MUTE/OFF… + instrument, quel que soit l'ordre.
+  const only = has('ONLY') || has('SEUL') || has('SEULE') || has('SEULES')
+    || has('SEULEMENT') || has('UNIQUEMENT') || has('JUSTE');
+  const mute = has('NO') || has('SANS') || has('MUTE') || has('MUET')
+    || has('COUPE') || has('OFF') || has('CUT') || has('STOP')
+    || has('SILENCE') || has('TACET');
+  const instr = has('DRUMS') || has('DRUM') || has('BATTERIE') || has('BATT')
+    || has('PERCUS') || has('BASS') || has('BASSE') || has('SKANK')
+    || has('POMPE') || has('LEAD') || has('NAPPES') || has('ACCENT');
   return (
+    (only && instr) || (mute && instr)
+    ||
     has('FILL') || has('ROLL') || has('BREAK') || has('BREAK2') || has('PECHE')
     || has('BREAK', 'CYMBAL') || has('CYMBAL', 'BREAK')
     || has('STOP') || has('TACET') || has('SILENCE')
