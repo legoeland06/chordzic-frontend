@@ -444,6 +444,8 @@ describe('parseGrille — structure (balises + annotations `**`) envoyée au gé
     expect(g.structure).toEqual([{ beat: 0, mark: 'BASS ONLY', end_beat: 8, depth: 0 }]);
     const g2 = parseGrille('<SKANK ONLY>\n1:Cm 1:Fm\n</SKANK ONLY>', 120);
     expect(g2.structure).toEqual([{ beat: 0, mark: 'SKANK ONLY', end_beat: 8, depth: 0 }]);
+    const g3 = parseGrille('<CUT LEAD>\n1:C 1:F\n</CUT LEAD>', 120);
+    expect(g3.structure).toEqual([{ beat: 0, mark: 'CUT LEAD', end_beat: 8, depth: 0 }]);
   });
 
   it('une balise de SECTION reste une balise (pas une plage)', () => {
@@ -497,6 +499,14 @@ describe('** GIMIC — annotation de figure de piano (14/09)', () => {
     expect(isAnnotationWord('MUTE BASS')).toBe(true);
     expect(isAnnotationWord('SANS BATTERIE')).toBe(true);
     expect(isAnnotationWord('BATTERIE SEULE')).toBe(true);
+    expect(isAnnotationWord('CUT LEAD')).toBe(true);
+    expect(isAnnotationWord('MUTE LEAD')).toBe(true);
+    expect(isAnnotationWord('CUT PERCUS')).toBe(true);
+    expect(isAnnotationWord('CUT NAPPES')).toBe(true);
+    expect(isAnnotationWord('CUT ACCENT')).toBe(true);
+    expect(isAnnotationWord('CUT DRUMS')).toBe(true);
+    expect(isAnnotationWord('CUT BASS')).toBe(true);
+    expect(isAnnotationWord('CUT SKANK')).toBe(true);
     // NO SKANK / NO BASS / NAPPES (demande Eric 06/10).
     expect(isAnnotationWord('NO SKANK')).toBe(true);
     expect(isAnnotationWord('no skank')).toBe(true);
