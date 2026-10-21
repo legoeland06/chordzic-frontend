@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { expandTagSuggestion, getCurrentToken, getSuggestions, insertTokenAt, isAutoClosedTag, replaceToken } from './autocomplete';
+import {
+  expandTagSuggestion, getCurrentToken, getPointAnnotationSuggestions,
+  getSuggestions, getTagSuggestions, insertTokenAt, isAutoClosedTag,
+  replaceToken, validateTags,
+} from './autocomplete';
 
 describe('autocomplete — token courant', () => {
   it('extrait le token à la position du curseur (début/milieu/fin)', () => {
@@ -154,5 +158,23 @@ describe('autocomplete — insertion AU CURSEUR (LivePiano / GraphChord, demande
 
   it('curseur après une balise fermante (fin de ligne) → token séparé par espace', () => {
     expect(insertTokenAt('</Couplet>', 10, '1:C')).toBe('</Couplet> 1:C');
+  });
+});
+
+describe('annotations — suggestions et validation', () => {
+  const extra = ['<CUT LEAD>', '</CUT LEAD>', '<TRANSPO +4>', '</TRANSPO +4>', '** CUT LEAD', '** TRANSPO'];
+
+  it('suggère les annotations (balises, multi-mots, fermantes)', () => {
+    expect(getTagSuggestions('CUT', extra)).toContain('<CUT LEAD>');
+    expect(getTagSuggestions('/CUT', extra)).toContain('</CUT LEAD>');
+    expect(getTagSuggestions('TRANS', extra)).toContain('<TRANSPO +4>');
+    expect(getPointAnnotationSuggestions('CUT', extra)).toContain('** CUT LEAD');
+  });
+
+  it('valide l’équilibre des balises', () => {
+    expect(validateTags('<Intro>\n4:C\n</Intro>')).toBeNull();
+    expect(validateTags('<Intro>\n4:C')).toContain('non fermée');
+    expect(validateTags('</Intro>')).toContain('inattendue');
+    expect(validateTags('<CUT LEAD>\n4:C\n<LEAD ON>\n4:F\n</LEAD ON>\n</CUT LEAD>')).toBeNull();
   });
 });

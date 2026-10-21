@@ -133,3 +133,60 @@ export function missingStyleTracks(
   }
   return out;
 }
+
+
+// ─── ISOLATIONS (« ONLY ») : création de la piste manquante ─────────────
+
+/** Canal visé par une isolation (`<BASS ONLY>`, `<ONLY NAPPES>`…), ou null. */
+export function parseOnlyTag(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const t = tokens(raw);
+  const only = t.includes('ONLY') || t.includes('SEUL') || t.includes('SEULE')
+    || t.includes('SEULES') || t.includes('SEULEMENT') || t.includes('UNIQUEMENT')
+    || t.includes('JUSTE');
+  if (!only) return null;
+  if (t.includes('DRUMS') || t.includes('DRUM') || t.includes('BATTERIE') || t.includes('BATT')) return 9;
+  if (t.includes('PERCUS') || t.includes('PERCUSSION') || t.includes('PERCUSSIONS')) return 1;
+  if (t.includes('BASS') || t.includes('BASSE')) return 2;
+  if (t.includes('SKANK') || t.includes('POMPE') || t.includes('LEAD')
+    || t.includes('MELODIE') || t.includes('MELODY')) return 0;
+  if (t.includes('NAPPES')) return 3;
+  if (t.includes('ACCENT') || t.includes('APPUI')) return 4;
+  return null;
+}
+
+/** Canaux à créer pour les isolations présentes dans la structure. */
+export function onlyChannelsFromStructure(
+  structure: { mark?: string | null }[],
+): number[] {
+  const set = new Set<number>();
+  for (const e of structure) {
+    const ch = parseOnlyTag(e.mark);
+    if (ch !== null) set.add(ch);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+
+/** Réglages par défaut d'une piste créée pour une isolation (non muette). */
+export function onlyTrackDefaults(channel: number): Partial<TrackConfig> {
+  switch (channel) {
+    case 0: return { label: 'Lead', program: 0, volume: 70, mute: false };
+    case 1: return { label: 'Percus', program: 0, volume: 80, mute: false, drums: true };
+    case 2: return { label: 'Bass', program: 33, volume: 78, mute: false };
+    case 3: return { label: 'Nappes', program: 48, volume: 60, mute: false };
+    case 4: return { label: 'Accent', program: 2, volume: 45, mute: false };
+    case 9: return { label: 'Drums', program: 1, volume: 90, mute: false };
+    default: return { label: `Piste ${channel}`, program: 0, volume: 80, mute: false };
+  }
+}
+
+/** Pistes manquantes pour les isolations ONLY. */
+export function missingOnlyTracks(
+  structure: { mark?: string | null }[],
+  existing: Pick<TrackConfig, 'channel'>[],
+): TrackConfig[] {
+  const have = new Set(existing.map(t => t.channel));
+  return onlyChannelsFromStructure(structure)
+    .filter(ch => !have.has(ch))
+    .map(ch => createTrack(ch, onlyTrackDefaults(ch)));
+}

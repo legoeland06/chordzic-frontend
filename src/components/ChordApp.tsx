@@ -31,7 +31,7 @@ import {
   type ReggaeVarsCatalog, type ReggaeVarsVals,
 } from '../lib/reggaeVars';
 import { loadStyleCatalog } from '../lib/styleVars';
-import { missingStyleTracks, styleTagsFromStructure } from '../lib/styleTags';
+import { missingOnlyTracks, missingStyleTracks, styleTagsFromStructure } from '../lib/styleTags';
 import { prefillFreshnessKey, ensurePrefillFresh, type PrefillRefs } from '../lib/prefill';
 import ChordNowModal from './ChordNowModal';
 import { getMpeModule } from './mpe/registry';
@@ -1390,9 +1390,15 @@ export default function ChordApp() {
    *  style) pour que la génération soit visible et jouée. Les pistes
    *  existantes ne sont jamais modifiées. */
   useEffect(() => {
-    const tags = styleTagsFromStructure(structureOfInput());
-    if (tags.length === 0) return;
-    const missing = missingStyleTracks(tags, tracks);
+    const structure = structureOfInput();
+    const tags = styleTagsFromStructure(structure);
+    const missingStyle = missingStyleTracks(tags, tracks);
+    // Isolations (<BASS ONLY>, <NAPPES ONLY>…) : créer la piste visée.
+    const have = new Set([...tracks.map(t => t.channel), ...missingStyle.map(t => t.channel)]);
+    const missing = [
+      ...missingStyle,
+      ...missingOnlyTracks(structure, [...tracks, ...missingStyle]).filter(t => !have.has(t.channel)),
+    ];
     if (missing.length === 0) return;
     setLocalTracks(prev => {
       const add = missing.filter(m => !prev.some(t => t.channel === m.channel));

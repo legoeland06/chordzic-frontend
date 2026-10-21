@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  missingStyleTracks,
+  missingOnlyTracks, missingStyleTracks,
+  onlyChannelsFromStructure, onlyTrackDefaults, parseOnlyTag,
   parseStyleTag,
   requiredChannels,
   styleTagsFromStructure,
@@ -73,5 +74,39 @@ describe('requiredChannels / missingStyleTracks', () => {
   it('ne duplique pas une piste existante', () => {
     const out = missingStyleTracks([{ style: 'jazz', scope: 'all' }], [{ channel: 9 }, { channel: 2 }]);
     expect(out.map(t => t.channel)).toEqual([0, 1, 3, 4]);
+  });
+});
+
+
+describe('isolations ONLY — pistes manquantes', () => {
+  it('parseOnlyTag cible le bon canal', () => {
+    expect(parseOnlyTag('BASS ONLY')).toBe(2);
+    expect(parseOnlyTag('ONLY BASSE')).toBe(2);
+    expect(parseOnlyTag('NAPPES ONLY')).toBe(3);
+    expect(parseOnlyTag('ONLY NAPPES')).toBe(3);
+    expect(parseOnlyTag('LEAD ONLY')).toBe(0);
+    expect(parseOnlyTag('SKANK ONLY')).toBe(0);
+    expect(parseOnlyTag('PERCUS ONLY')).toBe(1);
+    expect(parseOnlyTag('ACCENT ONLY')).toBe(4);
+    expect(parseOnlyTag('DRUMS ONLY')).toBe(9);
+    expect(parseOnlyTag('FILL')).toBeNull();
+  });
+
+  it('onlyChannelsFromStructure déduplique les canaux', () => {
+    const ch = onlyChannelsFromStructure([
+      { mark: 'BASS ONLY' }, { mark: 'ONLY BASS' }, { mark: 'NAPPES ONLY' }, { mark: null },
+    ]);
+    expect(ch).toEqual([2, 3]);
+  });
+
+  it('crée les pistes absentes, non muettes', () => {
+    const out = missingOnlyTracks(
+      [{ mark: 'BASS ONLY' }, { mark: 'NAPPES ONLY' }, { mark: 'DRUMS ONLY' }],
+      [{ channel: 9 }],
+    );
+    expect(out.map(t => t.channel)).toEqual([2, 3]);
+    expect(out[0].label).toBe('Bass');
+    expect(out[1].mute).toBe(false);
+    expect(onlyTrackDefaults(3).program).toBe(48);
   });
 });

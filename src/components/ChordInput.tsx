@@ -12,7 +12,11 @@
  * pour éviter la duplication avec ChordApp.tsx et ChordDetailModal.tsx.
  */
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { expandTagSuggestion, getCurrentToken, getSuggestions, replaceToken } from '../lib/autocomplete';
+import {
+  expandTagSuggestion, getCurrentToken, getPointAnnotationSuggestions,
+  getSuggestions, getTagSuggestions, replaceToken, validateTags,
+} from '../lib/autocomplete';
+import { fetchAnnotations } from '../lib/annotations';
 
 interface ChordInputProps {
   input: string;
@@ -43,6 +47,24 @@ export default function ChordInput({ input, onChange, cursorRef, onFocus, caretR
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [suggestIdx, setSuggestIdx] = useState(0);
   const [suggestToken, setSuggestToken] = useState<{start:number;end:number} | null>(null);
+  /** Suggestions d'ANNOTATIONS (catalogue moteur) et validation des balises. */
+  const [annotationTags, setAnnotationTags] = useState<string[]>([]);
+  const [validation, setValidation] = useState<string | null>(null);
+
+  /** Charge le catalogue d'annotations À LA DEMANDE (première balise tapée)
+   *  — ne perturbe pas le cache/partage du panneau Annotations au montage. */
+  const loadAnnotationTags = useCallback(() => {
+    if (annotationTags.length > 0) return;
+    fetchAnnotations()
+      .then(list => {
+        const tags = list.flatMap(a => [`<${a.label}>`, `</${a.label}>`, `** ${a.label}`]);
+        if (list.some(a => a.kind === 'TRANSPO')) {
+          tags.push('<TRANSPO +4>', '</TRANSPO +4>', '<TRANSPO -3>', '</TRANSPO -3>');
+        }
+        setAnnotationTags([...new Set(tags)]);
+      })
+      .catch(() => { /* serveur indisponible : complétion des accords seuls */ });
+  }, [annotationTags.length]);
 
   // Curseur DEMANDÉ par le parent (insertion d'annotation) : on focalise le
   // champ et on place le caret à la position demandée. Vérifié à CHAQUE rendu
@@ -83,8 +105,36 @@ export default function ChordInput({ input, onChange, cursorRef, onFocus, caretR
     const val = e.target.value;
     onChange(val);
     syncCursor();
+    setValidation(validateTags(val));
 
     const cursor = e.target.selectionStart ?? val.length;
+    const before = val.slice(0, cursor);
+
+    // 1) BROUILLON DE BALISE (`<…`, multi-mots compris) → catalogue.
+    const tag = /<([^<>\n]*)$/.exec(before);
+    if (tag) {
+      loadAnnotationTags();
+      const start = before.lastIndexOf('<');
+      const results = getTagSuggestions(tag[1], annotationTags);
+      setSuggestions(results);
+      setSuggestIdx(0);
+      setSuggestToken(results.length > 0 ? { start, end: cursor } : null);
+      return;
+    }
+
+    // 2) ANNOTATION PONCTUELLE (`** …`) → catalogue.
+    const point = /\*\*\s*([A-Za-zÀ-ÿ0-9' -]*)$/.exec(before);
+    if (point && !point[1].includes('\n')) {
+      loadAnnotationTags();
+      const start = before.lastIndexOf('**');
+      const results = getPointAnnotationSuggestions(point[1], annotationTags);
+      setSuggestions(results);
+      setSuggestIdx(0);
+      setSuggestToken(results.length > 0 ? { start, end: cursor } : null);
+      return;
+    }
+
+    // 3) ACCORD (comportement historique).
     const { start, end, token } = getCurrentToken(val, cursor);
     const results = getSuggestions(token, lastChiffrage);
     setSuggestions(results);
@@ -145,6 +195,11 @@ export default function ChordInput({ input, onChange, cursorRef, onFocus, caretR
         className="w-full bg-gray-800 text-white text-sm font-mono px-4 py-3 rounded-lg border border-gray-700 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-y min-h-[150px] max-h-[60vh]"
         placeholder={'<Titre>Ma chanson</Titre>\n<Intro>\n4:Cm7 2:FM7 4:G7 4:C\n</Intro>\n** Paroles du couplet'}
       />
+
+      {/* Validation des balises au fil de la frappe */}
+      {validation && (
+        <div className="text-[11px] text-amber-300 mt-1 px-1">⚠ {validation}</div>
+      )}
 
       {/* Dropdown de suggestions */}
       {suggestions.length > 0 && suggestToken && (

@@ -78,8 +78,15 @@ export function isAnnotationWord(raw: string): boolean {
   const instr = has('DRUMS') || has('DRUM') || has('BATTERIE') || has('BATT')
     || has('PERCUS') || has('BASS') || has('BASSE') || has('SKANK')
     || has('POMPE') || has('LEAD') || has('NAPPES') || has('ACCENT');
+  const on = has('ON') || has('ACTIF') || has('ACTIVE') || has('ENABLE');
+  const transpo = has('TRANSPO') || has('TRANSPOSE');
+  const dynamics = has('PP') || has('P') || has('DOUX') || has('SOFT')
+    || has('MP') || has('MEZZO') || has('MOYEN') || has('MF')
+    || has('FF') || has('FORTISSIMO') || has('F') || has('FORT') || has('FORTE')
+    || has('CRESC') || has('DIM') || has('DIMINUENDO') || has('DECRESCENDO')
+    || has('DYNAMIQUE');
   return (
-    (only && instr) || (mute && instr)
+    (only && instr) || (mute && instr) || (on && instr) || transpo || dynamics
     ||
     has('FILL') || has('ROLL') || has('BREAK') || has('BREAK2') || has('PECHE')
     || has('BREAK', 'CYMBAL') || has('CYMBAL', 'BREAK')

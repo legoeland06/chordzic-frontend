@@ -507,6 +507,12 @@ describe('** GIMIC — annotation de figure de piano (14/09)', () => {
     expect(isAnnotationWord('CUT DRUMS')).toBe(true);
     expect(isAnnotationWord('CUT BASS')).toBe(true);
     expect(isAnnotationWord('CUT SKANK')).toBe(true);
+    expect(isAnnotationWord('LEAD ON')).toBe(true);
+    expect(isAnnotationWord('BASS ON')).toBe(true);
+    expect(isAnnotationWord('TRANSPO +4')).toBe(true);
+    expect(isAnnotationWord('DOUX')).toBe(true);
+    expect(isAnnotationWord('CRESC')).toBe(true);
+    expect(isAnnotationWord('FORTE')).toBe(true);
     // NO SKANK / NO BASS / NAPPES (demande Eric 06/10).
     expect(isAnnotationWord('NO SKANK')).toBe(true);
     expect(isAnnotationWord('no skank')).toBe(true);

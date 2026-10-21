@@ -27,7 +27,7 @@ export const SECTION_TAG_SUGGESTIONS: string[] = CHORD_SECTION_TAGS.flatMap(
  *  Les annotations multi-mots sont acceptées (`<DRUMS ONLY>`, `<BREAK CYMBAL>`) :
  *  le panneau Annotations insère leurs paires au curseur. */
 export function isAutoClosedTag(suggestion: string): boolean {
-  return /^<[A-Za-z][A-Za-z0-9 ]*>$/.test(suggestion) && suggestion !== '<Titre>';
+  return /^<[A-Za-z][A-Za-z0-9 +\-]*>$/.test(suggestion) && suggestion !== '<Titre>';
 }
 
 /** Texte inséré pour une suggestion de balise :
@@ -159,4 +159,54 @@ export function insertTokenAt(text: string, pos: number, token: string): string 
   const needSpaceBefore = before.length > 0 && !/\s$/.test(before);
   const needSpaceAfter = after.length > 0 && !/^\s/.test(after);
   return before + (needSpaceBefore ? ' ' : '') + token + (needSpaceAfter ? ' ' : '') + after;
+}
+
+// ─── ANNOTATIONS : suggestions & validation (21/10/2026) ────────────────
+
+/** Suggestions pour un BROUILLON de balise (`<…`), y compris multi-mots
+ *  (`<DRUMS ONLY>`). `extra` contient les suggestions d'annotations
+ *  (`<CUT LEAD>`, `</CUT LEAD>`, `** CUT LEAD`…). */
+export function getTagSuggestions(partial: string, extra: string[] = []): string[] {
+  const raw = partial.trim();
+  const closing = raw.startsWith('/');
+  const p = (closing ? raw.slice(1) : raw).toLowerCase();
+  const all = [...SECTION_TAG_SUGGESTIONS, ...extra.filter(s => s.startsWith('<'))];
+  return all
+    .filter(s => {
+      if (closing && !s.startsWith('</')) return false;
+      if (!closing && s.startsWith('</')) return false;
+      const name = s.slice(1, -1).replace(/^\//, '').toLowerCase();
+      return name.startsWith(p);
+    })
+    .slice(0, 12);
+}
+
+/** Suggestions pour une annotation ponctuelle (`** …`). */
+export function getPointAnnotationSuggestions(partial: string, extra: string[] = []): string[] {
+  const p = partial.trim().toLowerCase();
+  return extra
+    .filter(s => s.startsWith('** '))
+    .filter(s => s.slice(3).toLowerCase().startsWith(p))
+    .slice(0, 12);
+}
+
+/** VALIDATION légère des balises : équilibre ouvrantes/fermantes. */
+export function validateTags(input: string): string | null {
+  const stack: string[] = [];
+  const re = /<\/?([^<>]+)>/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(input)) !== null) {
+    const name = m[1].trim().replace(/\/$/, '');
+    if (!name) continue;
+    if (m[0].startsWith('</')) {
+      if (stack.length === 0 || stack[stack.length - 1].toLowerCase() !== name.toLowerCase()) {
+        return `Balise fermante inattendue : </${name}>`;
+      }
+      stack.pop();
+    } else if (!m[0].endsWith('/>')) {
+      stack.push(name);
+    }
+  }
+  if (stack.length > 0) return `Balise non fermée : <${stack[stack.length - 1]}>`;
+  return null;
 }
