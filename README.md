@@ -131,7 +131,11 @@ Le champ texte des accords (éditeur 📝 « Accords & structure ») est parsé
 - **Complétion** : taper `<` dans l'éditeur propose les balises ouvrantes ET
   fermantes (Tab/Entrée pour valider, ↑↓ pour naviguer) ; valider une
   ouvrante (sauf `<Titre>`) insère automatiquement la fermeture avec une
-  ligne intérieure indentée de 4 espaces, curseur posé dedans ;
+  ligne intérieure indentée de 4 espaces, curseur posé dedans. Les
+  **annotations** du catalogue moteur sont aussi proposées (balises
+  multi-mots `<DRUMS ONLY>`, `** FILL`, valeurs `<TRANSPO +4>`) ; une
+  **validation en direct** signale une balise non fermée ou une fermante
+  inattendue ;
 - **Insertion au curseur** : les accords insérés depuis le LivePiano ou le
   GraphChord se placent À LA POSITION DU CURSEUR (respecte l'indentation des
   balises), pas en fin de champ ;
@@ -146,6 +150,14 @@ Le champ texte des accords (éditeur 📝 « Accords & structure ») est parsé
   (`<FILL>\n    \n</FILL>`, curseur placé dedans) : le vocabulaire n'est
   jamais recopié côté frontend (`src/lib/annotations.ts` + composant
   `AnnotationsPanel`).
+- **Familles d'annotations** : jeu/coupes (`FILL`, `BREAK`, `DRUMS ONLY`
+  strictement batterie, `BUILD`, `SHOT`…), mutes par instrument
+  (`CUT LEAD`, `CUT PERCUS`, `CUT NAPPES`, `CUT ACCENT`, `CUT BASS`,
+  `CUT DRUMS`, `CUT SKANK`), réactivations (`LEAD ON`, `BASS ON`…),
+  isolations (`BASS ONLY`, `NAPPES ONLY`… — la piste absente est créée),
+  styles locaux (`<REGGAE>`, `<JAZZ>`, `<SALSA>` ± `DRUMS`/`BASSE`, suffixe
+  `T`/`B`), **transposition locale** (`** Transpo +4`, hors drums) et
+  **dynamique globale** (`DOUX`, `MEZZO`, `FORT`, `FF`, `CRESC`, `DIM`…).
 - **Règles** : une ligne SANS balise = ligne d'accords (une ligne invalide
   reste une erreur signalée) ; une ligne AVEC balise = contenu texte de la
   section (jamais parsé comme accord).
@@ -686,6 +698,15 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 *954 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
+
+- **21/10/2026 — 🏷️ Balises & annotations avancées** : styles locaux
+  (`<REGGAE>`, `<JAZZ>`, `<SALSA>` ± `DRUMS`/`BASSE`, suffixe `T`/`B`),
+  sections avec profils de densité, mutes par instrument (`CUT LEAD`…),
+  réactivations (`LEAD ON`…), isolations (`BASS ONLY`, `NAPPES ONLY`… avec
+  création de la piste), `DRUMS ONLY` strictement batterie, transposition
+  locale (`** Transpo +4`, hors drums), dynamique globale (`DOUX`, `FORT`,
+  `CRESC`, `DIM`…), autocomplétion du catalogue `/annotations` et validation
+  des balises au fil de la frappe. Tests : 1307 frontend, 435 serveur.
 
 - **15/10/2026 — 🔒 Mesures verrouillées visibles + « ♻ Régénérer » (nouveau)** : quand tu
   écris ou modifies des notes dans une mesure du Piano Roll, cette mesure devient

@@ -293,7 +293,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             </p>
             <p>
               <b className="text-white">Balises de structure :</b> <code>&lt;Titre&gt;</code>, <code>&lt;Lyrics&gt;</code>,
-              <code>&lt;Intro&gt;</code>, <code>&lt;Couplet&gt;</code>, <code>&lt;Refrain&gt;</code>, <code>&lt;Pont&gt;</code>
+              <code>&lt;Intro&gt;</code>, <code>&lt;Couplet&gt;</code>, <code>&lt;Refrain&gt;</code>, <code>&lt;Pont&gt;</code>, <code>&lt;Final&gt;</code>, <code>&lt;Changement&gt;</code>, <code>&lt;Interlude&gt;</code>
               et leurs fermetures <code>&lt;/…&gt;</code> — jamais parsées comme des accords. Tapez <code>&lt;</code> pour les
               proposer en complétion ; valider une ouvrante (sauf <code>&lt;Titre&gt;</code>) insère la <b>fermeture
               automatiquement</b> avec une ligne intérieure indentée de 4 espaces, curseur posé dedans. Les balises
@@ -315,6 +315,14 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               <div>** SOLO → lead en avant · ** VAMP → comping seul</div>
               <div>** STAB → accord court accentué · ** RIFF → phrase de lead (voir ci-dessous) · ** GIMIC → figure de piano adaptée à l'accord (plusieurs figures, octaves variées) · ** WB → walking bass LOCALISÉ (aussi <code>&lt;WB&gt;…&lt;/WB&gt;</code> pour une plage)</div>
               <div>** NO SKANK → coupe la pompe/skank du LEAD <b>et l'Accent</b> (le RIFF éventuel est CONSERVÉ) · ** NO BASS → coupe la BASSE · ** NAPPES → force la piste Nappes en accord TENU (legato) et <b>impose son instrument</b> : violons GM, ou Pad 2 (warm) avec <code>&lt;NAPPES PAD&gt;</code> — en plage (<code>&lt;NAPPES&gt;…&lt;/NAPPES&gt;</code>) ; si la piste n'existe pas, elle est créée (visible/éditable, muette, activée par la balise)</div>
+              <div className="mt-1 text-white">Mutes par instrument : <span className="text-green-300">CUT LEAD · CUT PERCUS · CUT NAPPES · CUT ACCENT · CUT BASS · CUT DRUMS · CUT SKANK</span> (synonymes NO/SANS/MUTE/COUPE/OFF). <b>DRUMS ONLY</b> est désormais STRICTEMENT la batterie (percussions muettes).</div>
+              <div className="text-white">Réactivations : <span className="text-green-300">LEAD ON · BASS ON · DRUMS ON · PERCUS ON · NAPPES ON · ACCENT ON · SKANK ON</span> — un tag interne annule le mute externe.</div>
+              <div className="text-white">Isolations : <span className="text-green-300">BASS ONLY · SKANK ONLY · LEAD ONLY · NAPPES ONLY · PERCUS ONLY · ACCENT ONLY</span> — la piste absente est CRÉÉE (non muette).</div>
+              <div className="text-white">Styles locaux : <span className="text-green-300">REGGAE · JAZZ · SALSA</span> (+ <code>DRUMS</code> / <code>BASSE</code>), suffixe <b>T</b> (ternaire) ou <b>B</b>/rien (binaire par défaut) — ex. <code>&lt;JAZZ T&gt;</code>, <code>&lt;SALSA DRUMS B&gt;</code>.</div>
+              <div className="text-white">Transposition locale : <span className="text-green-300">** Transpo +4</span> ou <code>&lt;Transpo +4&gt;</code> — toutes les pistes MIDI <b>sauf batteries/percussions</b> (|v| ≤ 36).</div>
+              <div className="text-white">Dynamique globale : <span className="text-green-300">PP · P · DOUX · SOFT · MP · MEZZO · MOYEN · MF · F · FORT · FORTE · FF · FORTISSIMO · CRESC · DIM · DIMINUENDO · DECRESCENDO</span> — module la vélocité de TOUTES les pistes, batterie comprise.</div>
+              <div className="text-white">Sections : <span className="text-green-300">&lt;Intro&gt; · &lt;Couplet&gt; · &lt;Refrain&gt; · &lt;Pont&gt; · &lt;Final&gt; · &lt;Changement&gt; · &lt;Interlude&gt;</span> — transitions (fill/crash) + profils de densité dérivés du corpus.</div>
+              <div className="text-gray-400">Autocomplétion : tapez <code>&lt;</code> ou <code>**</code> pour les annotations du catalogue (balises ouvrantes/fermantes, multi-mots, <code>TRANSPO +4</code>). La validation signale une balise non fermée ou une fermante inattendue.</div>
               <div>RIFF et GIMIC respectent le <b>type rythmique</b> du contexte : en <b>ternaire</b> (♪) leurs contretemps sont swingués sur le 3<sup>e</sup> triolet, en <b>binaire</b> (♫) ils restent sur la croche (les doubles-croches et syncopes du RIFF ne sortent qu'en binaire, les triolets qu'en ternaire).</div>
               <div className="text-gray-400">
                 <b className="text-white">RIFF — banque de PHRASES</b> : arpèges, pédales, syncopes,

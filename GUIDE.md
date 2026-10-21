@@ -118,7 +118,10 @@ Tout est calculé localement, aucun aller-retour serveur pour l'analyse.
 ```
 
 Balises reconnues : `<Titre>`, `<Lyrics>`, `<Intro>`, `<Couplet>`,
-`<Refrain>`, `<Pont>` + fermetures `</…>`. Tapez `<` pour les proposer en
+`<Refrain>`, `<Pont>`, `<Final>`, `<Changement>`, `<Interlude>` + fermetures
+`</…>`. Les sections influencent aussi les **transitions** (fill de fin,
+crash d'attaque) et la **densité** (profils Intro/Couplet/Refrain… dérivés
+du corpus). Tapez `<` pour les proposer en
 complétion (la fermeture s'insère automatiquement). Elles ne sont **jamais**
 parsées comme des accords, peuvent se répéter, et structurent l'affichage
 (§4), le PDF (§10) et l'enregistrement.
@@ -129,6 +132,37 @@ parsées comme des accords, peuvent se répéter, et structurent l'affichage
 > la section **une seule fois**, puis citez-la autant que voulu : modifier la
 > définition met à jour **toutes** les citations (capsules, lecture, export,
 > PDF).
+
+### Annotations, styles locaux, transposition et dynamique
+
+Une annotation est une **plage** (`<TAG>…</TAG>`) ou une **instruction
+ponctuelle** (`** TAG`). Le parseur est **combinatoire** : ordre des mots
+libre, casse et accents ignorés, synonymes acceptés.
+
+- **Jeu / coupes** : `FILL`, `ROLL`, `BREAK`, `BREAK CYMBAL`, `DRUMS ONLY`
+  (batterie **strictement**, percussions muettes), `NO DRUMS`, `BUILD`,
+  `DROP`, `SHOT`, `SOLO`, `VAMP`, `STAB`, `RIFF`, `GIMIC`, `WB`/`WALKING`.
+- **Mutes par instrument** : `CUT LEAD`, `CUT PERCUS`, `CUT NAPPES`,
+  `CUT ACCENT`, `CUT BASS`, `CUT DRUMS`, `CUT SKANK` (ou `NO`/`SANS`/`MUTE`/
+  `COUPE`/`OFF` + instrument).
+- **Réactivations** : `LEAD ON`, `BASS ON`, `DRUMS ON`, `PERCUS ON`,
+  `NAPPES ON`, `ACCENT ON`, `SKANK ON` — un tag interne annule le mute
+  externe.
+- **Isolations** : `BASS ONLY`, `SKANK ONLY`, `LEAD ONLY`, `NAPPES ONLY`,
+  `PERCUS ONLY`, `ACCENT ONLY` — la piste absente est **créée** (non muette).
+- **Styles locaux** : `<REGGAE>`, `<JAZZ>`, `<SALSA>` (tous les instruments),
+  `<… DRUMS>`, `<… BASSE>` ; suffixe **T** (ternaire) ou **B**/rien (binaire
+  par défaut), ex. `<JAZZ T>`, `<SALSA DRUMS B>`. `<JAZZ>`/`<JAZZ BASSE>`
+  incluent le **walking** automatiquement.
+- **Transposition locale** : `** Transpo +4` ou `<Transpo +4>` — toutes les
+  pistes MIDI **sauf batteries/percussions**.
+- **Dynamique globale** : `PP`, `P`/`DOUX`/`SOFT`, `MP`/`MEZZO`/`MOYEN`,
+  `MF`, `F`/`FORT`/`FORTE`, `FF`/`FORTISSIMO`, `CRESC` (montée),
+  `DIM`/`DIMINUENDO`/`DECRESCENDO` (descente) — vélocités de **toutes** les
+  pistes, batterie comprise.
+
+L'éditeur propose les annotations en **autocomplétion** (tapez `<` ou `**`) et
+**valide** les balises au fil de la frappe (non fermée / fermante inattendue).
 
 ---
 
