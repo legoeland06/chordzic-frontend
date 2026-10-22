@@ -218,6 +218,8 @@ interface DawViewProps {
   /** Lecture MIDI globale (mode Navig) : toutes les pistes sur le port MIDI choisi. */
   onPlayMidiAll: (startAtBeats?: number, excludeChannel?: number, recAfterBeats?: number) => Promise<boolean>;
   onHelp: () => void;
+  /** Ouvre la modal « accord en cours » (fermée par défaut). */
+  onShowNow?: () => void;
   /** Menu 🎛 MPE : sélection d'un module de contrôleur MPE. */
   /** PRÉPARATION du play-along (rendu en cache, SANS lecture) — appelée avant
    * le décompte d'un REC audio : la musique démarre alors PILE après les
@@ -317,7 +319,7 @@ export default function DawView({
   onPlay, onExtractWav, onTempoChange, onSetLoop,
   onSave, onLoad, onExport, onImport, onImportPdf,
   sampleLoop, onSampleLoopChange,
-  onAddTrack, onRemoveTrack, onDuplicateTrack, onUpdateTrack, onReorderTracks, onNotesChange, onPlayMidiAll, onHelp,
+  onAddTrack, onRemoveTrack, onDuplicateTrack, onUpdateTrack, onReorderTracks, onNotesChange, onPlayMidiAll, onHelp, onShowNow = () => {},
   lockedBars, onRegenerateBars,
   onSelectMpe, mpeActive, onExportSection,
   onPostProd, bouncing,
@@ -357,6 +359,24 @@ export default function DawView({
     showDrumKit, setShowDrumKit,
   } = useDawPanels();
   const [reorgMsg, setReorgMsg] = useState('');
+  /** Dernier texte AVANT réorganisation — permet d'annuler. */
+  const [lastReorg, setLastReorg] = useState<string | null>(null);
+  /** Menu ⚙ Transport (contrôles rares). */
+  const [transportMenuOpen, setTransportMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!transportMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!(e.target as Element | null)?.closest('[data-transport-menu]')) setTransportMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setTransportMenuOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [transportMenuOpen]);
   /** Ouverture du panneau « 🎓 Apprentissage » (panneau autonome local). */
   const [learningOpen, setLearningOpen] = useState(false);
   /** Accord en cours pendant la lecture — calculé depuis
@@ -1165,7 +1185,6 @@ export default function DawView({
         {/* Rangée 1 — transport & position */}
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Transport : begin / play / stop / pause */}
-        <button onClick={doBegin} title="Revenir au début (Begin)" className={tBtn}><SkipBack className="w-3.5 h-3.5" /></button>
         <button
           onClick={() => doPlay()}
           disabled={playState === 'playing'}
@@ -1191,6 +1210,54 @@ export default function DawView({
         >
           {midiPlaying ? <Square className="w-3.5 h-3.5" /> : <Cable className="w-3.5 h-3.5" />} {midiPlaying ? 'STOP' : 'MIDI'}
         </button>
+
+        {/* Accord en cours — OUVERT À LA DEMANDE (fermé par défaut). */}
+        <button
+          onClick={onShowNow}
+          title="Afficher l'accord en cours (à la demande)"
+          data-tel="transport:accord-now"
+          className={tBtn}
+        >
+          🎼
+        </button>
+
+        {/* ⚙ TRANSPORT — regroupe les contrôles RARES (télémétrie). */}
+        <div className="relative shrink-0" data-transport-menu>
+          <button
+            onClick={() => setTransportMenuOpen(v => !v)}
+            title="⚙ Transport — contrôles rares (Begin, lien MIDI, MPE, extraction WAV, export de section)"
+            data-tel="transport:menu"
+            className={tBtn}
+          >
+            ⚙
+          </button>
+          {transportMenuOpen && (
+            <div className="absolute left-0 top-full mt-1 z-50 w-72 rounded-lg border border-[#2a3342] bg-[#0d1117] p-1 shadow-[0_12px_30px_rgba(0,0,0,0.8)]">
+              <div className="px-2 py-1 text-[9px] uppercase tracking-wider text-gray-500">Transport</div>
+              <button
+                onClick={() => { doBegin(); setTransportMenuOpen(false); }}
+                data-tel="transport:begin"
+                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[#1a2230]"
+              >⏮ Revenir au début</button>
+              <div className="my-1 h-px bg-[#242c3a]" />
+              <div className="px-2 py-1 text-[9px] uppercase tracking-wider text-gray-500">Outils rares</div>
+              <div className="px-1 py-1"><MidiLinkButton /></div>
+              <div className="px-1 py-1"><MpeMenu onSelect={onSelectMpe} active={mpeActive} /></div>
+              <button
+                onClick={() => { onExtractWav(); setTransportMenuOpen(false); }}
+                disabled={!hasWav}
+                data-tel="transport:extract-wav"
+                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[#1a2230] disabled:opacity-40"
+              >⬇ Extraire le dernier WAV</button>
+              <button
+                onClick={() => { onExportSection(); setTransportMenuOpen(false); }}
+                disabled={!(locR > locL)}
+                data-tel="transport:export-section"
+                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-[#c9a45c] hover:bg-[#2a2a1e] disabled:opacity-40"
+              >✂ Exporter la section [L, R[</button>
+            </div>
+          )}
+        </div>
 
         <div className={tSep} />
 
@@ -1281,19 +1348,21 @@ export default function DawView({
         >
         <div className="flex flex-wrap items-center gap-1.5 pl-1">
         {/* Fichiers */}
-        <button onClick={onSave} title="Sauvegarder la grille (Save)" className={tBtn}><Save className="w-3.5 h-3.5" /></button>
-        <button onClick={onLoad} title="Charger une grille (Load)" className={tBtn}><FolderOpen className="w-3.5 h-3.5" /></button>
+        <button onClick={onSave} title="Sauvegarder la grille (Save)" data-tel="files:save" className={tBtn}><Save className="w-3.5 h-3.5" /></button>
+        <button onClick={onLoad} title="Charger une grille (Load)" data-tel="files:load" className={tBtn}><FolderOpen className="w-3.5 h-3.5" /></button>
         <button
           onClick={onPresets}
+          data-tel="files:presets"
           title="Presets de session — mémorise kit de batterie, instruments, pattern, groove, variabilité reggae et FX (Reggae Cool, Jazz Trio…), et les réapplique au projet courant"
           className={tBtn}
         >
           🎛
         </button>
-        <button onClick={onExport} title="Exporter en JSON" className={tBtn}><Upload className="w-3.5 h-3.5" /></button>
-        <button onClick={onExportPdf} title="Générer le PDF du morceau (lyrics + accords + structure)" className={tBtn}>📄</button>
+        <button onClick={onExport} title="Exporter en JSON" data-tel="files:export-json" className={tBtn}><Upload className="w-3.5 h-3.5" /></button>
+        <button onClick={onExportPdf} title="Générer le PDF du morceau (lyrics + accords + structure)" data-tel="files:export-pdf" className={tBtn}>📄</button>
         <button
           onClick={onMidiExport}
+          data-tel="files:export-midi"
           title="Exporter l'arrangement en MIDI — un fichier multi-pistes (format 1, une piste nommée par piste) ou une piste à part"
           className={tBtn}
         >
@@ -1301,14 +1370,16 @@ export default function DawView({
         </button>
         <button
           onClick={onExport4Musicians}
+          data-tel="files:export4musicians"
           title="Export4Musicians — exporter le morceau en MP3 SANS une ou plusieurs pistes (ex. sans la basse, pour que le bassiste travaille sa partie). Chaque piste cochée donne un fichier <morceau>_<tempo>_<piste>_LESS.mp3 ; l'export tourne en arrière-plan."
           className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#141a24] border border-[#242c3a] text-[#7fb6d8] hover:text-white hover:border-cyan-500/50 text-[10.5px] font-semibold transition-colors shrink-0"
         >
           🎧 Export4Musicians
         </button>
-        <button onClick={onImport} title="Importer un fichier JSON" className={tBtn}><Download className="w-3.5 h-3.5" /></button>
+        <button onClick={onImport} title="Importer un fichier JSON" data-tel="files:import-json" className={tBtn}><Download className="w-3.5 h-3.5" /></button>
         <button
           onClick={onImportPdf}
+          data-tel="files:import-pdf"
           title="Importer une grille depuis un PDF (chart texte, ou PDF exporté par chordZIC = restitution exacte ; un scan, lui, demande la lecture visuelle)"
           className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#141a24] border border-[#242c3a] text-[#9aa3b2] hover:text-white hover:border-[#3a7ab8]/60 text-[10.5px] font-semibold transition-colors shrink-0"
         >
@@ -1318,6 +1389,7 @@ export default function DawView({
         <div className="ml-auto flex items-center gap-1.5">
           <button
             onClick={onPostProd}
+            data-tel="files:postprod"
             disabled={bouncing}
             className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#1d2118] text-[#c9a45c] border border-[#c9a45c]/40 hover:bg-[#2a2a1e] text-[10.5px] font-semibold transition-colors shrink-0 disabled:opacity-50"
             title="Bouncer les pistes MIDI en audio (WAV, avec leurs effets) et ouvrir le mode PostProd"
@@ -1395,30 +1467,6 @@ export default function DawView({
         >
           <Repeat className="w-3.5 h-3.5" />
         </button>
-        <button onClick={onExtractWav} disabled={!hasWav} title="Extraire le dernier rendu WAV" className={tBtn}>
-          <Download className="w-3.5 h-3.5" />
-        </button>
-
-        {/* Export de la section entre les locators [L, R[ */}
-        <button
-          onClick={onExportSection}
-          disabled={!(locR > locL)}
-          className={`${tBtn} text-[#c9a45c] hover:bg-[#3a2e12] hover:border-[#6a552a]`}
-          title={`Exporter la section entre les locators [${locL} – ${locR}[ en WAV (re-rendu de la portion exacte)`}
-        >
-          <Scissors className="w-3.5 h-3.5" />
-        </button>
-
-        {/* Lien MIDI clavier : disconnect/reconnect — comme débrancher le
-            câble : le pianiste s'entraîne avec ses propres sons (local
-            control on) sans envoyer de données au PC. */}
-        <MidiLinkButton />
-
-        <div className={tSep} />
-
-        {/* Menu MPE Modules (bouton unique : Seaboard, Push, futurs…) */}
-        <MpeMenu onSelect={onSelectMpe} active={mpeActive} />
-
         </div>
         {/* Rangée 2b — réglages musicaux (volume master, 432Hz, WB, pattern,
             mesure) — partagés avec le mode Live, style affiné */}
@@ -1523,13 +1571,33 @@ export default function DawView({
               <div className="flex-1 min-w-0 flex flex-col min-h-0 overflow-y-auto">
                 <div className="flex items-center justify-end gap-2 px-2 pt-1.5">
                   {reorgMsg && <span className="text-[10px] text-blue-300">{reorgMsg}</span>}
+                  {lastReorg !== null && (
+                    <button
+                      onClick={() => {
+                        onInputChange(lastReorg);
+                        setLastReorg(null);
+                        setReorgMsg('↶ Annulé');
+                        window.setTimeout(() => setReorgMsg(''), 2000);
+                      }}
+                      data-tel="structure:undo"
+                      className="px-2 py-0.5 rounded text-[11px] border border-amber-700/60 bg-amber-900/20 text-amber-200 hover:border-amber-500"
+                      title="Annuler la dernière réorganisation de structure"
+                    >
+                      ↶ Annuler
+                    </button>
+                  )}
                   <button
                     onClick={() => {
                       const out = reorganizeStructure(input);
                       if (out === input) setReorgMsg('Déjà bien formée');
-                      else { onInputChange(out); setReorgMsg('✓ Réorganisée'); }
+                      else {
+                        setLastReorg(input);
+                        onInputChange(out);
+                        setReorgMsg('✓ Réorganisée');
+                      }
                       window.setTimeout(() => setReorgMsg(''), 2500);
                     }}
+                    data-tel="structure:reorg"
                     className="px-2 py-0.5 rounded text-[11px] border border-gray-700 bg-gray-800/60 text-gray-300 hover:border-gray-500 hover:text-white transition-colors"
                     title="Reformater pour la lisibilité : indentation des imbrications, fermeture explicite des annotations encadrantes et au plus 8 accords par ligne"
                   >
@@ -1539,7 +1607,7 @@ export default function DawView({
                 <div className="px-2 pb-1">
                   <ChordInput
                     input={input}
-                    onChange={onInputChange}
+                    onChange={(v) => { setLastReorg(null); onInputChange(v); }}
                     cursorRef={inputCursorRef}
                     caretRequestRef={inputCaretRef}
                     onFocus={() => setAnnotationsOpen(true)}

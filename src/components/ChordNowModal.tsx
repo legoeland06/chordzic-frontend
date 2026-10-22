@@ -27,13 +27,15 @@ interface ChordNowModalProps {
   onClose?: () => void;
 }
 
-function ChordNowModal({ chords, highlighted, playing, closed, onClose }: ChordNowModalProps) {
+function ChordNowModal({ chords, highlighted, playing, closed = true, onClose }: ChordNowModalProps) {
   // Position (décalage par rapport au centre) — mémorisée tant que le composant est monté.
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
 
-  const current = !closed && playing && highlighted >= 0 ? chords[highlighted] : undefined;
-  const next = playing && highlighted + 1 < chords.length ? chords[highlighted + 1] : undefined;
+  // FERMÉ PAR DÉFAUT : l'utilisateur l'ouvre à la demande (bouton 🎼 du
+  // transport). Il reste affiché même hors lecture (accord courant).
+  const current = !closed && highlighted >= 0 ? chords[highlighted] : undefined;
+  const next = highlighted + 1 < chords.length ? chords[highlighted + 1] : undefined;
   if (!current) return null;
 
   /** Marge (px) pour garder une partie du cercle à l'écran. */

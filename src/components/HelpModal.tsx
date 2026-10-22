@@ -635,6 +635,9 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             </p>
             <Row k="▶ Jouer" v="Lance la lecture de la grille entière (désactivé si la grille est vide). L'analyse de la grille est automatique (0,6 s après la frappe) : plus de bouton « Analyser »." />
             <Row k="■ Stop" v="Arrête la lecture." />
+            <Row k="⚙ Transport" v="Regroupe les contrôles RARES : Revenir au début, lien MIDI clavier, modules MPE, extraction du dernier WAV et export de la section [L, R[. Les commandes du quotidien (Play/Stop/Pause/MIDI) restent dans la barre." />
+            <Row k="🎼 Accord en cours" v="La modal circulaire est maintenant FERMÉE PAR DÉFAUT : le bouton 🎼 l'ouvre à la demande (elle reste affichée même hors lecture). ✕ / Échap la referme sans arrêter la lecture." />
+            <Row k={<>💾 <Key>Ctrl</Key>+<Key>S</Key></>} v="Sauvegarde rapide : ouvre la modale Save (nom du projet)." />
             <Row k="Extract Wav" v="Télécharge le dernier rendu WAV en fichier .wav — la boucle sample active y est MIXÉE (mention « sample inclus » dans le statut)." />
             <Row k="🗑 Effacer" v="Arrête et vide la grille." />
             <Row k="💾 Save / 📂 Load" v="Sauvegarde / charge une grille sur le serveur (fichier JSON)." />
@@ -1142,7 +1145,8 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k={<><Key>Ctrl</Key>+<Key>A</Key></>} v="Tout sélectionner" />
             <Row k={<><Key>Delete</Key> / <Key>Backspace</Key></>} v="Supprimer la sélection" />
             <Row k={<Key>Espace</Key>} v="Lecture / pause de la piste (hors saisie)" />
-            <Row k={<Key>Esc</Key>} v="Fermer le piano roll" />
+            <Row k={<Key>Esc</Key>} v="Fermer le piano roll / le menu contextuel" />
+            <Row k={<><Key>Ctrl</Key>+<Key>S</Key></>} v="Sauvegarde rapide (modale Save)" />
             <Row k={<><Key>Ctrl</Key>+molette</>} v="Zoom horizontal" />
             <Row k={<Key>Molette</Key>} v="Scroll vertical du registre (piano roll)" />
             <Row k={<><Key>G</Key> / <Key>H</Key></>} v="Zoom arrière / zoom avant (piano roll)" />
@@ -1330,6 +1334,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               enregistrent ce que vous jouez sur le clavier branché — ex. <b className="text-white">Roland FP-60X en USB</b>,
               qui est aussi une interface audio (le son du piano arrive au PC par le même câble, 24 bits / 44,1 kHz).
             </p>
+            <Row k="Bloc audio — clic droit" v="Menu contextuel complet : Scinder (✂️), Dupliquer (facteur ×N), Copier, Couper, Coller ici, Supprimer. Toutes ces actions passent par l'historique UNDO." />
             <p className="mt-2">
               <b className="text-white">Créer une piste :</b> onglet Mixer → <b className="text-emerald-400">➕ Piste</b> →{' '}
               <b className="text-cyan-300">🎙️ Piste audio</b> (ou le bouton « ➕ Piste audio » de la barre{' '}

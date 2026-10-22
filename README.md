@@ -141,6 +141,10 @@ Le champ texte des accords (éditeur 📝 « Accords & structure ») est parsé
   balises), pas en fin de champ ;
 - **Panneau** : le champ est rétractable (chevron) et redimensionnable
   verticalement (9 lignes par défaut, resize) ;
+- **⚙ Transport** : les contrôles rares (Begin, lien MIDI, MPE, extraction
+  WAV, export de section) sont regroupés dans un menu déroulant ; Play/Stop/
+  Pause/MIDI restent dans la barre. **🎼 Accord en cours** est fermé par
+  défaut et s'ouvre à la demande ; **Ctrl+S** ouvre la sauvegarde rapide ;
 - **🏷️ Panneau Annotations** : cliquer dans le champ affiche en haut du
   panneau la liste **complète des annotations reconnues par le générateur**
   avec leur **effet** sur la génération (source unique de vérité : catalogue

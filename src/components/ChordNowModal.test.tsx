@@ -13,14 +13,14 @@ const chords = [
 ];
 
 describe('<ChordNowModal />', () => {
-  it('ne rend rien hors lecture (pas de modal fantôme)', () => {
+  it('est FERMÉ par défaut (pas de modal fantôme)', () => {
     expect(renderToString(<ChordNowModal chords={chords} highlighted={0} playing={false} />)).toBe('');
     expect(renderToString(<ChordNowModal chords={chords} highlighted={-1} playing={true} />)).toBe('');
-    expect(renderToString(<ChordNowModal chords={[]} highlighted={0} playing={true} />)).toBe('');
+    expect(renderToString(<ChordNowModal chords={[]} highlighted={0} playing={true} closed={false} />)).toBe('');
   });
 
   it('affiche l accord courant en très gros (cercle translucide)', () => {
-    const html = renderToString(<ChordNowModal chords={chords} highlighted={0} playing={true} />);
+    const html = renderToString(<ChordNowModal chords={chords} highlighted={0} playing={true} closed={false} />);
     expect(html).toContain('rounded-full'); // la modal circulaire
     expect(html).toContain('En lecture');
     expect(html).toContain('>C</div>'); // l'accord courant
@@ -29,17 +29,17 @@ describe('<ChordNowModal />', () => {
   });
 
   it('affiche un tiret pour un silence (_)', () => {
-    const html = renderToString(<ChordNowModal chords={chords} highlighted={2} playing={true} />);
+    const html = renderToString(<ChordNowModal chords={chords} highlighted={2} playing={true} closed={false} />);
     expect(html).toContain('\u2014');
   });
 
   it('affiche la basse (C/G) telle quelle', () => {
-    const html = renderToString(<ChordNowModal chords={chords} highlighted={3} playing={true} />);
+    const html = renderToString(<ChordNowModal chords={chords} highlighted={3} playing={true} closed={false} />);
     expect(html).toContain('C/G');
   });
 
   it('pas d accord suivant au dernier index', () => {
-    const html = renderToString(<ChordNowModal chords={chords} highlighted={3} playing={true} />);
+    const html = renderToString(<ChordNowModal chords={chords} highlighted={3} playing={true} closed={false} />);
     expect(html).not.toContain('>Am7<');
   });
 
@@ -52,14 +52,14 @@ describe('<ChordNowModal />', () => {
 
   it('expose un bouton fermer cliquable (pointer-events réactivés)', () => {
     const html = renderToString(
-      <ChordNowModal chords={chords} highlighted={0} playing={true} onClose={() => {}} />,
+      <ChordNowModal chords={chords} highlighted={0} playing={true} closed={false} onClose={() => {}} />,
     );
     expect(html).toContain('pointer-events-auto');
     expect(html).toContain('✕'); // le bouton fermer
   });
 
   it('sans onClose, aucun bouton fermer', () => {
-    const html = renderToString(<ChordNowModal chords={chords} highlighted={0} playing={true} />);
+    const html = renderToString(<ChordNowModal chords={chords} highlighted={0} playing={true} closed={false} />);
     expect(html).not.toContain('✕');
     // Le cercle reste DÉPLAÇABLE (glisser à la souris).
     expect(html).toContain('cursor-move');

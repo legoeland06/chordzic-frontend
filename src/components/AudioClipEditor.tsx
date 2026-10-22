@@ -110,7 +110,8 @@ export default memo(function AudioClipEditor({
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  /** Menu de MULTIDUPLICATION (clic droit sur un bloc) : facteur à saisir. */
+  /** Menu CONTEXTUEL d'un bloc (clic droit) : scinder, dupliquer, copier,
+   *  couper, coller, supprimer — avec undo. */
   const [dupMenu, setDupMenu] = useState<{ clipId: string; x: number; y: number } | null>(null);
   const [dupFactor, setDupFactor] = useState(2);
   /** Ancre de coupe : dernier clic sur le corps d'un bloc (beat BRUT). */
@@ -217,6 +218,43 @@ export default memo(function AudioClipEditor({
     onScrub(beat);
   };
 
+  /** Scinde un bloc par son id (menu contextuel / barre d'outils). */
+  const splitClipById = (clipId: string) => {
+    const clip = track.clips.find(c => c.id === clipId);
+    if (!clip) return;
+    onGestureStart?.();
+    const next = cutClipAtSnap(track.clips, clip.id, cutBeatFor(clip), unit, tempo);
+    if (next !== track.clips) {
+      onClipsChange(next);
+      setSelectedId(null);
+    }
+    onGestureEnd?.();
+    setDupMenu(null);
+  };
+
+  /** Supprime un bloc par son id (avec undo). */
+  const removeClipById = (clipId: string) => {
+    onGestureStart?.();
+    onClipsChange(removeClip(track.clips, clipId));
+    setSelectedId(null);
+    onGestureEnd?.();
+    setDupMenu(null);
+  };
+
+  /** Copie un bloc par son id dans le presse-papiers projet. */
+  const copyClipById = (clipId: string) => {
+    const clip = track.clips.find(c => c.id === clipId);
+    if (!clip) return;
+    setProjectClipboard(makeAudioClipboard([clip], track.id, track.name, false));
+    setDupMenu(null);
+  };
+
+  /** Coupe un bloc : copie puis suppression (avec undo). */
+  const cutClipById = (clipId: string) => {
+    copyClipById(clipId);
+    removeClipById(clipId);
+  };
+
   /** 🧬 DUPLIQUE un bloc par CONCATÉNATION : `factor` copies collées à la
    *  suite (le bloc doublé pour factor = 1). Demande Eric 18/09/2026. */
   const duplicateClip = (clipId: string, factor: number) => {
@@ -227,8 +265,8 @@ export default memo(function AudioClipEditor({
     setDupMenu(null);
   };
 
-  /** Clic droit sur un bloc → menu de multiduplication (facteur à saisir). */
-  const openDupMenu = (e: React.MouseEvent, clip: AudioClipDoc) => {
+  /** Clic droit sur un bloc → menu contextuel complet. */
+  const openClipMenu = (e: React.MouseEvent, clip: AudioClipDoc) => {
     e.preventDefault();
     e.stopPropagation();
     setSelectedId(clip.id);
@@ -258,43 +296,12 @@ export default memo(function AudioClipEditor({
 
   /** Scinde le clip sélectionné EN DEUX à l'endroit cliqué (grille) — sinon
    * au playhead, sinon au centre. */
-  const splitSelected = () => {
-    if (!selectedId) return;
-    const clip = track.clips.find(c => c.id === selectedId);
-    if (!clip) return;
-    onGestureStart?.();
-    const next = cutClipAtSnap(track.clips, clip.id, cutBeatFor(clip), unit, tempo);
-    if (next !== track.clips) {
-      onClipsChange(next);
-      setSelectedId(null);
-    }
-    onGestureEnd?.();
-  };
+  const splitSelected = () => { if (selectedId) splitClipById(selectedId); };
 
   // ── Presse-papiers audio (bloc sélectionné) ─────────────────────────
-  const copySelected = () => {
-    if (!selectedId) return;
-    const clip = track.clips.find(c => c.id === selectedId);
-    if (!clip) return;
-    setProjectClipboard(makeAudioClipboard([clip], track.id, track.name, false));
-  };
-  const cutSelected = () => {
-    if (!selectedId) return;
-    copySelected();
-    onGestureStart?.();
-    const next = removeClip(track.clips, selectedId);
-    onClipsChange(next);
-    setSelectedId(null);
-    onGestureEnd?.();
-  };
-  const removeSelected = () => {
-    if (!selectedId) return;
-    onGestureStart?.();
-    const next = removeClip(track.clips, selectedId);
-    onClipsChange(next);
-    setSelectedId(null);
-    onGestureEnd?.();
-  };
+  const copySelected = () => { if (selectedId) copyClipById(selectedId); };
+  const cutSelected = () => { if (selectedId) cutClipById(selectedId); };
+  const removeSelected = () => { if (selectedId) removeClipById(selectedId); };
   /** Colle le presse-papiers audio DANS CETTE piste :
    *  - même piste d'origine → relatif : minStart posé sur la TÊTE DE LECTURE ;
    *  - autre piste → miroir : mêmes emplacements (startBeat absolus). */
@@ -348,7 +355,7 @@ export default memo(function AudioClipEditor({
             className="absolute top-0 z-10"
             style={{ left: x, width: w, height, cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' }}
             onPointerDown={(e) => startDrag(e, clip, null)}
-            onContextMenu={(e) => openDupMenu(e, clip)}
+            onContextMenu={(e) => openClipMenu(e, clip)}
             onDoubleClick={() => setSelectedId(clip.id)}
             title="Glisser : déplacer · bords : réduire/élargir · clic : sélectionner + point de coupe (✂️ Scinder) · CLIC DROIT : multiduplication (facteur)"
           >
@@ -459,40 +466,38 @@ export default memo(function AudioClipEditor({
           répété N fois À LA SUITE (concaténation). */}
       {dupMenu && (
         <div
-          data-dup-menu
-          className="absolute z-40 flex items-center gap-1 rounded-md border border-cyan-700/60 bg-[#0d1117] px-1.5 py-1 shadow-[0_8px_20px_rgba(0,0,0,0.6)]"
-          style={{ left: Math.max(0, dupMenu.x), top: Math.min(dupMenu.y, Math.max(0, height - 24)) }}
+          data-contextmenu
+          className="absolute z-40 flex w-52 flex-col gap-0.5 rounded-md border border-cyan-700/60 bg-[#0d1117] p-1 shadow-[0_8px_20px_rgba(0,0,0,0.7)]"
+          style={{ left: Math.max(0, dupMenu.x), top: Math.min(dupMenu.y, Math.max(0, height - 150)) }}
           onPointerDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
         >
-          <span className="text-[9px] text-cyan-200 font-bold" title="Nombre de copies à coller à la suite du bloc">🧬 ×</span>
-          <input
-            type="number"
-            min={1}
-            max={64}
-            value={dupFactor}
-            onChange={(e) => {
-              const v = parseInt(e.target.value, 10);
-              setDupFactor(Number.isNaN(v) ? 1 : Math.max(1, Math.min(64, v)));
-            }}
-            className="w-10 bg-[#0a0c10] border border-[#1f2733] rounded px-1 py-0.5 text-[10px] font-mono text-cyan-200 outline-none"
-            title="Nombre de copies (1 = le bloc est doublé)"
-            autoFocus
-          />
-          <button
-            onClick={() => duplicateClip(dupMenu.clipId, dupFactor)}
-            className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-900/60 text-cyan-100 hover:bg-cyan-800"
-            title={`Concaténer ${dupFactor} copie${dupFactor > 1 ? 's' : ''} à la suite du bloc`}
-          >
-            Dupliquer
-          </button>
-          <button
-            onClick={() => setDupMenu(null)}
-            className="px-1 rounded text-[10px] font-bold bg-[#1a2230] text-gray-400 hover:text-white"
-            title="Annuler"
-          >
-            ✕
-          </button>
+          <div className="px-2 py-1 text-[9px] uppercase tracking-wider text-gray-500">Bloc audio</div>
+          <button onClick={() => splitClipById(dupMenu.clipId)} data-tel="audio:split"
+            className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-cyan-100 hover:bg-cyan-900/60"
+            title="Scinder le bloc à l'ancre de coupe, sinon au playhead, sinon au centre">✂️ Scinder</button>
+          <div className="flex items-center gap-1 px-2 py-1">
+            <span className="text-[10px] text-cyan-200">🧬 ×</span>
+            <input
+              type="number" min={1} max={64} value={dupFactor}
+              onChange={(e) => { const v = parseInt(e.target.value, 10); setDupFactor(Number.isNaN(v) ? 1 : Math.max(1, Math.min(64, v))); }}
+              className="w-10 bg-[#0a0c10] border border-[#1f2733] rounded px-1 py-0.5 text-[10px] font-mono text-cyan-200 outline-none"
+              title="Nombre de copies (1 = le bloc est doublé)" autoFocus
+            />
+            <button onClick={() => duplicateClip(dupMenu.clipId, dupFactor)} data-tel="audio:duplicate"
+              className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-900/60 text-cyan-100 hover:bg-cyan-800"
+              title="Concaténer les copies à la suite du bloc">Dupliquer</button>
+          </div>
+          <button onClick={() => copyClipById(dupMenu.clipId)} data-tel="audio:copy"
+            className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[#1a2230]">📋 Copier</button>
+          <button onClick={() => cutClipById(dupMenu.clipId)} data-tel="audio:cut"
+            className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-amber-200 hover:bg-amber-900/40">✂️ Couper</button>
+          <button onClick={() => { pasteHere(); setDupMenu(null); }} data-tel="audio:paste"
+            className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-cyan-200 hover:bg-cyan-900/50">📥 Coller ici</button>
+          <button onClick={() => removeClipById(dupMenu.clipId)} data-tel="audio:delete"
+            className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-red-300 hover:bg-red-900/50">🗑 Supprimer</button>
+          <button onClick={() => setDupMenu(null)}
+            className="mt-0.5 rounded px-2 py-1 text-left text-[10px] text-gray-500 hover:text-white">✕ Fermer</button>
         </div>
       )}
 

@@ -643,7 +643,7 @@ export default function ChordApp() {
   const [drumKitRev, setDrumKitRev] = useState(0);
   /** Modal « accord en cours » masqué par l'utilisateur (✕) — réapparaît au
    *  prochain démarrage de lecture. */
-  const [nowModalClosed, setNowModalClosed] = useState(false);
+  const [nowModalClosed, setNowModalClosed] = useState(true);
   // Synchronise l'engine avec la variabilité (déclare APRÈS le state).
   useEffect(() => { engineRef.current?.setReggaeVars(reggaeVars); }, [reggaeVars]);
   /** TONALITÉ (assistant d'harmonie) — calculée localement sur la grille et
@@ -727,6 +727,18 @@ export default function ChordApp() {
     };
     document.addEventListener('contextmenu', onContextMenu, true);
     return () => document.removeEventListener('contextmenu', onContextMenu, true);
+  }, []);
+
+  // ── Raccourci 🖫 Sauvegarde rapide (Ctrl/Cmd+S) — ouvre la modale Save.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        setShowSaveModal(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   // ── Auto-sauvegarde locale (anti-perte à l'actualisation) ──────────
