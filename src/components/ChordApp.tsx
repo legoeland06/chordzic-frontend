@@ -146,6 +146,9 @@ export default function ChordApp() {
   const [input, setInput] = useState('1:Fm9 1:Cm9 1:Gm9 1:Dm7');
   const [chords, setChords] = useState<ChordData[]>([]);
   const [highlighted, setHighlighted] = useState(-1);
+  /** Dernier accord réellement surligné — conservé après Stop pour que la
+   *  modal « accord en cours » puisse l'afficher à la demande. */
+  const lastHighlightedRef = useRef(-1);
   const [playing, setPlaying] = useState(false);
   const [currentBeat, setCurrentBeat] = useState(0);
 
@@ -2840,6 +2843,7 @@ export default function ChordApp() {
             onRegenerateBars={handleRegenerateBars}
             onPlayMidiAll={playMidiAll}
             onHelp={() => setShowHelp(true)}
+            onShowNow={() => setNowModalClosed(false)}
             engine={engineRef.current}
             input={input}
             sig={sig}
@@ -2909,7 +2913,15 @@ export default function ChordApp() {
         {/* Modal « accord en cours » — affiché dans les DEUX modes (Live et
             Navig) : seul le bouton ✕ le masque, la lecture continue. */}
         <ChordNowModal
-          chords={chords} highlighted={highlighted} playing={playing}
+          chords={chords}
+          highlighted={
+            highlighted >= 0
+              ? highlighted
+              : lastHighlightedRef.current >= 0
+                ? lastHighlightedRef.current
+                : (chords.length > 0 ? 0 : -1)
+          }
+          playing={playing}
           closed={nowModalClosed} onClose={() => setNowModalClosed(true)}
         />
 

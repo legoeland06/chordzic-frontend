@@ -380,6 +380,19 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     expect(onInsertAnnotation).toHaveBeenCalledWith('FILL');
   });
 
+  it('le bouton 🎼 demande l’ouverture de la modal « accord en cours »', async () => {
+    const onShowNow = vi.fn();
+    const c = mount({ onShowNow });
+    await settle();
+    const btn = [...c.querySelectorAll('button')].find(b => {
+      const t = b.getAttribute('title') ?? '';
+      return t.includes('Afficher l’accord en cours') || t.includes("Afficher l'accord en cours");
+    }) as HTMLButtonElement | undefined;
+    expect(btn).toBeTruthy();
+    act(() => { btn!.click(); });
+    expect(onShowNow).toHaveBeenCalledTimes(1);
+  });
+
   it('timeline : split HORIZONTAL redimensionnable (noms de pistes ⇄ lanes)', async () => {
     const c = mount();
     await settle();

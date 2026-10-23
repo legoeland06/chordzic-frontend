@@ -89,7 +89,7 @@ function ChordNowModal({ chords, highlighted, playing, closed = true, onClose }:
         )}
         {/* Poignée visuelle (indice de déplacement) */}
         <div className="absolute top-3 left-1/2 -translate-x-1/2 text-[10px] text-gray-600" aria-hidden>⠿</div>
-        <div className="text-[10px] uppercase tracking-[0.25em] text-gray-500">En lecture</div>
+        <div className="text-[10px] uppercase tracking-[0.25em] text-gray-500">{playing ? 'En lecture' : 'Accord'}</div>
         {/* Accord courant — très gros */}
         <div
           className="text-7xl sm:text-8xl font-bold font-mono leading-none"
