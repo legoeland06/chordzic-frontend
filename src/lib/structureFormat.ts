@@ -77,6 +77,11 @@ export function reorganizeStructure(input: string): string {
       const selfClosing = rawName.endsWith('/');
       const name = selfClosing ? rawName.slice(0, -1).trim() : rawName;
       if (!name || selfClosing) continue;
+      // BALISE AUTONOME `<TEMPO n>` : le tempo est une VALEUR, pas une plage.
+      // Elle ne s'empile jamais, ne reçoit jamais de fermeture et ne doit pas
+      // non plus être « refermée » en fin de réorganisation (bug signalé par
+      // Eric : un `</TEMPO 140>` apparaissait après la fermeture du style).
+      if (/^TEMPO\b/i.test(name)) continue;
       if (m[1] === '/') closes.push(name);
       else opens.push(name);
     }

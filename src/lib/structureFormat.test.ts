@@ -114,3 +114,24 @@ describe('Balises AUTO-FERMÉES (<PartieA/>) — bug « </PartieA/> » (14/09)',
     expect(reorganizeStructure(reorganizeStructure(grid))).toBe(reorganizeStructure(grid));
   });
 });
+
+describe('reorganizeStructure — <TEMPO> est AUTONOME (aucune fermeture)', () => {
+  it('n’ajoute jamais de balise fermante de tempo', () => {
+    const out = reorganizeStructure('<TEMPO 140>\n<REGGAE>\n1:Cm\n1:Fm\n</REGGAE>\n<TEMPO 60>\n1:Gm');
+    expect(out).not.toContain('</TEMPO');
+    expect(out).toContain('<TEMPO 140>');
+    expect(out).toContain('<TEMPO 60>');
+  });
+
+  it('la dernière balise fermante reste celle du style', () => {
+    const out = reorganizeStructure('<TEMPO 140>\n<REGGAE>\n1:Cm\n</REGGAE>');
+    const lines = out.trim().split('\n');
+    expect(lines[lines.length - 1]).toBe('</REGGAE>');
+  });
+
+  it('un <TEMPO> en fin de grille n’ouvre pas de plage', () => {
+    const out = reorganizeStructure('1:Cm\n<TEMPO 60>\n1:Fm');
+    expect(out).not.toContain('</');
+    expect(out.trim().split('\n').pop()).toBe('1:Fm');
+  });
+});
