@@ -222,6 +222,8 @@ export class AudioEngine {
   /** Carte des tempi déclarée dans le texte de la grille. */
   setTempoMap(m: { beat: number; bpm: number }[]) { this.tempoMap = m || []; }
   setGrid(text: string) { this.gridText = text || ''; }
+  /** Carte des tempi effective (pour la tête de lecture, entre autres). */
+  getTempoMap(): { beat: number; bpm: number }[] { return this.effectiveTempoMap(); }
   /** Carte effective : celle du TEXTE si disponible, sinon celle posée. */
   private effectiveTempoMap(): { beat: number; bpm: number }[] {
     if (this.gridText) {

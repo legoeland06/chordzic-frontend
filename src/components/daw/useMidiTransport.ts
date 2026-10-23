@@ -11,6 +11,7 @@
  *
  * Extrait de DawView.tsx (découpage du 24/09/2026) — logique inchangée.
  */
+import { beatAt } from '../../lib/tempoMap';
 import { useCallback, useRef, useState } from 'react';
 
 import { computeStartBeats } from '../../lib/navPosition';
@@ -66,7 +67,11 @@ export function useMidiTransport(deps: MidiTransportDeps) {
     if (midiTimerRef.current !== null) clearInterval(midiTimerRef.current);
     midiTimerRef.current = window.setInterval(() => {
       const elapsedSec = (performance.now() - midiStartRef.current) / 1000;
-      const beats = midiFromRef.current + (elapsedSec * tempo) / 60;
+      // CARTE DES TEMPI : conversion secondes → beats par morceaux (carte
+      // vide ⇒ linéaire, comportement identique à avant).
+      const map = (engine as unknown as { getTempoMap?: () => { beat: number; bpm: number }[] })
+        .getTempoMap?.() ?? [];
+      const beats = beatAt(elapsedSec, midiFromRef.current, tempo, map);
       // Intervalle de boucle (locators) : la tête wrappe dans [L, R[ —
       // même référentiel que le backend (navig-play-midi boucle [L, R[).
       const loopEnd = locR > locL ? locR : totalBeats;
