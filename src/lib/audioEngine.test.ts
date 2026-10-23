@@ -442,3 +442,22 @@ describe('AudioEngine — SOLO (mute effectif des payloads de son)', () => {
     expect(body.use432).toBe(true);
   });
 });
+
+describe('AudioEngine — carte des tempi (multi-tempo)', () => {
+  const fetchMock = vi.fn();
+  afterEach(() => { vi.unstubAllGlobals(); fetchMock.mockReset(); });
+
+  it('tempo_map : la carte est transmise dans le payload /play', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const engine = new AudioEngine();
+    engine.setTempoMap([{ beat: 0, bpm: 120 }, { beat: 4, bpm: 60 }]);
+    await engine.playChordLoop(parseChord('Cm7'), 1);
+
+    const call = fetchMock.mock.calls.find(c => String(c[0]).includes('/play'));
+    expect(call, 'un appel /play est attendu').toBeTruthy();
+    const body = JSON.parse(String((call as [string, RequestInit])[1].body));
+    expect(body.tempo_map).toEqual([{ beat: 0, bpm: 120 }, { beat: 4, bpm: 60 }]);
+  });
+});

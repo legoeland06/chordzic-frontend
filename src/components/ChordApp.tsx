@@ -1631,6 +1631,10 @@ export default function ChordApp() {
   const play = useCallback(async (startAtBeats = 0, renderer?: Renderer, prepareOnly = false) => {
     const engine = await getEngine();
     if (!engine) return;
+    // CARTE DES TEMPI : TOUJOURS resynchronisée avant de jouer (le parse
+    // débounce peut être en retard sur la frappe) — sinon le moteur reçoit
+    // une carte VIDE et joue tout au tempo unique (bug constaté 23/10).
+    try { engine.setTempoMap(parseGrille(input, tempo).tempoMap ?? []); } catch { /* grille invalide */ }
     setNowModalClosed(false); // un nouveau départ réaffiche le modal d'accord
 
     let chordsToPlay = chords;
@@ -2644,6 +2648,18 @@ export default function ChordApp() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tempo, sig]);
+
+  // CARTE DES TEMPI : posée à CHAQUE changement de grille, dès que le moteur
+  // existe. Sans ça, play / render-wav / export-midi partaient avec une carte
+  // VIDE et le multi-tempo était ignoré (bug constaté 23/10).
+  useEffect(() => {
+    if (!engineRef.current) return;
+    try {
+      const map = parseGrille(input, tempo).tempoMap ?? [];
+      engineRef.current.setTempoMap(map);
+    } catch { /* grille invalide : on garde la carte précédente */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [input, tempo]);
 
   // Parse automatique avec debounce
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

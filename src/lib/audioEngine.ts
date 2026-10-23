@@ -216,7 +216,7 @@ export class AudioEngine {
   setNappes(v: boolean)        { this.setTrack(3, { mute: !v }); }
   setPattern(p: string)        { this.drumPattern = p; this.sendConfig(); }
   /** Carte des tempi déclarée dans le texte de la grille. */
-  setTempoMap(m: { beat: number; bpm: number }[]) { this.tempoMap = m || []; this.sendConfig(); }
+  setTempoMap(m: { beat: number; bpm: number }[]) { this.tempoMap = m || []; }
   setGroove(g: 'ternaire' | 'binaire') { this.groove = g; this.sendConfig(); }
   /** Règle les paramètres de variabilité reggae (déclenche une régénération
    *  côté appelant : le pré-remplissage est relancé quand ils changent). */
