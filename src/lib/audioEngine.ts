@@ -11,7 +11,7 @@
  * Les conversions de notes et l'URL du backend sont partagés via
  * lib/chordUtils.ts (évite la duplication avec browserSynth.ts).
  */
-import { ChordData, GrilleData } from '../types/chord';
+import { ChordData, GrilleData, parseGrille } from '../types/chord';
 import { GM_PROGRAMS } from './gmPrograms';
 import { BrowserSynth, RenderOptions, SampleLoopCfg, deriveRenderEngine } from './browserSynth';
 import type { Renderer } from './renderMode';
@@ -118,6 +118,10 @@ export class AudioEngine {
   /** CARTE DES TEMPI du texte (`<TEMPO n>` multiples) — envoyée au moteur à
    *  chaque requête. Vide = tempo unique (`tempo`). */
   private tempoMap: { beat: number; bpm: number }[] = [];
+  /** Texte de la grille (source de vérité) — permet de DÉRIVER la carte des
+   *  tempi au moment précis où un payload est construit, sans dépendre de
+   *  l'ordre des setState de React. */
+  private gridText = '';
   private sig = "4/4";
   private browserSynth = new BrowserSynth();
   private _browserAudio = false;
@@ -217,6 +221,17 @@ export class AudioEngine {
   setPattern(p: string)        { this.drumPattern = p; this.sendConfig(); }
   /** Carte des tempi déclarée dans le texte de la grille. */
   setTempoMap(m: { beat: number; bpm: number }[]) { this.tempoMap = m || []; }
+  setGrid(text: string) { this.gridText = text || ''; }
+  /** Carte effective : celle du TEXTE si disponible, sinon celle posée. */
+  private effectiveTempoMap(): { beat: number; bpm: number }[] {
+    if (this.gridText) {
+      try {
+        const g = parseGrille(this.gridText, this.tempo);
+        return g.tempoMap ?? this.tempoMap;
+      } catch { /* texte invalide */ }
+    }
+    return this.tempoMap;
+  }
   setGroove(g: 'ternaire' | 'binaire') { this.groove = g; this.sendConfig(); }
   /** Règle les paramètres de variabilité reggae (déclenche une régénération
    *  côté appelant : le pré-remplissage est relancé quand ils changent). */
@@ -318,7 +333,7 @@ export class AudioEngine {
       // Mode navigateur : aperçu du synthétiseur local en boucle (jusqu'au stop).
       await this.stop();
       await this.browserSynth.playChordPreview(chord, this.tempo, {
-        tempo: this.tempo, tempo_map: this.tempoMap,
+        tempo: this.tempo, tempo_map: this.effectiveTempoMap(),
         pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt,
         sig: this.sig,
         master_vol: this.masterVol,
@@ -342,7 +357,7 @@ export class AudioEngine {
           // temps), bouclées — le générateur-hôte varie sur la boucle.
           // GraphChord = 4 mesures ; Tonnetz = 2 mesures (demande Eric).
           seq: Array.from({ length: bars }, () => ({ notes: noteNames, beats: 4.0 })),
-          tempo: this.tempo, tempo_map: this.tempoMap, sig: this.sig,
+          tempo: this.tempo, tempo_map: this.effectiveTempoMap(), sig: this.sig,
           pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432,
           loop_enabled: true,
           master_vol: this.masterVol,
@@ -375,7 +390,7 @@ export class AudioEngine {
     renderer?: Renderer,
   ): RenderOptions {
     return {
-      tempo: this.tempo, tempo_map: this.tempoMap, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
+      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
       master_vol: this.masterVol,
       // 🥁 Kit perso assigné : les pistes de PERCUSSION sont jouées par le
       // sampler NAVIGATEUR (voir kitPlayback.ts) → on les MUTE côté rendu
@@ -449,7 +464,7 @@ export class AudioEngine {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            sequence, tempo: this.tempo, tempo_map: this.tempoMap, sig: this.sig,
+            sequence, tempo: this.tempo, tempo_map: this.effectiveTempoMap(), sig: this.sig,
             pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, loop_enabled: loop || false,
             // RÈGLE GLOBALE (Eric) : le repeat se réfère UNIQUEMENT aux
             // locators [L, R[ — sans eux, le serveur boucle le morceau complet.
@@ -526,7 +541,7 @@ export class AudioEngine {
       notes: chordToNoteNames(c), beats: 4.0 / c.time,
     }));
     return this.browserSynth.getPianoNotes(sequence, this.tempo, {
-      tempo: this.tempo, tempo_map: this.tempoMap, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
+      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
       // Structure (balises + annotations) → le générateur place ses
       // transitions aux changements de section et aux annotations.
       structure: grille.structure,
@@ -557,7 +572,7 @@ export class AudioEngine {
     // Tous les canaux en mode custom (les autres vides) → seul `channel` est rendu
     const customChannels = [0, 2, 3, 4, 9];
     await this.browserSynth.playPianoRollChannel(customNotes, customChannels, tempo, {
-      tempo: this.tempo, tempo_map: this.tempoMap,
+      tempo: this.tempo, tempo_map: this.effectiveTempoMap(),
       pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
       master_vol: this.masterVol,
       tracks: this.tracks.map(t => ({

@@ -1448,10 +1448,16 @@ export default function ChordApp() {
    *  le pré-remplissage, l'effet et la lecture (cf. lib/prefill.ts). Ajouter
    *  un réglage de génération sans l'ajouter ici casserait le contrat : un
    *  test le vérifie (prefill.test.ts). */
+  /** Carte des tempi du TEXTE (source de vérité) — sert de clé de cache. */
+  const tempoMapOfInput = useCallback(() => {
+    try { return parseGrille(input, tempo).tempoMap ?? []; } catch { return []; }
+  }, [input, tempo]);
+
   const prefillKeyFor = useCallback((chordsFor: ChordData[]) => prefillFreshnessKey({
     chords: chordsFor, tempo, walkingBass, drumPattern, groove, sig,
     channelsKey, structure: structureOfInput(), reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, tonality,
-  }), [tempo, walkingBass, drumPattern, groove, sig, channelsKey, structureOfInput, reggaeVars, tonality]);
+    tempoMap: tempoMapOfInput(),
+  }), [tempo, walkingBass, drumPattern, groove, sig, channelsKey, structureOfInput, reggaeVars, tonality, tempoMapOfInput]);
 
   /** Régénère les pistes seed pour `chordsFor` (une note par temps, idem
    * render-notes). Retourne tôt si la clé de fraîcheur est inchangée. */
@@ -1466,6 +1472,9 @@ export default function ChordApp() {
     engine.setPattern(drumPattern);
     engine.setGroove(groove);
     engine.setSig(sig);
+    // La carte de tempi doit être posée AVANT le rendu des notes (sinon le
+    // pré-remplissage — donc le cache joué/exporté — ignore les changements).
+    engine.setTempoMap(tempoMapOfInput());
     const fetched = await engine.getPianoNotes({ titre: 'Session', tempo, chords: chordsFor, structure }, { ignoreMute: true });
     if (!fetched) return;
     setPianoNotes(prev => {
@@ -2657,6 +2666,9 @@ export default function ChordApp() {
     try {
       const map = parseGrille(input, tempo).tempoMap ?? [];
       engineRef.current.setTempoMap(map);
+      // Le moteur garde le TEXTE : la carte est ainsi dérivée au moment du
+      // payload, quel que soit l'ordre des rendus React.
+      engineRef.current.setGrid(input);
     } catch { /* grille invalide : on garde la carte précédente */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [input, tempo]);

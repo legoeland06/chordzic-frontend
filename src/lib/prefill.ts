@@ -34,6 +34,8 @@ export interface PrefillParams {
   channelsKey: string;
   /** Structure de la grille (balises + annotations `**`), positionnée en beats. */
   structure: GrilleEvent[];
+  /** CARTE DES TEMPI (`<TEMPO>` multiples) — influe sur le rendu (durée + audio). */
+  tempoMap?: { beat: number; bpm: number }[];
   /** Variabilité du style reggae (curseurs). */
   reggae: ReggaeVarsVals;
   /** Variabilité du style SALSA (18/10/2026). */
@@ -60,6 +62,7 @@ export function prefillFreshnessKey(p: PrefillParams): string {
     sig: p.sig,
     channelsKey: p.channelsKey,
     structure: p.structure,
+    tempoMap: p.tempoMap ?? [],
     reggae: p.reggae,
     ...(p.salsa ? { salsa: p.salsa } : {}),
     ...(p.jazz ? { jazz: p.jazz } : {}),

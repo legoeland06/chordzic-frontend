@@ -928,6 +928,7 @@ export class BrowserSynth {
   ): Promise<RenderOptions['customNotes']> {
     const body: Record<string, unknown> = { sequence, tempo };
     if (opts) {
+      if (opts.tempo_map && opts.tempo_map.length > 0) body.tempo_map = opts.tempo_map;
       if (opts.pattern) body.pattern = opts.pattern;
       if (opts.groove) body.groove = opts.groove;
       if (opts.reggae) body.reggae = opts.reggae;
