@@ -582,3 +582,65 @@ describe('Citation sans définition — pas de section fantôme « Tag/ »', () 
     expect(g.chords.map(c => c.chiffrage)).toEqual(['C']);
   });
 });
+
+describe('<TEMPO> — tempo déclaré DANS le texte (source de vérité)', () => {
+  it('lit <TEMPO 141> et l’applique', () => {
+    const g = parseGrille('<TEMPO 141>\n1:Cm 1:Fm', 120);
+    expect(g.tempo).toBe(141);
+    expect(g.chords.map(c => c.chiffrage)).toEqual(['Cm', 'Fm']);
+  });
+
+  it('accepte <TEMPO=141> et <TEMPO:141>', () => {
+    expect(parseGrille('<TEMPO=108>\n1:C', 120).tempo).toBe(108);
+    expect(parseGrille('<TEMPO:96>\n1:C', 120).tempo).toBe(96);
+  });
+
+  it('sans annotation, garde le tempo fourni', () => {
+    expect(parseGrille('1:C', 77).tempo).toBe(77);
+  });
+
+  it('ignore une valeur hors bornes (20..300)', () => {
+    expect(parseGrille('<TEMPO 999>\n1:C', 120).tempo).toBe(120);
+  });
+
+  it('ne crée ni section ni événement de structure', () => {
+    const g = parseGrille('<TEMPO 141>\n<Couplet>\n1:C\n</Couplet>', 120);
+    expect(g.tempo).toBe(141);
+    expect(g.sections?.map(s => s.tag)).toEqual(['Couplet']);
+    expect(g.structure?.some(s => (s.tag || '').startsWith('TEMPO'))).toBe(false);
+  });
+});
+
+describe('Enveloppe de style <REGGAE>…</REGGAE> + <TEMPO>', () => {
+  it('encadre TOUTE la plage et conserve les accords', () => {
+    const txt = '<TEMPO 141>\n<REGGAE>\n<Couplet>\n1:Cm 1:Fm\n</Couplet>\n</REGGAE>';
+    const g = parseGrille(txt, 120);
+    expect(g.tempo).toBe(141);
+    expect(g.chords.map(c => c.chiffrage)).toEqual(['Cm', 'Fm']);
+    const ev = (g.structure ?? []).filter(e => e.mark === 'REGGAE');
+    expect(ev).toHaveLength(1);
+    expect(ev[0].beat).toBe(0);
+    expect(ev[0].end_beat).toBe(8); // 2 accords × 4 temps, jusqu'à la fermeture
+  });
+
+  it('la fermeture manquante court jusqu’à la fin (pas de perte)', () => {
+    const g = parseGrille('<TEMPO 100>\n<REGGAE>\n1:C 1:G', 120);
+    expect(g.chords).toHaveLength(2);
+    expect(g.tempo).toBe(100);
+  });
+});
+
+describe('<TEMPO> — plusieurs tempi dans le même texte', () => {
+  it('chaque balise crée un événement ; le tempo au beat 0 est le premier', () => {
+    const g = parseGrille('<TEMPO 140>\n1:C 1:F\n<TEMPO 160>\n1:G 1:C', 120);
+    expect(g.tempoMap).toEqual([{ beat: 0, bpm: 140 }, { beat: 8, bpm: 160 }]);
+    expect(g.tempo).toBe(140);
+    expect(g.chords).toHaveLength(4);
+  });
+
+  it('un seul tempo → une carte à un événement', () => {
+    const g = parseGrille('<TEMPO 96>\n1:C', 120);
+    expect(g.tempoMap).toEqual([{ beat: 0, bpm: 96 }]);
+    expect(g.tempo).toBe(96);
+  });
+});

@@ -14,7 +14,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   expandTagSuggestion, getCurrentToken, getPointAnnotationSuggestions,
-  getSuggestions, getTagSuggestions, replaceToken, validateTags,
+  getSuggestions, getTagSuggestions, isAutoClosedTag, replaceToken, validateTags,
 } from '../lib/autocomplete';
 import { fetchAnnotations } from '../lib/annotations';
 
@@ -103,12 +103,38 @@ export default function ChordInput({ input, onChange, cursorRef, onFocus, caretR
   /** Gère la saisie : met à jour le texte + recalcule les suggestions. */
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
+    const cursor = e.target.selectionStart ?? val.length;
+    const before = val.slice(0, cursor);
+
+    // FERMETURE AUTOMATIQUE (demande Eric 23/10) : taper « <Tag> » insère
+    // aussitôt la paire `<Tag>\n    \n</Tag>` — pour TOUTES les balises,
+    // comme <Intro>/<Couplet>. Jamais pour <Titre> ni <TEMPO n> (autonome),
+    // et jamais si la fermeture existe déjà après le curseur (édition d'un
+    // bloc existant).
+    const justTyped = /(^|[\s])(<([A-Za-z][A-Za-z0-9 +\-]*)>)$/.exec(before);
+    if (justTyped && isAutoClosedTag(justTyped[2])) {
+      const name = justTyped[3].trim();
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const after = val.slice(cursor);
+      if (!new RegExp(`</\\s*${escaped}\\s*>`, 'i').test(after)) {
+        const closing = `\n    \n</${name}>`;
+        const newVal = val.slice(0, cursor) + closing + after;
+        onChange(newVal);
+        const pos = cursor + 5; // après « \n    »
+        requestAnimationFrame(() => {
+          if (inputRef.current) {
+            inputRef.current.setSelectionRange(pos, pos);
+            if (cursorRef) cursorRef.current = { start: pos, end: pos };
+          }
+        });
+        setValidation(validateTags(newVal));
+        return;
+      }
+    }
+
     onChange(val);
     syncCursor();
     setValidation(validateTags(val));
-
-    const cursor = e.target.selectionStart ?? val.length;
-    const before = val.slice(0, cursor);
 
     // 1) BROUILLON DE BALISE (`<…`, multi-mots compris) → catalogue.
     const tag = /<([^<>\n]*)$/.exec(before);

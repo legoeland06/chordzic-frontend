@@ -27,7 +27,13 @@ export const SECTION_TAG_SUGGESTIONS: string[] = CHORD_SECTION_TAGS.flatMap(
  *  Les annotations multi-mots sont acceptées (`<DRUMS ONLY>`, `<BREAK CYMBAL>`) :
  *  le panneau Annotations insère leurs paires au curseur. */
 export function isAutoClosedTag(suggestion: string): boolean {
-  return /^<[A-Za-z][A-Za-z0-9 +\-]*>$/.test(suggestion) && suggestion !== '<Titre>';
+  if (!/^<[A-Za-z][A-Za-z0-9 +\-]*>$/.test(suggestion)) return false;
+  const name = suggestion.slice(1, -1).trim().toUpperCase();
+  // <Titre>…</Titre> : contenu sur la MÊME ligne → insertion simple.
+  if (name === 'TITRE') return false;
+  // <TEMPO 141> : balise AUTONOME (sans fermeture) — ne jamais la fermer.
+  if (/^TEMPO\b/.test(name)) return false;
+  return true;
 }
 
 /** Texte inséré pour une suggestion de balise :

@@ -43,6 +43,10 @@ export interface GrilleData {
    *  en temps — envoyée au GÉNÉRATEUR pour qu'il place ses transitions aux
    *  changements de section et aux annotations (règle Eric 10/09/2026). */
   structure?: GrilleEvent[];
+  /** Carte des tempi déclarés dans le texte : un événement par `<TEMPO n>`,
+   *  au beat courant. Le tempo EN VIGUEUR à une position est le dernier
+   *  événement de beat ≤ cette position (pratique des musiciens). */
+  tempoMap?: { beat: number; bpm: number }[];
 }
 
 /** Un événement de structure : soit une BALISE de section (`tag`), soit une
@@ -446,6 +450,11 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
   const sections: GrilleSection[] = [];
   const comments: string[] = [];
   const structure: GrilleEvent[] = [];
+  /** Tempo DÉCLARÉ dans le texte (`<TEMPO 141>`) — la grille est la source de
+   *  vérité. PLUSIEURS tempi sont possibles : chaque balise crée un événement
+   *  au beat courant, et **la dernière en vigueur s'applique** (pratique des
+   *  musiciens, règle Eric 23/10). */
+  const tempoEvents: { beat: number; bpm: number }[] = [];
   /** Pile des ANNOTATIONS ENCADRANTES ouvertes (`<DRUMS ONLY> …`). */
   const annotStack: { name: string; start: number; depth: number }[] = [];
   /** Position (en temps) du curseur de lecture dans la grille — cumul des
@@ -487,6 +496,16 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
           // le reformatage génère un `</Tag/>` — bug signalé par Eric).
           const name = m[2].trim().replace(/\/$/, '').trim();
           if (!name) continue;
+          // ── <TEMPO n> : déclaration de tempo dans le texte ──────────────
+          // Accepte `<TEMPO 141>`, `<TEMPO=141>` et `<TEMPO:141>` ; borné à
+          // 20..300 BPM. La balise ne crée ni section ni annotation.
+          const tm = /^TEMPO\s*[:=]?\s*(\d{2,3})$/i.exec(name);
+          if (tm) {
+            const v = parseInt(tm[1], 10);
+            if (v >= 20 && v <= 300) tempoEvents.push({ beat, bpm: v });
+            continue;
+          }
+          if (/^TEMPO$/i.test(name)) continue; // </TEMPO> ou <TEMPO> seul
           if (m[1] === '/') {
             // Fermeture : si une ANNOTATION encadrante de ce nom est ouverte
             // → on clôt SA PLAGE (end_beat) ; sinon → fermeture de section.
@@ -533,7 +552,13 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
   for (const f of annotStack) {
     structure.push({ beat: f.start, mark: f.name, end_beat: beat, depth: f.depth });
   }
-  return { titre: 'Session', tempo, chords, sections, comments, structure };
+  // Tempo en vigueur au beat 0 = dernier `<TEMPO>` placé à 0 ou avant.
+  let tempoAt0: number | null = null;
+  for (const e of tempoEvents) if (e.beat <= 1e-9) tempoAt0 = e.bpm;
+  return {
+    titre: 'Session', tempo: tempoAt0 ?? tempo, chords, sections, comments, structure,
+    ...(tempoEvents.length ? { tempoMap: tempoEvents } : {}),
+  };
 }
 
 /**

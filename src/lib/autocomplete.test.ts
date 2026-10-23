@@ -178,3 +178,26 @@ describe('annotations — suggestions et validation', () => {
     expect(validateTags('<CUT LEAD>\n4:C\n<LEAD ON>\n4:F\n</LEAD ON>\n</CUT LEAD>')).toBeNull();
   });
 });
+
+describe('fermeture automatique — TOUTES les balises (demande Eric 23/10)', () => {
+  it('<TEMPO n> n’est JAMAIS fermé (balise autonome)', () => {
+    expect(isAutoClosedTag('<TEMPO 141>')).toBe(false);
+    expect(expandTagSuggestion('<TEMPO 141>')).toEqual({ text: '<TEMPO 141>', cursorOffset: 11 });
+  });
+
+  it('<Titre> reste une insertion simple (contenu sur la même ligne)', () => {
+    expect(isAutoClosedTag('<Titre>')).toBe(false);
+  });
+
+  it('les annotations multi-mots sont fermées automatiquement', () => {
+    expect(isAutoClosedTag('<NAPPES PAD>')).toBe(true);
+    expect(expandTagSuggestion('<NAPPES PAD>'))
+      .toEqual({ text: '<NAPPES PAD>\n    \n</NAPPES PAD>', cursorOffset: 17 });
+  });
+
+  it('les styles et les sections sont fermés automatiquement', () => {
+    for (const t of ['<REGGAE>', '<SALSA>', '<JAZZ>', '<Intro>', '<Couplet>', '<Refrain>']) {
+      expect(isAutoClosedTag(t)).toBe(true);
+    }
+  });
+});

@@ -1235,6 +1235,9 @@ export default function ChordApp() {
   const parseInput = () => {
     try {
       const grille = parseGrille(input, tempo);
+      // `<TEMPO n>` dans le texte : la grille est la source de vérité → on
+      // aligne le tempo de l'app sur celui qui est déclaré.
+      if (grille.tempo !== tempo) setTempo(grille.tempo);
       // Ne pas re-déclencher le pré-remplissage si la grille est inchangée
       // (sinon : régénération avec un NOUVEAU seed → les pistes seed
       // changent toutes seules après un Load/Import — « il faut
@@ -1245,6 +1248,8 @@ export default function ChordApp() {
       if (grille.chords.length > 0) {
         setLastChiffrage(grille.chords[grille.chords.length - 1].chiffrage);
       }
+      // CARTE DES TEMPI : le moteur applique les changements de tempo du texte.
+      engineRef.current?.setTempoMap(grille.tempoMap ?? []);
       setStatus(`✅ ${grille.chords.length} accords`);
       setStatusColor('text-green-400');
       setHighlighted(-1);
@@ -1258,6 +1263,8 @@ export default function ChordApp() {
   // Plus besoin de cliquer « Analyser » : la grille est re-parsée
   // automatiquement 600 ms après la dernière modification de l'input
   // (et une fois au montage pour la grille par défaut).
+  // ⚠️ `<TEMPO n>` : le tempo déclaré dans le texte PRIME (Eric, 23/10) —
+  // parseInput() aligne `tempo` sur `grille.tempo`.
   const lastParsedInput = useRef('');
   useEffect(() => {
     if (input === lastParsedInput.current) return;
@@ -1266,6 +1273,17 @@ export default function ChordApp() {
       parseInput();
     }, 600);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [input]);
+
+  /** Réaction IMMÉDIATE au `<TEMPO n>` du texte (sans attendre le debounce) :
+   *  dès que la balise change, le tempo de l'app suit — le tempo affiché, le
+   *  métronome et la génération WAV/MIDI utilisent donc celui du TEXTE. */
+  useEffect(() => {
+    const m = /<\s*TEMPO\s*[:=]?\s*(\d{2,3})\s*>/i.exec(input);
+    if (!m) return;
+    const v = parseInt(m[1], 10);
+    if (v >= 20 && v <= 300 && v !== tempo) setTempo(v);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [input]);
 
@@ -2633,7 +2651,12 @@ export default function ChordApp() {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       if (!input.trim()) { setChords([]); setStatus('Prêt'); setStatusColor('text-gray-400'); return; }
-      try { const grille = parseGrille(input, tempo); setChords(grille.chords); } catch { setChords([]); }
+      try {
+        const grille = parseGrille(input, tempo);
+        setChords(grille.chords);
+        // `<TEMPO n>` dans le texte : prioritaire sur le champ tempo.
+        if (grille.tempo !== tempo) setTempo(grille.tempo);
+      } catch { setChords([]); }
     }, 300);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
   }, [input, tempo]);

@@ -46,6 +46,9 @@ export function deriveRenderEngine(
 
 export interface RenderOptions {
   tempo: number;
+  /** CARTE DES TEMPI (`<TEMPO n>` multiples) : la dernière entrée de beat ≤
+   *  position donne le tempo en vigueur. Vide = tempo unique. */
+  tempo_map?: { beat: number; bpm: number }[];
   pattern?: string;
   groove?: 'ternaire' | 'binaire';
   walking?: boolean;
@@ -730,6 +733,7 @@ export class BrowserSynth {
     const body: Record<string, unknown> = { sequence, tempo, loop_enabled: doLoop };
     if (opts?.prepareOnly) body.prepare_only = true;
     if (opts) {
+      if (opts.tempo_map && opts.tempo_map.length > 0) body.tempo_map = opts.tempo_map;
       if (opts.pattern) body.pattern = opts.pattern;
       if (opts.groove) body.groove = opts.groove;
       if (opts.reggae) body.reggae = opts.reggae;
