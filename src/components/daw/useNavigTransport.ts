@@ -14,6 +14,7 @@
  */
 import React, { useCallback, useEffect, useRef } from 'react';
 
+import { beatAt, bpmAt, secAt } from '../../lib/tempoMap';
 import { computeStartBeats, loopWindowSec, wrapLoopPositionSec } from '../../lib/navPosition';
 import type { AudioEngine } from '../../lib/audioEngine';
 import type { KitPlayers } from './useKitPlayers';
@@ -125,7 +126,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
         setPlayheadPosition(fromBeats);
         onPlay(fromBeats);
       } else {
-        engine.playNavigFrom((fromBeats * 60) / tempo, loopOn, delaySec);
+        engine.playNavigFrom(secAt(fromBeats, tempo, engine.getTempoMap?.() ?? []), loopOn, delaySec);
       }
       setPlayState('playing');
     };
@@ -154,7 +155,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
       return;
     }
     if (playState === 'playing' || playState === 'paused') {
-      engine.seekNavig((beats * 60) / tempo);
+      engine.seekNavig(secAt(beats, tempo, engine.getTempoMap?.() ?? []));
     }
   }, [playState, engine, tempo, midiPlaying, stopMidi, startMidi]);
   // Ticker : position de lecture → ligne verticale (+ détection de fin)
@@ -163,14 +164,22 @@ export function useNavigTransport(deps: NavigTransportDeps) {
   useEffect(() => {
     if (playState !== 'playing') return;
     const id = setInterval(() => {
+      // CARTE DES TEMPI : la tête avance à la vitesse du SEGMENT courant.
+      const tmap = engine.getTempoMap?.() ?? [];
       const raw = engine.getPianoRollPositionRaw();
       const dur = engine.getPianoRollDuration();
       if (raw < 0 || dur <= 0) return;
       // Intervalle de boucle EFFECTIF : la fin est BORNÉE à la durée réelle du
       // morceau — un locator droit placé APRÈS la dernière mesure ne doit pas
       // empêcher le wrap (sinon la tête ne boucle plus et tout se décale).
+      // Fenêtre de boucle en SECONDES, calculée par la carte (les locators
+      // sont en beats) — sans carte, secAt = beats*60/tempo (identique).
       const win = loopOn
-        ? loopWindowSec(locL, locR, tempo, dur)
+        ? (() => {
+            const s = secAt(locL, tempo, tmap);
+            const e = Math.min(secAt(locR, tempo, tmap), dur);
+            return e > s ? { start: s, end: e, looping: true } : { start: 0, end: dur, looping: false };
+          })()
         : { start: 0, end: dur, looping: false };
       const endSec = win.looping ? win.end : dur;
       // ── 🥁 KIT DE BATTERIE PERSO : programmé PAR CE TICKER (même position
@@ -181,9 +190,9 @@ export function useNavigTransport(deps: NavigTransportDeps) {
       const player = kitPlayerRef.current;
       if (kitMapRef.current.size > 0 && sampler && player && !midiPlayingRef.current) {
         void sampler.resume();
-        const spb = 60 / Math.max(40, tempo);
         const sec = win.looping ? wrapLoopPositionSec(raw, win.start, win.end) : raw;
-        const beat = sec / spb;
+        const beat = beatAt(sec, 0, tempo, tmap);
+        const spb = 60 / bpmAt(beat, tempo, tmap);
         if (!kitTickActiveRef.current) {
           player.start(beat);
           kitTickActiveRef.current = true;
@@ -194,12 +203,12 @@ export function useNavigTransport(deps: NavigTransportDeps) {
         // Fin de boucle (wrap vers L) ou fin naturelle du buffer (Stop).
         if (!win.looping) { doStopRef.current(); return; }
         const wrapped = wrapLoopPositionSec(raw, win.start, win.end);
-        const b = (wrapped * tempo) / 60;
+        const b = beatAt(wrapped, 0, tempo, tmap);
         setPlayheadPosition(b);
         refreshLevels(b);
         return;
       }
-      const b = (raw * tempo) / 60;
+      const b = beatAt(raw, 0, tempo, tmap);
       setPlayheadPosition(b);
       refreshLevels(b);
     }, 40);

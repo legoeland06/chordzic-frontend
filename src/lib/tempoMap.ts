@@ -49,3 +49,8 @@ export function beatAt(elapsedSec: number, fromBeat: number, tempo: number, map:
   }
   return beat + (remaining * bpm) / 60;
 }
+
+/** Secondes écoulées depuis le beat 0 jusqu'à `beat`. */
+export function secAt(beat: number, tempo: number, map: TempoEv[]): number {
+  return secSpan(0, beat, tempo, map);
+}
