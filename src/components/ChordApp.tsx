@@ -2367,6 +2367,9 @@ export default function ChordApp() {
     const structure = structureOfInput();
     const body: Record<string, unknown> = {
       sequence, tempo, pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, use432, sig, groove,
+      // CARTE DES TEMPI : sans elle, la lecture MIDI joue tout au tempo unique
+      // (bug 24/10 — /play et /render-wav l'avaient, pas navig-play-midi).
+      tempo_map: tempoMapOfInput(),
       ...(structure.length > 0 ? { structure } : {}),
       reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, ...(tonality ? { tonality } : {}),
       loop_enabled: loopOn,
@@ -2408,7 +2411,7 @@ export default function ChordApp() {
       setStatus('❌ MIDI : backend injoignable'); setStatusColor('text-red-400');
       return false;
     }
-  }, [chords, pianoNotes, tempo, drumPattern, walkingBass, sig, tracks, volume, loopOn, locL, locR, input, structureOfInput, soloOn]);
+  }, [chords, pianoNotes, tempo, drumPattern, walkingBass, sig, tracks, volume, loopOn, locL, locR, input, structureOfInput, soloOn, tempoMapOfInput]);
 
   /** Bounce multitrack → mode PostProd.
    * Rend chaque piste en WAV (avec ses effets MIDI) via /render-tracks, décode
