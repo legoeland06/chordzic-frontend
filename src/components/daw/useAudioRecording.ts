@@ -32,6 +32,7 @@ import { getClickSig } from '../../lib/clickPrefs';
 import { getPlayheadPosition, setPlayheadPosition } from '../../lib/playhead';
 import { takeClip, withClipBuffer } from '../../lib/audioClip';
 import { tempoMicrosPerBeat } from '../../lib/sampleLoop';
+import { bpmAt } from '../../lib/tempoMap';
 
 export interface AudioRecordingDeps {
   audioTracksRef: React.MutableRefObject<AudioTrackState[]>;
@@ -516,11 +517,14 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
       // currentTime est GELÉ → tous les clics partiraient en même temps
       // (bug « le décompte ne fonctionne pas »). On l'attend explicitement.
       await ctx.resume().catch(() => {});
+      // TEMPO DU DÉCOMPTE : celui en vigueur À LA TÊTE DE LECTURE (exigence
+      // Eric 24/10) — pas celui du début du morceau.
+      const recT = bpmAt(getPlayheadPosition(), tempo, engine.getTempoMap?.() ?? []);
       if (liveMode) {
         // À la volée : pas de précompte (déclenché au 1er chunk ci-dessus),
         // mais le MÉTRONOME EXTERNE clique pendant toute la prise.
         const t = epochPourDecompte(300);
-        if (await startMetroRec({ tempo, sig, targetEpochMs: t })) audioMetroRef.current = true;
+        if (await startMetroRec({ tempo: recT, sig, targetEpochMs: t })) audioMetroRef.current = true;
         return;
       }
       // À l'arrêt : DÉCOMPTE par le MÉTRONOME EXTERNE (metro1.2.py), puis
@@ -528,9 +532,9 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
       // demandé à une date ABSOLUE (pré-roll = temps de démarrage du script) :
       // le script s'aligne dessus au ms près et continue de cliquer pendant
       // toute la prise. Repli : clics Web Audio si le métronome ne démarre pas.
-      const beatMs = tempoMicrosPerBeat(Math.max(40, tempo)) / 1000;
+      const beatMs = tempoMicrosPerBeat(Math.max(40, recT)) / 1000;
       const t0 = epochPourDecompte(METRO_PREROLL_MS);
-      const metroOk = await startMetroRec({ tempo, sig, targetEpochMs: t0 });
+      const metroOk = await startMetroRec({ tempo: recT, sig, targetEpochMs: t0 });
       if (metroOk) {
         audioMetroRef.current = true;
         const echeance = t0 + METRO_COUNT_IN_BEATS * beatMs;
@@ -552,7 +556,7 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
           void startAudioRecSession('countdown');
         }, attente);
       } else {
-        const clicks = countdownClicks(tempo, 4);
+        const clicks = countdownClicks(recT, 4);
         clicks.forEach((ms, i) => {
           const t = ctx.currentTime + ms / 1000;
           const osc = ctx.createOscillator();
@@ -565,7 +569,7 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
           osc.start(t);
           osc.stop(t + 0.1);
         });
-        const afterLast = clicks[clicks.length - 1] + tempoMicrosPerBeat(Math.max(40, tempo)) / 1000;
+        const afterLast = clicks[clicks.length - 1] + tempoMicrosPerBeat(Math.max(40, recT)) / 1000;
         // Repli (clics Web Audio) : même approche — attente murale précise.
         const cible = performance.now() + afterLast;
         audioCountdownRef.current = setTimeout(() => {
