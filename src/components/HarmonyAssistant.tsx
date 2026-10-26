@@ -27,6 +27,14 @@ interface HarmonyAssistantProps {
 export function HarmonyAssistant({ chords, onInsert, max = 3, mode = 'auto' }: HarmonyAssistantProps) {
   const advice = useMemo(() => suggestNext(chords, { max }), [chords, max]);
 
+  // ⚠️ HOOKS AVANT TOUT RETURN CONDITIONNEL (ordre des hooks stable) :
+  // l'assistant passe de « pas de tonalité » à « tonalité détectée ».
+  const eff = mode && mode !== 'auto'
+    ? mode
+    : (advice.key?.mode === 'mineur' ? 'aeolian' : 'ionian');
+  const [cadenceMode, setCadenceMode] = useState(eff);
+  useEffect(() => { setCadenceMode(eff); }, [eff]);
+
   if (!advice.key) {
     return (
       <div className="mt-2 px-3 py-2 rounded-lg border border-gray-800 bg-[#0f1319]">
@@ -38,13 +46,6 @@ export function HarmonyAssistant({ chords, onInsert, max = 3, mode = 'auto' }: H
   }
 
   const uncertain = advice.key.confidence < 0.35;
-  /** Mode EFFECTIF : section sous le curseur, sinon global, sinon Auto. */
-  const eff = mode && mode !== 'auto'
-    ? mode
-    : (advice.key.mode === 'mineur' ? 'aeolian' : 'ionian');
-  /** Mode choisi pour AFFICHER les cadences (tous les modes accessibles). */
-  const [cadenceMode, setCadenceMode] = useState(eff);
-  useEffect(() => { setCadenceMode(eff); }, [eff]);
 
   return (
     <div className="mt-2 px-3 py-2 rounded-lg border border-gray-800 bg-[#0f1319]">
