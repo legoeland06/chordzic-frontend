@@ -67,3 +67,41 @@ export const MODES: ModeInfo[] = [
 export function modeInfo(id: string | null | undefined): ModeInfo | null {
   return MODES.find(m => m.id === id) ?? null;
 }
+
+
+/** Normalisation d'un nom de balise (accents/casse/espaces). */
+function normTag(raw: string): string {
+  return String(raw)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase().trim();
+}
+
+const MODE_TAGS: Record<string, string> = {
+  IONIEN: 'ionian', IONIAN: 'ionian',
+  DORIEN: 'dorian', DORIAN: 'dorian',
+  PHRYGIEN: 'phrygian', PHRYGIAN: 'phrygian',
+  LYDIEN: 'lydian', LYDIAN: 'lydian',
+  MIXOLYDIEN: 'mixolydian', MIXOLYDIAN: 'mixolydian',
+  AEOLIEN: 'aeolian', EOLIEN: 'aeolian', AEOLIAN: 'aeolian',
+  LOCRIEN: 'locrian', LOCRIAN: 'locrian',
+};
+
+/** MODE de la section SOUS LE CURSEUR : dernière balise de mode ouverte
+ *  avant `cursor` (pile, pour les imbrications), sinon `globalMode`. */
+export function modeAtCursor(text: string, cursor: number, globalMode = 'auto'): string {
+  const before = text.slice(0, Math.max(0, Math.min(cursor, text.length)));
+  const stack: string[] = [];
+  const re = /<\/?([^<>]+)>/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(before)) !== null) {
+    const id = MODE_TAGS[normTag(m[1])];
+    if (!id) continue;
+    if (m[0].startsWith('</')) {
+      const i = stack.lastIndexOf(id);
+      if (i >= 0) stack.splice(i, 1);
+    } else {
+      stack.push(id);
+    }
+  }
+  return stack.length > 0 ? stack[stack.length - 1] : globalMode;
+}

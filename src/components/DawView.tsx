@@ -40,6 +40,7 @@ import { useTimelineSplit } from './daw/useTimelineSplit';
 import { useZoneOrder } from './daw/useZoneOrder';
 import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors, RotateCcw } from 'lucide-react';
 import { useLayoutPref, resetLayoutPrefs, resetPanelLayouts, LAYOUT_DEFAULTS, panelPctFromPx, normalizePanelTab } from '../lib/layoutPrefs';
+import { modeAtCursor } from '../lib/modes';
 import { clampLanePpb, minLanePpb } from '../lib/laneScale';
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels';
 import MidiLinkButton from './MidiLinkButton';
@@ -367,6 +368,7 @@ export default function DawView({
   const [lastReorg, setLastReorg] = useState<string | null>(null);
   /** Menu ⚙ Transport (contrôles rares). */
   const [transportMenuOpen, setTransportMenuOpen] = useState(false);
+  const [cursorPos, setCursorPos] = useState(0);
 
   useEffect(() => {
     if (!transportMenuOpen) return;
@@ -1677,6 +1679,7 @@ export default function DawView({
                     onChange={(v) => { setLastReorg(null); onInputChange(v); }}
                     cursorRef={inputCursorRef}
                     caretRequestRef={inputCaretRef}
+                    onCursorChange={setCursorPos}
                     onFocus={() => setAnnotationsOpen(true)}
                   />
                 </div>
@@ -1685,7 +1688,7 @@ export default function DawView({
             {/* PIED du panneau — tonalité du morceau + suites probables
                 (Eric 15/09), sur TOUTE la largeur. */}
             <div className="border-t border-[#242c3a] px-2 py-1">
-              <HarmonyAssistant chords={chords} onInsert={(label) => onGridInsert?.({ label })} mode={mode} />
+              <HarmonyAssistant chords={chords} onInsert={(label) => onGridInsert?.({ label })} mode={modeAtCursor(input, cursorPos, mode)} />
             </div>
           </div>
         </CollapsiblePanel>

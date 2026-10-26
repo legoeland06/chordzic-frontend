@@ -31,18 +31,22 @@ interface ChordInputProps {
    *  le champ se focalise, place le caret à cette position, puis la ref est
    *  remise à null. */
   caretRequestRef?: React.MutableRefObject<number | null>;
+  /** Position du curseur (pour les suggestions contextuelles). */
+  onCursorChange?: (pos: number) => void;
 }
 
-export default function ChordInput({ input, onChange, cursorRef, onFocus, caretRequestRef }: ChordInputProps) {
+export default function ChordInput({ input, onChange, cursorRef, onFocus, caretRequestRef, onCursorChange }: ChordInputProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   /** Synchronise la ref partagée avec la sélection courante du textarea. */
   const syncCursor = useCallback(() => {
-    if (!cursorRef || !inputRef.current) return;
-    cursorRef.current = {
+    if (!inputRef.current) return;
+    const sel = {
       start: inputRef.current.selectionStart,
       end: inputRef.current.selectionEnd,
     };
-  }, [cursorRef]);
+    if (cursorRef) cursorRef.current = sel;
+    onCursorChange?.(sel.start);
+  }, [cursorRef, onCursorChange]);
   const [lastChiffrage] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [suggestIdx, setSuggestIdx] = useState(0);
