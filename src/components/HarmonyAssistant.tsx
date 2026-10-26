@@ -9,10 +9,10 @@
  * le LivePiano : `onInsert` → `1:<accord>`). Tout est calculé en local
  * (`lib/harmony.ts`), aucune requête.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ChordData } from '../types/chord';
 import { suggestNext, noteNameFor, keyUsesSharps } from '../lib/harmony';
-import { modeInfo } from '../lib/modes';
+import { MODES, modeInfo } from '../lib/modes';
 
 interface HarmonyAssistantProps {
   chords: ChordData[];
@@ -38,6 +38,13 @@ export function HarmonyAssistant({ chords, onInsert, max = 3, mode = 'auto' }: H
   }
 
   const uncertain = advice.key.confidence < 0.35;
+  /** Mode EFFECTIF : section sous le curseur, sinon global, sinon Auto. */
+  const eff = mode && mode !== 'auto'
+    ? mode
+    : (advice.key.mode === 'mineur' ? 'aeolian' : 'ionian');
+  /** Mode choisi pour AFFICHER les cadences (tous les modes accessibles). */
+  const [cadenceMode, setCadenceMode] = useState(eff);
+  useEffect(() => { setCadenceMode(eff); }, [eff]);
 
   return (
     <div className="mt-2 px-3 py-2 rounded-lg border border-gray-800 bg-[#0f1319]">
@@ -87,17 +94,29 @@ export function HarmonyAssistant({ chords, onInsert, max = 3, mode = 'auto' }: H
 
       {/* CADENCES MODALES — transposées sur la tonalité détectée. */}
       {(() => {
-        const eff = mode && mode !== 'auto'
-          ? mode
-          : (advice.key.mode === 'mineur' ? 'aeolian' : 'ionian');
-        const info = modeInfo(eff);
+        const info = modeInfo(cadenceMode);
         if (!info) return null;
         const useSharps = keyUsesSharps(advice.key.tonicPc, advice.key.mode);
+        const notes = (degs: number[]) => degs.map(d =>
+          noteNameFor(advice.key!.tonicPc + d, useSharps)).join(' · ');
         return (
           <div className="mt-2 pt-2 border-t border-gray-800">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-[10px] font-semibold text-gray-400">Cadences {info.label}</span>
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <span className="text-[10px] font-semibold text-gray-400">Cadences</span>
+              <select
+                value={cadenceMode}
+                onChange={(e) => setCadenceMode(e.target.value)}
+                className="bg-[#141a24] text-[10px] px-1.5 py-0.5 rounded border border-[#2a3446] text-gray-200 outline-none"
+                title="Mode affiché dans les cadences — le mode de la section sous le curseur est proposé par défaut"
+              >
+                {MODES.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+              </select>
               <span className="text-[9px] text-gray-600">cliquer un accord pour l’insérer</span>
+            </div>
+            <div className="text-[9px] text-gray-500 mb-1">
+              {info.characteristic.length > 0 && <>caractéristique : <span className="text-emerald-300">{notes(info.characteristic)}</span></>}
+              {info.characteristic.length > 0 && info.avoid.length > 0 && ' · '}
+              {info.avoid.length > 0 && <>à éviter : <span className="text-amber-300">{notes(info.avoid)}</span></>}
             </div>
             <div className="flex flex-col gap-1">
               {info.cadences.map(c => (
