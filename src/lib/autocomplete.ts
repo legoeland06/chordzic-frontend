@@ -199,11 +199,15 @@ export function getPointAnnotationSuggestions(partial: string, extra: string[] =
 /** VALIDATION légère des balises : équilibre ouvrantes/fermantes. */
 export function validateTags(input: string): string | null {
   const stack: string[] = [];
+  // Balises AUTONOMES (directives sans fermeture) : ne jamais exiger </…>.
+  // `<TEMPO 150>` est une déclaration de tempo, pas une plage.
+  const selfContained = /^(TEMPO|TRANSPO|TRANSPOSE)\b/i;
   const re = /<\/?([^<>]+)>/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(input)) !== null) {
     const name = m[1].trim().replace(/\/$/, '');
     if (!name) continue;
+    if (selfContained.test(name)) continue;
     if (m[0].startsWith('</')) {
       if (stack.length === 0 || stack[stack.length - 1].toLowerCase() !== name.toLowerCase()) {
         return `Balise fermante inattendue : </${name}>`;

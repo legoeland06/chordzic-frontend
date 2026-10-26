@@ -171,6 +171,11 @@ describe('annotations — suggestions et validation', () => {
     expect(getPointAnnotationSuggestions('CUT', extra)).toContain('** CUT LEAD');
   });
 
+  it('ignore les directives autonomes (TEMPO / TRANSPO)', () => {
+    expect(validateTags('<TEMPO 150>\n4:C 4:F')).toBeNull();
+    expect(validateTags('<TRANSPO +4>\n4:C 4:F')).toBeNull();
+  });
+
   it('valide l’équilibre des balises', () => {
     expect(validateTags('<Intro>\n4:C\n</Intro>')).toBeNull();
     expect(validateTags('<Intro>\n4:C')).toContain('non fermée');
