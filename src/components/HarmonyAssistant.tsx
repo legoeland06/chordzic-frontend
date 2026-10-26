@@ -18,13 +18,15 @@ interface HarmonyAssistantProps {
   chords: ChordData[];
   /** Insère l'accord proposé dans la grille (au curseur). */
   onInsert: (label: string) => void;
+  /** Insère une cadence ENTIÈRE (plusieurs accords) au curseur. */
+  onInsertCadence?: (text: string) => void;
   /** Nombre de propositions affichées (3 par défaut). */
   max?: number;
   /** Mode global choisi ('auto' = déduit de la tonalité). */
   mode?: string;
 }
 
-export function HarmonyAssistant({ chords, onInsert, max = 3, mode = 'auto' }: HarmonyAssistantProps) {
+export function HarmonyAssistant({ chords, onInsert, onInsertCadence, max = 3, mode = 'auto' }: HarmonyAssistantProps) {
   const advice = useMemo(() => suggestNext(chords, { max }), [chords, max]);
 
   // ⚠️ HOOKS AVANT TOUT RETURN CONDITIONNEL (ordre des hooks stable) :
@@ -134,6 +136,17 @@ export function HarmonyAssistant({ chords, onInsert, max = 3, mode = 'auto' }: H
                       >{name}</button>
                     );
                   })}
+                  {onInsertCadence && (
+                    <button
+                      onClick={() => onInsertCadence(
+                        c.chords.map(ch =>
+                          `1:${noteNameFor(advice.key!.tonicPc + ch.semitone, useSharps)}${ch.quality}`,
+                        ).join(' '),
+                      )}
+                      className="ml-auto px-1.5 py-0.5 rounded border border-emerald-800/60 bg-emerald-950/30 text-[9.5px] text-emerald-300 hover:border-emerald-500 hover:text-white"
+                      title="Insérer toute la cadence au curseur (chaque accord = 1 mesure)"
+                    >⤵ Insérer</button>
+                  )}
                 </div>
               ))}
             </div>

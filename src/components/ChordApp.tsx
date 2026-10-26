@@ -2760,6 +2760,15 @@ export default function ChordApp() {
     });
   }, []);
 
+  /** Insère une CADENCE ENTIÈRE (plusieurs accords `1:…`) au curseur. */
+  const insertCadenceText = useCallback((text: string) => {
+    const pos = inputCursorRef.current.start;
+    setInput(prev => {
+      const at = pos >= 0 && pos <= prev.length ? pos : prev.length;
+      return insertTokenAt(prev, at, text);
+    });
+  }, []);
+
   // Handler d'insertion STABLE pour PianoLivePanel (une fonction inline
   // relançait l'effet de polling à chaque render — risque de boucle).
   /** Insertion dans la GRILLE depuis la vue 🎹 Piano (bouton « + Grille ») —
@@ -2959,6 +2968,7 @@ export default function ChordApp() {
             onInputChange={setInput}
             inputCursorRef={inputCursorRef}
             onGridInsert={handleGridInsert}
+            onInsertCadence={insertCadenceText}
             status={status}
             statusColor={statusColor}
             lastAutosaveAt={lastAutosaveAt}

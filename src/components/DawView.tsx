@@ -285,6 +285,8 @@ interface DawViewProps {
   /** Vue Live : un accord reconnu au clavier est inséré dans la GRILLE
    *  (champ d'édition) au lieu de la piste sélectionnée. */
   onGridInsert?: (chord: { label: string }) => void;
+  /** Insère une cadence ENTIÈRE (texte multi-accords) au curseur. */
+  onInsertCadence?: (text: string) => void;
   /** Kit de batterie perso (🥁) assigné à la piste Drums (canal 9). */
   drumKit?: string | null;
   /** Révision du kit (incrémentée à chaque sauvegarde) — force le rechargement
@@ -330,7 +332,7 @@ export default function DawView({
   onPostProd, bouncing,
   renderInstruments, onRenderInstrumentsChange,
   live, onLiveChange, liveBusy = false, liveError = null,
-  onPreviewChord, onPreviewStopChord, onGridInsert,
+  onPreviewChord, onPreviewStopChord, onGridInsert, onInsertCadence,
   drumKit, onDrumKitChange, drumKitRev = 0, kitTarget = 9, onKitTargetChange, onTrackKitChange,
   onTrackChannelChange,
   status = '', statusColor = 'text-gray-400', lastAutosaveAt = null,
@@ -1688,7 +1690,7 @@ export default function DawView({
             {/* PIED du panneau — tonalité du morceau + suites probables
                 (Eric 15/09), sur TOUTE la largeur. */}
             <div className="border-t border-[#242c3a] px-2 py-1">
-              <HarmonyAssistant chords={chords} onInsert={(label) => onGridInsert?.({ label })} mode={modeAtCursor(input, cursorPos, mode)} />
+              <HarmonyAssistant chords={chords} onInsert={(label) => onGridInsert?.({ label })} onInsertCadence={onInsertCadence} mode={modeAtCursor(input, cursorPos, mode)} />
             </div>
           </div>
         </CollapsiblePanel>
