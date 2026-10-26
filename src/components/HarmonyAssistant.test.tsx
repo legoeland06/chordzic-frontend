@@ -19,7 +19,7 @@ function render(ui: React.ReactElement): Root {
 const chords = (s: string) => parseGrille(s, 120).chords;
 
 function buttons(): HTMLButtonElement[] {
-  return Array.from(document.querySelectorAll('button'));
+  return Array.from(document.querySelectorAll('[data-harmony-suggestion]'));
 }
 
 afterEach(() => {

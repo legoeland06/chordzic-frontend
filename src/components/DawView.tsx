@@ -1685,7 +1685,7 @@ export default function DawView({
             {/* PIED du panneau — tonalité du morceau + suites probables
                 (Eric 15/09), sur TOUTE la largeur. */}
             <div className="border-t border-[#242c3a] px-2 py-1">
-              <HarmonyAssistant chords={chords} onInsert={(label) => onGridInsert?.({ label })} />
+              <HarmonyAssistant chords={chords} onInsert={(label) => onGridInsert?.({ label })} mode={mode} />
             </div>
           </div>
         </CollapsiblePanel>
