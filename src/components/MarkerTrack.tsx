@@ -14,7 +14,7 @@
  * locators L/R). Toute la logique de bornage/snap est dans lib/markers.ts
  * (pure et testée).
  */
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   MARKER_FALLBACK_COLORS,
   addMarkerAt,
@@ -25,6 +25,7 @@ import {
   type MarkerDoc,
 } from '../lib/markers';
 import { locBeatToMes, locMesToBeat } from '../lib/navPosition';
+import { getPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 
 /** Hauteur de la piste Repères (px). */
 export const MARKER_LANE_H = 24;
@@ -48,6 +49,17 @@ export default function MarkerTrack({
   onChange, selectedId = null, onSelect,
 }: MarkerTrackProps) {
   const contentRef = useRef<HTMLDivElement | null>(null);
+  /** Repère qui CONTIENT la tête de lecture (surlignage « actif »). */
+  const [activeId, setActiveId] = useState<string | null>(null);
+  useEffect(() => {
+    const update = (beat: number) => {
+      const m = markers.find(x => beat >= x.startBeat && beat < x.endBeat);
+      const id = m?.id ?? null;
+      setActiveId(prev => (prev === id ? prev : id));
+    };
+    update(getPlayheadPosition());
+    return subscribePlayhead(update);
+  }, [markers]);
   const dragRef = useRef<{
     mode: 'start' | 'end' | 'move';
     id: string;
@@ -132,7 +144,11 @@ export default function MarkerTrack({
               width: w,
               background: shadeHex(m.color, -0.6),
               border: `1px solid ${m.color}`,
-              boxShadow: isSel ? `0 0 0 1px ${m.color}, 0 0 8px ${m.color}66` : undefined,
+              boxShadow: isSel
+                ? `0 0 0 1px ${m.color}, 0 0 8px ${m.color}66`
+                : m.id === activeId
+                  ? `0 0 0 1px ${m.color}, 0 0 6px ${m.color}44`
+                  : undefined,
             }}
             title={`🚩 ${m.label} — ${locBeatToMes(m.startBeat, beatsPerBar)} → ${locBeatToMes(m.endBeat, beatsPerBar)}${m.auto ? ' (auto : structure)' : ''}`}
           >

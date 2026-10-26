@@ -160,7 +160,6 @@ export default function ChordApp() {
     setHighlighted(prev => (prev === idx ? prev : idx));
   }), [chords]);
   const [playing, setPlaying] = useState(false);
-  const [currentBeat, setCurrentBeat] = useState(0);
 
   // ── État : paramètres audio ──────────────────────────────────────
   const [tempo, setTempo] = useState(120);
@@ -2188,7 +2187,6 @@ export default function ChordApp() {
     setChords([]);
     setHighlighted(-1);
     setPlaying(false);
-    setCurrentBeat(0);
     setSelectedChord(null);
     setLastChiffrage('');
     // Réglages d'un projet VIERGE — SOURCE UNIQUE `lib/newProject.ts` :
@@ -2644,14 +2642,6 @@ export default function ChordApp() {
   useEffect(() => {
     engineRef.current?.setRenderInstruments(renderInstruments);
   }, [renderInstruments]);
-
-  useEffect(() => {
-    if (!playing) { setCurrentBeat(0); return; }
-    const msPerBeat = 60000 / tempo;
-    setCurrentBeat(0);
-    const interval = setInterval(() => setCurrentBeat(prev => (prev + 1) % 4), msPerBeat);
-    return () => clearInterval(interval);
-  }, [playing, tempo]);
 
   useEffect(() => {
     fetch('http://localhost:4000/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sig }) }).catch(() => {});

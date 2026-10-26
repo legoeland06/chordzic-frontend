@@ -26,7 +26,7 @@ import { computeAutoInsert, initialAutoInsertState } from '../lib/autoInsert';
 import { NOTE_NAMES, NOTE_TO_MIDI, parseChord } from '../types/chord';
 import { activePitchesAt } from '../lib/pitchesToNotes';
 import type { PianoNote } from '../lib/pianoRollTypes';
-import { getPlayheadPosition } from '../lib/playhead';
+import { getPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 import LivePiano from './LivePiano';
 import GraphChord from './GraphChord';
 import TonnetzTree from './TonnetzTree';
@@ -102,18 +102,17 @@ function sameChord(a: RecognizedChord | null, b: RecognizedChord | null): boolea
  * plus à chaque tick de lecture (optimisation performance B).
  * Garde `samePitches` : même si l'effet se relance (deps instables), un
  * setState avec la même valeur bail out — jamais de boucle de re-rendu. */
-function usePlayheadPitches(notes: PianoNote[], enabled: boolean, fps = 12): number[] {
+function usePlayheadPitches(notes: PianoNote[], enabled: boolean, _fps = 12): number[] {
   const [pitches, setPitches] = useState<number[]>([]);
   useEffect(() => {
     if (!enabled) { setPitches(prev => (prev.length === 0 ? prev : [])); return; }
-    const update = () => setPitches(prev => {
-      const next = activePitchesAt(notes, getPlayheadPosition());
+    const update = (beats: number) => setPitches(prev => {
+      const next = activePitchesAt(notes, beats);
       return samePitches(prev, next) ? prev : next;
     });
-    update();
-    const id = setInterval(update, Math.max(40, Math.round(1000 / fps)));
-    return () => clearInterval(id);
-  }, [notes, enabled, fps]);
+    update(getPlayheadPosition());
+    return subscribePlayhead(update);
+  }, [notes, enabled]);
   return pitches;
 }
 
