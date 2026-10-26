@@ -379,7 +379,13 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     act(() => { textarea.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
     await settle();
 
-    // Le panneau est visible avec les annotations du serveur
+    // Le panneau ne s'ouvre PLUS au focus (demande Eric 26/10) : on l'ouvre
+    // explicitement via son bouton, puis le catalogue doit être visible.
+    const annBtn = [...c.querySelectorAll('button')]
+      .find(b => (b.textContent ?? '').includes('Annotations du générateur')) as HTMLButtonElement;
+    expect(annBtn).toBeTruthy();
+    act(() => { annBtn.click(); });
+    await settle();
     expect(c.textContent).toContain('Annotations du générateur');
     const fillBtn = [...c.querySelectorAll('button')].find(b => b.textContent?.includes('<FILL>')) as HTMLButtonElement;
     expect(fillBtn).toBeTruthy();

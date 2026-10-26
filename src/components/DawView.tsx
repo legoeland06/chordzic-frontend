@@ -1682,7 +1682,6 @@ export default function DawView({
                     cursorRef={inputCursorRef}
                     caretRequestRef={inputCaretRef}
                     onCursorChange={setCursorPos}
-                    onFocus={() => setAnnotationsOpen(true)}
                   />
                 </div>
               </div>
