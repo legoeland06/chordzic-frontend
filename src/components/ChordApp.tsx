@@ -563,6 +563,8 @@ export default function ChordApp() {
   /** 🎶 Option « extensions 9e/6e » → moteur (payloads de rendu). */
   useEffect(() => { engineRef.current?.setDiatonicExt(diatonicExt); }, [diatonicExt]);
   const [drumPattern, setDrumPattern] = useState('rock');
+  /** MODE musical global (auto = ionien/éolien selon la tonalité). */
+  const [mode, setMode] = useState('auto');
   /** GROOVE rythmique : ternaire (triolets) ou binaire (croches) — toggle
    * qui déclenche une régénération complète comme un changement de tempo.
    * Choix LIBRE de l'utilisateur : plus d'auto-bascule à > 180 BPM (le
@@ -653,7 +655,7 @@ export default function ChordApp() {
    *  transmise au générateur : le motif de RIFF puise dans les degrés de la
    *  gamme et la mesure de BREAK reçoit une approche diatonique. `null` si la
    *  tonalité n'est pas identifiable (aucun changement de comportement). */
-  const tonality = useMemo(() => tonalityPayload(chords), [chords]);
+  const tonality = useMemo(() => tonalityPayload(chords, mode), [chords, mode]);
   useEffect(() => { engineRef.current?.setTonality(tonality); }, [tonality]);
   // 🥁 MULTI-KIT : assigne un kit perso à UNE piste de percussion.
   const setTrackKit = (channel: number, name: string | null) => {
@@ -2900,6 +2902,8 @@ export default function ChordApp() {
             onPlayMidiAll={playMidiAll}
             onHelp={() => setShowHelp(true)}
             onShowNow={() => setNowModalClosed(false)}
+            mode={mode}
+            onSetMode={setMode}
             engine={engineRef.current}
             input={input}
             sig={sig}

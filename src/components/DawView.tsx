@@ -150,6 +150,9 @@ interface DawViewProps {
   onSetDiatonicExt?: (v: boolean) => void;
   drumPattern: string;
   onSetDrumPattern: (v: string) => void;
+  /** MODE musical global (auto/ionian…locrian). */
+  mode?: string;
+  onSetMode?: (v: string) => void;
   groove: 'ternaire' | 'binaire';
   onSetGroove: (v: 'ternaire' | 'binaire') => void;
   /** VARIABILITÉ du style reggae (panneau UI). */
@@ -308,6 +311,7 @@ export default function DawView({
   onMidiExport,
   onExport4Musicians,
   volume, onSetVolume, use432, onSet432, walkingBass, onSetWalkingBass, drumPattern, onSetDrumPattern,
+  mode = 'auto', onSetMode,
   groove, onSetGroove,
   reggaeVars, onReggaeVarsChange, reggaeCatalog = null,
   salsaVars = {}, onSalsaVarsChange = () => {}, salsaCatalog = null,
@@ -1496,6 +1500,7 @@ export default function DawView({
             walkingBass={walkingBass} onSetWalkingBass={onSetWalkingBass}
             diatonicExt={diatonicExt} onSetDiatonicExt={onSetDiatonicExt}
             drumPattern={drumPattern} onSetDrumPattern={onSetDrumPattern}
+            mode={mode} onSetMode={onSetMode}
             groove={groove} onSetGroove={onSetGroove}
             sig={sig} onSetSig={onSetSig}
             playing={playState === 'playing'}

@@ -31,6 +31,9 @@ interface LiveSettingsBarProps {
   onSetGroove: (v: 'ternaire' | 'binaire') => void;
   sig: string;
   onSetSig: (v: string) => void;
+  /** MODE musical global : 'auto' (majeur/mineur détecté) ou ionian…locrian. */
+  mode?: string;
+  onSetMode?: (v: string) => void;
   playing: boolean;
   /** Affiche le toggle Loop (false en Navig — LoopControl s'en charge). */
   showLoop?: boolean;
@@ -66,6 +69,7 @@ function LiveSettingsBar({
   diatonicExt = false, onSetDiatonicExt,
   groove, onSetGroove,
   sig, onSetSig, playing, showLoop = true,
+  mode = 'auto', onSetMode,
   tempo, onTempoChange,
 }: LiveSettingsBarProps) {
   return (
@@ -152,6 +156,28 @@ function LiveSettingsBar({
       >
         {groove === 'binaire' ? '♫ Binaire' : '♪ Ternaire'}
       </button>
+
+      {/* MODE musical global (les balises <DORIEN>… surchargent par section) */}
+      {onSetMode && (
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="shrink-0">Mode:</span>
+          <select
+            value={mode}
+            onChange={(e) => onSetMode(e.target.value)}
+            className={selectCls}
+            title="Mode musical global : Auto = ionien/éolien selon la tonalité détectée ; les balises <DORIEN>, <PHRYGIEN>… surchargent une section"
+          >
+            <option value="auto">Auto</option>
+            <option value="ionian">Ionien</option>
+            <option value="dorian">Dorien</option>
+            <option value="phrygian">Phrygien</option>
+            <option value="lydian">Lydien</option>
+            <option value="mixolydian">Mixolydien</option>
+            <option value="aeolian">Éolien</option>
+            <option value="locrian">Locrien</option>
+          </select>
+        </div>
+      )}
 
       {/* Signature rythmique */}
       <div className="flex items-center gap-1 shrink-0">

@@ -88,7 +88,13 @@ export function isAnnotationWord(raw: string): boolean {
     || has('MP') || has('MEZZO') || has('MOYEN') || has('MF')
     || has('FF') || has('FORTISSIMO') || has('F') || has('FORT') || has('FORTE')
     || has('CRESC') || has('DIM') || has('DIMINUENDO') || has('DECRESCENDO')
-    || has('DYNAMIQUE');
+    || has('DYNAMIQUE')
+    // MODES MUSICAUX (26/10/2026).
+    || has('IONIEN') || has('IONIAN') || has('DORIEN') || has('DORIAN')
+    || has('PHRYGIEN') || has('PHRYGIAN') || has('LYDIEN') || has('LYDIAN')
+    || has('MIXOLYDIEN') || has('MIXOLYDIAN')
+    || has('AEOLIEN') || has('EOLIEN') || has('AEOLIAN')
+    || has('LOCRIEN') || has('LOCRIAN');
   return (
     (only && instr) || (mute && instr) || (on && instr) || transpo || dynamics
     ||

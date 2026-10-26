@@ -188,9 +188,18 @@ export function detectKey(chords: ChordData[]): KeyGuess | null {
  * tonalité n'est pas identifiable. Le générateur s'en sert pour ses figures
  * diatoniques (motif de RIFF, approche de BREAK).
  */
-export function tonalityPayload(chords: ChordData[]): { tonic: number; minor: boolean } | null {
+export function tonalityPayload(
+  chords: ChordData[],
+  mode?: string,
+): { tonic: number; minor: boolean; mode?: string } | null {
   const k = detectKey(chords);
-  return k ? { tonic: k.tonicPc, minor: k.mode === 'mineur' } : null;
+  if (!k) return null;
+  const out: { tonic: number; minor: boolean; mode?: string } = {
+    tonic: k.tonicPc,
+    minor: k.mode === 'mineur',
+  };
+  if (mode && mode !== 'auto') out.mode = mode;
+  return out;
 }
 
 /** Accords diatoniques d'une tonalité (degrés, qualités, raisons). */
