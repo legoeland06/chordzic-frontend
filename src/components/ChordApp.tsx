@@ -1644,7 +1644,8 @@ export default function ChordApp() {
     // débounce peut être en retard sur la frappe) — sinon le moteur reçoit
     // une carte VIDE et joue tout au tempo unique (bug constaté 23/10).
     try { engine.setTempoMap(parseGrille(input, tempo).tempoMap ?? []); } catch { /* grille invalide */ }
-    setNowModalClosed(false); // un nouveau départ réaffiche le modal d'accord
+    // P2 (télémétrie) : la modale ne se rouvre PLUS au départ — 157 fermetures
+    // en 6 jours. Elle reste accessible par le bouton dédié.
 
     let chordsToPlay = chords;
     // Re-parser systématiquement si l'input a changé depuis le dernier
@@ -2360,7 +2361,8 @@ export default function ChordApp() {
       setStatus('❌ Rien à jouer — entre des accords (Live) ou des notes (Navig)'); setStatusColor('text-red-400');
       return false;
     }
-    setNowModalClosed(false); // un nouveau départ réaffiche le modal d'accord
+    // P2 (télémétrie) : la modale ne se rouvre PLUS au départ — 157 fermetures
+    // en 6 jours. Elle reste accessible par le bouton dédié.
     const sequence = chords.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time }));
     const customNotes = pianoNotesToCustom(pianoNotes);
     const customChannels = customChannelsOf(pianoNotes);

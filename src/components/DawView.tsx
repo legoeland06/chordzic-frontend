@@ -732,6 +732,21 @@ export default function DawView({
     return () => window.removeEventListener('keydown', handler);
   }, [expandedCh, modalPianoRoll, doAudioUndo, doAudioRedo]);
 
+  // P1 (télémétrie : Play+Stop = 54,5 % de l'usage) — ESPACE = Play/Stop.
+  useEffect(() => {
+    const onSpace = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      const tag = (t?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || t?.isContentEditable) return;
+      if (document.querySelector('[role="dialog"]')) return; // pas dans une modale
+      e.preventDefault();
+      if (playState === 'playing') doStop(); else doPlay();
+    };
+    window.addEventListener('keydown', onSpace);
+    return () => window.removeEventListener('keydown', onSpace);
+  }, [playState, doPlay, doStop]);
+
   // ── Presse-papiers audio (copier/coller de blocs entre pistes) ───────
   const [, setClipboardTick] = useState(0);
   useEffect(() => subscribeProjectClipboard(() => setClipboardTick(n => n + 1)), []);
@@ -1191,10 +1206,10 @@ export default function DawView({
           className={playState === 'paused' ? `${tBtn} bg-amber-800/70 border-amber-700 text-amber-100 hover:bg-amber-700` : tBtnPlay}
           title={playState === 'paused' ? 'Reprendre la lecture' : 'Lire depuis la tête de lecture (Play)'}
         >
-          <Play className="w-4 h-4" />
+          <Play className="w-5 h-5" />
         </button>
-        <button onClick={doStop} title="Arrêter (Stop)" className={`${tBtn} hover:bg-[#8f3b3b] hover:border-[#a84a4a] hover:text-white`}><Square className="w-3 h-3" /></button>
-        <button onClick={doPause} disabled={playState !== 'playing'} title="Pause (la tête se fige)" className={tBtn}><Pause className="w-3.5 h-3.5" /></button>
+        <button onClick={doStop} title="Arrêter (Stop)" className={`${tBtn} px-2.5 py-1.5 hover:bg-[#8f3b3b] hover:border-[#a84a4a] hover:text-white`}><Square className="w-4 h-4" /></button>
+        <button onClick={doPause} disabled={playState !== 'playing'} title="Pause (la tête se fige)" className={tBtn}><Pause className="w-4 h-4" /></button>
 
         {/* Lecture MIDI : toutes les pistes sur le port choisi (ex. Roland) */}
         <button
