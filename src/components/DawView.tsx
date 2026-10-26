@@ -476,6 +476,7 @@ export default function DawView({
 
 
 
+
   // ── Afficheurs (compteurs) ─────────────────────────────────────
   const beatsPerBar = (() => {
     const n = parseInt(sig.split('/')[0] ?? '', 10);
