@@ -1196,7 +1196,7 @@ export default function DawView({
           tempo, retour Live. Reste visible en haut de l'écran au scroll ;
           les rangées 2-3 (clic, boucles, réglages, fichiers) défilent dans
           le panneau dédié ci-dessous (demande Eric 08/09). ── */}
-      <div data-testid="zone-transport" className="h-full overflow-y-auto flex flex-col gap-1.5 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg">
+      <div data-testid="zone-transport" className="h-full overflow-y-auto flex flex-col gap-1.5 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg sticky top-0 z-30">
         {/* Rangée 1 — transport & position */}
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Transport : begin / play / stop / pause */}
@@ -2118,13 +2118,6 @@ export default function DawView({
         )}
       </div>
 
-      {/* Slot de la barre d'outils du PianoRoll intégré (rempli par portal
-          quand une piste est agrandie) — EN DESSOUS du LivePiano : accès
-          rapide aux outils de sélection/édition, collés à la piste agrandie */}
-      <div
-        id="pianoroll-toolbar-slot"
-        className={expandedCh !== null ? 'border-b border-gray-800 bg-[#0e1016]' : 'hidden'}
-      />
       </div>
 
       </>
@@ -2140,6 +2133,13 @@ export default function DawView({
           <span>🎹 Pistes</span>
           <span className="text-gray-700 normal-case">— clic sur la piste : tête de lecture · clic sur le nom : Piano Roll intégré · chevron : hauteur · glisser le nom : réordonner</span>
         </div>
+        {/* Slot de la barre d'outils du PianoRoll (rempli par portal) :
+            DANS le panneau des pistes, entre la ligne des repères et la
+            ligne 🎙️ ENTRÉE (demande Eric 26/10). */}
+        <div
+          id="pianoroll-toolbar-slot"
+          className={expandedCh !== null ? 'mb-1 rounded-md border border-gray-800 bg-[#0e1016]' : 'hidden'}
+        />
         {/* Entrée audio — source des pistes 🎙️ (Roland USB par défaut) */}
         <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md border border-gray-800/70 bg-[#0a0e13] px-2 py-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/90">🎙️ Entrée</span>
