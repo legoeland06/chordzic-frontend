@@ -11,7 +11,7 @@
  */
 import { useState } from 'react';
 
-import { LAYOUT_DEFAULTS, normalizePanelTab, useLayoutPref } from '../../lib/layoutPrefs';
+import { LAYOUT_DEFAULTS, normalizePanelTab, useLayoutPref, type PanelTab } from '../../lib/layoutPrefs';
 
 export function useDawPanels() {
   /** Tranches du mixeur dépliées (clé `midi-<canal>` ou `audio-<id>`). */
@@ -40,7 +40,7 @@ export function useDawPanels() {
   /** Retour visuel du bouton « Réorganiser la structure ». */
 
   const [panelOpen, setPanelOpen] = useLayoutPref('panelOpen', LAYOUT_DEFAULTS.panelOpen);
-  const [panelTabStored, setPanelTab] = useLayoutPref<'piano' | 'mixer' | 'live'>('panelTab', LAYOUT_DEFAULTS.panelTab);
+  const [panelTabStored, setPanelTab] = useLayoutPref<PanelTab>('panelTab', LAYOUT_DEFAULTS.panelTab);
   const panelTab = normalizePanelTab(panelTabStored);
   /** Modal 🎛️ Instruments du rendu (SFZ/VST3 par piste). */
   const [showInstruments, setShowInstruments] = useState(false);

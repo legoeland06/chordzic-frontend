@@ -379,6 +379,8 @@ export default function DawView({
   }, [transportMenuOpen]);
   /** Ouverture du panneau « 🎓 Apprentissage » (panneau autonome local). */
   const [learningOpen, setLearningOpen] = useState(false);
+  /** Sous-onglet de VARIABILITÉS (salsa / reggae / jazz). */
+  const [varsTab, setVarsTab] = useState<'salsa' | 'reggae' | 'jazz'>('salsa');
   /** Accord en cours pendant la lecture — calculé depuis
    *  le playhead, pour la grille en capsules. */
   const [navChordIdx, setNavChordIdx] = useState(-1);
@@ -1499,72 +1501,116 @@ export default function DawView({
             showLoop={false}
           />
         </div>
-        {/* Variabilité du style reggae — catalogue servi par le moteur. */}
-        <CollapsiblePanel
-          title="🥁 Variabilité reggae"
-          open={reggaeVarsOpen}
-          onToggle={() => setReggaeVarsOpen(v => !v)}
-        >
-          {reggaeCatalog
-            ? <ReggaeVarsPanel vars={reggaeVars} onChange={onReggaeVarsChange} catalog={reggaeCatalog} />
-            : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
-        </CollapsiblePanel>
-        {/* Variabilité SALSA (18/10/2026) — même panneau générique, catalogue
-            servi par GET /salsa-vars. */}
-        <CollapsiblePanel
-          title="🎺 Variabilité salsa"
-          open={salsaVarsOpen}
-          onToggle={() => setSalsaVarsOpen(v => !v)}
-        >
-          {salsaCatalog
-            ? <ReggaeVarsPanel
-                vars={salsaVars} onChange={onSalsaVarsChange} catalog={salsaCatalog}
-                title="Variabilité salsa" icon="🎺" zone="salsa"
-                footer={<>La clave, le tumbao et le montuno restent les repères : ces réglages changent la <b className="text-gray-400">densité</b> et la <b className="text-gray-400">couleur</b> du jeu. Modifier relance la génération.</>}
-              />
-            : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
-        </CollapsiblePanel>
-        {/* Variabilité JAZZ (18/10/2026) — catalogue GET /jazz-vars. */}
-        <CollapsiblePanel
-          title="🎷 Variabilité jazz"
-          open={jazzVarsOpen}
-          onToggle={() => setJazzVarsOpen(v => !v)}
-        >
-          {jazzCatalog
-            ? <ReggaeVarsPanel
-                vars={jazzVars} onChange={onJazzVarsChange} catalog={jazzCatalog}
-                title="Variabilité jazz" icon="🎷" zone="jazz"
-                footer={<>Le socle ride + charley pédale et les repères de phrase restent invariants : ces réglages changent la <b className="text-gray-400">densité du comping</b>, les <b className="text-gray-400">ornements</b> et les <b className="text-gray-400">fills</b>. Modifier relance la génération.</>}
-              />
-            : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
-        </CollapsiblePanel>
-        {/* 🎓 Apprentissage — corpus d'exemples → règles affinées (le moteur
-            suit le corpus quand le profil est ACTIF). Panneau autonome :
-            il interroge directement les routes /corpus, /learn, /rules. */}
-        <CollapsiblePanel
-          title="🎓 Apprentissage"
-          open={learningOpen}
-          onToggle={() => setLearningOpen(v => !v)}
-        >
-          <LearningPanel />
-        </CollapsiblePanel>
-        {/* 🧱 Grille d'accords en capsules — accessible aussi en mode Navig. */}
-        <CollapsiblePanel
-          title="🧱 Accords (capsules)"
-          open={chordGridOpen}
-          onToggle={() => setChordGridOpen(v => !v)}
-        >
-          <ChordGrid
-            chords={chords} input={input} highlighted={navChordIdx} playing={playState === 'playing'}
-            dragIdx={dragIdx} tempo={tempo}
-            onClickChord={onClickChord} onDragStart={onDragStart} onDragOver={onDragOver}
-            onDrop={onDrop} onDragEnd={onDragEnd} onDeleteRun={onDeleteRun}
+        
+        
+        
+        
+        
+        
+        {/* Accord en cours pendant la lecture : rendu UNE SEULE FOIS dans
+            ChordApp (highlight du moteur) — plus ici (doublon). */}
+      </div>
+
+      </>
+    ),
+    superieur: (
+      <>
+      {/* ── Panneau supérieur rétractable : 🎹 Piano (défaut, à la place de
+          la table de mixage) ou 🎚 Mixer — deux onglets ── */}
+      {/* Panneau supérieur = flex column : le contenu (LivePiano/Mixer) défile,
+          la BARRE D'OUTILS du PianoRoll intégré (portal) reste VISIBLE en bas
+          — sans ça elle était écrasée hors du panneau (child en h-full). */}
+      <div className="h-full flex flex-col min-h-0">
+      <div className="flex-1 min-h-0 overflow-y-auto pb-3">
+        <div className="flex items-center gap-2 mb-2">
+          <button
+            onClick={() => setPanelOpen(v => !v)}
+            className="p-1 rounded hover:bg-gray-800 text-gray-400 hover:text-gray-200 transition-colors"
+            title={panelOpen ? 'Rétracter le panneau' : 'Déployer le panneau'}
+          >
+            {panelOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
+          <button
+            onClick={() => {
+              resetLayoutPrefs();
+              // Largeur de colonne + ordre des zones (phases 1b/2) : remis aux
+              // valeurs par défaut (l'effet réapplique la largeur en pixels).
+              resetPanelLayouts(['chordzic_core_v1']);
+              setTimelineNamesPx(TIMELINE_NAMES_PX);
+              setZoneOrder(ZONE_ORDER_DEFAULT);
+              setPanelOpen(LAYOUT_DEFAULTS.panelOpen);
+              setPanelTab(LAYOUT_DEFAULTS.panelTab);
+              setReggaeVarsOpen(LAYOUT_DEFAULTS.reggaeVarsOpen);
+              setChordGridOpen(LAYOUT_DEFAULTS.chordGridOpen);
+              setChordInputOpen(LAYOUT_DEFAULTS.chordInputOpen);
+              setFilesPanelOpen(LAYOUT_DEFAULTS.filesPanelOpen);
+            }}
+            className="p-1 rounded hover:bg-gray-800 text-gray-500 hover:text-gray-200 transition-colors"
+            title="Réinitialiser la disposition : panneaux ouverts/repliés + largeur de la colonne des pistes (168 px)"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+          <div className="flex gap-1">
+            <button
+              onClick={() => setPanelTab('piano')}
+              className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${panelTab === 'piano' ? 'bg-sky-900/50 text-sky-300 border border-sky-700/50' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
+              title="Piano Live : reconnaissance d'accords + insertion dans la piste sélectionnée"
+            >
+              🎹 Piano
+            </button>
+            <button
+              onClick={() => setPanelTab('structure')}
+              className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${panelTab === 'structure' ? 'bg-emerald-900/50 text-emerald-200 border border-emerald-700/50' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
+              title="Accords & structure : édition du texte, réorganisation, annotations, tonalité"
+            >📝 Structure</button>
+            <button
+              onClick={() => setPanelTab('capsules')}
+              className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${panelTab === 'capsules' ? 'bg-amber-900/50 text-amber-200 border border-amber-700/50' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
+              title="Accords en capsules"
+            >🧱 Capsules</button>
+            <button
+              onClick={() => setPanelTab('vars')}
+              className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${panelTab === 'vars' ? 'bg-violet-900/50 text-violet-200 border border-violet-700/50' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
+              title="Variabilités des styles (salsa, reggae, jazz)"
+            >🎛 Variabilités</button>
+            <button
+              onClick={() => setPanelTab('learn')}
+              className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${panelTab === 'learn' ? 'bg-sky-900/50 text-sky-200 border border-sky-700/50' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
+              title="Apprentissage : corpus d'exemples et règles affinées"
+            >🎓 Apprentissage</button>
+            <button
+              onClick={() => setPanelTab('mixer')}
+              className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${panelTab === 'mixer' ? 'bg-gray-700 text-gray-100 border border-gray-600' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
+              title="Table de mixage : faders, instruments, mute"
+            >
+              🎚 Mixer
+            </button>
+          </div>
+        </div>
+        {panelOpen && panelTab === 'piano' && (
+          <PianoLivePanel
+            onInsert={handlePianoInsert}
+            onInsertGrid={onGridInsert}
+            targetTrackLabel={targetTrackLabel}
+            trackNotes={trackNotes}
+            illuminationEnabled={illumOn}
+            onToggleIllumination={toggleIllum}
+            onPlayNote={navigPlayNote}
+            onPreviewChord={onPreviewChord}
+            onPreviewStopChord={onPreviewStopChord}
+            live={live}
+            onOpenInstruments={() => setShowInstruments(true)}
+            liveBusy={liveBusy}
+            liveError={liveError}
+            playing={playState === 'playing'}
           />
-        </CollapsiblePanel>
-        {/* 📝 Éditeur d'accords & structure (champ texte) — aussi en Navig. */}
+        )}
+        {panelOpen && panelTab === 'structure' && (
+        <div className="p-1"><>
+{/* 📝 Éditeur d'accords & structure (champ texte) — aussi en Navig. */}
         <CollapsiblePanel
           title="📝 Accords & structure"
-          open={chordInputOpen}
+          open={true}
           onToggle={() => setChordInputOpen(v => !v)}
         >
           {/* UN SEUL PANNEAU, DEUX COLONNES (Eric 15/10/2026) : annotations à
@@ -1637,85 +1683,97 @@ export default function DawView({
             </div>
           </div>
         </CollapsiblePanel>
-        {/* Accord en cours pendant la lecture : rendu UNE SEULE FOIS dans
-            ChordApp (highlight du moteur) — plus ici (doublon). */}
-      </div>
-
-      </>
-    ),
-    superieur: (
-      <>
-      {/* ── Panneau supérieur rétractable : 🎹 Piano (défaut, à la place de
-          la table de mixage) ou 🎚 Mixer — deux onglets ── */}
-      {/* Panneau supérieur = flex column : le contenu (LivePiano/Mixer) défile,
-          la BARRE D'OUTILS du PianoRoll intégré (portal) reste VISIBLE en bas
-          — sans ça elle était écrasée hors du panneau (child en h-full). */}
-      <div className="h-full flex flex-col min-h-0">
-      <div className="flex-1 min-h-0 overflow-y-auto pb-3">
-        <div className="flex items-center gap-2 mb-2">
-          <button
-            onClick={() => setPanelOpen(v => !v)}
-            className="p-1 rounded hover:bg-gray-800 text-gray-400 hover:text-gray-200 transition-colors"
-            title={panelOpen ? 'Rétracter le panneau' : 'Déployer le panneau'}
-          >
-            {panelOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </button>
-          <button
-            onClick={() => {
-              resetLayoutPrefs();
-              // Largeur de colonne + ordre des zones (phases 1b/2) : remis aux
-              // valeurs par défaut (l'effet réapplique la largeur en pixels).
-              resetPanelLayouts(['chordzic_core_v1']);
-              setTimelineNamesPx(TIMELINE_NAMES_PX);
-              setZoneOrder(ZONE_ORDER_DEFAULT);
-              setPanelOpen(LAYOUT_DEFAULTS.panelOpen);
-              setPanelTab(LAYOUT_DEFAULTS.panelTab);
-              setReggaeVarsOpen(LAYOUT_DEFAULTS.reggaeVarsOpen);
-              setChordGridOpen(LAYOUT_DEFAULTS.chordGridOpen);
-              setChordInputOpen(LAYOUT_DEFAULTS.chordInputOpen);
-              setFilesPanelOpen(LAYOUT_DEFAULTS.filesPanelOpen);
-            }}
-            className="p-1 rounded hover:bg-gray-800 text-gray-500 hover:text-gray-200 transition-colors"
-            title="Réinitialiser la disposition : panneaux ouverts/repliés + largeur de la colonne des pistes (168 px)"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-          <div className="flex gap-1">
-            <button
-              onClick={() => setPanelTab('piano')}
-              className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${panelTab === 'piano' ? 'bg-sky-900/50 text-sky-300 border border-sky-700/50' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
-              title="Piano Live : reconnaissance d'accords + insertion dans la piste sélectionnée"
-            >
-              🎹 Piano
-            </button>
-            <button
-              onClick={() => setPanelTab('mixer')}
-              className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${panelTab === 'mixer' ? 'bg-gray-700 text-gray-100 border border-gray-600' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
-              title="Table de mixage : faders, instruments, mute"
-            >
-              🎚 Mixer
-            </button>
-          </div>
-        </div>
-        {panelOpen && panelTab === 'piano' && (
-          <PianoLivePanel
-            onInsert={handlePianoInsert}
-            onInsertGrid={onGridInsert}
-            targetTrackLabel={targetTrackLabel}
-            trackNotes={trackNotes}
-            illuminationEnabled={illumOn}
-            onToggleIllumination={toggleIllum}
-            onPlayNote={navigPlayNote}
-            onPreviewChord={onPreviewChord}
-            onPreviewStopChord={onPreviewStopChord}
-            live={live}
-            onOpenInstruments={() => setShowInstruments(true)}
-            liveBusy={liveBusy}
-            liveError={liveError}
-            playing={playState === 'playing'}
+        </></div>
+      )}
+      {panelOpen && panelTab === 'capsules' && (
+        <div className="p-1"><>
+{/* 🧱 Grille d'accords en capsules — accessible aussi en mode Navig. */}
+        <CollapsiblePanel
+          title="🧱 Accords (capsules)"
+          open={true}
+          onToggle={() => setChordGridOpen(v => !v)}
+        >
+          <ChordGrid
+            chords={chords} input={input} highlighted={navChordIdx} playing={playState === 'playing'}
+            dragIdx={dragIdx} tempo={tempo}
+            onClickChord={onClickChord} onDragStart={onDragStart} onDragOver={onDragOver}
+            onDrop={onDrop} onDragEnd={onDragEnd} onDeleteRun={onDeleteRun}
           />
-        )}
-        {panelOpen && panelTab === 'mixer' && (
+        </CollapsiblePanel>
+        </></div>
+      )}
+      {panelOpen && panelTab === 'learn' && (
+        <div className="p-1"><>
+{/* 🎓 Apprentissage — corpus d'exemples → règles affinées (le moteur
+            suit le corpus quand le profil est ACTIF). Panneau autonome :
+            il interroge directement les routes /corpus, /learn, /rules. */}
+        <CollapsiblePanel
+          title="🎓 Apprentissage"
+          open={true}
+          onToggle={() => setLearningOpen(v => !v)}
+        >
+          <LearningPanel />
+        </CollapsiblePanel>
+        </></div>
+      )}
+      {panelOpen && panelTab === 'vars' && (
+        <div className="flex flex-col gap-1.5 p-1">
+          <div className="flex gap-1">
+            {(['salsa','reggae','jazz'] as const).map(t => (
+              <button key={t} onClick={() => setVarsTab(t)}
+                className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${varsTab === t ? 'bg-violet-900/50 text-violet-200 border border-violet-700/50' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
+                title={`Variabilité ${t}`}
+              >{t === 'salsa' ? '🎺 Salsa' : t === 'reggae' ? '🥁 Reggae' : '🎷 Jazz'}</button>
+            ))}
+          </div>
+          {varsTab === 'salsa' && (<>
+{/* Variabilité SALSA (18/10/2026) — même panneau générique, catalogue
+            servi par GET /salsa-vars. */}
+        <CollapsiblePanel
+          title="🎺 Variabilité salsa"
+          open={true}
+          onToggle={() => setSalsaVarsOpen(v => !v)}
+        >
+          {salsaCatalog
+            ? <ReggaeVarsPanel
+                vars={salsaVars} onChange={onSalsaVarsChange} catalog={salsaCatalog}
+                title="Variabilité salsa" icon="🎺" zone="salsa"
+                footer={<>La clave, le tumbao et le montuno restent les repères : ces réglages changent la <b className="text-gray-400">densité</b> et la <b className="text-gray-400">couleur</b> du jeu. Modifier relance la génération.</>}
+              />
+            : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
+        </CollapsiblePanel>
+        </>)}
+          {varsTab === 'reggae' && (<>
+{/* Variabilité du style reggae — catalogue servi par le moteur. */}
+        <CollapsiblePanel
+          title="🥁 Variabilité reggae"
+          open={true}
+          onToggle={() => setReggaeVarsOpen(v => !v)}
+        >
+          {reggaeCatalog
+            ? <ReggaeVarsPanel vars={reggaeVars} onChange={onReggaeVarsChange} catalog={reggaeCatalog} />
+            : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
+        </CollapsiblePanel>
+        </>)}
+          {varsTab === 'jazz' && (<>
+{/* Variabilité JAZZ (18/10/2026) — catalogue GET /jazz-vars. */}
+        <CollapsiblePanel
+          title="🎷 Variabilité jazz"
+          open={true}
+          onToggle={() => setJazzVarsOpen(v => !v)}
+        >
+          {jazzCatalog
+            ? <ReggaeVarsPanel
+                vars={jazzVars} onChange={onJazzVarsChange} catalog={jazzCatalog}
+                title="Variabilité jazz" icon="🎷" zone="jazz"
+                footer={<>Le socle ride + charley pédale et les repères de phrase restent invariants : ces réglages changent la <b className="text-gray-400">densité du comping</b>, les <b className="text-gray-400">ornements</b> et les <b className="text-gray-400">fills</b>. Modifier relance la génération.</>}
+              />
+            : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
+        </CollapsiblePanel>
+        </>)}
+        </div>
+      )}
+      {panelOpen && panelTab === 'mixer' && (
         <div className="flex gap-2 overflow-x-auto pb-1 items-stretch">
           {tracks.map(t => (
             <div

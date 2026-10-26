@@ -35,8 +35,12 @@ export function readLayoutPrefs(): Record<string, unknown> {
 /** Onglet actif du panneau supérieur. L'onglet 🎼 « Live » a été SUPPRIMÉ le
  *  24/09/2026 : une préférence persistée « live » — ou toute valeur inconnue —
  *  retombe sur 🎹 Piano (sinon le panneau s'ouvrirait sur du vide). */
-export function normalizePanelTab(v: unknown): 'piano' | 'mixer' {
-  return v === 'mixer' ? 'mixer' : 'piano';
+export type PanelTab = 'piano' | 'mixer' | 'structure' | 'capsules' | 'vars' | 'learn';
+
+export function normalizePanelTab(v: unknown): PanelTab {
+  return v === 'mixer' || v === 'structure' || v === 'capsules' || v === 'vars' || v === 'learn'
+    ? v
+    : 'piano';
 }
 
 /** Valeur d'une préférence, ou `fallback` si absente/illisible. */
@@ -72,7 +76,7 @@ export function resetLayoutPrefs(): void {
  *  garde son union. */
 export const LAYOUT_DEFAULTS: {
   panelOpen: boolean;
-  panelTab: 'piano' | 'mixer';
+  panelTab: 'piano' | 'mixer' | 'structure' | 'capsules' | 'vars' | 'learn';
   reggaeVarsOpen: boolean;
   chordGridOpen: boolean;
   chordInputOpen: boolean;

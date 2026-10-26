@@ -356,6 +356,14 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     const c = mount({ onInsertAnnotation });
     await settle();
 
+    // Le panneau vit désormais dans l'ONGLET « 📝 Structure » du panneau
+    // supérieur (migration 26/10) : on active l'onglet d'abord.
+    const tabBtn = [...c.querySelectorAll('button')]
+      .find(b => (b.textContent ?? '').includes('Structure')) as HTMLButtonElement;
+    expect(tabBtn, 'bouton d’onglet Structure').toBeTruthy();
+    act(() => { tabBtn.click(); });
+    await settle();
+
     // Ouvre le panneau « 📝 Accords & structure » (le bouton de bascule ne
     // porte que le chevron : on le retrouve via le titre voisin)
     const titleSpan = [...c.querySelectorAll('span')]

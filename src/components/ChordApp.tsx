@@ -2784,7 +2784,7 @@ export default function ChordApp() {
 
   return (
     <div
-      className="bg-gray-950 flex justify-center px-4 sm:px-6 py-4 overflow-hidden"
+      className="bg-gray-950 flex justify-center px-4 sm:px-6 py-4 overflow-x-hidden"
       /* Hauteur EXTENSIBLE (phase 3) : l'app occupe exactement l'écran, et
          grandit si le projet exige plus de hauteur (beaucoup de pistes) → la
          page défile alors normalement. Le plancher est publié par DawView
