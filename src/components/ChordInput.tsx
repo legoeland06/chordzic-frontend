@@ -84,6 +84,15 @@ export default function ChordInput({ input, onChange, cursorRef, onFocus, caretR
     if (cursorRef) cursorRef.current = { start: p, end: p };
   });
 
+  // AUTO-EXTENSION : la hauteur du textarea suit son contenu (pas de slider
+  // interne, pas de poignée de resize). La page/le panneau grandit.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(150, el.scrollHeight)}px`;
+  }, [input]);
+
   /** Applique la suggestion sélectionnée : remplace le token + repositionne
    *  le curseur. Les balises ouvrantes (sauf <Titre>) insèrent aussi leur
    *  fermeture avec une ligne intérieure indentée de 4 espaces. */
@@ -222,7 +231,7 @@ export default function ChordInput({ input, onChange, cursorRef, onFocus, caretR
           setTimeout(() => { setSuggestions([]); setSuggestToken(null); }, 200);
         }}
         rows={9}
-        className="w-full bg-gray-800 text-white text-sm font-mono px-4 py-3 rounded-lg border border-gray-700 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-y min-h-[150px] max-h-[60vh]"
+        className="w-full bg-gray-800 text-white text-sm font-mono px-4 py-3 rounded-lg border border-gray-700 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-none overflow-hidden min-h-[150px]"
         placeholder={'<Titre>Ma chanson</Titre>\n<Intro>\n4:Cm7 2:FM7 4:G7 4:C\n</Intro>\n** Paroles du couplet'}
       />
 

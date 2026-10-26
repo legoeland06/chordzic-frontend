@@ -61,6 +61,7 @@ import { sendPianoNote } from '../lib/pianoNote';
 import { fetchDrumMap } from '../lib/drumNames';
 import LiveSettingsBar from './LiveSettingsBar';
 import CollapsiblePanel from './CollapsiblePanel';
+import ProgressBar from './ProgressBar';
 import ReggaeVarsPanel from './ReggaeVarsPanel';
 import LearningPanel from './LearningPanel';
 import HarmonyAssistant from './HarmonyAssistant';
@@ -1364,6 +1365,15 @@ export default function DawView({
         </div>
 
         </div>
+        {/* Barre de progression — position réelle / durée totale (playhead). */}
+        <ProgressBar
+          chords={chords}
+          playing={playState === 'playing'}
+          totalBeats={totalBeats}
+          beatsPerBar={beatsPerBar}
+          tempo={tempo}
+        />
+
         {/* ── 📁 Fichiers & vues — MÊME PANNEAU que le contrôle général
             (play/stop), demande Eric 18/10/2026 : une seule zone d'outils. ── */}
         <div className="pt-1.5 mt-0.5 border-t border-[#1c2430]/80">
@@ -1627,8 +1637,8 @@ export default function DawView({
               GAUCHE, édition à DROITE, hauteurs ÉGALES (la liste des annotations
               défile dans sa colonne) ; la TONALITÉ du morceau est le PIED du
               panneau, sur TOUTE sa largeur. Sous ~lg les colonnes s'empilent. */}
-          <div className="rounded-lg border border-[#242c3a] bg-[#0f141c]/40 overflow-hidden">
-            <div className="flex flex-col lg:flex-row items-stretch lg:h-[340px]">
+          <div className="rounded-lg border border-[#242c3a] bg-[#0f141c]/40">
+            <div className="flex flex-col lg:flex-row items-stretch">
               {/* Colonne GAUCHE — annotations du générateur (catalogue serveur,
                   insertion au curseur sous forme de paire de balises). */}
               <div className="lg:w-[36%] lg:min-w-[220px] shrink-0 min-w-0 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-[#242c3a]">
@@ -1639,7 +1649,7 @@ export default function DawView({
                 />
               </div>
               {/* Colonne DROITE — la fenêtre d'édition des accords. */}
-              <div className="flex-1 min-w-0 flex flex-col min-h-0 overflow-y-auto">
+              <div className="flex-1 min-w-0 flex flex-col min-h-0">
                 <div className="flex items-center justify-end gap-2 px-2 pt-1.5">
                   {reorgMsg && <span className="text-[10px] text-blue-300">{reorgMsg}</span>}
                   {lastReorg !== null && (
