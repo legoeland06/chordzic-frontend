@@ -2789,7 +2789,7 @@ export default function ChordApp() {
          grandit si le projet exige plus de hauteur (beaucoup de pistes) → la
          page défile alors normalement. Le plancher est publié par DawView
          (`--chordzic-work-min-h`) ; +2rem = le rembourrage py-4. */
-      style={{ height: 'max(100vh, calc(var(--chordzic-work-min-h, 0px) + 2rem))' }}
+      style={{ minHeight: '100vh' }}
     >
       {/* Pleine largeur (option A — 21:37) : l'app occupe tout l'écran,
           les composants internes sont flex-wrap / pourcentages / fit scales.

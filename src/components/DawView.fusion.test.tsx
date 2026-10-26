@@ -431,9 +431,9 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     const c = mount();
     await settle();
 
-    const group = c.querySelector('[data-panel-group-direction="vertical"]') as HTMLElement;
-    const order = () => [...group.querySelectorAll(':scope > [data-panel]')]
-      .map(p => p.getAttribute('data-panel-id'));
+    // Zones en FLUX (choix Eric 26/10) : plus de PanelGroup vertical.
+    const order = () => [...c.querySelectorAll('[data-zone]')]
+      .map(z => z.getAttribute('data-zone'));
     expect(order()).toEqual(['transport', 'controle', 'superieur', 'timeline']);
 
     // Un rail de réordonnancement par zone (bord gauche).
@@ -449,7 +449,7 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
       return e;
     };
     act(() => { rail.dispatchEvent(ev('dragstart')); });
-    const target = c.querySelector('[data-panel-id="timeline"]') as HTMLElement;
+    const target = c.querySelector('[data-zone="timeline"]') as HTMLElement;
     act(() => { target.dispatchEvent(ev('dragover')); target.dispatchEvent(ev('drop')); });
     await settle();
 
@@ -467,7 +467,7 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     // (sinon Chrome ouvrirait le fichier déposé).
     const c = mount();
     await settle();
-    const zone = c.querySelector('[data-panel-id="controle"]') as HTMLElement;
+    const zone = c.querySelector('[data-zone="controle"]') as HTMLElement;
     expect(zone).toBeTruthy();
 
     const drop = (types: string[]) => {
@@ -481,8 +481,8 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     // L'ordre des ZONES ne doit pas bouger sous l'effet d'un drop de texte
     // (comparaison AVANT/APRÈS : l'ordre courant dépend des préférences
     // mémorisées par les autres tests).
-    const order = () => [...c.querySelectorAll('[data-panel-id]')]
-      .map(p => p.getAttribute('data-panel-id')!)
+    const order = () => [...c.querySelectorAll('[data-zone]')]
+      .map(z => z.getAttribute('data-zone')!)
       .filter(id => ['transport', 'controle', 'superieur', 'timeline'].includes(id));
     const avant = order();
     expect(drop(['text/plain']).defaultPrevented).toBe(false);   // texte → le navigateur fait
@@ -494,9 +494,8 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     localStorage.removeItem('chordzic_layout_v1');
     const c = mount();
     await settle();
-    const group = c.querySelector('[data-panel-group-direction="vertical"]') as HTMLElement;
-    const order = () => [...group.querySelectorAll(':scope > [data-panel]')]
-      .map(p => p.getAttribute('data-panel-id'));
+    const order = () => [...c.querySelectorAll('[data-zone]')]
+      .map(z => z.getAttribute('data-zone'));
 
     const rail = c.querySelector('[aria-label*="Transport"]') as HTMLElement;
     expect(rail.getAttribute('tabindex')).toBe('0');

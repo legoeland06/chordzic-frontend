@@ -1199,7 +1199,7 @@ export default function DawView({
           tempo, retour Live. Reste visible en haut de l'écran au scroll ;
           les rangées 2-3 (clic, boucles, réglages, fichiers) défilent dans
           le panneau dédié ci-dessous (demande Eric 08/09). ── */}
-      <div data-testid="zone-transport" className="h-full overflow-y-auto flex flex-col gap-1.5 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg sticky top-0 z-30">
+      <div data-testid="zone-transport" className="w-full flex flex-col gap-1.5 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg sticky top-0 z-30">
         {/* Rangée 1 — transport & position */}
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Transport : begin / play / stop / pause */}
@@ -1455,7 +1455,7 @@ export default function DawView({
       {/* ── Panneau de contrôle (rangées 2-3) : clic & boucles, réglages
           musicaux, fichiers & vues — défile normalement sous la barre
           sticky de transport ── */}
-      <div className="h-full overflow-y-auto flex flex-col gap-1.5 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg">
+      <div className="w-full flex flex-col gap-1.5 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg">
         {/* Rangée 2 — clic & boucles */}
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Piste de clic (métronome + sortie dédiée + rendu) */}
@@ -2817,31 +2817,27 @@ export default function DawView({
     ),
   };
   return (
-    <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3 flex flex-col h-full min-h-0">
+    <div className="bg-gray-900 rounded-xl border border-gray-800 p-2 sm:p-3 flex flex-col w-full">
       {/* ZONES REDIMENSIONNABLES (23/09 — phases 1a → 2) : transport / panneau
           de contrôle / panneau supérieur / timeline, séparés par des poignées
           glissables ; tailles mémorisées (autoSaveId) ; chaque zone défile EN
           INTERNE. L'ORDRE est PERSONNALISABLE : glisser la poignée ⠿ du bord
           gauche d'une zone, la déposer sur une autre zone (ex. transport en
           bas). */}
-      <PanelGroup direction="vertical" autoSaveId="chordzic_core_v1" className="flex-1 min-h-0">
+      {/* ZONES EN FLUX DE DOCUMENT (choix Eric 26/10) : chaque zone prend la
+          hauteur de SON CONTENU, aucun défilement interne — c'est la PAGE qui
+          défile. L'ordre reste personnalisable via le rail ⠿. */}
+      <div className="flex flex-col w-full">
         {orderedZones.map((zid, i) => (
           <React.Fragment key={zid}>
-            {i > 0 && <PanelResizeHandle className={hSep} />}
-            <Panel
-              id={zid}
-              order={i}
-              defaultSize={ZONE_META[zid].defaultSize}
-              minSize={ZONE_META[zid].minSize}
-              collapsible={ZONE_META[zid].collapsible}
-              className="min-h-0"
+            {i > 0 && <div className={hSep} />}
+            <div
+              data-zone={zid}
               onDragOver={onZoneDragOver}
               onDrop={(e) => onZoneDrop(zid, e)}
+              className="w-full"
             >
-              {/* Rail de réordonnancement (bord GAUCHE, largeur RÉSERVÉE : il
-                  ne recouvre aucun contrôle) + contenu de la zone. Le rail
-                  n'apparaît qu'au survol de SA zone. */}
-              <div className="flex h-full min-h-0 group/zone">
+              <div className="flex w-full group/zone">
                 <div
                   draggable
                   onDragStart={(e) => onZoneDragStart(zid, e)}
@@ -2858,12 +2854,12 @@ export default function DawView({
                 >
                   ⠿
                 </div>
-                <div className="flex-1 min-w-0 h-full min-h-0">{zoneNodes[zid]}</div>
+                <div className="flex-1 min-w-0">{zoneNodes[zid]}</div>
               </div>
-            </Panel>
+            </div>
           </React.Fragment>
         ))}
-      </PanelGroup>
+      </div>
 
       {/* ── Modal réglages : ports MIDI & Audio ── */}
       {showPorts && (
