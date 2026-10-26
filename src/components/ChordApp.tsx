@@ -31,6 +31,7 @@ import {
   type ReggaeVarsCatalog, type ReggaeVarsVals,
 } from '../lib/reggaeVars';
 import { loadStyleCatalog } from '../lib/styleVars';
+import { subscribePlayhead } from '../lib/playhead';
 import { missingOnlyTracks, missingStyleTracks, styleTagsFromStructure } from '../lib/styleTags';
 import { prefillFreshnessKey, ensurePrefillFresh, type PrefillRefs } from '../lib/prefill';
 import ChordNowModal from './ChordNowModal';
@@ -59,7 +60,7 @@ import DawView from './DawView';
 import PostProdView from './PostProdView';
 import { PostProdEngine } from '../lib/postProdEngine';
 import { PostProdSession, PostProdTrack, createFullClip, trackColorForChannel } from '../lib/postProdTypes';
-import { backendUrl, chordToNoteNames } from '../lib/chordUtils';
+import { backendUrl, chordToNoteNames, chordIndexAtBeat } from '../lib/chordUtils';
 import { wavBlobToMp3, sanitizeFileName } from '../lib/wavToMp3';
 import {
   buildGrilleDoc,
@@ -149,6 +150,15 @@ export default function ChordApp() {
   /** Dernier accord réellement surligné — conservé après Stop pour que la
    *  modal « accord en cours » puisse l'afficher à la demande. */
   const lastHighlightedRef = useRef(-1);
+
+  // L'accord courant suit la MÊME position que la tête de lecture (tempo map,
+  // boucle, horloge audio) — plus de dérive entre le son et le modal.
+  useEffect(() => subscribePlayhead(beats => {
+    if (chords.length === 0) return;
+    const idx = chordIndexAtBeat(chords, beats);
+    lastHighlightedRef.current = idx;
+    setHighlighted(prev => (prev === idx ? prev : idx));
+  }), [chords]);
   const [playing, setPlaying] = useState(false);
   const [currentBeat, setCurrentBeat] = useState(0);
 
@@ -1702,7 +1712,7 @@ export default function ChordApp() {
     engine.setDrums(!(tDrums?.mute ?? true)); engine.setBass(!(tBass?.mute ?? true));
     engine.setArpeggios(!(tLead?.mute ?? true)); engine.setNappes(!(tStr?.mute ?? true));
     engine.setPattern(drumPattern); engine.setSig(sig);
-    engine.onHighlight((idx) => setHighlighted(idx));
+    engine.onHighlight(() => { /* la tête de lecture fait foi */ });
 
     if (!prepareOnly) {
       setPlaying(true);
