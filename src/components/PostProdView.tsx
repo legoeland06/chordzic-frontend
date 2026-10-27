@@ -23,6 +23,8 @@ import {
 } from '../lib/postProdTypes';
 import { PostProdEngine } from '../lib/postProdEngine';
 import { PeakData, computePeaks } from '../lib/peaks';
+import { couleurPiste, paletteCanvas } from '../lib/palette';
+import { useTheme } from '../lib/theme';
 
 // ─── Constantes d'affichage ───────────────────────────────────────────
 const LANE_H = 74;
@@ -582,7 +584,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
   const snapLabel = `1/${Math.round(1 / snapUnit)}`;
 
   // ── Styles transport (tons sobres / studio) ───────────────────────
-  const tBtn = 'w-8 h-8 flex items-center justify-center rounded-md bg-[#1d212b] text-[var(--c-muted-2)] border border-[var(--c-line-5)] hover:text-white hover:bg-[#2a2f3b] transition-colors disabled:opacity-30 shrink-0';
+  const tBtn = 'w-8 h-8 flex items-center justify-center rounded-md bg-[var(--c-raise)] text-[var(--c-muted-2)] border border-[var(--c-line-5)] hover:text-white hover:bg-[var(--c-line-5)] transition-colors disabled:opacity-30 shrink-0';
   const tBtnPlay = 'w-9 h-9 flex items-center justify-center rounded-md bg-[#2f6ba8] text-white border border-[#3a7ab8] hover:bg-[#3a7ab8] transition-colors disabled:opacity-40 shrink-0';
   const tSep = 'w-px h-6 bg-[var(--c-line-3)] shrink-0';
   const tLcd = 'flex flex-col items-center justify-center px-2 py-0.5 bg-[var(--c-bg)] border border-[var(--c-line-4)] rounded-md min-w-[3.6rem] shrink-0';
@@ -594,13 +596,18 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
       onClick={() => setTool(t)}
       className={`w-9 h-9 flex flex-col items-center justify-center rounded-md border transition-colors shrink-0 ${tool === t
         ? 'bg-[#1d2118] border-[#c9a45c]/40 text-[#c9a45c]'
-        : 'bg-[var(--c-panel-3)] border-[var(--c-line-3)] text-[#6b7280] hover:text-[var(--c-ink-soft)] hover:bg-[#1d212b]'}`}
+        : 'bg-[var(--c-panel-3)] border-[var(--c-line-3)] text-[#6b7280] hover:text-[var(--c-ink-soft)] hover:bg-[var(--c-raise)]'}`}
       title={`${label} (${key})`}
     >
       {icon}
       <span className="text-[7px] leading-none mt-0.5 font-mono opacity-70">{key}</span>
     </button>
   );
+
+  // Thème : le ruler et les lanes sont dessinés en CANVAS → palette par
+  // thème, redessinée à chaque bascule (dépendance `theme` plus bas).
+  const theme = useTheme();
+  const PAL = paletteCanvas(theme);
 
   // ── Dessin : ruler + lanes (redessinés à chaque changement) ───────
   useEffect(() => {
@@ -619,15 +626,15 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
         const nBars = Math.ceil(totalSec / barSec);
         for (let b = 0; b <= nBars; b++) {
           const x = b * barSec * pps;
-          ctx.strokeStyle = b === nBars ? 'rgba(201,164,92,0.5)' : BAR_COLOR;
+          ctx.strokeStyle = b === nBars ? 'rgba(201,164,92,0.5)' : PAL.grilleForte;
           ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, RULER_H); ctx.stroke();
           if (b < nBars) {
-            ctx.fillStyle = '#4a4f63';
+            ctx.fillStyle = PAL.texte;
             ctx.fillText(String(b + 1), x + 4, 11);
             for (let q = 1; q < beatsPerBar; q++) {
               const xq = x + (q / beatsPerBar) * barSec * pps;
-              ctx.strokeStyle = BAR_SUB_COLOR;
+              ctx.strokeStyle = PAL.grille;
               ctx.beginPath(); ctx.moveTo(xq, RULER_H - 6); ctx.lineTo(xq, RULER_H); ctx.stroke();
             }
           }
@@ -647,14 +654,14 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
       ctx.clearRect(0, 0, contentW, LANE_H);
 
       // Fond
-      ctx.fillStyle = '#0f1016';
+      ctx.fillStyle = PAL.fond;
       ctx.fillRect(0, 0, contentW, LANE_H);
 
       // Lignes de mesures
       const nBars = Math.ceil(totalSec / barSec);
       for (let b = 0; b <= nBars; b++) {
         const x = b * barSec * pps;
-        ctx.strokeStyle = b % 4 === 0 ? 'rgba(51,56,74,0.9)' : 'rgba(35,38,46,0.9)';
+        ctx.strokeStyle = b % 4 === 0 ? PAL.grilleForte : PAL.grille;
         ctx.lineWidth = b % 4 === 0 ? 1 : 0.5;
         ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, LANE_H); ctx.stroke();
       }
@@ -688,13 +695,15 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
         ctx.fillStyle = isSel ? 'rgba(201,164,92,0.10)' : `${t.color}14`;
         ctx.fillRect(x + 1, 1, w - 2, LANE_H - 2);
 
-        // Waveform (peaks → buckets), échelle normalisée au pic du buffer
+        // Waveform (peaks → buckets), échelle normalisée au pic du buffer.
+        // Mode clair : couleur de piste assombrie, sinon la forme d'onde se
+        // noie dans le blanc.
         if (peaks) {
           const amp = scale * Math.min(Math.max(c.gain, 0.1), 4);
           const bps = peaks.bucketsPerSec;
           const x0 = Math.max(0, Math.floor(x));
           const x1 = Math.min(contentW, Math.ceil(x + w));
-          ctx.fillStyle = t.color;
+          ctx.fillStyle = couleurPiste(t.color, theme);
           for (let px = x0; px < x1; px++) {
             const tClip = (px - x) / pps;
             const tBuf = c.offset + tClip;
@@ -712,7 +721,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
         const fadeAmp = LANE_H / 2 - 8;
         if (c.fadeIn > 0.001) {
           const fw = c.fadeIn * pps;
-          ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+          ctx.strokeStyle = theme === 'light' ? 'rgba(15,23,42,0.30)' : 'rgba(255,255,255,0.45)';
           ctx.lineWidth = 1;
           ctx.beginPath();
           for (let k = 0; k <= 16; k++) {
@@ -723,7 +732,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
         }
         if (c.fadeOut > 0.001) {
           const fw = c.fadeOut * pps;
-          ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+          ctx.strokeStyle = theme === 'light' ? 'rgba(15,23,42,0.30)' : 'rgba(255,255,255,0.45)';
           ctx.lineWidth = 1;
           ctx.beginPath();
           for (let k = 0; k <= 16; k++) {
@@ -736,7 +745,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
         // Ligne de gain si ≠ 1
         if (Math.abs(c.gain - 1) > 0.01) {
           const gy = Math.max(2, Math.min(LANE_H - 2, mid - scale * c.gain * (LANE_H / 2 - 7)));
-          ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+          ctx.strokeStyle = theme === 'light' ? 'rgba(15,23,42,0.22)' : 'rgba(255,255,255,0.3)';
           ctx.setLineDash([3, 3]);
           ctx.beginPath();
           ctx.moveTo(x, gy);
@@ -766,17 +775,17 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
           ctx.moveTo(x + w, LANE_H - 1); ctx.lineTo(x + w - grip, LANE_H - 1); ctx.lineTo(x + w, LANE_H - 1 - grip);
           ctx.closePath(); ctx.fill();
         } else {
-          ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+          ctx.strokeStyle = theme === 'light' ? 'rgba(15,23,42,0.06)' : 'rgba(255,255,255,0.08)';
           ctx.lineWidth = 1;
           ctx.strokeRect(x + 0.5, 1.5, w - 1, LANE_H - 3);
         }
       }
     });
-  }, [session, contentW, totalSec, barSec, beatsPerBar, pps, selected, region, peaksMap, eraseHover]);
+  }, [session, contentW, totalSec, barSec, beatsPerBar, pps, selected, region, peaksMap, eraseHover, theme]);
 
   // ── Rendu ─────────────────────────────────────────────────────────
   return (
-    <div className="bg-[#0e0f14] rounded-xl border border-[#23262e] overflow-hidden select-none">
+    <div className="bg-[var(--c-bg-2)] rounded-xl border border-[var(--c-line-3)] overflow-hidden select-none">
       {/* ── Barre de transport ── */}
       <div className="flex flex-wrap items-center gap-1.5 py-1.5 px-2 bg-[var(--c-panel-3)] border-b border-[var(--c-line-3)]">
         <button onClick={doBegin} title="Revenir au début" className={tBtn}><SkipBack className="w-3.5 h-3.5" /></button>
@@ -817,7 +826,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
         <div className="ml-auto flex items-center gap-1.5">
           <button
             onClick={onBackToNavig}
-            className="px-2.5 h-8 flex items-center gap-1.5 rounded-md bg-[#223a5a] text-[#8fb8e8] border border-[#2f4a6e] hover:bg-[#2a4a70] text-[11px] font-semibold transition-colors shrink-0"
+            className="px-2.5 h-8 flex items-center gap-1.5 rounded-md bg-[#223a5a] text-[#8fb8e8] border border-[#2f4a6e] hover:bg-[#2f5f96] text-[11px] font-semibold transition-colors shrink-0"
             title="Revenir au mode Navig (MIDI)"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Navig
@@ -843,7 +852,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
           <div className="ml-auto flex items-center gap-1.5">
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[var(--c-panel-3)] text-[#9fb8d8] border border-[#2c3a4a] hover:bg-[#1f2b3a] text-[10.5px] font-semibold transition-colors"
+              className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[var(--c-panel-3)] text-[#9fb8d8] border border-[var(--c-line-strong)] hover:bg-[var(--c-raise)] text-[10.5px] font-semibold transition-colors"
               title="Importer un fichier audio (WAV, MP3, FLAC, OGG…) : ajoute une piste avec les mêmes fonctionnalités"
             >
               <FileUp className="w-3.5 h-3.5" /> Importer audio
@@ -906,7 +915,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
                       background: 'linear-gradient(to top, rgba(74,222,128,0.7), rgba(250,204,21,0.7) 60%, rgba(248,113,113,0.8) 85%)',
                     }}
                   />
-                  <div className="absolute inset-0 opacity-40 pointer-events-none" style={{ background: 'repeating-linear-gradient(to top, transparent 0 9px, #1b2029 9px 10px)' }} />
+                  <div className="absolute inset-0 opacity-40 pointer-events-none" style={{ background: 'repeating-linear-gradient(to top, transparent 0 9px, var(--c-line-2) 9px 10px)' }} />
                   <div className="absolute inset-x-0 pointer-events-none" style={{ bottom: `${(t.volume / 1.5) * 100}%` }}>
                     <div className="h-[4px] w-full bg-[#e0b96a] rounded-[2px] shadow-[0_0_4px_rgba(224,185,106,0.6)]" />
                   </div>
@@ -915,11 +924,11 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
                 <div className="flex items-center justify-center gap-1 pb-1.5">
                   <button
                     onClick={() => { pushUndo(); applyTracks(sessionRef.current.tracks.map((x, j) => j === i ? { ...x, mute: !x.mute } : x)); }}
-                    className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.mute ? 'bg-[#3a2320] border-[#6b3a36] text-[#ffb3a8]' : 'bg-[var(--c-bg)] border-[var(--c-line-3)] text-[var(--c-muted)] hover:text-[#ffb3a8]'}`}
+                    className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.mute ? 'bg-[var(--c-mute-bg)] border-[var(--c-mute-line)] text-[var(--c-mute-ink)]' : 'bg-[var(--c-bg)] border-[var(--c-line-3)] text-[var(--c-muted)] hover:text-[#ffb3a8]'}`}
                   >M</button>
                   <button
                     onClick={() => { pushUndo(); applyTracks(sessionRef.current.tracks.map((x, j) => j === i ? { ...x, solo: !x.solo } : x)); }}
-                    className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.solo ? 'bg-[#3a3220] border-[#6b5a2e] text-[#ffe9a8]' : 'bg-[var(--c-bg)] border-[var(--c-line-3)] text-[var(--c-muted)] hover:text-[#ffe9a8]'}`}
+                    className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.solo ? 'bg-[var(--c-solo-bg)] border-[var(--c-solo-line)] text-[var(--c-solo-ink)]' : 'bg-[var(--c-bg)] border-[var(--c-line-3)] text-[var(--c-muted)] hover:text-[#ffe9a8]'}`}
                   >S</button>
                   <span className="text-[8px] text-[var(--c-muted)] font-mono ml-0.5">{(t.volume * 100).toFixed(0)}%</span>
                 </div>
@@ -993,7 +1002,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
                 <span className="text-[9px] uppercase tracking-widest text-[var(--c-muted-3)]">Pistes audio</span>
               </div>
               {session.tracks.map((t, i) => (
-                <div key={t.channel} className="flex items-center gap-2 px-2.5 border-b border-[#191c24]" style={{ height: LANE_H }}>
+                <div key={t.channel} className="flex items-center gap-2 px-2.5 border-b border-[var(--c-line-2)]" style={{ height: LANE_H }}>
                   <div className="w-2 h-2 rounded-[2px] shrink-0" style={{ backgroundColor: t.color }} />
                   <div className="flex-1 min-w-0">
                     <div className="text-[11px] font-semibold text-[var(--c-ink-soft)] truncate leading-tight">
@@ -1006,12 +1015,12 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
                   <div className="flex gap-1 shrink-0">
                     <button
                       onClick={() => { pushUndo(); applyTracks(session.tracks.map((x, j) => j === i ? { ...x, mute: !x.mute } : x)); }}
-                      className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.mute ? 'bg-[#3a2320] border-[#6b3a36] text-[#ffb3a8]' : 'bg-[var(--c-panel-3)] border-[var(--c-line-3)] text-[var(--c-muted)] hover:text-[#ffb3a8]'}`}
+                      className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.mute ? 'bg-[var(--c-mute-bg)] border-[var(--c-mute-line)] text-[var(--c-mute-ink)]' : 'bg-[var(--c-panel-3)] border-[var(--c-line-3)] text-[var(--c-muted)] hover:text-[#ffb3a8]'}`}
                       title="Mute"
                     >M</button>
                     <button
                       onClick={() => { pushUndo(); applyTracks(session.tracks.map((x, j) => j === i ? { ...x, solo: !x.solo } : x)); }}
-                      className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.solo ? 'bg-[#3a3220] border-[#6b5a2e] text-[#ffe9a8]' : 'bg-[var(--c-panel-3)] border-[var(--c-line-3)] text-[var(--c-muted)] hover:text-[#ffe9a8]'}`}
+                      className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.solo ? 'bg-[var(--c-solo-bg)] border-[var(--c-solo-line)] text-[var(--c-solo-ink)]' : 'bg-[var(--c-panel-3)] border-[var(--c-line-3)] text-[var(--c-muted)] hover:text-[#ffe9a8]'}`}
                       title="Solo"
                     >S</button>
                   </div>

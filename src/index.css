@@ -346,3 +346,29 @@ html, body, #root {
 /* Bouton « Insérer la cadence » (fond émeraude très sombre en mode nuit) */
 [data-theme="light"] .bg-emerald-950\/30 { background-color: #ecfdf5; }
 [data-theme="light"] .hover\:text-white:hover { color: #0f172a; }
+/* ── POSTPROD : pastilles MUTE / SOLO ───────────────────────────────── */
+:root,
+[data-theme="dark"] {
+  --c-mute-bg: #3a2320;
+  --c-mute-line: #6b3a36;
+  --c-mute-ink: #ffb3a8;
+  --c-solo-bg: #3a3220;
+  --c-solo-line: #6b5a2e;
+  --c-solo-ink: #ffe9a8;
+}
+[data-theme="light"] {
+  --c-mute-bg: #fee2e2;
+  --c-mute-line: #fca5a5;
+  --c-mute-ink: #b91c1c;
+  --c-solo-bg: #fef3c7;
+  --c-solo-line: #fcd34d;
+  --c-solo-ink: #92400e;
+}
+/* ── BOUTONS À FOND BLEU SATURÉ (PostProd, transports) ────────────────
+   Le remappage de `.text-white` en encre foncée ne doit PAS s'appliquer
+   sur ces pastilles : le texte y reste blanc. */
+[data-theme="light"] .bg-\[\#2f6ba8\],
+[data-theme="light"] .bg-\[\#3a7ab8\],
+[data-theme="light"] .bg-\[\#2f4a6e\],
+[data-theme="light"] .bg-\[\#223a5a\],
+[data-theme="light"] .bg-\[\#2f5bd8\] { color: #ffffff; }
