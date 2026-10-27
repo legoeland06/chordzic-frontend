@@ -324,3 +324,25 @@ html, body, #root {
 
 /* Fonds pastel translucides : un peu plus dense sur blanc */
 [data-theme="light"] .bg-emerald-500\/15 { background-color: rgba(16, 185, 129, 0.16); }
+/* ── TEINTES DE PASTILLE (harmonie / cadences) ─────────────────────────
+   Ambre = tonalité incertaine ou emprunt ; émeraude = tonalité sûre.
+   Les valeurs sombres d'origine conviennent au mode nuit ; en clair on
+   passe sur des pastels francs, avec un texte foncé. */
+:root,
+[data-theme="dark"] {
+  --c-amber-bg: #1d1a10;
+  --c-emerald-bg: #101a14;
+}
+[data-theme="light"] {
+  --c-amber-bg: #fef3c7;
+  --c-emerald-bg: #dcfce7;
+}
+
+/* Textes pastel complémentaires de l'assistant d'harmonie */
+[data-theme="light"] .text-cyan-200 { color: #0e7490; }
+[data-theme="light"] .text-amber-200 { color: #92400e; }
+[data-theme="light"] .text-emerald-200 { color: #065f46; }
+
+/* Bouton « Insérer la cadence » (fond émeraude très sombre en mode nuit) */
+[data-theme="light"] .bg-emerald-950\/30 { background-color: #ecfdf5; }
+[data-theme="light"] .hover\:text-white:hover { color: #0f172a; }

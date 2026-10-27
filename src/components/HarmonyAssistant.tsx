@@ -39,7 +39,7 @@ export function HarmonyAssistant({ chords, onInsert, onInsertCadence, max = 3, m
 
   if (!advice.key) {
     return (
-      <div className="mt-2 px-3 py-2 rounded-lg border border-gray-800 bg-[#0f1319]">
+      <div className="mt-2 px-3 py-2 rounded-lg border border-gray-800 bg-[var(--c-panel-2)]">
         <span className="text-[10.5px] text-gray-500">
           🎼 Assistant d'harmonie — entre (ou joue) des accords pour voir les suites probables.
         </span>
@@ -50,14 +50,14 @@ export function HarmonyAssistant({ chords, onInsert, onInsertCadence, max = 3, m
   const uncertain = advice.key.confidence < 0.35;
 
   return (
-    <div className="mt-2 px-3 py-2 rounded-lg border border-gray-800 bg-[#0f1319]">
+    <div className="mt-2 px-3 py-2 rounded-lg border border-gray-800 bg-[var(--c-panel-2)]">
       <div className="flex flex-wrap items-center gap-2 mb-1.5">
         <span className="text-[10.5px] font-semibold text-gray-400">🎼 Harmonie</span>
         <span
           className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${
             uncertain
-              ? 'border-amber-600/40 text-amber-300 bg-[#1d1a10]'
-              : 'border-emerald-600/40 text-emerald-300 bg-[#101a14]'
+              ? 'border-amber-600/40 text-amber-300 bg-[var(--c-amber-bg)]'
+              : 'border-emerald-600/40 text-emerald-300 bg-[var(--c-emerald-bg)]'
           }`}
           title={
             uncertain
@@ -85,7 +85,7 @@ export function HarmonyAssistant({ chords, onInsert, onInsertCadence, max = 3, m
             title={`${s.why} (${s.degree})`}
             className={`flex items-baseline gap-1.5 px-2.5 py-1 rounded-md border text-[12px] font-semibold transition-colors ${
               s.borrowed
-                ? 'border-amber-600/40 bg-[#1d1a10] text-amber-200 hover:border-amber-400'
+                ? 'border-amber-600/40 bg-[var(--c-amber-bg)] text-amber-200 hover:border-amber-400'
                 : 'border-[var(--c-line-5)] bg-[var(--c-panel-2)] text-cyan-200 hover:border-cyan-500/60 hover:text-white'
             }`}
           >
