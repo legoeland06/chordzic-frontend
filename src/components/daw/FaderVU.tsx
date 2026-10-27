@@ -21,7 +21,7 @@ export function FaderVU({ volume, level, onVolume }: {
     <div className="flex flex-col items-center gap-1 select-none h-full">
       <div
         ref={trackRef}
-        className="relative w-7 flex-1 min-h-0 rounded-md bg-[#0a0c10] border border-[#23272f] overflow-hidden cursor-pointer touch-none"
+        className="relative w-7 flex-1 min-h-0 rounded-md bg-[var(--c-bg)] border border-[var(--c-line-4)] overflow-hidden cursor-pointer touch-none"
         title="Volume — la course sert aussi de vumètre (activité pendant la lecture)"
         onPointerDown={(e) => {
           (e.currentTarget as Element).setPointerCapture?.(e.pointerId);

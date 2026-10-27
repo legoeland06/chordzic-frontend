@@ -71,7 +71,7 @@ export default function AnnotationsPanel({ open, onToggle, onInsert }: {
               ❌ Catalogue indisponible ({error})
               <button
                 onClick={() => void load(true)}
-                className="px-1.5 py-0.5 rounded bg-[#1a2230] text-gray-300 hover:text-white font-bold"
+                className="px-1.5 py-0.5 rounded bg-[var(--c-raise)] text-gray-300 hover:text-white font-bold"
               >
                 Réessayer
               </button>

@@ -162,7 +162,7 @@ function MpeStrip({ returnMode, onGesture, onGestureEnd }: MpeStripProps) {
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onWheel={onWheel}
-      className="relative flex-1 min-h-[45vh] rounded-xl border border-gray-700/80 bg-gradient-to-b from-[#0d1420] via-[#16202f] to-[#0d1420] select-none touch-none cursor-crosshair overflow-hidden"
+      className="relative flex-1 min-h-[45vh] rounded-xl border border-gray-700/80 bg-gradient-to-b from-[var(--c-grad)] via-[#16202f] to-[var(--c-grad)] select-none touch-none cursor-crosshair overflow-hidden"
       title="Glisser : X = pitch bend, Y = timbre · molette = pression"
     >
       {/* Repères statiques (ne bougent jamais) */}

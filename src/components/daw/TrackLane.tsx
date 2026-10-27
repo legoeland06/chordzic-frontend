@@ -6,6 +6,8 @@ import PlayheadLine from '../PlayheadLine';
 import type { TrackConfig } from '../../lib/audioEngine';
 import type { PianoNote } from '../../lib/pianoRollTypes';
 import { MiniVU } from './MiniVU';
+import { paletteCanvas } from '../../lib/palette';
+import { useTheme } from '../../lib/theme';
 import { laneHeightFor, PITCH_PX, trackColor, trackIcon } from './dawLayout';
 
 export const TrackLane = memo(function TrackLane({
@@ -58,6 +60,11 @@ export const TrackLane = memo(function TrackLane({
     Math.max(1, width - scrollLeft),
   )));
 
+  // Thème : le fond des pistes est dessiné en CANVAS → palette par thème,
+  // redessinée à chaque bascule.
+  const theme = useTheme();
+  const PAL = paletteCanvas(theme);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || canvasW <= 0) return;
@@ -73,7 +80,7 @@ export const TrackLane = memo(function TrackLane({
     const sx = totalBeats > 0 ? width / totalBeats : 1;
 
     // Fond
-    ctx.fillStyle = '#14141d';
+    ctx.fillStyle = PAL.fond;
     ctx.fillRect(0, 0, canvasW, laneHeight);
 
     // Lignes de temps (mesures) + numéros — mesures VISIBLES uniquement
@@ -81,14 +88,14 @@ export const TrackLane = memo(function TrackLane({
     const b1 = Math.min(totalBeats, Math.ceil((scrollLeft + canvasW) / Math.max(1, sx)));
     for (let beat = b0; beat <= b1; beat++) {
       const x = Math.round(beat * sx - scrollLeft) + 0.5;
-      ctx.strokeStyle = beat % 4 === 0 ? '#333455' : '#222233';
+      ctx.strokeStyle = beat % 4 === 0 ? PAL.grilleForte : PAL.grille;
       ctx.lineWidth = beat % 4 === 0 ? 1 : 0.5;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, laneHeight);
       ctx.stroke();
       if (beat % 4 === 0 && !compact && sx > 14) {
-        ctx.fillStyle = '#4a4b6e';
+        ctx.fillStyle = PAL.texte;
         ctx.font = '8px monospace';
         ctx.fillText(`${beat / 4 + 1}`, x + 2, 10);
       }
@@ -131,7 +138,7 @@ export const TrackLane = memo(function TrackLane({
       }
     }
 
-  }, [notes, color, width, canvasW, laneHeight, minPitch, maxPitch, totalBeats, compact, scrollLeft]);
+  }, [notes, color, width, canvasW, laneHeight, minPitch, maxPitch, totalBeats, compact, scrollLeft, theme]);
 
   /** Clic sur la lane → déplacer la tête de lecture (scrub). La conversion
    * passe par le WRAP (pleine largeur du contenu) — indépendante du canvas

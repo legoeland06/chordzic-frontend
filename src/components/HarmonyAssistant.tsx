@@ -86,7 +86,7 @@ export function HarmonyAssistant({ chords, onInsert, onInsertCadence, max = 3, m
             className={`flex items-baseline gap-1.5 px-2.5 py-1 rounded-md border text-[12px] font-semibold transition-colors ${
               s.borrowed
                 ? 'border-amber-600/40 bg-[#1d1a10] text-amber-200 hover:border-amber-400'
-                : 'border-[#2a3446] bg-[#141a24] text-cyan-200 hover:border-cyan-500/60 hover:text-white'
+                : 'border-[var(--c-line-5)] bg-[var(--c-panel-2)] text-cyan-200 hover:border-cyan-500/60 hover:text-white'
             }`}
           >
             <span className="text-[9px] font-mono text-gray-500">{s.degree}</span>
@@ -109,7 +109,7 @@ export function HarmonyAssistant({ chords, onInsert, onInsertCadence, max = 3, m
               <select
                 value={cadenceMode}
                 onChange={(e) => setCadenceMode(e.target.value)}
-                className="bg-[#141a24] text-[10px] px-1.5 py-0.5 rounded border border-[#2a3446] text-gray-200 outline-none"
+                className="bg-[var(--c-panel-2)] text-[10px] px-1.5 py-0.5 rounded border border-[var(--c-line-5)] text-gray-200 outline-none"
                 title="Mode affiché dans les cadences — le mode de la section sous le curseur est proposé par défaut"
               >
                 {MODES.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
@@ -131,7 +131,7 @@ export function HarmonyAssistant({ chords, onInsert, onInsertCadence, max = 3, m
                       <button
                         key={`${c.label}-${i}`}
                         onClick={() => onInsert(name)}
-                        className="px-1.5 py-0.5 rounded border border-[#2a3446] bg-[#141a24] text-[11px] text-cyan-200 hover:border-cyan-500/60 hover:text-white"
+                        className="px-1.5 py-0.5 rounded border border-[var(--c-line-5)] bg-[var(--c-panel-2)] text-[11px] text-cyan-200 hover:border-cyan-500/60 hover:text-white"
                         title={`${ch.semitone} demi-tons · insérer ${name}`}
                       >{name}</button>
                     );

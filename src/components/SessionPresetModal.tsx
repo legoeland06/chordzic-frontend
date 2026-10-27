@@ -56,8 +56,8 @@ export function SessionPresetModal({
 
   if (!show) return null;
 
-  const card = 'flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-800 bg-[#12161e] hover:border-gray-600 transition-colors';
-  const badge = 'px-1.5 py-0.5 rounded bg-[#1b2230] text-gray-400 text-[9.5px] font-mono whitespace-nowrap';
+  const card = 'flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-800 bg-[var(--c-panel-2)] hover:border-gray-600 transition-colors';
+  const badge = 'px-1.5 py-0.5 rounded bg-[var(--c-raise)] text-gray-400 text-[9.5px] font-mono whitespace-nowrap';
 
   return (
     <div
@@ -138,7 +138,7 @@ export function SessionPresetModal({
                     <button
                       onClick={() => setPendingDelete(e)}
                       disabled={busy}
-                      className="w-7 h-7 rounded-md bg-[#141a24] border border-[#242c3a] text-gray-500 hover:text-red-300 hover:border-red-500/40 transition-colors shrink-0 disabled:opacity-40"
+                      className="w-7 h-7 rounded-md bg-[var(--c-panel-2)] border border-[var(--c-line)] text-gray-500 hover:text-red-300 hover:border-red-500/40 transition-colors shrink-0 disabled:opacity-40"
                       title="Supprimer ce preset"
                     >
                       ✕

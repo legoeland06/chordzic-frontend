@@ -19,7 +19,7 @@ export function LocatorField({ label, color, value, beatsPerBar, min, max, onCha
   return (
     <div className="flex items-center gap-0.5 shrink-0" title={`Locator ${label} — intervalle de boucle [L, R[ (format mesure.temps, snap de la grille)`}>
       <span className="text-[9px] font-bold" style={{ color }}>{label}</span>
-      <div className="flex items-center bg-[#0a0c10] border border-[#1f2733] rounded overflow-hidden">
+      <div className="flex items-center bg-[var(--c-bg)] border border-[var(--c-line-2)] rounded overflow-hidden">
         <input
           className="w-12 bg-transparent text-[10px] font-mono text-center py-0.5 focus:outline-none focus:bg-[#10151d]"
           style={{ color }}
@@ -33,13 +33,13 @@ export function LocatorField({ label, color, value, beatsPerBar, min, max, onCha
             }
           }}
         />
-        <div className="flex flex-col border-l border-[#1f2733]">
+        <div className="flex flex-col border-l border-[var(--c-line-2)]">
           <button
-            className="w-4 h-3 leading-none text-[7px] text-[#5c6472] hover:text-white hover:bg-[#1a2230]"
+            className="w-4 h-3 leading-none text-[7px] text-[var(--c-muted)] hover:text-white hover:bg-[var(--c-raise)]"
             onClick={() => onChange(clamp(value + 1))}
           >▲</button>
           <button
-            className="w-4 h-3 leading-none text-[7px] text-[#5c6472] hover:text-white hover:bg-[#1a2230] border-t border-[#1f2733]"
+            className="w-4 h-3 leading-none text-[7px] text-[var(--c-muted)] hover:text-white hover:bg-[var(--c-raise)] border-t border-[var(--c-line-2)]"
             onClick={() => onChange(clamp(value - 1))}
           >▼</button>
         </div>

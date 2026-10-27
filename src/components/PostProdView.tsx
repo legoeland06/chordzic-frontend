@@ -582,11 +582,11 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
   const snapLabel = `1/${Math.round(1 / snapUnit)}`;
 
   // ── Styles transport (tons sobres / studio) ───────────────────────
-  const tBtn = 'w-8 h-8 flex items-center justify-center rounded-md bg-[#1d212b] text-[#9aa3b2] border border-[#2c313d] hover:text-white hover:bg-[#2a2f3b] transition-colors disabled:opacity-30 shrink-0';
+  const tBtn = 'w-8 h-8 flex items-center justify-center rounded-md bg-[#1d212b] text-[var(--c-muted-2)] border border-[var(--c-line-5)] hover:text-white hover:bg-[#2a2f3b] transition-colors disabled:opacity-30 shrink-0';
   const tBtnPlay = 'w-9 h-9 flex items-center justify-center rounded-md bg-[#2f6ba8] text-white border border-[#3a7ab8] hover:bg-[#3a7ab8] transition-colors disabled:opacity-40 shrink-0';
-  const tSep = 'w-px h-6 bg-[#262a34] shrink-0';
-  const tLcd = 'flex flex-col items-center justify-center px-2 py-0.5 bg-[#0a0c10] border border-[#23272f] rounded-md min-w-[3.6rem] shrink-0';
-  const tLcdLabel = 'text-[8px] uppercase tracking-widest text-[#5c6472] leading-none';
+  const tSep = 'w-px h-6 bg-[var(--c-line-3)] shrink-0';
+  const tLcd = 'flex flex-col items-center justify-center px-2 py-0.5 bg-[var(--c-bg)] border border-[var(--c-line-4)] rounded-md min-w-[3.6rem] shrink-0';
+  const tLcdLabel = 'text-[8px] uppercase tracking-widest text-[var(--c-muted)] leading-none';
   const tLcdVal = 'font-mono text-[13px] text-[#d9b25f] leading-tight';
 
   const toolBtn = (t: Tool, label: string, key: string, icon: React.ReactNode) => (
@@ -594,7 +594,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
       onClick={() => setTool(t)}
       className={`w-9 h-9 flex flex-col items-center justify-center rounded-md border transition-colors shrink-0 ${tool === t
         ? 'bg-[#1d2118] border-[#c9a45c]/40 text-[#c9a45c]'
-        : 'bg-[#171a21] border-[#262a34] text-[#6b7280] hover:text-[#c9cdd6] hover:bg-[#1d212b]'}`}
+        : 'bg-[var(--c-panel-3)] border-[var(--c-line-3)] text-[#6b7280] hover:text-[var(--c-ink-soft)] hover:bg-[#1d212b]'}`}
       title={`${label} (${key})`}
     >
       {icon}
@@ -778,7 +778,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
   return (
     <div className="bg-[#0e0f14] rounded-xl border border-[#23262e] overflow-hidden select-none">
       {/* ── Barre de transport ── */}
-      <div className="flex flex-wrap items-center gap-1.5 py-1.5 px-2 bg-[#12141a] border-b border-[#262a34]">
+      <div className="flex flex-wrap items-center gap-1.5 py-1.5 px-2 bg-[var(--c-panel-3)] border-b border-[var(--c-line-3)]">
         <button onClick={doBegin} title="Revenir au début" className={tBtn}><SkipBack className="w-3.5 h-3.5" /></button>
         <button onClick={doPlay} disabled={playState === 'playing'} className={playState === 'paused' ? `${tBtn} bg-amber-800/70 border-amber-700 text-amber-100 hover:bg-amber-700` : tBtnPlay} title="Lire depuis la tête (Espace)">
           <Play className="w-4 h-4" />
@@ -801,15 +801,15 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
         <button onClick={doUndo} title="Annuler (Ctrl+Z)" className={tBtn}><Undo2 className="w-3.5 h-3.5" /></button>
 
         {/* Subdivision du snap — identique au mode Navig (PianoRoll) */}
-        <div className="flex items-center gap-1 px-1.5 h-8 rounded-md bg-[#0a0c10] border border-[#23272f] shrink-0" title="Subdivision du snap : mêmes valeurs que le mode Navig. 1/12 = triolets de croches, 1/6 = triolets de noires, 1/24/1/18 = sextolets.">
-          <span className="text-[8px] uppercase tracking-widest text-[#5c6472]">Snap</span>
+        <div className="flex items-center gap-1 px-1.5 h-8 rounded-md bg-[var(--c-bg)] border border-[var(--c-line-4)] shrink-0" title="Subdivision du snap : mêmes valeurs que le mode Navig. 1/12 = triolets de croches, 1/6 = triolets de noires, 1/24/1/18 = sextolets.">
+          <span className="text-[8px] uppercase tracking-widest text-[var(--c-muted)]">Snap</span>
           <select
             value={snapUnit}
             onChange={(e) => setSnapUnit(parseFloat(e.target.value))}
             className="bg-transparent text-[#d9b25f] font-mono text-[11px] outline-none cursor-pointer"
           >
             {PP_SNAP_UNITS.map(u => (
-              <option key={u} value={u} className="bg-[#171a21] text-[#c9cdd6]">1/{Math.round(1 / u)}</option>
+              <option key={u} value={u} className="bg-[var(--c-panel-3)] text-[var(--c-ink-soft)]">1/{Math.round(1 / u)}</option>
             ))}
           </select>
         </div>
@@ -833,17 +833,17 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
       </div>
 
       {/* ── Table de mixage horizontale (ouvrable/fermable, même ordre que les pistes) ── */}
-      <div className="border-b border-[#262a34] bg-[#12141a]">
+      <div className="border-b border-[var(--c-line-3)] bg-[var(--c-panel-3)]">
         <div className="flex items-center gap-2 px-2 py-1">
           <button onClick={() => setMixerOpen(v => !v)} className={tBtn} title={mixerOpen ? 'Fermer la table de mixage' : 'Ouvrir la table de mixage'}>
             {mixerOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
-          <span className="text-[9px] uppercase tracking-widest text-[#4a4f63]">🎚 Table de mixage</span>
-          <span className="text-[9px] text-[#5c6472] font-mono">— même ordre que les pistes</span>
+          <span className="text-[9px] uppercase tracking-widest text-[var(--c-muted-3)]">🎚 Table de mixage</span>
+          <span className="text-[9px] text-[var(--c-muted)] font-mono">— même ordre que les pistes</span>
           <div className="ml-auto flex items-center gap-1.5">
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#171a21] text-[#9fb8d8] border border-[#2c3a4a] hover:bg-[#1f2b3a] text-[10.5px] font-semibold transition-colors"
+              className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[var(--c-panel-3)] text-[#9fb8d8] border border-[#2c3a4a] hover:bg-[#1f2b3a] text-[10.5px] font-semibold transition-colors"
               title="Importer un fichier audio (WAV, MP3, FLAC, OGG…) : ajoute une piste avec les mêmes fonctionnalités"
             >
               <FileUp className="w-3.5 h-3.5" /> Importer audio
@@ -856,17 +856,17 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
             {session.tracks.map((t, i) => (
               <div
                 key={t.channel}
-                className={`shrink-0 w-[118px] rounded-lg border flex flex-col overflow-hidden ${t.mute ? 'border-[#262a34] bg-[#0c0d11] opacity-60' : 'border-[#2c313d] bg-[#171a21]'}`}
+                className={`shrink-0 w-[118px] rounded-lg border flex flex-col overflow-hidden ${t.mute ? 'border-[var(--c-line-3)] bg-[var(--c-bg)] opacity-60' : 'border-[var(--c-line-5)] bg-[var(--c-panel-3)]'}`}
               >
                 {/* Nom */}
-                <div className="px-1.5 pt-1.5 pb-1 border-b border-[#262a34] bg-black/20">
+                <div className="px-1.5 pt-1.5 pb-1 border-b border-[var(--c-line-3)] bg-black/20">
                   <div className="text-[10px] font-bold truncate text-center leading-tight" style={{ color: t.color }} title={t.label}>
                     {t.source === 'import' ? '🎧 ' : ''}{t.label}
                   </div>
                 </div>
                 {/* Pan */}
                 <div className="flex items-center gap-1 px-2 pt-1.5">
-                  <span className="text-[7px] text-[#4a4f63] font-mono">L</span>
+                  <span className="text-[7px] text-[var(--c-muted-3)] font-mono">L</span>
                   <input
                     type="range" min={-1} max={1} step={0.05} value={t.pan}
                     onPointerDown={() => pushUndo()}
@@ -874,11 +874,11 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
                     className="flex-1 accent-[#6ea8d8] h-1 min-w-0"
                     title="Pan"
                   />
-                  <span className="text-[7px] text-[#4a4f63] font-mono">R</span>
+                  <span className="text-[7px] text-[var(--c-muted-3)] font-mono">R</span>
                 </div>
                 {/* Fader-VU */}
                 <div
-                  className="relative w-full flex-1 min-h-[64px] mx-2 my-1.5 rounded-md bg-[#0a0c10] border border-[#23272f] overflow-hidden cursor-pointer touch-none"
+                  className="relative w-full flex-1 min-h-[64px] mx-2 my-1.5 rounded-md bg-[var(--c-bg)] border border-[var(--c-line-4)] overflow-hidden cursor-pointer touch-none"
                   onPointerDown={(e) => {
                     const el = e.currentTarget;
                     el.setPointerCapture(e.pointerId);
@@ -915,27 +915,27 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
                 <div className="flex items-center justify-center gap-1 pb-1.5">
                   <button
                     onClick={() => { pushUndo(); applyTracks(sessionRef.current.tracks.map((x, j) => j === i ? { ...x, mute: !x.mute } : x)); }}
-                    className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.mute ? 'bg-[#3a2320] border-[#6b3a36] text-[#ffb3a8]' : 'bg-[#0c0d11] border-[#262a34] text-[#5c6472] hover:text-[#ffb3a8]'}`}
+                    className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.mute ? 'bg-[#3a2320] border-[#6b3a36] text-[#ffb3a8]' : 'bg-[var(--c-bg)] border-[var(--c-line-3)] text-[var(--c-muted)] hover:text-[#ffb3a8]'}`}
                   >M</button>
                   <button
                     onClick={() => { pushUndo(); applyTracks(sessionRef.current.tracks.map((x, j) => j === i ? { ...x, solo: !x.solo } : x)); }}
-                    className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.solo ? 'bg-[#3a3220] border-[#6b5a2e] text-[#ffe9a8]' : 'bg-[#0c0d11] border-[#262a34] text-[#5c6472] hover:text-[#ffe9a8]'}`}
+                    className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.solo ? 'bg-[#3a3220] border-[#6b5a2e] text-[#ffe9a8]' : 'bg-[var(--c-bg)] border-[var(--c-line-3)] text-[var(--c-muted)] hover:text-[#ffe9a8]'}`}
                   >S</button>
-                  <span className="text-[8px] text-[#5c6472] font-mono ml-0.5">{(t.volume * 100).toFixed(0)}%</span>
+                  <span className="text-[8px] text-[var(--c-muted)] font-mono ml-0.5">{(t.volume * 100).toFixed(0)}%</span>
                 </div>
               </div>
             ))}
             {/* Master */}
-            <div className="shrink-0 w-[110px] rounded-lg border border-[#2c313d] bg-[#171a21] flex flex-col items-center gap-1 py-1.5 px-1.5">
-              <div className="text-[9px] uppercase tracking-widest text-[#4a4f63]">Master</div>
-              <div className="relative w-full h-5 rounded bg-[#0a0c10] border border-[#23272f] overflow-hidden">
+            <div className="shrink-0 w-[110px] rounded-lg border border-[var(--c-line-5)] bg-[var(--c-panel-3)] flex flex-col items-center gap-1 py-1.5 px-1.5">
+              <div className="text-[9px] uppercase tracking-widest text-[var(--c-muted-3)]">Master</div>
+              <div className="relative w-full h-5 rounded bg-[var(--c-bg)] border border-[var(--c-line-4)] overflow-hidden">
                 <div className="absolute inset-0" style={{ width: `${Math.round(masterLevel * 100)}%`, background: 'linear-gradient(to right, rgba(74,222,128,0.5), rgba(250,204,21,0.5) 70%, rgba(248,113,113,0.65) 92%)' }} />
                 <div className="absolute inset-y-0 pointer-events-none" style={{ left: `${masterVol * 100}%` }}>
                   <div className="w-[2.5px] h-full bg-[#e0b96a]" />
                 </div>
               </div>
               <div
-                className="relative w-full h-1.5 rounded bg-[#23272f] cursor-pointer touch-none"
+                className="relative w-full h-1.5 rounded bg-[var(--c-line-4)] cursor-pointer touch-none"
                 onPointerDown={(e) => {
                   const el = e.currentTarget;
                   el.setPointerCapture(e.pointerId);
@@ -956,7 +956,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
                 }}
                 title="Volume master"
               />
-              <div className="text-[8px] text-[#5c6472] font-mono">{(masterVol * 100).toFixed(0)}%</div>
+              <div className="text-[8px] text-[var(--c-muted)] font-mono">{(masterVol * 100).toFixed(0)}%</div>
             </div>
           </div>
         )}
@@ -965,18 +965,18 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
       {/* ── Corps : outils + timeline ── */}
       <div className="flex items-stretch">
         {/* Rail d'outils */}
-        <div className="w-12 shrink-0 bg-[#12141a] border-r border-[#262a34] flex flex-col items-center gap-1 py-2">
+        <div className="w-12 shrink-0 bg-[var(--c-panel-3)] border-r border-[var(--c-line-3)] flex flex-col items-center gap-1 py-2">
           {toolBtn('select', 'Sélecteur', 'V', <MousePointer2 className="w-4 h-4" />)}
           {toolBtn('split', 'Ciseaux — couper', 'B', <Scissors className="w-4 h-4" />)}
           {toolBtn('erase', 'Gomme — supprimer', 'E', <Eraser className="w-4 h-4" />)}
           {toolBtn('grab', 'Main — déplacer', 'G', <Hand className="w-4 h-4" />)}
           {toolBtn('trim', 'Trimmer — étirer', 'T', <MoveHorizontal className="w-4 h-4" />)}
-          <div className="w-6 h-px bg-[#262a34] my-1" />
+          <div className="w-6 h-px bg-[var(--c-line-3)] my-1" />
           <button
             onClick={() => setSnapOn(v => !v)}
             className={`w-9 h-9 rounded-md border flex flex-col items-center justify-center gap-0.5 transition-colors ${snapOn
               ? 'bg-[#1d2118] border-[#c9a45c]/40 text-[#c9a45c]'
-              : 'bg-[#171a21] border-[#262a34] text-[#5c6472]'}`}
+              : 'bg-[var(--c-panel-3)] border-[var(--c-line-3)] text-[var(--c-muted)]'}`}
             title={`Snap magnétique (S) — ${snapOn ? 'ON' : 'OFF'}`}
           >
             <Magnet className="w-4 h-4" />
@@ -985,33 +985,33 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
         </div>
 
         {/* Timeline : panneau gauche fixe (labels) + panneau droit scrollable */}
-        <div className="flex-1 min-w-0 bg-[#0c0d11]">
+        <div className="flex-1 min-w-0 bg-[var(--c-bg)]">
           <div className="flex">
             {/* Labels fixes (header + une ligne par piste) */}
-            <div className="shrink-0 border-r border-[#262a34] bg-[#12141a]" style={{ width: LABEL_W }}>
-              <div className="flex items-center px-2.5 border-b border-[#262a34]" style={{ height: RULER_H }}>
-                <span className="text-[9px] uppercase tracking-widest text-[#4a4f63]">Pistes audio</span>
+            <div className="shrink-0 border-r border-[var(--c-line-3)] bg-[var(--c-panel-3)]" style={{ width: LABEL_W }}>
+              <div className="flex items-center px-2.5 border-b border-[var(--c-line-3)]" style={{ height: RULER_H }}>
+                <span className="text-[9px] uppercase tracking-widest text-[var(--c-muted-3)]">Pistes audio</span>
               </div>
               {session.tracks.map((t, i) => (
                 <div key={t.channel} className="flex items-center gap-2 px-2.5 border-b border-[#191c24]" style={{ height: LANE_H }}>
                   <div className="w-2 h-2 rounded-[2px] shrink-0" style={{ backgroundColor: t.color }} />
                   <div className="flex-1 min-w-0">
-                    <div className="text-[11px] font-semibold text-[#c9cdd6] truncate leading-tight">
+                    <div className="text-[11px] font-semibold text-[var(--c-ink-soft)] truncate leading-tight">
                       {t.source === 'import' ? '🎧 ' : ''}{t.label}
                     </div>
-                    <div className="text-[9px] text-[#5c6472] font-mono leading-tight">
+                    <div className="text-[9px] text-[var(--c-muted)] font-mono leading-tight">
                       {t.clips.length} clip{t.clips.length > 1 ? 's' : ''} · vol {(t.volume * 100).toFixed(0)}%
                     </div>
                   </div>
                   <div className="flex gap-1 shrink-0">
                     <button
                       onClick={() => { pushUndo(); applyTracks(session.tracks.map((x, j) => j === i ? { ...x, mute: !x.mute } : x)); }}
-                      className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.mute ? 'bg-[#3a2320] border-[#6b3a36] text-[#ffb3a8]' : 'bg-[#171a21] border-[#262a34] text-[#5c6472] hover:text-[#ffb3a8]'}`}
+                      className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.mute ? 'bg-[#3a2320] border-[#6b3a36] text-[#ffb3a8]' : 'bg-[var(--c-panel-3)] border-[var(--c-line-3)] text-[var(--c-muted)] hover:text-[#ffb3a8]'}`}
                       title="Mute"
                     >M</button>
                     <button
                       onClick={() => { pushUndo(); applyTracks(session.tracks.map((x, j) => j === i ? { ...x, solo: !x.solo } : x)); }}
-                      className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.solo ? 'bg-[#3a3220] border-[#6b5a2e] text-[#ffe9a8]' : 'bg-[#171a21] border-[#262a34] text-[#5c6472] hover:text-[#ffe9a8]'}`}
+                      className={`h-5 w-6 rounded text-[9px] font-bold border transition-colors ${t.solo ? 'bg-[#3a3220] border-[#6b5a2e] text-[#ffe9a8]' : 'bg-[var(--c-panel-3)] border-[var(--c-line-3)] text-[var(--c-muted)] hover:text-[#ffe9a8]'}`}
                       title="Solo"
                     >S</button>
                   </div>
@@ -1056,14 +1056,14 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
       </div>
 
       {/* ── Barre de statut ── */}
-      <div className="flex items-center gap-4 px-3 h-6 bg-[#12141a] border-t border-[#262a34] text-[10px] font-mono text-[#5c6472]">
+      <div className="flex items-center gap-4 px-3 h-6 bg-[var(--c-panel-3)] border-t border-[var(--c-line-3)] text-[10px] font-mono text-[var(--c-muted)]">
         <span>PostProd · <span className="text-[#c9a45c]">{Math.ceil(totalSec / barSec)} mesures</span> · {fmtTime(totalSec)}</span>
-        <span className="text-[#2c313d]">|</span>
+        <span className="text-[var(--c-line-5)]">|</span>
         <span>Snap : <span className="text-[#c9a45c]">{snapOn ? snapLabel : 'OFF'}</span></span>
-        <span className="text-[#2c313d]">|</span>
+        <span className="text-[var(--c-line-5)]">|</span>
         <span>Sélection : <span className="text-[#c9a45c]">{selected.size > 0 ? `${selected.size} clip${selected.size > 1 ? 's' : ''}` : '—'}</span></span>
         <span className="ml-auto hidden sm:block text-[#3f4551]">
-          <span className="text-[#5c6472]">↑↓</span> gain clip · <span className="text-[#5c6472]">B</span> couper · <span className="text-[#5c6472]">E</span> gomme · <span className="text-[#5c6472]">V</span> sélecteur
+          <span className="text-[var(--c-muted)]">↑↓</span> gain clip · <span className="text-[var(--c-muted)]">B</span> couper · <span className="text-[var(--c-muted)]">E</span> gomme · <span className="text-[var(--c-muted)]">V</span> sélecteur
         </span>
       </div>
     </div>

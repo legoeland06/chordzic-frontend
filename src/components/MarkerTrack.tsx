@@ -231,7 +231,7 @@ export function MarkerEditor({
 
   return (
     <div
-      className="flex flex-wrap items-center gap-2 rounded-lg border border-[#2c313d] bg-[#0d1117] px-2 py-1 shadow-[0_10px_30px_rgba(0,0,0,0.6)]"
+      className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--c-line-5)] bg-[var(--c-bg-2)] px-2 py-1 shadow-[0_10px_30px_rgba(0,0,0,0.6)]"
       data-marker-editor={marker.id}
     >
       <span className="text-[10px] font-bold text-gray-400 shrink-0">🚩 Repère</span>
@@ -241,7 +241,7 @@ export function MarkerEditor({
         <input
           value={marker.label}
           onChange={(e) => onChange(updateMarker(markers, marker.id, { label: e.target.value }, totalBeats))}
-          className="w-32 bg-[#0a0c10] border border-[#1f2733] rounded px-1 py-0.5 text-[10px] text-gray-200 outline-none focus:border-[#3a4a5f]"
+          className="w-32 bg-[var(--c-bg)] border border-[var(--c-line-2)] rounded px-1 py-0.5 text-[10px] text-gray-200 outline-none focus:border-[var(--c-line-strong)]"
           spellCheck={false}
           title="Nom du drapeau"
         />
@@ -253,11 +253,11 @@ export function MarkerEditor({
           defaultValue={locBeatToMes(marker.startBeat, beatsPerBar)}
           onBlur={(e) => commitPos(e.target.value, 'start')}
           onKeyDown={(e) => { if (e.key === 'Enter') commitPos((e.target as HTMLInputElement).value, 'start'); }}
-          className="w-14 bg-[#0a0c10] border border-[#1f2733] rounded px-1 py-0.5 text-[10px] font-mono text-[#7dd3fc] outline-none focus:border-[#3a4a5f]"
+          className="w-14 bg-[var(--c-bg)] border border-[var(--c-line-2)] rounded px-1 py-0.5 text-[10px] font-mono text-[#7dd3fc] outline-none focus:border-[var(--c-line-strong)]"
           title="Début (mesure.temps)"
         />
-        <button onClick={() => nudge('start', -1)} className="px-1 rounded bg-[#1a2230] text-gray-400 hover:text-white" title="− 1 temps">−</button>
-        <button onClick={() => nudge('start', 1)} className="px-1 rounded bg-[#1a2230] text-gray-400 hover:text-white" title="+ 1 temps">+</button>
+        <button onClick={() => nudge('start', -1)} className="px-1 rounded bg-[var(--c-raise)] text-gray-400 hover:text-white" title="− 1 temps">−</button>
+        <button onClick={() => nudge('start', 1)} className="px-1 rounded bg-[var(--c-raise)] text-gray-400 hover:text-white" title="+ 1 temps">+</button>
       </label>
       <label className="flex items-center gap-1 text-[10px] text-gray-400">
         Fin
@@ -266,11 +266,11 @@ export function MarkerEditor({
           defaultValue={locBeatToMes(marker.endBeat, beatsPerBar)}
           onBlur={(e) => commitPos(e.target.value, 'end')}
           onKeyDown={(e) => { if (e.key === 'Enter') commitPos((e.target as HTMLInputElement).value, 'end'); }}
-          className="w-14 bg-[#0a0c10] border border-[#1f2733] rounded px-1 py-0.5 text-[10px] font-mono text-[#fbbf24] outline-none focus:border-[#3a4a5f]"
+          className="w-14 bg-[var(--c-bg)] border border-[var(--c-line-2)] rounded px-1 py-0.5 text-[10px] font-mono text-[#fbbf24] outline-none focus:border-[var(--c-line-strong)]"
           title="Fin (mesure.temps)"
         />
-        <button onClick={() => nudge('end', -1)} className="px-1 rounded bg-[#1a2230] text-gray-400 hover:text-white" title="− 1 temps">−</button>
-        <button onClick={() => nudge('end', 1)} className="px-1 rounded bg-[#1a2230] text-gray-400 hover:text-white" title="+ 1 temps">+</button>
+        <button onClick={() => nudge('end', -1)} className="px-1 rounded bg-[var(--c-raise)] text-gray-400 hover:text-white" title="− 1 temps">−</button>
+        <button onClick={() => nudge('end', 1)} className="px-1 rounded bg-[var(--c-raise)] text-gray-400 hover:text-white" title="+ 1 temps">+</button>
       </label>
       <label className="flex items-center gap-1 text-[10px] text-gray-400">
         Couleur
@@ -278,7 +278,7 @@ export function MarkerEditor({
           type="color"
           value={marker.color}
           onChange={(e) => onChange(updateMarker(markers, marker.id, { color: e.target.value }, totalBeats))}
-          className="w-6 h-4 bg-transparent border border-[#1f2733] rounded cursor-pointer"
+          className="w-6 h-4 bg-transparent border border-[var(--c-line-2)] rounded cursor-pointer"
           title="Couleur du repère"
         />
       </label>
@@ -303,14 +303,14 @@ export function MarkerEditor({
       )}
       <button
         onClick={() => { onChange(removeMarker(markers, marker.id)); onClose(); }}
-        className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#1a2230] text-gray-400 hover:bg-[#8f3b3b] hover:text-white"
+        className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--c-raise)] text-gray-400 hover:bg-[#8f3b3b] hover:text-white"
         title="Supprimer ce repère"
       >
         🗑
       </button>
       <button
         onClick={onClose}
-        className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#1a2230] text-gray-400 hover:text-white"
+        className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--c-raise)] text-gray-400 hover:text-white"
         title="Fermer l'édition"
       >
         ✕

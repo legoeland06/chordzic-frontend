@@ -521,8 +521,10 @@ function GraphChord({ onPick, onClose, onPreview, onPreviewStop }: GraphChordPro
     ) => {
       const dpr = window.devicePixelRatio || 1;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      // Fond
-      g.fillStyle = '#070b13';
+      // Fond — suit le thème (variable CSS lue à chaque image : le canvas
+      // est redessiné en continu, la bascule est donc immédiate).
+      g.fillStyle = getComputedStyle(document.documentElement)
+        .getPropertyValue('--c-bg-2').trim() || '#070b13';
       g.fillRect(0, 0, s.width, s.height);
       // Vignette douce
       const vg = g.createRadialGradient(
@@ -785,7 +787,7 @@ function GraphChord({ onPick, onClose, onPreview, onPreviewStop }: GraphChordPro
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[80] flex flex-col bg-[#070b13]">
+    <div className="fixed inset-0 z-[80] flex flex-col bg-[var(--c-bg-2)]">
       {/* Bandeau */}
       <div className="flex items-center gap-3 px-4 py-2.5 bg-gray-900/90 border-b border-gray-800 shrink-0">
         <span className="text-lg select-none" title="Graphe d'accords interactif">🕸️</span>

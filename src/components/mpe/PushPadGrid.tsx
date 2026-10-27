@@ -487,7 +487,7 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
 
   return (
     <div className="fixed inset-1 sm:inset-2 z-50 flex items-stretch bg-black/70 backdrop-blur-sm p-1 sm:p-2">
-      <div className="w-full max-w-[1100px] mx-auto bg-[#141a24] border border-gray-700 rounded-2xl shadow-2xl p-2 sm:p-3 flex flex-col gap-2 max-h-full">
+      <div className="w-full max-w-[1100px] mx-auto bg-[var(--c-panel-2)] border border-gray-700 rounded-2xl shadow-2xl p-2 sm:p-3 flex flex-col gap-2 max-h-full">
         {/* ── Titre ── */}
         <div className="flex items-center justify-between shrink-0">
           <h2 className="text-sm font-bold text-gray-200 tracking-wide">
@@ -517,7 +517,7 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
         </div>
 
         {/* ── Grille 8×8 ── */}
-        <div className="flex-1 min-h-0 grid grid-cols-8 gap-1 sm:gap-1.5 rounded-xl p-1.5 border border-gray-800 bg-[#0d1420]">
+        <div className="flex-1 min-h-0 grid grid-cols-8 gap-1 sm:gap-1.5 rounded-xl p-1.5 border border-gray-800 bg-[var(--c-grad)]">
           {slots.map((slot, i) => {
             const bg = slotColor(slot, i, color);
             const has = !!slot.file;
@@ -801,7 +801,7 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
           onClick={() => setPendingImport(null)}
         >
           <div
-            className="bg-[#1a2230] border border-gray-600 rounded-xl p-4 w-80 shadow-2xl"
+            className="bg-[var(--c-raise)] border border-gray-600 rounded-xl p-4 w-80 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-sm font-bold text-gray-100 mb-1">🎵 Tempo du sample</h3>

@@ -1232,16 +1232,16 @@ export default function DawView({
 
 
   // ── Styles transport (style « studio » harmonisé avec la toolbar PianoRoll) ──
-  const tBtn = 'w-7 h-7 flex items-center justify-center rounded-md text-[#9aa3b2] hover:text-white hover:bg-[#1a2230] transition-colors disabled:opacity-30 shrink-0';
+  const tBtn = 'w-7 h-7 flex items-center justify-center rounded-md text-[var(--c-muted-2)] hover:text-white hover:bg-[var(--c-raise)] transition-colors disabled:opacity-30 shrink-0';
   const tBtnPlay = 'w-8 h-8 flex items-center justify-center rounded-md bg-[#2f6ba8] text-white border border-[#3a7ab8] hover:bg-[#3a7ab8] transition-colors disabled:opacity-40 shrink-0';
-  const tSep = 'w-px h-5 bg-[#242c3a] shrink-0';
-  const tLcd = 'flex flex-col items-center justify-center px-2 py-0.5 bg-[#0a0c10] border border-[#1f2733] rounded-md min-w-[3.2rem] shrink-0';
-  const tLcdLabel = 'text-[8px] uppercase tracking-widest text-[#5c6472] leading-none';
+  const tSep = 'w-px h-5 bg-[var(--c-line)] shrink-0';
+  const tLcd = 'flex flex-col items-center justify-center px-2 py-0.5 bg-[var(--c-bg)] border border-[var(--c-line-2)] rounded-md min-w-[3.2rem] shrink-0';
+  const tLcdLabel = 'text-[8px] uppercase tracking-widest text-[var(--c-muted)] leading-none';
   const tLcdVal = 'font-mono text-[12px] text-[#d9b25f] leading-tight';
   /** Séparateur de zones (react-resizable-panels) : barre fine glissable. */
-  const hSep = 'my-0.5 h-1.5 shrink-0 rounded bg-[#1f2733] hover:bg-[#2f6ba8] transition-colors cursor-row-resize';
+  const hSep = 'my-0.5 h-1.5 shrink-0 rounded bg-[var(--c-line-2)] hover:bg-[#2f6ba8] transition-colors cursor-row-resize';
   /** Idem mais VERTICAL (split horizontal : noms de pistes ⇄ lanes). */
-  const vSep = 'mx-0.5 w-1.5 shrink-0 rounded bg-[#1f2733] hover:bg-[#2f6ba8] transition-colors cursor-col-resize';
+  const vSep = 'mx-0.5 w-1.5 shrink-0 rounded bg-[var(--c-line-2)] hover:bg-[#2f6ba8] transition-colors cursor-col-resize';
 
   // ── Zones du cœur (ORDRE personnalisable, phase 2) ────────────────────
   // Les nœuds sont construits ICI puis insérés dans les <Panel> par leur id :
@@ -1256,7 +1256,7 @@ export default function DawView({
           tempo, retour Live. Reste visible en haut de l'écran au scroll ;
           les rangées 2-3 (clic, boucles, réglages, fichiers) défilent dans
           le panneau dédié ci-dessous (demande Eric 08/09). ── */}
-      <div data-testid="zone-transport" className="w-full flex flex-col gap-1.5 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg sticky top-0 z-30">
+      <div data-testid="zone-transport" className="w-full flex flex-col gap-1.5 py-1.5 px-2 bg-[var(--c-bg-2)] border border-[var(--c-line-2)] rounded-lg sticky top-0 z-30">
         {/* Rangée 1 — transport & position */}
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Transport : begin / play / stop / pause */}
@@ -1307,14 +1307,14 @@ export default function DawView({
             ⚙
           </button>
           {transportMenuOpen && (
-            <div className="absolute left-0 top-full mt-1 z-50 w-72 rounded-lg border border-[#2a3342] bg-[#0d1117] p-1 shadow-[0_12px_30px_rgba(0,0,0,0.8)]">
+            <div className="absolute left-0 top-full mt-1 z-50 w-72 rounded-lg border border-[#2a3342] bg-[var(--c-bg-2)] p-1 shadow-[0_12px_30px_rgba(0,0,0,0.8)]">
               <div className="px-2 py-1 text-[9px] uppercase tracking-wider text-gray-500">Transport</div>
               <button
                 onClick={() => { doBegin(); setTransportMenuOpen(false); }}
                 data-tel="transport:begin"
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[#1a2230]"
+                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[var(--c-raise)]"
               >⏮ Revenir au début</button>
-              <div className="my-1 h-px bg-[#242c3a]" />
+              <div className="my-1 h-px bg-[var(--c-line)]" />
               <div className="px-2 py-1 text-[9px] uppercase tracking-wider text-gray-500">Outils rares</div>
               <div className="px-1 py-1"><MidiLinkButton /></div>
               <div className="px-1 py-1"><MpeMenu onSelect={onSelectMpe} active={mpeActive} /></div>
@@ -1322,7 +1322,7 @@ export default function DawView({
                 onClick={() => { onExtractWav(); setTransportMenuOpen(false); }}
                 disabled={!hasWav}
                 data-tel="transport:extract-wav"
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[#1a2230] disabled:opacity-40"
+                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[var(--c-raise)] disabled:opacity-40"
               >⬇ Extraire le dernier WAV</button>
               <button
                 onClick={() => { onExportSection(); setTransportMenuOpen(false); }}
@@ -1424,7 +1424,7 @@ export default function DawView({
 
         {/* ── 📁 Fichiers & vues — MÊME PANNEAU que le contrôle général
             (play/stop), demande Eric 18/10/2026 : une seule zone d'outils. ── */}
-        <div className="pt-1.5 mt-0.5 border-t border-[#1c2430]/80">
+        <div className="pt-1.5 mt-0.5 border-t border-[var(--c-line-2)]/80">
         <CollapsiblePanel
           title="📁 Fichiers & vues"
           open={filesPanelOpen}
@@ -1456,7 +1456,7 @@ export default function DawView({
           onClick={onExport4Musicians}
           data-tel="files:export4musicians"
           title="Export4Musicians — exporter le morceau en MP3 SANS une ou plusieurs pistes (ex. sans la basse, pour que le bassiste travaille sa partie). Chaque piste cochée donne un fichier <morceau>_<tempo>_<piste>_LESS.mp3 ; l'export tourne en arrière-plan."
-          className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#141a24] border border-[#242c3a] text-[#7fb6d8] hover:text-white hover:border-cyan-500/50 text-[10.5px] font-semibold transition-colors shrink-0"
+          className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[var(--c-panel-2)] border border-[var(--c-line)] text-[#7fb6d8] hover:text-white hover:border-cyan-500/50 text-[10.5px] font-semibold transition-colors shrink-0"
         >
           🎧 Export4Musicians
         </button>
@@ -1465,7 +1465,7 @@ export default function DawView({
           onClick={onImportPdf}
           data-tel="files:import-pdf"
           title="Importer une grille depuis un PDF (chart texte, ou PDF exporté par chordZIC = restitution exacte ; un scan, lui, demande la lecture visuelle)"
-          className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#141a24] border border-[#242c3a] text-[#9aa3b2] hover:text-white hover:border-[#3a7ab8]/60 text-[10.5px] font-semibold transition-colors shrink-0"
+          className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[var(--c-panel-2)] border border-[var(--c-line)] text-[var(--c-muted-2)] hover:text-white hover:border-[#3a7ab8]/60 text-[10.5px] font-semibold transition-colors shrink-0"
         >
           📄 Grille PDF
         </button>
@@ -1521,7 +1521,7 @@ export default function DawView({
       {/* ── Panneau de contrôle (rangées 2-3) : clic & boucles, réglages
           musicaux, fichiers & vues — défile normalement sous la barre
           sticky de transport ── */}
-      <div className="w-full flex flex-col gap-1.5 py-1.5 px-2 bg-[#0d1117] border border-[#1f2733] rounded-lg">
+      <div className="w-full flex flex-col gap-1.5 py-1.5 px-2 bg-[var(--c-bg-2)] border border-[var(--c-line-2)] rounded-lg">
         {/* Rangée 2 — clic & boucles */}
         <div className="flex flex-wrap items-center gap-1.5">
         {/* Piste de clic (métronome + sortie dédiée + rendu) */}
@@ -1554,7 +1554,7 @@ export default function DawView({
         </div>
         {/* Rangée 2b — réglages musicaux (volume master, 432Hz, WB, pattern,
             mesure) — partagés avec le mode Live, style affiné */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 mt-1 border-t border-[#1c2430]/80">
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 mt-1 border-t border-[var(--c-line-2)]/80">
           <LiveSettingsBar
             volume={volume} onSetVolume={onSetVolume}
             use432={use432} onSet432={onSet432}
@@ -1685,11 +1685,11 @@ export default function DawView({
               GAUCHE, édition à DROITE, hauteurs ÉGALES (la liste des annotations
               défile dans sa colonne) ; la TONALITÉ du morceau est le PIED du
               panneau, sur TOUTE sa largeur. Sous ~lg les colonnes s'empilent. */}
-          <div className="rounded-lg border border-[#242c3a] bg-[#0f141c]/40">
+          <div className="rounded-lg border border-[var(--c-line)] bg-[var(--c-panel)]/40">
             <div className="flex flex-col lg:flex-row items-stretch">
               {/* Colonne GAUCHE — annotations du générateur (catalogue serveur,
                   insertion au curseur sous forme de paire de balises). */}
-              <div className="lg:w-[36%] lg:min-w-[220px] shrink-0 min-w-0 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-[#242c3a]">
+              <div className="lg:w-[36%] lg:min-w-[220px] shrink-0 min-w-0 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-[var(--c-line)]">
                 <AnnotationsPanel
                   open={annotationsOpen}
                   onToggle={() => setAnnotationsOpen(v => !v)}
@@ -1746,7 +1746,7 @@ export default function DawView({
             </div>
             {/* PIED du panneau — tonalité du morceau + suites probables
                 (Eric 15/09), sur TOUTE la largeur. */}
-            <div className="border-t border-[#242c3a] px-2 py-1">
+            <div className="border-t border-[var(--c-line)] px-2 py-1">
               <HarmonyAssistant chords={chords} onInsert={(label) => onGridInsert?.({ label })} onInsertCadence={onInsertCadence} mode={modeAtCursor(input, cursorPos, mode)} />
             </div>
           </div>
@@ -1866,7 +1866,7 @@ export default function DawView({
                   <input
                     value={t.label}
                     onChange={(e) => onUpdateTrack(t.channel, { label: e.target.value })}
-                    className="flex-1 min-w-0 bg-transparent text-center text-xs font-bold outline-none border-b border-transparent focus:border-gray-500 truncate"
+                    className="flex-1 min-w-0 bg-transparent text-center text-xs font-bold outline-none border-b border-transparent focus:border-gray-500 truncate track-color-label"
                     style={{ color: trackColor(t.channel) }}
                     title="Renommer la piste"
                     spellCheck={false}
@@ -1999,7 +1999,7 @@ export default function DawView({
               {!mixerWideOf(`midi-${t.channel}`) && (
                 <div className="px-1 pt-1.5 pb-1 border-b border-gray-800/80 flex flex-col items-center gap-1 bg-black/20">
                   <span
-                    className="text-[9px] font-bold truncate max-w-full leading-tight"
+                    className="text-[9px] font-bold truncate max-w-full leading-tight track-color-label"
                     style={{ color: trackColor(t.channel) }}
                     title={t.label}
                   >
@@ -2267,7 +2267,7 @@ export default function DawView({
           className={expandedCh !== null ? 'mb-1 rounded-md border border-gray-800 bg-[#0e1016]' : 'hidden'}
         />
         {/* Entrée audio — source des pistes 🎙️ (Roland USB par défaut) */}
-        <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md border border-gray-800/70 bg-[#0a0e13] px-2 py-1">
+        <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md border border-gray-800/70 bg-[var(--c-bg-2)] px-2 py-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300/90">🎙️ Entrée</span>
           <button
             onClick={onAddAudioTrack}
@@ -2391,7 +2391,7 @@ export default function DawView({
           {audioRecError && <span className="text-[10px] text-red-400" title={audioRecError}>{audioRecError}</span>}
         </div>
         {(audioLastStop || audioRecError) && (
-          <div className="mb-1 flex flex-wrap items-center gap-x-2 rounded-md border border-gray-800/70 bg-[#0a0e13] px-2 py-0.5 font-mono text-[10px]">
+          <div className="mb-1 flex flex-wrap items-center gap-x-2 rounded-md border border-gray-800/70 bg-[var(--c-bg-2)] px-2 py-0.5 font-mono text-[10px]">
             {audioLastStop && <span className={audioLastStop.startsWith('✅') ? 'text-green-400' : 'text-amber-300'}>{audioLastStop}</span>}
             {audioLastStop && audioRecError && <span className="text-gray-600">·</span>}
             {audioRecError && <span className="text-red-400">{audioRecError}</span>}
@@ -2511,7 +2511,7 @@ export default function DawView({
                     title={`${isExpanded ? 'Réduire' : 'Agrandir'} : Piano Roll intégré de ${t.label}`}
                   >
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold truncate flex-1" style={{ color: trackColor(t.channel), opacity: effectiveMute(t, soloOn) ? 0.45 : 1 }}>
+                      <span className="text-xs font-bold truncate flex-1 track-color-label" style={{ color: trackColor(t.channel), opacity: effectiveMute(t, soloOn) ? 0.45 : 1 }}>
                         {trackIcon(t.channel)} {t.label}
                       </span>
                       <MiniVU level={levels[t.channel] ?? 0} />
@@ -2886,7 +2886,7 @@ export default function DawView({
                 {/* Bouton toggle SUR la marge — toujours visible */}
                 <button
                   onClick={toggleKeys}
-                  className="absolute top-1 left-1/2 -translate-x-1/2 z-30 p-0.5 rounded bg-[#0d1117]/90 border border-[#1f2733] text-[#9aa3b2] hover:text-white"
+                  className="absolute top-1 left-1/2 -translate-x-1/2 z-30 p-0.5 rounded bg-[var(--c-bg-2)]/90 border border-[var(--c-line-2)] text-[var(--c-muted-2)] hover:text-white"
                   title={keysVisible ? 'Masquer le clavier de piano (marge)' : 'Afficher le clavier de piano (marge)'}
                 >
                   <Piano className="w-3 h-3" />
@@ -2901,7 +2901,7 @@ export default function DawView({
 
       {/* Statut du dernier enregistrement audio (diagnostic visible) */}
       {(audioLastStop || audioRecError) && (
-        <div className="mt-1 px-2 py-1 rounded-md border text-[10px] font-mono bg-[#0a0e13] border-gray-800">
+        <div className="mt-1 px-2 py-1 rounded-md border text-[10px] font-mono bg-[var(--c-bg-2)] border-gray-800">
           {audioLastStop && <span className={audioLastStop.startsWith('✅') ? 'text-green-400' : 'text-amber-300'}>{audioLastStop}</span>}
           {audioLastStop && audioRecError && <span className="text-gray-600"> · </span>}
           {audioRecError && <span className="text-red-400">{audioRecError}</span>}
@@ -2945,7 +2945,7 @@ export default function DawView({
                   }}
                   aria-label={`Réordonner la zone « ${ZONE_META[zid].label} »`}
                   title={`Glisser pour réordonner la zone « ${ZONE_META[zid].label} » (ou ↑/↓ au clavier)`}
-                  className="w-3 shrink-0 flex items-start justify-center pt-1 rounded-l-lg cursor-grab active:cursor-grabbing select-none text-[10px] leading-none text-[#4b5563] hover:text-[#9aa3b2] hover:bg-[#141a24] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#2f6ba8] focus-visible:opacity-100 group-hover/zone:opacity-100 opacity-0 transition-opacity"
+                  className="w-3 shrink-0 flex items-start justify-center pt-1 rounded-l-lg cursor-grab active:cursor-grabbing select-none text-[10px] leading-none text-[#4b5563] hover:text-[var(--c-muted-2)] hover:bg-[var(--c-panel-2)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#2f6ba8] focus-visible:opacity-100 group-hover/zone:opacity-100 opacity-0 transition-opacity"
                 >
                   ⠿
                 </div>
@@ -3020,7 +3020,7 @@ export default function DawView({
             onClick={() => setModalPianoRoll(null)}
           >
             <div
-              className="bg-[#0d1117] rounded-xl border border-gray-800 shadow-2xl w-full max-w-6xl h-[85vh] flex flex-col overflow-hidden"
+              className="bg-[var(--c-bg-2)] rounded-xl border border-gray-800 shadow-2xl w-full max-w-6xl h-[85vh] flex flex-col overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
               {/* En-tête */}

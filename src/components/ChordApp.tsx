@@ -56,6 +56,7 @@ import { downloadBlob, exportMidi as exportMidiApi } from '../lib/midiExport';
 import { tonalityPayload } from '../lib/harmony';
 import { metroRecPayload } from '../lib/metroPrefs';
 import HelpModal from './HelpModal';
+import ThemeToggle from './ThemeToggle';
 import DawView from './DawView';
 import PostProdView from './PostProdView';
 import { PostProdEngine } from '../lib/postProdEngine';
@@ -2841,6 +2842,8 @@ export default function ChordApp() {
             >
               <FilePlus2 className="w-3.5 h-3.5" /> Nouveau
             </button>
+            {/* Commutateur de thème (mode jour / nuit), entre Nouveau et Aide */}
+            <ThemeToggle />
             {/* Bouton aide : documentation utilisateur intégrée */}
             <button
               onClick={() => setShowHelp(true)}

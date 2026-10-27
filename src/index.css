@@ -26,9 +26,9 @@
   gap: 0;
   padding: 3px 8px;
   font-size: 9px;
-  color: #6b7280;
-  background: #0d1117;
-  border-bottom: 1px solid #1f2733;
+  color: var(--c-muted);
+  background: var(--c-bg-2);
+  border-bottom: 1px solid var(--c-line-2);
   max-height: 140px;
   overflow-y: auto;
   overflow-x: auto;
@@ -42,7 +42,7 @@
 .pianoroll-toolbar-embedded .pr-sep {
   width: 1px;
   height: 16px;
-  background: #242c3a;
+  background: var(--c-line);
   margin: 0 7px;
   flex-shrink: 0;
 }
@@ -54,14 +54,14 @@
   height: 20px;
   border-radius: 4px;
   background: transparent;
-  color: #8a94a6;
+  color: var(--c-muted-2);
   border: 1px solid transparent;
   cursor: pointer;
   transition: background 120ms, color 120ms, border-color 120ms;
 }
 .pianoroll-toolbar-embedded .pr-tbtn:hover {
-  background: #1a2230;
-  color: #c6d2e0;
+  background: var(--c-raise);
+  color: var(--c-ink-soft);
 }
 .pianoroll-toolbar-embedded .pr-tbtn.active {
   background: #1f3a5f;
@@ -82,7 +82,7 @@
 .pianoroll-toolbar-embedded .pr-val {
   font-size: 9px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: #9aa4b5;
+  color: var(--c-muted-2);
   min-width: 14px;
   text-align: center;
 }
@@ -97,10 +97,10 @@
   width: 84px;
 }
 .pianoroll-toolbar-embedded select {
-  background: #131a24;
-  color: #9aa4b5;
+  background: var(--c-panel-3);
+  color: var(--c-muted-2);
   font-size: 9px;
-  border: 1px solid #263040;
+  border: 1px solid var(--c-line-3);
   border-radius: 3px;
   padding: 1px 3px;
 }
@@ -137,3 +137,190 @@ textarea,
   user-select: text;
   -webkit-user-select: text;
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   THÈMES — sombre (défaut) / clair  (demande Eric 27/10/2026)
+   ──────────────────────────────────────────────────────────────────────────
+   Toutes les surfaces de l'app sont décrites par des VARIABLES. La bascule
+   d'en-tête pose `data-theme="light"` sur <html> : seules les valeurs
+   changent, aucun composant n'est re-rendu.
+
+   Les utilitaires Tailwind arbitraires (`bg-[var(--c-panel)]`, …) suivent
+   directement. Les échelles GRISES de Tailwind, elles, sont remappées PAR
+   RÔLE en mode clair (un fond gris foncé devient clair, un texte gris clair
+   devient foncé) : la même classe sert parfois aux deux, on traite donc
+   séparément les familles `bg-`, `text-` et `border-`.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+:root,
+[data-theme="dark"] {
+  --c-bg: #0a0c10;          /* fond de page */
+  --c-bg-2: #0d1117;        /* barres / pieds */
+  --c-panel: #0f141c;       /* panneaux */
+  --c-panel-2: #141a24;     /* panneaux alternés */
+  --c-panel-3: #171a21;     /* lignes / cartes */
+  --c-raise: #1a2230;       /* éléments surélevés (boutons, onglet actif) */
+  --c-line: #242c3a;        /* filets principaux */
+  --c-line-2: #1f2733;      /* filets discrets */
+  --c-line-3: #262a34;
+  --c-line-4: #23272f;
+  --c-line-5: #2c313d;
+  --c-line-strong: #3a4a5f; /* filets marqués */
+  --c-grad: #0d1420;        /* dégradés */
+  --c-muted: #5c6472;       /* texte secondaire */
+  --c-muted-2: #9aa3b2;     /* texte courant adouci */
+  --c-muted-3: #4a4f63;
+  --c-ink-soft: #c9cdd6;    /* texte clair */
+  --c-shadow: rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="light"] {
+  --c-bg: #eef2f7;
+  --c-bg-2: #f7f9fc;
+  --c-panel: #ffffff;
+  --c-panel-2: #f8fafc;
+  --c-panel-3: #f1f5f9;
+  --c-raise: #e9eef5;
+  --c-line: #d7dee8;
+  --c-line-2: #e2e8f0;
+  --c-line-3: #e5eaf1;
+  --c-line-4: #dde4ee;
+  --c-line-5: #cfd8e4;
+  --c-line-strong: #94a3b8;
+  --c-grad: #f8fafc;
+  --c-muted: #64748b;
+  --c-muted-2: #475569;
+  --c-muted-3: #64748b;
+  --c-ink-soft: #334155;
+  --c-shadow: rgba(15, 23, 42, 0.12);
+}
+
+/* Fond de page : suit le thème (l'app occupe tout l'écran). */
+html, body, #root {
+  background: var(--c-bg);
+  color: var(--c-muted-2);
+}
+
+/* ── Remappage PAR RÔLE des gris Tailwind en mode clair ────────────────── */
+[data-theme="light"] .bg-gray-950,
+[data-theme="light"] .bg-gray-900 { background-color: #f7f9fc; }
+[data-theme="light"] .bg-gray-800 { background-color: #eef2f7; }
+[data-theme="light"] .bg-gray-700 { background-color: #e2e8f0; }
+[data-theme="light"] .bg-gray-600 { background-color: #cbd5e1; }
+[data-theme="light"] .bg-gray-500 { background-color: #94a3b8; }
+
+[data-theme="light"] .text-gray-100,
+[data-theme="light"] .text-gray-200 { color: #0f172a; }
+[data-theme="light"] .text-gray-300 { color: #1e293b; }
+[data-theme="light"] .text-gray-400 { color: #334155; }
+/* 500/600/700/900 sont déjà des gris moyens/foncés : lisibles sur clair. */
+
+[data-theme="light"] .border-gray-950,
+[data-theme="light"] .border-gray-900,
+[data-theme="light"] .border-gray-800 { border-color: #e2e8f0; }
+[data-theme="light"] .border-gray-700 { border-color: #cbd5e1; }
+[data-theme="light"] .border-gray-600,
+[data-theme="light"] .border-gray-500 { border-color: #94a3b8; }
+
+/* `text-white` : encre foncée sur les surfaces claires. Les pastilles
+   colorées (fond saturé) gardent leur blanc via `.text-white` sur fond
+   accentué ci-dessous. */
+[data-theme="light"] .text-white { color: #0f172a; }
+[data-theme="light"] .bg-white { background-color: #ffffff; }
+[data-theme="light"] .hover\:text-white:hover { color: #0f172a; }
+
+/* Pastilles à fond SATURÉ : le texte y reste blanc (contraste). */
+[data-theme="light"] .bg-blue-600.text-white,
+[data-theme="light"] .bg-blue-700.text-white,
+[data-theme="light"] .bg-emerald-600.text-white,
+[data-theme="light"] .bg-emerald-700.text-white,
+[data-theme="light"] .bg-red-600.text-white,
+[data-theme="light"] .bg-red-700.text-white,
+[data-theme="light"] .bg-sky-600.text-white,
+[data-theme="light"] .bg-amber-400.text-white { color: #ffffff; }
+
+/* Textes d'accent très clairs (pensés pour un fond sombre) → versions
+   foncées, sinon illisibles sur blanc. */
+[data-theme="light"] .text-\[\#ffe9a8\] { color: #8a6d1f; }
+[data-theme="light"] .text-\[\#ffb3a8\] { color: #b03a2e; }
+[data-theme="light"] .text-\[\#c9cdd6\] { color: #334155; }
+[data-theme="light"] .text-\[\#c9a45c\],
+[data-theme="light"] .text-\[\#d9b25f\] { color: #8a6a1f; }
+[data-theme="light"] .text-\[\#9aa3b2\] { color: #475569; }
+/* Variantes d'OPACITÉ réellement utilisées (`bg-gray-800/60`,
+   `border-gray-700/60`…) : règles explicites — on ne touche PAS aux variables
+   de palette, car `text-gray-600` doit rester foncé sur fond clair. */
+[data-theme="light"] .bg-gray-800\/40,
+[data-theme="light"] .bg-gray-800\/50,
+[data-theme="light"] .bg-gray-800\/60,
+[data-theme="light"] .bg-gray-800\/80 { background-color: rgba(226, 232, 240, 0.75); }
+
+[data-theme="light"] .bg-gray-700\/60,
+[data-theme="light"] .bg-gray-700\/70 { background-color: rgba(203, 213, 225, 0.7); }
+
+[data-theme="light"] .bg-gray-900\/40,
+[data-theme="light"] .bg-gray-900\/60,
+[data-theme="light"] .bg-gray-900\/90 { background-color: rgba(241, 245, 249, 0.9); }
+
+[data-theme="light"] .bg-gray-950\/50,
+[data-theme="light"] .bg-gray-950\/60 { background-color: rgba(248, 250, 252, 0.85); }
+
+[data-theme="light"] .border-gray-700\/40,
+[data-theme="light"] .border-gray-700\/60,
+[data-theme="light"] .border-gray-700\/80 { border-color: #cbd5e1; }
+
+[data-theme="light"] .border-gray-800\/40,
+[data-theme="light"] .border-gray-800\/60,
+[data-theme="light"] .border-gray-800\/70,
+[data-theme="light"] .border-gray-800\/80 { border-color: #e2e8f0; }
+
+[data-theme="light"] .border-gray-600\/30,
+[data-theme="light"] .border-gray-600\/40 { border-color: #cbd5e1; }
+
+/* Textes d'ACCENT : versions foncées lisibles sur fond clair. */
+[data-theme="light"] .text-\[\#fbbf24\] { color: #a16207; }
+[data-theme="light"] .text-\[\#34d399\] { color: #047857; }
+[data-theme="light"] .text-\[\#26d3ff\] { color: #0e7490; }
+[data-theme="light"] .text-\[\#60a5fa\] { color: #1d4ed8; }
+[data-theme="light"] .text-\[\#7fb6d8\] { color: #1d4ed8; }
+[data-theme="light"] .text-\[\#f87171\] { color: #b91c1c; }
+[data-theme="light"] .text-\[\#c084fc\] { color: #7e22ce; }
+
+/* Pastilles « armées » (olive PostProd, vert MIDI) : fond clair teinté. */
+[data-theme="light"] .bg-\[\#1d2118\] { background-color: #fdf6e3; }
+[data-theme="light"] .bg-\[\#2a4a2f\] { background-color: #e7f6ec; }
+
+/* Couleurs de PISTE (pastels pensés pour un fond sombre) : assombries en mode
+   clair pour rester lisibles sur blanc, sans changer le code des pistes. */
+[data-theme="light"] .track-color-label { filter: brightness(0.62) saturate(1.15); }
+/* ── DÉGRADÉS GRIS (mixer, Apprentissage, panneaux) : aplatis en clair ─── */
+[data-theme="light"] .from-gray-800\/70 { --tw-gradient-from: #eef2f7; }
+[data-theme="light"] .from-gray-900\/80,
+[data-theme="light"] .from-gray-900 { --tw-gradient-from: #f1f5f9; }
+[data-theme="light"] .to-gray-900\/80,
+[data-theme="light"] .to-gray-950\/60,
+[data-theme="light"] .to-gray-950 { --tw-gradient-to: #f8fafc; }
+
+/* ── VOILES NOIRS (en-têtes de tranches, zones creuses) ────────────────
+   Les voiles légers deviennent une teinte froide discrète ; les voiles
+   épais (≥ 40 %) restent sombres : ce sont les fonds de modales. */
+[data-theme="light"] .bg-black\/10,
+[data-theme="light"] .bg-black\/20,
+[data-theme="light"] .bg-black\/30 { background-color: rgba(15, 23, 42, 0.045); }
+
+/* ── TEXTES PASTEL (pensés pour un fond sombre) → versions foncées ───── */
+[data-theme="light"] .text-sky-300 { color: #0369a1; }
+[data-theme="light"] .text-emerald-300 { color: #047857; }
+[data-theme="light"] .text-amber-300 { color: #a16207; }
+[data-theme="light"] .text-violet-300 { color: #6d28d9; }
+[data-theme="light"] .text-purple-300 { color: #7e22ce; }
+[data-theme="light"] .text-rose-300 { color: #be123c; }
+[data-theme="light"] .text-pink-300 { color: #be185d; }
+[data-theme="light"] .text-orange-300 { color: #c2410c; }
+[data-theme="light"] .text-cyan-300 { color: #0e7490; }
+[data-theme="light"] .text-teal-300 { color: #0f766e; }
+[data-theme="light"] .text-fuchsia-300 { color: #a21caf; }
+[data-theme="light"] .text-yellow-300 { color: #a16207; }
+
+/* Fonds pastel translucides : un peu plus dense sur blanc */
+[data-theme="light"] .bg-emerald-500\/15 { background-color: rgba(16, 185, 129, 0.16); }

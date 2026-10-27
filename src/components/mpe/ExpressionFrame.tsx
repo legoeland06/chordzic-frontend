@@ -149,7 +149,7 @@ function ExpressionFrame({ title, icon, onClose, pad: Pad }: ExpressionFrameProp
 
   return (
     <div className="fixed inset-1 sm:inset-2 z-50 flex items-stretch bg-black/70 backdrop-blur-sm p-1 sm:p-2">
-      <div className="w-full max-w-[1400px] mx-auto bg-[#141a24] border border-gray-700 rounded-2xl shadow-2xl p-2 sm:p-3 flex flex-col gap-2 max-h-full">
+      <div className="w-full max-w-[1400px] mx-auto bg-[var(--c-panel-2)] border border-gray-700 rounded-2xl shadow-2xl p-2 sm:p-3 flex flex-col gap-2 max-h-full">
         {/* ── Titre + badge du son ── */}
         <div className="flex items-center justify-between gap-2 shrink-0 flex-wrap">
           <h2 className="text-sm font-bold text-gray-200 tracking-wide">

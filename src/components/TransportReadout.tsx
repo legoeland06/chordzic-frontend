@@ -8,8 +8,8 @@
 import { useEffect, useState } from 'react';
 import { getPlayheadPosition } from '../lib/playhead';
 
-const tLcd = 'flex flex-col items-center justify-center px-2 py-0.5 bg-[#0a0c10] border border-[#1f2733] rounded-md min-w-[3.2rem] shrink-0';
-const tLcdLabel = 'text-[8px] uppercase tracking-widest text-[#5c6472] leading-none';
+const tLcd = 'flex flex-col items-center justify-center px-2 py-0.5 bg-[var(--c-bg)] border border-[var(--c-line-2)] rounded-md min-w-[3.2rem] shrink-0';
+const tLcdLabel = 'text-[8px] uppercase tracking-widest text-[var(--c-muted)] leading-none';
 const tLcdVal = 'font-mono text-[12px] text-[#d9b25f] leading-tight';
 
 function fmtTime(sec: number): string {

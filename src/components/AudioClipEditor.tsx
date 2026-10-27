@@ -467,7 +467,7 @@ export default memo(function AudioClipEditor({
       {dupMenu && (
         <div
           data-contextmenu
-          className="absolute z-40 flex w-52 flex-col gap-0.5 rounded-md border border-cyan-700/60 bg-[#0d1117] p-1 shadow-[0_8px_20px_rgba(0,0,0,0.7)]"
+          className="absolute z-40 flex w-52 flex-col gap-0.5 rounded-md border border-cyan-700/60 bg-[var(--c-bg-2)] p-1 shadow-[0_8px_20px_rgba(0,0,0,0.7)]"
           style={{ left: Math.max(0, dupMenu.x), top: Math.min(dupMenu.y, Math.max(0, height - 150)) }}
           onPointerDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
@@ -481,7 +481,7 @@ export default memo(function AudioClipEditor({
             <input
               type="number" min={1} max={64} value={dupFactor}
               onChange={(e) => { const v = parseInt(e.target.value, 10); setDupFactor(Number.isNaN(v) ? 1 : Math.max(1, Math.min(64, v))); }}
-              className="w-10 bg-[#0a0c10] border border-[#1f2733] rounded px-1 py-0.5 text-[10px] font-mono text-cyan-200 outline-none"
+              className="w-10 bg-[var(--c-bg)] border border-[var(--c-line-2)] rounded px-1 py-0.5 text-[10px] font-mono text-cyan-200 outline-none"
               title="Nombre de copies (1 = le bloc est doublé)" autoFocus
             />
             <button onClick={() => duplicateClip(dupMenu.clipId, dupFactor)} data-tel="audio:duplicate"
@@ -489,7 +489,7 @@ export default memo(function AudioClipEditor({
               title="Concaténer les copies à la suite du bloc">Dupliquer</button>
           </div>
           <button onClick={() => copyClipById(dupMenu.clipId)} data-tel="audio:copy"
-            className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[#1a2230]">📋 Copier</button>
+            className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[var(--c-raise)]">📋 Copier</button>
           <button onClick={() => cutClipById(dupMenu.clipId)} data-tel="audio:cut"
             className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-amber-200 hover:bg-amber-900/40">✂️ Couper</button>
           <button onClick={() => { pasteHere(); setDupMenu(null); }} data-tel="audio:paste"

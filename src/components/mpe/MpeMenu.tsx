@@ -41,7 +41,7 @@ function MpeMenu({ onSelect, active }: MpeMenuProps) {
         className={`h-7 px-2.5 flex items-center gap-1.5 rounded-md text-[10px] font-semibold border transition-colors shrink-0 ${
           active || open
             ? 'bg-cyan-900/60 border-cyan-500/60 text-cyan-200'
-            : 'bg-[#141a24] border-[#242c3a] text-[#7fd4e0] hover:bg-[#1a2230]'
+            : 'bg-[var(--c-panel-2)] border-[var(--c-line)] text-[#7fd4e0] hover:bg-[var(--c-raise)]'
         }`}
         title="🎛 MPE — choisir le contrôleur MPE à utiliser en direct"
       >
@@ -50,7 +50,7 @@ function MpeMenu({ onSelect, active }: MpeMenuProps) {
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full mt-1 z-50 min-w-[220px] bg-[#1a2230] border border-gray-700 rounded-xl shadow-2xl p-1.5">
+        <div className="absolute left-0 top-full mt-1 z-50 min-w-[220px] bg-[var(--c-raise)] border border-gray-700 rounded-xl shadow-2xl p-1.5">
           <div className="px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-gray-500">
             Contrôleurs MPE
           </div>

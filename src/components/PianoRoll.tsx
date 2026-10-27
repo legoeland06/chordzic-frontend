@@ -67,6 +67,8 @@ import {
   subscribeProjectClipboard,
   ProjectClipboard,
 } from '../lib/projectClipboard';
+import { paletteCanvas } from '../lib/palette';
+import { useTheme } from '../lib/theme';
 
 // ─── Constantes ─────────────────────────────────────────────────────────
 
@@ -410,6 +412,10 @@ function PianoRoll({
     return subscribeProjectClipboard(() => setClipVersion(v => v + 1));
   }, []);
 
+  // ── Thème : le canvas est dessiné en JS → palette par thème ─────────
+  const theme = useTheme();
+  const PAL = paletteCanvas(theme);
+
   // ── Dessin du canvas ────────────────────────────────────────────────
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -430,7 +436,7 @@ function PianoRoll({
     const creating = creatingNote;
 
     // ── Fond ──
-    ctx.fillStyle = '#1a1b26';
+    ctx.fillStyle = PAL.fond;
     ctx.fillRect(0, 0, w, h);
 
     // ── Grille temps (lignes verticales) — origine à 0, ALIGNÉE avec les
@@ -438,7 +444,7 @@ function PianoRoll({
     const gridStartBeat = Math.max(0, Math.floor(scrollLeft / ppb));
     const gridEndBeat = Math.ceil((scrollLeft + w) / ppb) + 1;
 
-    ctx.strokeStyle = '#2a2b3e';
+    ctx.strokeStyle = PAL.grille;
     ctx.lineWidth = 1;
 
     for (let beat = gridStartBeat; beat <= gridEndBeat; beat++) {
@@ -446,7 +452,7 @@ function PianoRoll({
       if (x < 0 || x > w) continue;
 
       const isMeasure = beat % 4 === 0;
-      ctx.strokeStyle = isMeasure ? '#3a3b5e' : '#2a2b3e';
+      ctx.strokeStyle = isMeasure ? PAL.grilleForte : PAL.grille;
       ctx.lineWidth = isMeasure ? 1.5 : 0.5;
       ctx.beginPath();
       ctx.moveTo(x, 0);
@@ -456,7 +462,7 @@ function PianoRoll({
       // Numéros de mesure
       if (isMeasure) {
         const measure = beat / 4;
-        ctx.fillStyle = '#4a4b6e';
+        ctx.fillStyle = PAL.texte;
         ctx.font = '9px monospace';
         ctx.fillText(`${measure + 1}`, x + 3, 12);
       }
@@ -467,7 +473,7 @@ function PianoRoll({
     const snapPx = snapUnit * ppb;
     if (snapEnabled && snapUnit < 1 && snapPx >= 5) {
       const steps = Math.round(1 / snapUnit);
-      ctx.strokeStyle = '#22223a';
+      ctx.strokeStyle = PAL.grille;
       ctx.lineWidth = 0.5;
       for (let beat = gridStartBeat; beat <= gridEndBeat; beat++) {
         for (let k = 1; k < steps; k++) {
@@ -482,15 +488,15 @@ function PianoRoll({
     }
 
     // ── Rangées de notes (lignes horizontales) — pleine largeur d'édition ──
-    ctx.strokeStyle = '#222233';
+    ctx.strokeStyle = PAL.grille;
     ctx.lineWidth = 0.5;
     for (let pitch = userMinPitch; pitch <= userMaxPitch; pitch++) {
       const y = (userMaxPitch - pitch) * rowH + rowH - 0.5;
       if (pitch % 12 === 0) {
-        ctx.strokeStyle = '#333355';
+        ctx.strokeStyle = PAL.grilleForte;
         ctx.lineWidth = 1;
       } else {
-        ctx.strokeStyle = '#222233';
+        ctx.strokeStyle = PAL.grille;
         ctx.lineWidth = 0.5;
       }
       ctx.beginPath();
@@ -600,7 +606,7 @@ function PianoRoll({
       ctx.fill();
     }
 
-  }, [notes, creatingNote, effectivePixelsPerBeat, scrollLeft, userMinPitch, userMaxPitch, channelColor, height, selectedIds, marquee, pianoPlaying, snapUnit, snapEnabled, recordingNotes, vZoom]);
+  }, [notes, creatingNote, effectivePixelsPerBeat, scrollLeft, userMinPitch, userMaxPitch, channelColor, height, selectedIds, marquee, pianoPlaying, snapUnit, snapEnabled, recordingNotes, vZoom, theme]);
 
   // ── Re-draw à chaque changement ──
   useEffect(() => {
@@ -623,20 +629,20 @@ function PianoRoll({
     c.height = rect.height * dpr;
     ctx.scale(dpr, dpr);
     const w = rect.width;
-    ctx.fillStyle = '#1a1b26';
+    ctx.fillStyle = PAL.fond;
     ctx.fillRect(0, 0, w, rect.height);
     if (isDrum) {
       // Piste percussion : la marge affiche les NOMS des percussions (kit
       // SFZ assigné s'il est connu, sinon table GM) au lieu des notes.
       for (let pitch = userMaxPitch; pitch >= userMinPitch; pitch--) {
         const y = (userMaxPitch - pitch) * rowH;
-        ctx.fillStyle = '#3a3a4e';
+        ctx.fillStyle = PAL.toucheBlanche;
         ctx.fillRect(0, y, w - 1, rowH);
-        ctx.strokeStyle = '#4a4a5e';
+        ctx.strokeStyle = PAL.toucheFilet;
         ctx.lineWidth = 0.5;
         ctx.strokeRect(0, y, w - 1, rowH);
         const name = drumName(pitch, drumNames ?? null);
-        ctx.fillStyle = name === String(pitch) ? '#6a6a8a' : '#d8d8ec';
+        ctx.fillStyle = name === String(pitch) ? PAL.texte : PAL.toucheTexte;
         ctx.font = '9px system-ui, sans-serif';
         ctx.fillText(name, 4, y + rowH - 4);
       }
@@ -645,14 +651,14 @@ function PianoRoll({
     for (let pitch = userMaxPitch; pitch >= userMinPitch; pitch--) {
       const y = (userMaxPitch - pitch) * rowH;
       const isBlack = isBlackKey(pitch);
-      ctx.fillStyle = isBlack ? '#2d2d3f' : '#3a3a4e';
+      ctx.fillStyle = isBlack ? PAL.toucheNoire : PAL.toucheBlanche;
       ctx.fillRect(0, y, w - 1, rowH);
-      ctx.strokeStyle = '#4a4a5e';
+      ctx.strokeStyle = PAL.toucheFilet;
       ctx.lineWidth = 0.5;
       ctx.strokeRect(0, y, w - 1, rowH);
       // Étiquette pour les Do
       if (pitch % 12 === 0) {
-        ctx.fillStyle = '#8a8aae';
+        ctx.fillStyle = PAL.texte;
         ctx.font = '8px monospace';
         const label = noteName(pitch) + (Math.floor(pitch / 12) - 1);
         ctx.fillText(label, 4, y + rowH - 3);
@@ -1922,7 +1928,7 @@ function PianoRoll({
   };
 
   return (
-    <div ref={rootRef} className={embedded ? 'w-full h-full flex flex-col bg-[#0e1016]' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/70'}>
+    <div ref={rootRef} className={embedded ? 'w-full h-full flex flex-col bg-[var(--c-panel)]' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/70'}>
       <div className={embedded ? 'flex flex-col flex-1 min-h-0' : 'bg-gray-900 flex flex-col w-full h-full'}>
         {/* Header (masqué en mode embarqué : l'info est dans le panneau gauche) */}
         {!embedded && (
@@ -2041,7 +2047,7 @@ function PianoRoll({
                 {onToggleKeys && (
                   <button
                     onClick={onToggleKeys}
-                    className="absolute top-1 left-1/2 -translate-x-1/2 z-30 p-0.5 rounded bg-[#0d1117]/90 border border-[#1f2733] text-[#9aa3b2] hover:text-white"
+                    className="absolute top-1 left-1/2 -translate-x-1/2 z-30 p-0.5 rounded bg-[var(--c-bg-2)]/90 border border-[var(--c-line-2)] text-[var(--c-muted-2)] hover:text-white"
                     title={keysVisible ? 'Masquer le clavier de piano' : 'Afficher le clavier de piano'}
                   >
                     <Piano className="w-3 h-3" />

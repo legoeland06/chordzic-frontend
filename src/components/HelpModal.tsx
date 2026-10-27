@@ -26,7 +26,7 @@ const API_BASE = backendUrl();
 /** Illustration SVG (schéma d'un module MPE) — silencieuse pour la lecture vocale. */
 function Figure({ svg, caption }: { svg: string; caption: string }) {
   return (
-    <figure data-nospeak className="my-2 rounded-xl border border-gray-700/60 bg-[#0d1420]/60 p-2">
+    <figure data-nospeak className="my-2 rounded-xl border border-gray-700/60 bg-[var(--c-grad)]/60 p-2">
       <div className="[&_svg]:w-full [&_svg]:h-auto" dangerouslySetInnerHTML={{ __html: svg }} />
       <figcaption className="mt-1 text-[10px] text-gray-500">{caption}</figcaption>
     </figure>

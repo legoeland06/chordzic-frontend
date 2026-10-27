@@ -53,8 +53,8 @@ export function Export4MusiciansModal({
 
   if (!show) return null;
 
-  const row = 'flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-800 bg-[#12161e] cursor-pointer select-none hover:border-cyan-500/40';
-  const badge = 'px-1.5 py-0.5 rounded bg-[#1b2230] text-gray-400 text-[9.5px] font-mono whitespace-nowrap';
+  const row = 'flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-800 bg-[var(--c-panel-2)] cursor-pointer select-none hover:border-cyan-500/40';
+  const badge = 'px-1.5 py-0.5 rounded bg-[var(--c-raise)] text-gray-400 text-[9.5px] font-mono whitespace-nowrap';
 
   return (
     <div
@@ -141,7 +141,7 @@ export function Export4MusiciansModal({
                 className={`px-2 h-6 rounded-md border text-[10.5px] font-semibold transition-colors disabled:opacity-40 ${
                   countIn === k
                     ? 'bg-[#1d2b1f] border-cyan-500/60 text-cyan-200'
-                    : 'bg-[#141a24] border-[#242c3a] text-gray-400 hover:text-white'
+                    : 'bg-[var(--c-panel-2)] border-[var(--c-line)] text-gray-400 hover:text-white'
                 }`}
                 title={k === 'none' ? 'Pas de décompte' : `2 mesures puis le morceau`}
               >
@@ -160,7 +160,7 @@ export function Export4MusiciansModal({
               : `⬇ Exporter ${selected.length || ''} fichier${selected.length > 1 ? 's' : ''} MP3`}
           </button>
           {busy && (
-            <div className="mt-2 h-1.5 rounded-full bg-[#1b2230] overflow-hidden">
+            <div className="mt-2 h-1.5 rounded-full bg-[var(--c-raise)] overflow-hidden">
               <div
                 className="h-full bg-cyan-500 transition-all"
                 style={{ width: `${progress ? Math.round((progress.done / Math.max(1, progress.total)) * 100) : 0}%` }}

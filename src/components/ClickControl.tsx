@@ -133,7 +133,7 @@ export default function ClickControl() {
       <button
         onClick={onMuteToggle}
         title={cfg.volume === 0 ? 'Réactiver le clic' : 'Couper le clic (mute)'}
-        className={`w-6 h-6 flex items-center justify-center rounded-md transition-colors shrink-0 ${cfg.volume === 0 ? 'bg-[#8f3b3b] text-white' : 'text-amber-400 hover:bg-[#1a2230]'}`}
+        className={`w-6 h-6 flex items-center justify-center rounded-md transition-colors shrink-0 ${cfg.volume === 0 ? 'bg-[#8f3b3b] text-white' : 'text-amber-400 hover:bg-[var(--c-raise)]'}`}
       >
         {cfg.volume === 0 ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
       </button>

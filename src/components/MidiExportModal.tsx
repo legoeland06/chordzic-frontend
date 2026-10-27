@@ -37,8 +37,8 @@ export function MidiExportModal({
 }: MidiExportModalProps) {
   if (!show) return null;
 
-  const row = 'flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-800 bg-[#12161e]';
-  const badge = 'px-1.5 py-0.5 rounded bg-[#1b2230] text-gray-400 text-[9.5px] font-mono whitespace-nowrap';
+  const row = 'flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-800 bg-[var(--c-panel-2)]';
+  const badge = 'px-1.5 py-0.5 rounded bg-[var(--c-raise)] text-gray-400 text-[9.5px] font-mono whitespace-nowrap';
 
   return (
     <div
@@ -89,7 +89,7 @@ export function MidiExportModal({
                 <button
                   onClick={() => { void onExportTrack(t.channel); }}
                   disabled={busy}
-                  className="px-2.5 h-7 rounded-md bg-[#141a24] border border-[#242c3a] text-gray-300 hover:text-white hover:border-cyan-500/50 text-[10.5px] font-semibold transition-colors shrink-0 disabled:opacity-40"
+                  className="px-2.5 h-7 rounded-md bg-[var(--c-panel-2)] border border-[var(--c-line)] text-gray-300 hover:text-white hover:border-cyan-500/50 text-[10.5px] font-semibold transition-colors shrink-0 disabled:opacity-40"
                   title={`Exporter la piste « ${t.label} » en .mid (format 0)`}
                 >
                   ⬇ .mid

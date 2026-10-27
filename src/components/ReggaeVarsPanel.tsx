@@ -259,7 +259,7 @@ function ReggaeVarsPanel({
                       [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:rounded-full
                       [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-gray-950 ${gs.thumb}`}
                     style={{
-                      background: `linear-gradient(to right, ${gs.track} 0%, ${gs.track} ${pct}%, #1f2937 ${pct}%, #1f2937 100%)`,
+                      background: `linear-gradient(to right, ${gs.track} 0%, ${gs.track} ${pct}%, var(--c-raise) ${pct}%, var(--c-raise) 100%)`,
                     }}
                   />
                   {/* Repère de la valeur PAR DÉFAUT (historique). */}

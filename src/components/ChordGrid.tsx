@@ -31,6 +31,8 @@ import {
   sameRun,
 } from '../lib/chordCapsule';
 import { sectionLabel } from '../lib/grilleSections';
+import { couleurPiste } from '../lib/palette';
+import { useTheme } from '../lib/theme';
 
 /** Palette des GROUPES quand la structure est claire (au moins une balise) :
  *  chaque bloc a sa propre couleur, partagée par tous ses accords. */
@@ -105,7 +107,12 @@ function ChordCapsule({ chord, run, idx, highlighted, playing, dragIdx, dragBloc
 }) {
   const isSilence = chord.chiffrage === '_';
   const label = isSilence ? '—' : chord.chiffrage;
-  const color = isSilence ? '#4b5563' : groupColor ?? getChordColor(idx);
+  // Thème CLAIR : capsules plus foncées (elles se noyaient dans le blanc) —
+  // teinte de fond renforcée, filet marqué et TEXTE assombri pour rester lisible.
+  const theme = useTheme();
+  const clair = theme === 'light';
+  const couleurBase = isSilence ? '#4b5563' : groupColor ?? getChordColor(idx);
+  const color = couleurPiste(couleurBase, theme);
   const fontPx = capsuleChordFontPx(label);
   // Largeur RESPONSIVE : durée × var(--cap-beat) (26 px/temps sur grand
   // écran, réduit par media query sur mobile — index.css .chordgrid), avec
@@ -138,8 +145,8 @@ function ChordCapsule({ chord, run, idx, highlighted, playing, dragIdx, dragBloc
       style={{
         width: widthCss,
         height: `var(--cap-h, ${CAPSULE_H}px)`,
-        backgroundColor: highlighted || dragIdx ? undefined : groupColor ? hexToRgba(groupColor, 0.08) : undefined,
-        borderColor: highlighted ? undefined : groupColor ? hexToRgba(groupColor, 0.5) : getChordColor(idx) + '4d',
+        backgroundColor: highlighted || dragIdx ? undefined : hexToRgba(couleurBase, clair ? 0.20 : groupColor ? 0.08 : 0.12),
+        borderColor: highlighted ? undefined : hexToRgba(couleurBase, clair ? 0.75 : groupColor ? 0.5 : 0.3),
       }}
       title={`${full}${!playing ? ' — glisser pour réordonner (le run entier)' : ''}`}
     >

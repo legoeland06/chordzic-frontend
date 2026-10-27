@@ -282,7 +282,7 @@ function Rise2Keywaves({ returnMode, onGesture, onGestureEnd }: MpeModuleProps) 
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onWheel={onWheel}
-      className="relative flex-1 min-h-[45vh] rounded-xl border border-gray-700/80 bg-[#0d1420] select-none touch-none cursor-crosshair overflow-hidden"
+      className="relative flex-1 min-h-[45vh] rounded-xl border border-gray-700/80 bg-[var(--c-grad)] select-none touch-none cursor-crosshair overflow-hidden"
       title="Keywaves ROLI Seaboard RISE 2 : appui = Strike · glissé vertical = Bend · glissé horizontal (petit) = Vibrato · molette = Pression"
     >
       {/* Surface : 25 keywaves 2 octaves — blanches pleine hauteur, noires
@@ -314,7 +314,7 @@ function Rise2Keywaves({ returnMode, onGesture, onGestureEnd }: MpeModuleProps) 
 
       {/* Réglages de l'instrument : vibrato + couleurs globales */}
       <div
-        className="absolute top-2 right-2 z-10 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-gray-700/60 bg-[#0d1420]/85 backdrop-blur-sm px-2 py-1 select-none"
+        className="absolute top-2 right-2 z-10 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-gray-700/60 bg-[var(--c-grad)]/85 backdrop-blur-sm px-2 py-1 select-none"
         onPointerDown={(e) => e.stopPropagation()}
         onPointerUp={(e) => e.stopPropagation()}
       >
