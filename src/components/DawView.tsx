@@ -480,29 +480,38 @@ export default function DawView({
     el.scrollTo({ left, behavior: 'smooth' });
   };
 
-  /** ⇥ SUIVI de la tête de lecture : quand c'est actif, la vue des pistes
-   * défile automatiquement pour garder la tête visible (recadrage dès
-   * qu'elle approche d'un bord — hystérésis d'environ ¼ de viewport, donc
-   * pas de scroll continu à chaque frame). */
+  /** ⇥ SUIVI de la tête de lecture : déplacement CONTINU et fluide.
+   *
+   * À chaque image (`requestAnimationFrame`), on recale le défilement sur la
+   * position réelle de la tête (lue dans le store playhead) avec la MÊME
+   * formule de centrage que le bouton 🎯 : la vue glisse donc régulièrement,
+   * sans à-coups ni recadrages par paliers. Le `scrollLeft` est écrit
+   * directement (pas de `scrollTo` animé, qui entrerait en conflit avec la
+   * cadence de la tête) ; la position de la tête ne change pas d'un pixel à
+   * l'écran, c'est le contenu qui défile. */
   const [followPlayhead, setFollowPlayhead] = useState(false);
   useEffect(() => {
     if (!followPlayhead) return;
     const el = lanesScrollRef.current;
     if (!el) return;
-    const tick = () => {
-      const contentW = Math.max(el.scrollWidth, 1);
-      const viewW = Math.max(el.clientWidth, 1);
-      const px = (getPlayheadPosition() / Math.max(1, totalBeats)) * contentW;
-      const margin = Math.min(140, viewW * 0.2);
-      const left = el.scrollLeft;
-      if (px < left + margin || px > left + viewW - margin) {
-        const target = Math.max(0, Math.min(contentW - viewW, px - viewW * 0.35));
-        el.scrollLeft = target;   // direct : pas d'animation pendant la lecture
-      }
+    let raf = 0;
+    /* La position de la tête n'est publiée que ~25 fois par seconde par le
+     * moteur audio : recaler `scrollLeft` sur la valeur brute donnerait un
+     * défilement en escalier (paliers de 2-4 px, ~25 i/s). On LISSE donc la
+     * poursuite à chaque image (interpolation exponentielle) : le contenu
+     * glisse en continu, avec un retard constant imperceptible (≈ 5-8 px). */
+    const LISSE = 0.22;
+    const step = () => {
+      const target = playheadScrollLeft(
+        getPlayheadPosition(), totalBeats, el.scrollWidth, el.clientWidth,
+      );
+      const cur = el.scrollLeft;
+      const diff = target - cur;
+      if (Math.abs(diff) > 0.05) el.scrollLeft = cur + diff * LISSE;
+      raf = requestAnimationFrame(step);
     };
-    const off = subscribePlayhead(tick);
-    tick();
-    return off;
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
   }, [followPlayhead, totalBeats, lanesScrollRef]);
 
   // ── Split NOMS ⇄ LANES et ORDRE des zones : hooks dédiés (voir
