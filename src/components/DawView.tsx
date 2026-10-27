@@ -74,7 +74,7 @@ import type { ReggaeVarsCatalog, ReggaeVarsVals } from '../lib/reggaeVars';
 import PlayheadLine from './PlayheadLine';
 import TransportReadout from './TransportReadout';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard, subscribeProjectClipboard } from '../lib/projectClipboard';
-import { getPlayheadPosition, setPlayheadPosition } from '../lib/playhead';
+import { getPlayheadPosition, playheadScrollLeft, setPlayheadPosition } from '../lib/playhead';
 import { AudioEngine, TrackConfig, FX_ZERO } from '../lib/audioEngine';
 import type { SampleLoopCfg } from '../lib/browserSynth';
 import { backendUrl } from '../lib/chordUtils';
@@ -465,6 +465,20 @@ export default function DawView({
 
   // ── Zoom molette des lanes + viewport + fit-to-width : `daw/useLaneZoom.ts`.
   const { lanePpb, lanesScrollRef, lanesViewportW } = useLaneZoom(totalBeats);
+
+  /** 🎯 Recentre la vue des pistes sur la TÊTE DE LECTURE (demande Eric
+   * 27/10) : défilement horizontal doux, tête au centre du viewport.
+   * La position vient du store playhead (aucun re-render nécessaire), et le
+   * `scrollTo` déclenche `onScroll` → locators et piste Repères restent
+   * synchronisés. */
+  const scrollToPlayhead = () => {
+    const el = lanesScrollRef.current;
+    if (!el) return;
+    const left = playheadScrollLeft(
+      getPlayheadPosition(), totalBeats, el.scrollWidth, el.clientWidth,
+    );
+    el.scrollTo({ left, behavior: 'smooth' });
+  };
 
   // ── Split NOMS ⇄ LANES et ORDRE des zones : hooks dédiés (voir
   //    `daw/useTimelineSplit.ts` et `daw/useZoneOrder.ts`).
@@ -1293,6 +1307,19 @@ export default function DawView({
           className={`w-2 h-2 rounded-full shrink-0 ${playState === 'playing' ? 'bg-red-500 animate-pulse' : playState === 'paused' ? 'bg-amber-400' : 'bg-gray-700'}`}
           title={playState === 'playing' ? 'Lecture en cours' : playState === 'paused' ? 'En pause' : 'Arrêté'}
         />
+
+        {/* 🎯 Aller à la tête de lecture — visible dès qu'une lecture a lieu
+            (lecture ou pause) : recentre horizontalement les pistes. */}
+        {playState !== 'idle' && (
+          <button
+            onClick={scrollToPlayhead}
+            data-tel="transport:goto-playhead"
+            className={`${tBtn} text-[11px] shrink-0`}
+            title="Recentrer la vue sur la tête de lecture"
+          >
+            🎯 Tête
+          </button>
+        )}
 
         {/* Compteurs (afficheurs LCD) — s'abonnent au store playhead (~10 fps),
             sans re-render du transport/DAW pendant la lecture */}

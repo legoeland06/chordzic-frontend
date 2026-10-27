@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   getPlayheadPosition,
+  playheadScrollLeft,
   resetPlayhead,
   setPlayheadPosition,
   subscribePlayhead,
@@ -48,5 +49,14 @@ describe('playhead (position de lecture hors React)', () => {
     setPlayheadPosition(1);
     expect(a).toBe(1);
     expect(b).toBe(1);
+  });
+
+  it('centre la tête de lecture dans le viewport (borné aux extrémités)', () => {
+    // 100 temps × 10 px = 1000 px de contenu, viewport 200 px
+    expect(playheadScrollLeft(50, 100, 1000, 200)).toBe(400);   // 500 - 100
+    expect(playheadScrollLeft(0, 100, 1000, 200)).toBe(0);      // début
+    expect(playheadScrollLeft(100, 100, 1000, 200)).toBe(800);  // fin
+    // contenu plus étroit que le viewport → pas de défilement
+    expect(playheadScrollLeft(50, 100, 150, 200)).toBe(0);
   });
 });
