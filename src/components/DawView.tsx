@@ -74,7 +74,7 @@ import type { ReggaeVarsCatalog, ReggaeVarsVals } from '../lib/reggaeVars';
 import PlayheadLine from './PlayheadLine';
 import TransportReadout from './TransportReadout';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard, subscribeProjectClipboard } from '../lib/projectClipboard';
-import { getPlayheadPosition, playheadScrollLeft, setPlayheadPosition } from '../lib/playhead';
+import { getPlayheadPosition, playheadScrollLeft, setPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 import { AudioEngine, TrackConfig, FX_ZERO } from '../lib/audioEngine';
 import type { SampleLoopCfg } from '../lib/browserSynth';
 import { backendUrl } from '../lib/chordUtils';
@@ -479,6 +479,31 @@ export default function DawView({
     );
     el.scrollTo({ left, behavior: 'smooth' });
   };
+
+  /** ⇥ SUIVI de la tête de lecture : quand c'est actif, la vue des pistes
+   * défile automatiquement pour garder la tête visible (recadrage dès
+   * qu'elle approche d'un bord — hystérésis d'environ ¼ de viewport, donc
+   * pas de scroll continu à chaque frame). */
+  const [followPlayhead, setFollowPlayhead] = useState(false);
+  useEffect(() => {
+    if (!followPlayhead) return;
+    const el = lanesScrollRef.current;
+    if (!el) return;
+    const tick = () => {
+      const contentW = Math.max(el.scrollWidth, 1);
+      const viewW = Math.max(el.clientWidth, 1);
+      const px = (getPlayheadPosition() / Math.max(1, totalBeats)) * contentW;
+      const margin = Math.min(140, viewW * 0.2);
+      const left = el.scrollLeft;
+      if (px < left + margin || px > left + viewW - margin) {
+        const target = Math.max(0, Math.min(contentW - viewW, px - viewW * 0.35));
+        el.scrollLeft = target;   // direct : pas d'animation pendant la lecture
+      }
+    };
+    const off = subscribePlayhead(tick);
+    tick();
+    return off;
+  }, [followPlayhead, totalBeats, lanesScrollRef]);
 
   // ── Split NOMS ⇄ LANES et ORDRE des zones : hooks dédiés (voir
   //    `daw/useTimelineSplit.ts` et `daw/useZoneOrder.ts`).
@@ -1307,19 +1332,6 @@ export default function DawView({
           className={`w-2 h-2 rounded-full shrink-0 ${playState === 'playing' ? 'bg-red-500 animate-pulse' : playState === 'paused' ? 'bg-amber-400' : 'bg-gray-700'}`}
           title={playState === 'playing' ? 'Lecture en cours' : playState === 'paused' ? 'En pause' : 'Arrêté'}
         />
-
-        {/* 🎯 Aller à la tête de lecture — visible dès qu'une lecture a lieu
-            (lecture ou pause) : recentre horizontalement les pistes. */}
-        {playState !== 'idle' && (
-          <button
-            onClick={scrollToPlayhead}
-            data-tel="transport:goto-playhead"
-            className={`${tBtn} text-[11px] shrink-0`}
-            title="Recentrer la vue sur la tête de lecture"
-          >
-            🎯 Tête
-          </button>
-        )}
 
         {/* Compteurs (afficheurs LCD) — s'abonnent au store playhead (~10 fps),
             sans re-render du transport/DAW pendant la lecture */}
@@ -2402,7 +2414,35 @@ export default function DawView({
                 les NOMS de pistes seraient alignés sur la barre des locators
                 (colonne droite) au lieu de leur lane (bug « locators sur la
                 ligne de la piste Lead »). */}
-            <div className="border-b border-gray-800/60" style={{ height: LOC_BAR_H }} />
+            {/* Bandeau au-dessus de la piste Repères (même hauteur que la
+                barre des locators) : 🎯 recentrer + ⇥ suivre la tête de
+                lecture (demande Eric 27/10). */}
+            <div
+              className="flex items-center gap-1 px-1 border-b border-gray-800/60 overflow-hidden"
+              style={{ height: LOC_BAR_H }}
+            >
+              <button
+                onClick={scrollToPlayhead}
+                data-tel="timeline:goto-playhead"
+                className="shrink-0 rounded px-1 text-[9px] leading-none bg-gray-800 text-gray-400 hover:bg-sky-900/50 hover:text-sky-200"
+                style={{ height: 15 }}
+                title="Recentrer la vue des pistes sur la tête de lecture"
+              >
+                🎯 Tête
+              </button>
+              <button
+                onClick={() => setFollowPlayhead(v => !v)}
+                data-tel="timeline:follow-playhead"
+                aria-pressed={followPlayhead}
+                className={`shrink-0 rounded px-1 text-[9px] leading-none ${followPlayhead ? 'bg-sky-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}
+                style={{ height: 15 }}
+                title={followPlayhead
+                  ? 'Suivi ACTIF : la vue défile automatiquement pour suivre la tête de lecture — cliquer pour arrêter'
+                  : 'Suivre la tête de lecture : la vue défile automatiquement pendant la lecture'}
+              >
+                ⇥ Suivre
+              </button>
+            </div>
             {/* 🚩 PISTE REPÈRES (en amont des pistes) — nom + ajout à la tête
                 de lecture. Les bandes colorées défilent avec les lanes. */}
             <div
