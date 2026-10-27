@@ -108,7 +108,10 @@ export async function startMetroRec(opts: {
   targetEpochMs: number;
   prefs?: Partial<MetroPrefs>;
 }): Promise<boolean> {
-  return demarrerMetro({ ...opts, rec: true });
+  // ⚠️ JAMAIS de fenêtre pour une PRISE : la fenêtre pygame du script volait
+  // le focus et n'apportait rien pendant l'enregistrement (demande Eric
+  // 27/10). La fenêtre reste réservée au bouton métronome du transport.
+  return demarrerMetro({ ...opts, rec: true, prefs: { ...opts.prefs, visual: false } });
 }
 
 /** Arrête le métronome (fin de prise). Sans effet s'il n'y en a pas. */

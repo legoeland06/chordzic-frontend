@@ -86,7 +86,7 @@ describe('préférences du métronome (partagées bouton + REC)', () => {
 });
 
 describe('pilotage du métronome pour un enregistrement', () => {
-  it('startMetroRec demande une date absolue de premier clic + rec:true', async () => {
+  it('startMetroRec demande une date absolue de premier clic + rec:true, SANS fenêtre', async () => {
     const calls = mockFetch(true);
     const ok = await startMetroRec({ tempo: 92, sig: '7/8', targetEpochMs: 1_790_000_000_500 });
     expect(ok).toBe(true);
@@ -94,7 +94,7 @@ describe('pilotage du métronome pour un enregistrement', () => {
     expect(c.url.endsWith('/metro-start')).toBe(true);
     expect(c.method).toBe('POST');
     expect(c.body).toEqual({
-      bpm: 92, signature: '7/8', visual: true, sink: '', volume: 100,
+      bpm: 92, signature: '7/8', visual: false, sink: '', volume: 100,
       start_epoch_ms: 1_790_000_000_500, rec: true,
     });
   });
