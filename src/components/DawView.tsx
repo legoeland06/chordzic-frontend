@@ -2603,7 +2603,7 @@ export default function DawView({
                     setDragAudioIdx(null);
                   }}
                   onDragEnd={() => setDragAudioIdx(null)}
-                  className={`flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[#0a1016] select-none group ${isDragging ? 'opacity-40' : ''}`}
+                  className={`flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[var(--c-panel-3)] select-none group ${isDragging ? 'opacity-40' : ''}`}
                   style={{ height: AUDIO_LANE_H }}
                   title="Glisser pour réordonner la piste audio (mixeur et lanes synchronisés)"
                 >
@@ -2825,7 +2825,7 @@ export default function DawView({
                 {/* Pistes AUDIO — lanes à la suite des pistes MIDI (même
                     échelle/zoom/scroll que les notes) */}
                 {audioTracks.map(t => (
-                  <div key={t.id} className="border-b border-cyan-950/60 bg-[#0a1016]" style={{ height: AUDIO_LANE_H }}>
+                  <div key={t.id} className="border-b border-cyan-950/60 bg-[var(--c-panel-3)]" style={{ height: AUDIO_LANE_H }}>
                     <AudioClipEditor
                       track={t}
                       tempo={tempo}
