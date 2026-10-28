@@ -47,6 +47,8 @@ import {
 } from '../lib/audioClip';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard } from '../lib/projectClipboard';
 import PlayheadLine from './PlayheadLine';
+import { couleursPisteAudio, paletteCanvas } from '../lib/palette';
+import { useTheme } from '../lib/theme';
 
 const BLOCK_COLOR = '#26d3ff';
 const PREVIEW_COLOR = '#ffb347';
@@ -518,6 +520,14 @@ const LaneBackground = memo(function LaneBackground({
     viewportW > 0 ? viewportW : contentWidthPx,
     Math.max(1, contentWidthPx - scrollLeft),
   )));
+  // Thème : les pistes audio sont dessinées en CANVAS (fond, grille, forme
+  // d'onde) — palette par thème + redessin à la bascule (`theme` en deps).
+  const theme = useTheme();
+  const PAL = paletteCanvas(theme);
+  const clair = theme === 'light';
+
+  const AUDIO = couleursPisteAudio(theme, muted);
+
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || winW <= 0) return;
@@ -527,9 +537,9 @@ const LaneBackground = memo(function LaneBackground({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = muted ? '#0a0d11' : '#0d1117';
+    ctx.fillStyle = AUDIO.fond;
     ctx.fillRect(0, 0, winW, height);
-    ctx.strokeStyle = '#1c2330';
+    ctx.strokeStyle = PAL.grille;
     ctx.lineWidth = 1;
     // Lignes de mesures VISIBLES uniquement (la grille suit le contenu :
     // x = beat×sx − scrollLeft).
@@ -542,7 +552,7 @@ const LaneBackground = memo(function LaneBackground({
       ctx.lineTo(x, height);
       ctx.stroke();
     }
-  }, [winW, scrollLeft, sx, totalBeats, contentWidthPx, height, muted]);
+  }, [winW, scrollLeft, sx, totalBeats, contentWidthPx, height, muted, theme]);
   return (
     <canvas
       ref={ref}
@@ -567,6 +577,11 @@ const ClipWaveform = memo(function ClipWaveform({
   /** Vrai si le fichier est référencé mais pas encore chargé. */
   loading: boolean;
 }) {
+  // Thème : forme d'onde dessinée en CANVAS → palette par thème.
+  const theme = useTheme();
+  const PAL = paletteCanvas(theme);
+  const clair = theme === 'light';
+  const AUDIO = couleursPisteAudio(theme, muted);
   const ref = useRef<HTMLCanvasElement>(null);
   const winDur = Math.max(0, srcEndSec - srcStartSec);
   /** Pics du buffer complet (une fois par buffer) — la fenêtre est lue dedans. */
@@ -586,11 +601,11 @@ const ClipWaveform = memo(function ClipWaveform({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.scale(dpr, dpr);
-    ctx.fillStyle = muted ? 'rgba(38,211,255,0.03)' : 'rgba(38,211,255,0.10)';
+    ctx.fillStyle = AUDIO.voile;
     ctx.fillRect(0, 0, canvasW, heightPx);
     if (!buffer || !bufferPeaks || winDur <= 0) {
       if (loading || !buffer) {
-        ctx.fillStyle = '#3a4754';
+        ctx.fillStyle = PAL.texte;
         ctx.font = '8px monospace';
         ctx.fillText('chargement…', 2, heightPx - 3);
       }
@@ -599,7 +614,7 @@ const ClipWaveform = memo(function ClipWaveform({
     const B = bufferPeaks.buckets;
     const yMid = heightPx / 2;
     const amp = Math.max(1, (heightPx - 2) / 2);
-    ctx.strokeStyle = muted ? '#2b4a55' : BLOCK_COLOR;
+    ctx.strokeStyle = AUDIO.trace;
     ctx.globalAlpha = muted ? 0.35 : 1;
     ctx.lineWidth = 1;
     const bucketOf = (sec: number) => Math.min(B - 1, Math.max(0, Math.floor((sec / buffer.duration) * B)));
@@ -620,7 +635,7 @@ const ClipWaveform = memo(function ClipWaveform({
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-  }, [buffer, bufferPeaks, srcStartSec, srcEndSec, winDur, widthPx, canvasW, heightPx, muted, loading]);
+  }, [buffer, bufferPeaks, srcStartSec, srcEndSec, winDur, widthPx, canvasW, heightPx, muted, loading, theme, AUDIO.trace, AUDIO.fond, AUDIO.voile]);
   return (
     <canvas
       ref={ref}

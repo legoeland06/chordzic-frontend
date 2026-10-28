@@ -66,3 +66,19 @@ export function couleurPiste(hex: string, t: Theme): string {
   const f = (v: number) => Math.round(v * 0.48);
   return `rgb(${f(r)}, ${f(g)}, ${f(b)})`;
 }
+
+/** Couleurs de la forme d'onde d'une piste AUDIO (mode Navig / DAW).
+ *  `clair` : tracé cyan foncé sur fond clair (sinon le cyan 0x26d3ff se noie
+ *  dans le blanc) ; `muted` : gris neutre, plus pâle. */
+export function couleursPisteAudio(t: Theme, muted: boolean): {
+  fond: string; grille: string; trace: string; voile: string; texte: string;
+} {
+  const clair = t === 'light';
+  return {
+    fond: muted ? (clair ? '#e9eef5' : '#0a0d11') : (clair ? '#f8fafc' : '#0d1117'),
+    grille: clair ? '#e2e8f0' : '#1c2330',
+    trace: clair ? (muted ? '#94a3b8' : '#0e7490') : (muted ? '#2b4a55' : '#26d3ff'),
+    voile: clair ? 'rgba(14,116,144,0.10)' : 'rgba(38,211,255,0.10)',
+    texte: clair ? '#64748b' : '#3a4754',
+  };
+}
