@@ -21,13 +21,17 @@ interface ChordNowModalProps {
   chords: { time: number; chiffrage: string }[];
   highlighted: number;
   playing: boolean;
+  /** Repère (section) dans lequel se trouve la tête de lecture — son NOM
+   *  remplace le titre « En lecture » (demande Eric 29/10/2026). `null` =
+   *  tête hors de tout repère : on retombe sur « En lecture » / « Accord ». */
+  marker?: { label: string; color: string } | null;
   /** Fermé par l'utilisateur (le modal disparaît SANS arrêter la lecture). */
   closed?: boolean;
   /** Demande de fermeture (la lecture continue). */
   onClose?: () => void;
 }
 
-function ChordNowModal({ chords, highlighted, playing, closed = true, onClose }: ChordNowModalProps) {
+function ChordNowModal({ chords, highlighted, playing, marker = null, closed = true, onClose }: ChordNowModalProps) {
   // Position (décalage par rapport au centre) — mémorisée tant que le composant est monté.
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
@@ -89,7 +93,17 @@ function ChordNowModal({ chords, highlighted, playing, closed = true, onClose }:
         )}
         {/* Poignée visuelle (indice de déplacement) */}
         <div className="absolute top-3 left-1/2 -translate-x-1/2 text-[10px] text-gray-600" aria-hidden>⠿</div>
-        <div className="text-[10px] uppercase tracking-[0.25em] text-gray-500">{playing ? 'En lecture' : 'Accord'}</div>
+        {/* Titre : le NOM DU REPÈRE courant quand la tête est dans une
+            section (couleur du repère pour la reconnaître d'un coup d'œil),
+            sinon « En lecture » / « Accord ». */}
+        <div
+          className="text-[10px] uppercase tracking-[0.25em] text-gray-500 max-w-[85%] truncate"
+          style={marker ? { color: marker.color } : undefined}
+          title={marker ? `Repère : ${marker.label}` : undefined}
+          data-testid="chord-now-section"
+        >
+          {marker ? marker.label : playing ? 'En lecture' : 'Accord'}
+        </div>
         {/* Accord courant — très gros */}
         <div
           className="text-7xl sm:text-8xl font-bold font-mono leading-none"

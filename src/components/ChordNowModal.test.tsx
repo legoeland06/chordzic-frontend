@@ -66,3 +66,37 @@ describe('<ChordNowModal />', () => {
     expect(html).toContain('chord-now-circle');
   });
 });
+
+describe('<ChordNowModal /> — titre = REPÈRE courant (29/10/2026)', () => {
+  const couplet = { label: 'Couplet 1', color: '#34d399' };
+
+  it('pendant la lecture, le titre est le NOM DU REPÈRE (plus « En lecture »)', () => {
+    const html = renderToString(
+      <ChordNowModal chords={chords} highlighted={0} playing marker={couplet} closed={false} />,
+    );
+    expect(html).toContain('Couplet 1');
+    expect(html).not.toContain('En lecture');
+    // La couleur du repère sert de titre (reconnaissance immédiate de la section)
+    expect(html).toContain('#34d399');
+    expect(html).toContain('chord-now-section');
+  });
+
+  it('le repère s affiche aussi à l arrêt (la tête reste dans la section)', () => {
+    const html = renderToString(
+      <ChordNowModal chords={chords} highlighted={0} playing={false} marker={couplet} closed={false} />,
+    );
+    expect(html).toContain('Couplet 1');
+    expect(html).not.toContain('>Accord<');
+  });
+
+  it('tête HORS de tout repère : repli sur « En lecture » / « Accord »', () => {
+    const enLecture = renderToString(
+      <ChordNowModal chords={chords} highlighted={0} playing marker={null} closed={false} />,
+    );
+    expect(enLecture).toContain('En lecture');
+    const arrete = renderToString(
+      <ChordNowModal chords={chords} highlighted={0} playing={false} marker={null} closed={false} />,
+    );
+    expect(arrete).toContain('Accord');
+  });
+});

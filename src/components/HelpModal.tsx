@@ -636,7 +636,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
             <Row k="▶ Jouer" v="Lance la lecture de la grille entière (désactivé si la grille est vide). L'analyse de la grille est automatique (0,6 s après la frappe) : plus de bouton « Analyser »." />
             <Row k="■ Stop" v="Arrête la lecture." />
             <Row k="⚙ Transport" v="Regroupe les contrôles RARES : Revenir au début, lien MIDI clavier, modules MPE, extraction du dernier WAV et export de la section [L, R[. Les commandes du quotidien (Play/Stop/Pause/MIDI) restent dans la barre." />
-            <Row k="🎼 Accord en cours" v="La modal circulaire est maintenant FERMÉE PAR DÉFAUT : le bouton 🎼 l'ouvre à la demande (elle reste affichée même hors lecture). ✕ / Échap la referme sans arrêter la lecture." />
+            <Row k="🎼 Accord en cours" v="La modal circulaire est maintenant FERMÉE PAR DÉFAUT : le bouton 🎼 l'ouvre à la demande (elle reste affichée même hors lecture). ✕ / Échap la referme sans arrêter la lecture. Le TITRE du cercle n'est plus « En lecture » : il affiche le NOM DU REPÈRE dans lequel se trouve la tête de lecture (Intro, Couplet, Refrain…), dans la couleur du repère — tu sais toujours quelle section tu joues. Hors de tout repère, le titre retombe sur « En lecture » / « Accord »." />
             <Row k={<>💾 <Key>Ctrl</Key>+<Key>S</Key></>} v="Sauvegarde rapide : ouvre la modale Save (nom du projet)." />
             <Row k="Extract Wav" v="Télécharge le dernier rendu WAV en fichier .wav — la boucle sample active y est MIXÉE (mention « sample inclus » dans le statut)." />
             <Row k="🗑 Effacer" v="Arrête et vide la grille." />

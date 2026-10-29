@@ -703,6 +703,18 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **29/10/2026 — 🎼 Modal circulaire : le titre affiche le REPÈRE courant** :
+  pendant la lecture, le cercle n'affiche plus « En lecture » mais le **nom du
+  repère** dans lequel se trouve la tête de lecture (`Intro`, `Couplet 1`,
+  `Refrain`…), **dans la couleur du repère**. La position vient de la tête de
+  lecture partagée + `markerAtBeat` ; l'évaluation est faite **immédiatement à
+  l'abonnement** (`getPlayheadPosition`), sinon la section ne s'affichait
+  qu'au premier tick de lecture (mesuré : **4,25 s** de retard). Hors de tout
+  repère, repli sur « En lecture » / « Accord ». Mesuré dans le navigateur
+  piloté sur un projet à 3 repères : titre « Intro » (`rgb(38,211,255)`)
+  avant même le Play, puis bascule sur « Couplet 1 » à **3,5 s** (8 temps à
+  126 BPM) — 1350 tests frontend verts.
+
 - **29/10/2026 — 🎹 Illumination MULTI-PISTES du LivePiano (couleurs de piste)** :
   le bouton ✨ allume désormais le piano sur **toutes les pistes MIDI
   simultanément**, chacune de **sa couleur** (`trackColor`) — plus seulement la

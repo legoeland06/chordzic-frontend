@@ -31,7 +31,7 @@ import {
   type ReggaeVarsCatalog, type ReggaeVarsVals,
 } from '../lib/reggaeVars';
 import { loadStyleCatalog } from '../lib/styleVars';
-import { subscribePlayhead } from '../lib/playhead';
+import { getPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 import { missingOnlyTracks, missingStyleTracks, styleTagsFromStructure } from '../lib/styleTags';
 import { prefillFreshnessKey, ensurePrefillFresh, type PrefillRefs } from '../lib/prefill';
 import ChordNowModal from './ChordNowModal';
@@ -101,6 +101,7 @@ import { beatsPerBarFromSig, lockedBarsOf, mergeSeedNotes, ownedBars, releaseBar
 import { tracksToApi } from '../lib/backendRequests';
 import { anySolo } from '../lib/solo';
 import {
+  markerAtBeat,
   markersFromDoc,
   markersToDoc,
   markerTotalBeats,
@@ -874,6 +875,32 @@ export default function ChordApp() {
    *  issus des BALISES de structure (<Intro>, <Couplet>…) sont générés
    *  automatiquement (voir l'effet de synchronisation plus bas). */
   const [markers, setMarkers] = useState<MarkerDoc[]>([]);
+
+  /** Repère dans lequel se trouve la TÊTE DE LECTURE (nom + couleur) —
+   *  affiché en titre du modal circulaire « En lecture » (demande Eric
+   *  29/10/2026) : on veut savoir dans quelle SECTION on joue, pas seulement
+   *  « en lecture ». Même source que les autres afficheurs : la tête de
+   *  lecture partagée (tempo map, boucle, horloge audio). */
+  const [nowMarker, setNowMarker] = useState<{ label: string; color: string } | null>(null);
+  useEffect(() => {
+    const update = (beats: number) => {
+      const m = markerAtBeat(markers, beats);
+      setNowMarker(prev => {
+        const next = m ? { label: m.label, color: m.color } : null;
+        if (prev === next) return prev;
+        if (prev === null || next === null) return next;
+        // Garde d'égalité : un re-rendu inutile par tick de lecture (~20/s).
+        return prev.label === next.label && prev.color === next.color ? prev : next;
+      });
+    };
+    // ⚠️ Évaluation IMMÉDIATE avant de s'abonner : `subscribePlayhead` ne
+    // rappelle que sur CHANGEMENT de position. Sans cet appel, le repère
+    // reste vide tant que la lecture n'a pas démarré (mesuré le 29/10 :
+    // 4,25 s de « En lecture » alors que la tête était déjà dans « Intro »),
+    // et un chargement de projet à l'arrêt n'affichait jamais sa section.
+    update(getPlayheadPosition());
+    return subscribePlayhead(update);
+  }, [markers]);
 
   // ── AudioEngine (instance unique) ─────────────────────────────────
   const engineRef = useRef<AudioEngine>(new AudioEngine());
@@ -2995,6 +3022,7 @@ export default function ChordApp() {
                 : (chords.length > 0 ? 0 : -1)
           }
           playing={playing}
+          marker={nowMarker}
           closed={nowModalClosed} onClose={() => setNowModalClosed(true)}
         />
 
