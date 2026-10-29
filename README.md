@@ -703,6 +703,18 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **29/10/2026 — 🎼 Modal circulaire : repère en GROS + rubrique (balise) en dessous** :
+  le nom du repère passe de **10 px à 18 px** (`text-base sm:text-lg`, gras) et,
+  **juste en dessous**, le cercle affiche la **rubrique** qui regroupe les capsules
+  (`Intro`, `Couplet`, `Couplet 2`, `Refrain`…) avec la pastille **×N** quand des
+  passages identiques sont regroupés. Logique pure `src/lib/nowSection.ts`
+  (`displayedSections` + `sectionAtChord`) : mêmes sections que la grille
+  (`grilleGroups` + `mergeRepeatedGroups`), repli sans rubrique si l'input est
+  désynchronisé. Au passage, un seul **index d'accord effectif** alimente l'accord,
+  le repère et la rubrique — sinon la rubrique restait vide **1,75 s** après Play.
+  Mesuré : repère `18 px` + rubrique `12 px` dès le chargement, puis
+  `Intro → Couplet → Refrain → Couplet 2` en phase avec les accords. 1360 tests verts.
+
 - **29/10/2026 — 🎼 Modal circulaire : le titre affiche le REPÈRE courant** :
   pendant la lecture, le cercle n'affiche plus « En lecture » mais le **nom du
   repère** dans lequel se trouve la tête de lecture (`Intro`, `Couplet 1`,

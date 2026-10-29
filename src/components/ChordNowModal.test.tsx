@@ -100,3 +100,41 @@ describe('<ChordNowModal /> — titre = REPÈRE courant (29/10/2026)', () => {
     expect(arrete).toContain('Accord');
   });
 });
+
+describe('<ChordNowModal /> — police du repère + rubrique (29/10/2026)', () => {
+  const couplet = { label: 'Couplet 1', color: '#34d399' };
+
+  it('le nom du repère est en police PLUS GRANDE (text-base / sm:text-lg)', () => {
+    const html = renderToString(
+      <ChordNowModal chords={chords} highlighted={0} playing marker={couplet} closed={false} />,
+    );
+    expect(html).toContain('text-base');
+    expect(html).toContain('sm:text-lg');
+    expect(html).toContain('font-bold');
+    expect(html).not.toContain('text-[10px] uppercase tracking-[0.25em] text-gray-500');
+  });
+
+  it('affiche la RUBRIQUE (balise) juste sous le repère', () => {
+    const html = renderToString(
+      <ChordNowModal chords={chords} highlighted={0} playing marker={couplet} section="Couplet 2" closed={false} />,
+    );
+    expect(html).toContain('chord-now-rubrique');
+    expect(html).toContain('Couplet 2');
+    // Le titre du bloc porte le détail de la rubrique
+    expect(html).toContain('Rubrique : Couplet 2');
+  });
+
+  it('pastille ×N quand plusieurs passages identiques sont regroupés', () => {
+    const html = renderToString(
+      <ChordNowModal chords={chords} highlighted={0} playing marker={couplet} section="Couplet" sectionCount={3} closed={false} />,
+    );
+    expect(html).toContain('×3');
+  });
+
+  it('sans rubrique (plage hors balise), aucune ligne de rubrique', () => {
+    const html = renderToString(
+      <ChordNowModal chords={chords} highlighted={0} playing marker={couplet} section={null} closed={false} />,
+    );
+    expect(html).not.toContain('chord-now-rubrique');
+  });
+});

@@ -32,6 +32,7 @@ import {
 } from '../lib/reggaeVars';
 import { loadStyleCatalog } from '../lib/styleVars';
 import { getPlayheadPosition, subscribePlayhead } from '../lib/playhead';
+import { sectionAtChord } from '../lib/nowSection';
 import { missingOnlyTracks, missingStyleTracks, styleTagsFromStructure } from '../lib/styleTags';
 import { prefillFreshnessKey, ensurePrefillFresh, type PrefillRefs } from '../lib/prefill';
 import ChordNowModal from './ChordNowModal';
@@ -901,6 +902,25 @@ export default function ChordApp() {
     update(getPlayheadPosition());
     return subscribePlayhead(update);
   }, [markers]);
+
+  /** Index d'accord EFFECTIF du modal : `highlighted` tant que la lecture a
+   *  poussé une position, sinon le dernier accord joué, sinon le premier.
+   *  ⚠️ `highlighted` vaut −1 avant le premier tick : sans ce repli, la
+   *  rubrique restait vide au chargement et ~1,75 s après Play (mesuré le
+   *  29/10) alors que le repère, évalué immédiatement, s'affichait déjà. */
+  const nowChordIndex = highlighted >= 0
+    ? highlighted
+    : lastHighlightedRef.current >= 0
+      ? lastHighlightedRef.current
+      : (chords.length > 0 ? 0 : -1);
+
+  /** RUBRIQUE (balise) de l'accord en cours — affichée sous le repère dans
+   *  la modal circulaire (demande Eric 29/10/2026). MÊME index que l'accord
+   *  affiché, mêmes sections que la grille (capsules). */
+  const nowSection = useMemo(
+    () => sectionAtChord(input, chords, nowChordIndex),
+    [input, chords, nowChordIndex],
+  );
 
   // ── AudioEngine (instance unique) ─────────────────────────────────
   const engineRef = useRef<AudioEngine>(new AudioEngine());
@@ -3014,15 +3034,11 @@ export default function ChordApp() {
             Navig) : seul le bouton ✕ le masque, la lecture continue. */}
         <ChordNowModal
           chords={chords}
-          highlighted={
-            highlighted >= 0
-              ? highlighted
-              : lastHighlightedRef.current >= 0
-                ? lastHighlightedRef.current
-                : (chords.length > 0 ? 0 : -1)
-          }
+          highlighted={nowChordIndex}
           playing={playing}
           marker={nowMarker}
+          section={nowSection?.label ?? null}
+          sectionCount={nowSection?.count ?? 1}
           closed={nowModalClosed} onClose={() => setNowModalClosed(true)}
         />
 

@@ -25,13 +25,20 @@ interface ChordNowModalProps {
    *  remplace le titre « En lecture » (demande Eric 29/10/2026). `null` =
    *  tête hors de tout repère : on retombe sur « En lecture » / « Accord ». */
   marker?: { label: string; color: string } | null;
+  /** Rubrique (balise) qui regroupe les capsules affichées et contient
+   *  l'accord courant — `Couplet 2`, `Refrain`… Affichée SOUS le repère
+   *  (demande Eric 29/10/2026). `null` = plage hors balise. */
+  section?: string | null;
+  /** Nombre de passages identiques regroupés à l'affichage (« ×N ») ;
+   *  > 1 affiche la pastille ×N comme l'en-tête de section de la grille. */
+  sectionCount?: number;
   /** Fermé par l'utilisateur (le modal disparaît SANS arrêter la lecture). */
   closed?: boolean;
   /** Demande de fermeture (la lecture continue). */
   onClose?: () => void;
 }
 
-function ChordNowModal({ chords, highlighted, playing, marker = null, closed = true, onClose }: ChordNowModalProps) {
+function ChordNowModal({ chords, highlighted, playing, marker = null, section = null, sectionCount = 1, closed = true, onClose }: ChordNowModalProps) {
   // Position (décalage par rapport au centre) — mémorisée tant que le composant est monté.
   const [pos, setPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null);
@@ -97,13 +104,30 @@ function ChordNowModal({ chords, highlighted, playing, marker = null, closed = t
             section (couleur du repère pour la reconnaître d'un coup d'œil),
             sinon « En lecture » / « Accord ». */}
         <div
-          className="text-[10px] uppercase tracking-[0.25em] text-gray-500 max-w-[85%] truncate"
+          className="text-base sm:text-lg font-bold uppercase tracking-[0.18em] text-gray-500 max-w-[88%] truncate"
           style={marker ? { color: marker.color } : undefined}
           title={marker ? `Repère : ${marker.label}` : undefined}
           data-testid="chord-now-section"
         >
           {marker ? marker.label : playing ? 'En lecture' : 'Accord'}
         </div>
+        {/* RUBRIQUE (balise) qui regroupe les capsules affichées — juste
+            sous le repère, plus discrète. Le nom vient de la même source que
+            l'en-tête de section de la grille (occurrence + « ×N »). */}
+        {section && (
+          <div
+            className="text-[10px] sm:text-xs uppercase tracking-[0.3em] text-gray-400 max-w-[85%] truncate flex items-center gap-1.5"
+            title={`Rubrique : ${section}${sectionCount > 1 ? ` (${sectionCount} passages identiques)` : ''}`}
+            data-testid="chord-now-rubrique"
+          >
+            <span>{section}</span>
+            {sectionCount > 1 && (
+              <span className="px-1 py-px rounded text-[9px] font-bold leading-none bg-gray-800/80 text-gray-300">
+                {`×${sectionCount}`}
+              </span>
+            )}
+          </div>
+        )}
         {/* Accord courant — très gros */}
         <div
           className="text-7xl sm:text-8xl font-bold font-mono leading-none"
