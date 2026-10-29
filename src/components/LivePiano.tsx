@@ -5,7 +5,9 @@
  * Portage du rendu de `rusty-chord/src/outils.rs` (app Yew) en React :
  * mêmes classes de touches (`white e`, `black cs`, …), même ordre
  * graphique, même style CSS. Les touches tenues sur le clavier MIDI
- * (Roland) s'illuminent en bleu (classe `.active`).
+ * (Roland) s'illuminent en bleu (classe `.active`) ; les notes JOUÉES par
+ * une piste s'illuminent de la couleur de cette piste (illumination
+ * multi-pistes, `activeColors` → variables CSS `--pp-on1/--pp-on2/--pp-glow`).
  *
  * Le piano est **cliquable** (onPlayNote) : un appui (souris ou doigt)
  * envoie note-on, le relâchement note-off — comme un vrai clavier. La
@@ -25,14 +27,24 @@ import {
   LIVE_PIANO_MIN_PITCH,
   activePitchSet,
   buildPianoKeys,
+  blendColors,
   computePianoFontSize,
+  lightenHex,
   pianoWidthEm,
+  withAlpha,
 } from '../lib/livePiano';
 import './LivePiano.css';
 
 interface LivePianoProps {
   /** Notes MIDI actuellement tenues (état `active` de /live-input). */
   activePitches: number[];
+  /** Couleurs d'illumination par pitch — illumination MULTI-PISTES : chaque
+   * touche allumée par une piste prend la couleur de cette piste
+   * (`trackColor`), et une touche jouée par PLUSIEURS pistes MÉLANGE leurs
+   * couleurs (superposition à transparence égale, cf. `blendColors`).
+   * Pitch absent de la carte = bleu historique. Les touches tenues au clic
+   * (état `held`) gardent le bleu : c'est le jeu du pianiste, pas la lecture. */
+  activeColors?: ReadonlyMap<number, readonly string[]>;
   /** Note la plus grave dessinée (défaut A0 = 21). */
   pitchMin?: number;
   /** Note la plus aiguë dessinée (défaut C8 = 108). */
@@ -47,6 +59,7 @@ interface LivePianoProps {
 
 function LivePiano({
   activePitches,
+  activeColors,
   pitchMin = LIVE_PIANO_MIN_PITCH,
   pitchMax = LIVE_PIANO_MAX_PITCH,
   onPlayNote,
@@ -152,16 +165,33 @@ function LivePiano({
       style={fontSize !== null ? { fontSize: `${fontSize}px` } : undefined}
     >
       <ul className="set">
-        {keys.map(k => (
-          <li
-            key={k.pitch}
-            className={`${k.cls}${active.has(k.pitch) || held.has(k.pitch) ? ' active' : ''}`}
-            title={k.noteName}
-            onPointerDown={onPlayNote ? (e) => handleDown(e, k.pitch) : undefined}
-            onPointerUp={onPlayNote ? (e) => handleUp(e, k.pitch) : undefined}
-            onPointerCancel={onPlayNote ? (e) => handleUp(e, k.pitch) : undefined}
-          />
-        ))}
+        {keys.map(k => {
+          const isOn = active.has(k.pitch) || held.has(k.pitch);
+          const tints = activeColors?.get(k.pitch);
+          // Mélange à transparence égale : n couleurs de piste -> une teinte.
+          const ink = tints && tints.length > 0 ? blendColors(tints) : null;
+          // Plusieurs pistes : un calque diagonal de la 2e teinte (sans alpha
+          // sur la base) rend le MÉLANGE visible, pas une couleur moyenne plate.
+          const overlay = tints && tints.length > 1
+            ? `linear-gradient(135deg, ${withAlpha(tints[1], 0.45)} 0%, ${withAlpha(tints[1], 0)} 70%), `
+            : '';
+          return (
+            <li
+              key={k.pitch}
+              className={`${k.cls}${isOn ? ' active' : ''}`}
+              title={k.noteName}
+              style={ink ? ({
+                '--pp-on1': ink,
+                '--pp-on2': lightenHex(ink, 0.55),
+                '--pp-glow': ink,
+                ...(overlay ? { backgroundImage: `${overlay}linear-gradient(to bottom, var(--pp-on1) 0%, var(--pp-on2) 100%)` } : {}),
+              } as React.CSSProperties) : undefined}
+              onPointerDown={onPlayNote ? (e) => handleDown(e, k.pitch) : undefined}
+              onPointerUp={onPlayNote ? (e) => handleUp(e, k.pitch) : undefined}
+              onPointerCancel={onPlayNote ? (e) => handleUp(e, k.pitch) : undefined}
+            />
+          );
+        })}
       </ul>
     </div>
   );

@@ -703,6 +703,20 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **29/10/2026 — 🎹 Illumination MULTI-PISTES du LivePiano (couleurs de piste)** :
+  le bouton ✨ allume désormais le piano sur **toutes les pistes MIDI
+  simultanément**, chacune de **sa couleur** (`trackColor`) — plus seulement la
+  piste dont le Piano Roll intégré est ouvert. Une note jouée par **plusieurs
+  pistes** est **mélangée** (superposition à transparence égale : `blendColors`,
+  + calque diagonal de la 2e teinte pour que les deux couleurs restent
+  perceptibles). Les pistes effectivement muettes (MUTE / coupées par un SOLO)
+  n'allument rien. Le bouton devient « ✨ Pistes ON » dès qu'il y a plusieurs
+  pistes sources. Logique pure testée (`activePitchColorsAt`,
+  `samePitchColors`, `blendColors`, `lightenHex`, `withAlpha`) — 1347 tests
+  frontend verts. Mesuré dans le navigateur piloté pendant la lecture :
+  C4 commune aux pistes 1+3 → `#aeb28f` avec calque, E4 piste 4 → `#c084fc`,
+  G4 piste 5 → `#34d399`, G3 batterie → `#f87171`.
+
 - **21/10/2026 — 🏷️ Balises & annotations avancées** : styles locaux
   (`<REGGAE>`, `<JAZZ>`, `<SALSA>` ± `DRUMS`/`BASSE`, suffixe `T`/`B`),
   sections avec profils de densité, mutes par instrument (`CUT LEAD`…),

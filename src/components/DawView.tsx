@@ -679,6 +679,20 @@ export default function DawView({
     [expandedCh, pianoNotes],
   );
 
+  /** Illumination MULTI-PISTES du LivePiano (29/10/2026) : toutes les pistes
+   * MIDI qui ont des notes, avec leur COULEUR de piste — les notes communes
+   * à plusieurs pistes sont mélangées dans le piano (cf. `activePitchColorsAt`
+   * + `blendColors`). Les pistes effectivement muettes (MUTE, ou coupées par
+   * un SOLO) sont exclues : leurs notes ne SONNENT pas, elles n'allument pas.
+   * Mémoïsé sur `tracks`/`pianoNotes`/`soloOn` : une nouvelle référence à
+   * chaque render relancerait l'effet d'illumination en boucle. */
+  const pianoTrackSources = useMemo(
+    () => tracks
+      .filter(t => !effectiveMute(t, soloOn) && (pianoNotes[t.channel]?.length ?? 0) > 0)
+      .map(t => ({ channel: t.channel, color: trackColor(t.channel), notes: pianoNotes[t.channel] as PianoNote[] })),
+    [tracks, pianoNotes, soloOn],
+  );
+
   /** Insère l'accord reconnu en NOTES dans la piste sélectionnée : fin de
    * la piste (beat entier), durée = une mesure de la signature courante.
    * Les notes insérées sont les pitchs RÉELLEMENT joués, dans l'ordre
@@ -1661,6 +1675,7 @@ export default function DawView({
             onInsertGrid={onGridInsert}
             targetTrackLabel={targetTrackLabel}
             trackNotes={trackNotes}
+            trackSources={pianoTrackSources}
             illuminationEnabled={illumOn}
             onToggleIllumination={toggleIllum}
             onPlayNote={navigPlayNote}

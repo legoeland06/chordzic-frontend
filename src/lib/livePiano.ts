@@ -173,3 +173,75 @@ export function computePianoFontSize(
   const raw = (containerWidth - 2) / totalEm;
   return Math.min(Math.max(raw, PIANO_SCALE_MIN), PIANO_SCALE_MAX);
 }
+/** Un hex `#rgb` / `#rrggbb` -> triplet RGB, ou null s'il n'est pas un hex. */
+function parseHex(hex: string): [number, number, number] | null {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const raw = m[1];
+  const full = raw.length === 3 ? raw.split('').map(c => c + c).join('') : raw;
+  return [
+    parseInt(full.slice(0, 2), 16),
+    parseInt(full.slice(2, 4), 16),
+    parseInt(full.slice(4, 6), 16),
+  ];
+}
+
+/** Triplet RGB -> hex `#rrggbb`. */
+function toHex(rgb: readonly number[]): string {
+  const h2 = (v: number) => Math.round(Math.min(Math.max(v, 0), 255)).toString(16).padStart(2, '0');
+  return `#${h2(rgb[0])}${h2(rgb[1])}${h2(rgb[2])}`;
+}
+
+/**
+ * Éclaircit une couleur hexadécimale vers le blanc — sert de 2e arrêt du
+ * dégradé d'une touche allumée (`--pp-on2`), pour retrouver le rendu
+ * d'origine (haut plus sombre, bas plus clair) quelle que soit la couleur
+ * de la piste.
+ *
+ * `ratio` 0 = couleur inchangée, 1 = blanc. Une valeur qui n'est pas un hex
+ * (`#rgb` ou `#rrggbb`) est renvoyée telle quelle : une couleur CSS nommée
+ * (`red`, `currentColor`…) traverse la fonction sans être abîmée.
+ */
+export function lightenHex(hex: string, ratio = 0.55): string {
+  const rgb = parseHex(hex);
+  if (!rgb) return hex;
+  const k = Math.min(Math.max(ratio, 0), 1);
+  return toHex(rgb.map(v => v + (255 - v) * k));
+}
+
+/**
+ * Mélange de PLUSIEURS couleurs de piste pour une touche commune — règle
+ * Eric du 29/10/2026 : « les notes communes mélangent leur couleur avec un
+ * jeu de transparence ».
+ *
+ * Superposition à transparence ÉGALE : chaque couleur pèse 1/n, ce qui est
+ * exactement le résultat d'un empilement de n calques en `rgba(c, 1/n)` sur
+ * un fond neutre. Exemple : `['#f87171', '#26d3ff']` (rouge + cyan à parts
+ * égales) -> `#8fa2b8`.
+ *
+ * - 1 seule couleur -> renvoyée inchangée (aucun arrondi inutile) ;
+ * - les valeurs non hexadécimales sont ignorées ; si AUCUNE n'est un hex,
+ *   la première est renvoyée telle quelle (le navigateur tranchera).
+ */
+export function blendColors(colors: readonly string[]): string {
+  if (colors.length === 0) return '';
+  if (colors.length === 1) return colors[0];
+  const rgb = colors.map(parseHex).filter((v): v is [number, number, number] => v !== null);
+  if (rgb.length === 0) return colors[0];
+  if (rgb.length === 1) return toHex(rgb[0]);
+  const sum = rgb.reduce((acc, c) => [acc[0] + c[0], acc[1] + c[1], acc[2] + c[2]], [0, 0, 0]);
+  return toHex(sum.map(v => v / rgb.length));
+}
+
+/**
+ * Couleur hex -> `rgba(r, g, b, a)` — sert au CALQUE de transparence d'une
+ * touche jouée par plusieurs pistes (la 2e couleur est posée par-dessus le
+ * mélange, en diagonale, pour que les deux teintes restent perceptibles).
+ * Une valeur non hexadécimale est renvoyée inchangée.
+ */
+export function withAlpha(hex: string, alpha: number): string {
+  const rgb = parseHex(hex);
+  if (!rgb) return hex;
+  const a = Math.min(Math.max(alpha, 0), 1);
+  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a})`;
+}

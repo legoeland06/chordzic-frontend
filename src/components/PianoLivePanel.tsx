@@ -20,11 +20,12 @@
  * jouer). L'insertion automatique est SUSPENDUE pendant la lecture : le
  * pianiste accompagne, il ne compose pas.
  */
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { recognizeChord, RecognizedChord } from '../lib/chordRecognition';
 import { computeAutoInsert, initialAutoInsertState } from '../lib/autoInsert';
 import { NOTE_NAMES, NOTE_TO_MIDI, parseChord } from '../types/chord';
-import { activePitchesAt } from '../lib/pitchesToNotes';
+import { activePitchColorsAt, activePitchesAt, samePitchColors } from '../lib/pitchesToNotes';
+import type { PitchColorSource } from '../lib/pitchesToNotes';
 import type { PianoNote } from '../lib/pianoRollTypes';
 import { getPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 import LivePiano from './LivePiano';
@@ -49,8 +50,14 @@ interface PianoLivePanelProps {
    * NOTES dans la piste est impossible, « + Grille » reste disponible). */
   targetTrackLabel?: string | null;
   /** NOTES de la piste cible — le panneau calcule les pitchs actifs
-   * via le store playhead (illumination ~12 fps, sans re-render du DAW). */
+   * via le store playhead (illumination ~12 fps, sans re-render du DAW).
+   * Utilisé seulement si `trackSources` est absent ou vide (repli). */
   trackNotes?: PianoNote[];
+  /** TOUTES les pistes MIDI jouées (notes + couleur de piste) —
+   * illumination MULTI-PISTES du 29/10/2026 : chaque touche prend la couleur
+   * de la piste qui la joue, et les notes communes MÉLANGENT les couleurs.
+   * Prioritaire sur `trackNotes`. */
+  trackSources?: PitchColorSource[];
   /** Illumination de la piste activée ? */
   illuminationEnabled?: boolean;
   /** Bascule l'illumination piste. */
@@ -81,6 +88,10 @@ interface PianoLivePanelProps {
   /** GraphChord : le survol s'est terminé → coupe la pré-écoute en boucle. */
   onPreviewStopChord?: () => void;
 }
+
+/** Tableau VIDE stable (référence constante) — un `[]` littéral relancerait
+ * l'effet d'illumination à chaque render (« Maximum update depth exceeded »). */
+const EMPTY_SOURCES: PitchColorSource[] = [];
 
 /** Vrai si deux listes de pitchs sont identiques (évite les re-renders). */
 function samePitches(a: number[], b: number[]): boolean {
@@ -116,11 +127,36 @@ function usePlayheadPitches(notes: PianoNote[], enabled: boolean, _fps = 12): nu
   return pitches;
 }
 
+/** Illumination MULTI-PISTES : à chaque tick de la tête de lecture, calcule
+ * la carte pitch -> couleurs de piste(s) qui le jouent. Même garde d'égalité
+ * que `usePlayheadPitches` : un tick sans changement ne re-rend pas le
+ * panneau, et rien n'est recalculé quand l'illumination est coupée. */
+function usePlayheadPitchColors(
+  sources: PitchColorSource[],
+  enabled: boolean,
+): ReadonlyMap<number, string[]> {
+  const [colors, setColors] = useState<ReadonlyMap<number, string[]>>(() => new Map());
+  useEffect(() => {
+    if (!enabled || sources.length === 0) {
+      setColors(prev => (prev.size === 0 ? prev : new Map()));
+      return;
+    }
+    const update = (beats: number) => setColors(prev => {
+      const next = activePitchColorsAt(sources, beats);
+      return samePitchColors(prev, next) ? prev : next;
+    });
+    update(getPlayheadPosition());
+    return subscribePlayhead(update);
+  }, [sources, enabled]);
+  return colors;
+}
+
 function PianoLivePanel({
   onInsert,
   onInsertGrid,
   targetTrackLabel = null,
   trackNotes = [],
+  trackSources,
   illuminationEnabled = true,
   onToggleIllumination,
   onPlayNote,
@@ -219,8 +255,13 @@ function PianoLivePanel({
   // Illumination : les touches tenues du Roland (les deux sources sont
   // fusionnées) — les pitchs de la piste jouée viennent du store playhead
   // (~12 fps), pas d'un state du DAW.
-  const trackPitches = usePlayheadPitches(trackNotes, illuminationEnabled);
-  const pianoPitches = [...new Set([...active, ...trackPitches])];
+  const multiTrack = (trackSources?.length ?? 0) > 0;
+  // Multi-pistes : la couleur de chaque touche vient du contenu de TOUTES les
+  // pistes ; le repli mono-piste (trackNotes) garde le bleu historique.
+  const trackColors = usePlayheadPitchColors(trackSources ?? EMPTY_SOURCES, illuminationEnabled && multiTrack);
+  const trackPitches = usePlayheadPitches(trackNotes, illuminationEnabled && !multiTrack);
+  const colorPitches = useMemo(() => [...trackColors.keys()], [trackColors]);
+  const pianoPitches = [...new Set([...active, ...trackPitches, ...colorPitches])];
 
   const cycleDelay = () => {
     setDelayS(prev => {
@@ -351,10 +392,12 @@ function PianoLivePanel({
                 : 'bg-gray-800 border-gray-700 text-gray-500'
             }`}
             title={illuminationEnabled
-              ? 'Illumination de la piste jouée : ACTIVE (désactiver)'
-              : 'Illumination de la piste jouée : désactivée (activer)'}
+              ? (multiTrack
+                ? 'Illumination ACTIVE : toutes les pistes MIDI allument le piano, chacune de sa couleur (notes communes = couleurs mélangées) — cliquer pour désactiver'
+                : 'Illumination de la piste jouée : ACTIVE (désactiver)')
+              : 'Illumination du piano par les pistes : désactivée (activer)'}
           >
-            ✨ Piste {illuminationEnabled ? 'ON' : 'OFF'}
+            ✨ {multiTrack ? 'Pistes' : 'Piste'} {illuminationEnabled ? 'ON' : 'OFF'}
           </button>
         )}
 
@@ -455,7 +498,7 @@ function PianoLivePanel({
 
       {/* ── Piano : touches tenues + contenu de la piste jouée ── */}
       <div className="overflow-x-auto mt-2 pt-2 border-t border-gray-800">
-        <LivePiano activePitches={pianoPitches} onPlayNote={onPlayNote} />
+        <LivePiano activePitches={pianoPitches} activeColors={trackColors} onPlayNote={onPlayNote} />
       </div>
 
       {/* ── GraphChord : graphe interactif — clic = insertion ── */}

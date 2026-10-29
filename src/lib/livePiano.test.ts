@@ -8,11 +8,14 @@ import {
   LIVE_PIANO_MAX_PITCH,
   LIVE_PIANO_MIN_PITCH,
   activePitchSet,
+  blendColors,
   buildPianoKeys,
   computePianoFontSize,
   chromaticOf,
+  lightenHex,
   pianoWidthEm,
   pitchToGraphIndex,
+  withAlpha,
 } from './livePiano';
 
 describe('buildPianoKeys', () => {
@@ -155,5 +158,42 @@ describe('Effets de bord largeur — plein écran (étude 21:30)', () => {
     // 208em × 14px = 2912px : tient dans un écran 4K (3840), centré
     expect(208 * 14).toBe(2912);
     expect(2912).toBeLessThan(3840);
+  });
+});
+
+describe('couleurs d illumination des pistes (29/10/2026)', () => {
+  it('lightenHex éclaircit vers le blanc, bornes respectées', () => {
+    expect(lightenHex('#000000', 1)).toBe('#ffffff');
+    expect(lightenHex('#60a5fa', 0)).toBe('#60a5fa');
+    expect(lightenHex('#fff', 0.5)).toBe('#ffffff');
+    expect(lightenHex('#000', 0.5)).toBe('#808080');
+  });
+
+  it('lightenHex laisse passer une couleur non hexadécimale', () => {
+    expect(lightenHex('currentColor')).toBe('currentColor');
+  });
+
+  it('blendColors : superposition à TRANSPARENCE ÉGALE', () => {
+    // rouge #f87171 (248,113,113) + cyan #26d3ff (38,211,255) -> parts égales
+    expect(blendColors(['#f87171', '#26d3ff'])).toBe('#8fa2b8');
+    // 3 couleurs : moyenne des trois canaux
+    expect(blendColors(['#000000', '#ffffff', '#000000'])).toBe('#555555');
+  });
+
+  it('blendColors : une seule couleur renvoyée telle quelle', () => {
+    expect(blendColors(['#26d3ff'])).toBe('#26d3ff');
+    expect(blendColors(['#26D3FF'])).toBe('#26D3FF');
+  });
+
+  it('blendColors : valeurs non hex ignorées, tout non hex -> 1re valeur', () => {
+    expect(blendColors(['red', '#ffffff'])).toBe('#ffffff');
+    expect(blendColors(['red', 'blue'])).toBe('red');
+    expect(blendColors([])).toBe('');
+  });
+
+  it('withAlpha : calque de transparence en rgba', () => {
+    expect(withAlpha('#60a5fa', 0.45)).toBe('rgba(96, 165, 250, 0.45)');
+    expect(withAlpha('#60a5fa', 2)).toBe('rgba(96, 165, 250, 1)');
+    expect(withAlpha('currentColor', 0.5)).toBe('currentColor');
   });
 });

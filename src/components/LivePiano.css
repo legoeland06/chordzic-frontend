@@ -69,9 +69,13 @@
 /* Touche tenue (note jouée sur le clavier MIDI) → bleu vif, comme l'appui
    du clic dans le rendu d'origine (`:active`). La lueur externe rend
    l'illumination visible même sur les touches noires (feedback Eric 12:51). */
+/* Couleur de l'illumination : par défaut le bleu historique ; une touche
+   allumée par une PISTE porte les variables posées en style inline par
+   LivePiano (`--pp-on1` couleur de la piste, `--pp-on2` sa version éclaircie,
+   `--pp-glow` la lueur). Illumination multi-pistes du 29/10/2026. */
 .live-piano ul .white.active,
 .live-piano .black.active {
-  background: linear-gradient(to bottom, #0080ff 0%, #00d0ff 100%);
+  background: linear-gradient(to bottom, var(--pp-on1, #0080ff) 0%, var(--pp-on2, #00d0ff) 100%);
 }
 
 .live-piano ul .white.active {
@@ -81,7 +85,7 @@
     2px 5px 5px rgba(0, 16, 26, 0.252) inset,
     -5px 5px 20px rgba(0, 0, 0, 0.2) inset,
     0 0 3px rgba(0, 0, 0, 0.2),
-    0 0 10px rgba(0, 170, 255, 0.7);
+    0 0 10px var(--pp-glow, rgba(0, 170, 255, 0.7));
 }
 
 /* ─── Touches noires ─── */
@@ -104,7 +108,7 @@
     -1px -1px 2px rgba(255, 255, 255, 0.35) inset,
     0 -5px 2px 3px rgba(0, 0, 0, 0.25) inset, /* relief allégé : le bleu reste visible en haut */
     0 1px 2px rgba(0, 0, 0, 0.4),
-    0 0 12px rgba(0, 170, 255, 0.95);
+    0 0 12px var(--pp-glow, rgba(0, 170, 255, 0.95));
 }
 
 /* IMPORTANT (repris du style.css d'origine) : chaque touche noire insérée
