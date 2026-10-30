@@ -10,6 +10,7 @@ import { paletteCanvas } from '../../lib/palette';
 import { useTheme } from '../../lib/theme';
 import { laneHeightFor, PITCH_PX, trackColor, trackIcon } from './dawLayout';
 import type { MidiBlockDoc } from '../../lib/midiBlocks';
+import { clampNotesToBlocks } from '../../lib/midiBlocks';
 import { snapToGrid } from '../../lib/pianoRollTypes';
 
 export const TrackLane = memo(function TrackLane({
@@ -60,13 +61,19 @@ export const TrackLane = memo(function TrackLane({
     return () => ro.disconnect();
   }, []);
 
+  /** Notes VISIBLES = celles qui JOUENT : mêmes bornes que la lecture
+   *  (`clampNotesToBlocks`). Une note qui commence hors d'un bloc, ou qui est
+   *  entièrement hors fenêtre, n'est plus dessinée — le document la garde, et
+   *  rallonger le bloc la fait réapparaître (demande Eric 30/10/2026). */
+  const visibleNotes = useMemo(() => clampNotesToBlocks(notes, blocks), [notes, blocks]);
+
   // Plage de pitch (utilisée seulement en vue agrandie)
   const { minPitch, maxPitch } = useMemo(() => {
-    if (notes.length === 0) return { minPitch: 36, maxPitch: 96 };
+    if (visibleNotes.length === 0) return { minPitch: 36, maxPitch: 96 };
     let mn = 127, mx = 0;
-    for (const n of notes) { if (n.pitch < mn) mn = n.pitch; if (n.pitch > mx) mx = n.pitch; }
+    for (const n of visibleNotes) { if (n.pitch < mn) mn = n.pitch; if (n.pitch > mx) mx = n.pitch; }
     return { minPitch: Math.max(0, mn - 2), maxPitch: Math.min(127, mx + 2) };
-  }, [notes]);
+  }, [visibleNotes]);
 
   // laneHeightFor attend `detailed` : on lui passe l'inverse de `compact`
   // (compact=true → aperçu → hauteur réduite ; compact=false → détail complet).
@@ -137,7 +144,7 @@ export const TrackLane = memo(function TrackLane({
     // Notes (petits rectangles) — seules les notes VISIBLES sont dessinées
     const v0 = scrollLeft;
     const v1 = scrollLeft + canvasW;
-    for (const n of notes) {
+    for (const n of visibleNotes) {
       const nx0 = n.startTime * sx;
       const nx1 = (n.startTime + n.duration) * sx;
       if (nx1 < v0 || nx0 > v1) continue;
@@ -158,7 +165,7 @@ export const TrackLane = memo(function TrackLane({
       }
     }
 
-  }, [notes, color, width, canvasW, laneHeight, minPitch, maxPitch, totalBeats, compact, scrollLeft, theme]);
+  }, [visibleNotes, color, width, canvasW, laneHeight, minPitch, maxPitch, totalBeats, compact, scrollLeft, theme]);
 
   /** Échelle px/beat réelle (le contenu peut être étiré par minWidth). */
   const sx = totalBeats > 0 ? width / totalBeats : 1;
