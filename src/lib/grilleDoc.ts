@@ -72,6 +72,10 @@ export interface GrilleDoc {
   locL?: number;
   locR?: number;
   pianoNotes?: Record<number, PianoNote[]>;
+  /** BLOCS MIDI par canal (régions éditables de la timeline, Option A du
+   *  30/10/2026) — champ OPTIONNEL : absent = blocs dérivés du contenu au
+   *  chargement (`deriveBlocks`), donc aucun projet antérieur ne casse. */
+  midiBlocks?: Record<string, Array<{ id: string; startBeat: number; endBeat: number }>>;
   /** Pistes AUDIO (enregistrements d'instrument, mode Navig) — un clip par
    * piste (v1) ; le fichier WAV vit dans ~/ChordZIC/audio/. Champ optionnel
    * (v3, rétro-compatible : les grilles sans piste audio restent valides). */
@@ -157,6 +161,8 @@ export interface GrilleState {
   /** Kit de batterie perso (🥁) assigné à la piste Drums (canal 9). */
   drumKit?: string;
   pianoNotes: Record<number, PianoNote[]>;
+  /** BLOCS MIDI par canal (régions éditables, Option A du 30/10/2026). */
+  midiBlocks?: Record<string, Array<{ id: string; startBeat: number; endBeat: number }>>;
   /** Pistes audio (doc sérialisable — buffers/peaks restent hors du state
    * sérialisé, reconstruits au chargement). */
   audioTracks: AudioTrackDoc[];
@@ -264,6 +270,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
     ...(hasPianoNotes ? { pianoNotes: state.pianoNotes } : {}),
     ...(state.audioTracks.length > 0 ? { audioTracks: state.audioTracks } : {}),
     ...(state.markers && state.markers.length > 0 ? { markers: state.markers } : {}),
+    ...(state.midiBlocks && Object.keys(state.midiBlocks).length > 0 ? { midiBlocks: state.midiBlocks } : {}),
     ...extra,
   };
 }

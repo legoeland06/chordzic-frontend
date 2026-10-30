@@ -9,9 +9,11 @@ import { MiniVU } from './MiniVU';
 import { paletteCanvas } from '../../lib/palette';
 import { useTheme } from '../../lib/theme';
 import { laneHeightFor, PITCH_PX, trackColor, trackIcon } from './dawLayout';
+import type { MidiBlockDoc } from '../../lib/midiBlocks';
 
 export const TrackLane = memo(function TrackLane({
   track, notes, totalBeats, compact, onScrub, scrollLeft = 0, viewportW = 0, height,
+  blocks = [], selectedBlockId = null, onBlockMenu, onBlockMove,
 }: {
   track: TrackConfig;
   notes: PianoNote[];
@@ -21,6 +23,14 @@ export const TrackLane = memo(function TrackLane({
   /** Hauteur IMPOSÉE par l'utilisateur (poignée de redimensionnement) ;
    *  absente = hauteur calculée par `laneHeightFor` (compact / détail). */
   height?: number;
+  /** BLOCS MIDI de la piste (régions éditables — Option A, 30/10/2026). */
+  blocks?: MidiBlockDoc[];
+  /** Bloc sélectionné (contour accentué). */
+  selectedBlockId?: string | null;
+  /** Clic droit dans la lane → menu des blocs (`beat` sous le curseur). */
+  onBlockMenu?: (beat: number, clientX: number, clientY: number) => void;
+  /** Glisser la bande supérieure d'un bloc → déplacement (en beats). */
+  onBlockMove?: (id: string, deltaBeats: number) => void;
   /** Décalage horizontal du viewport (px) — canvas fenêtré. */
   scrollLeft?: number;
   /** Largeur du viewport (px) — canvas fenêtré. */
@@ -143,6 +153,38 @@ export const TrackLane = memo(function TrackLane({
 
   }, [notes, color, width, canvasW, laneHeight, minPitch, maxPitch, totalBeats, compact, scrollLeft, theme]);
 
+  /** Échelle px/beat réelle (le contenu peut être étiré par minWidth). */
+  const sx = totalBeats > 0 ? width / totalBeats : 1;
+
+  /** Glisser d'un bloc : aperçu local (dx px), validé au relâchement. */
+  const [drag, setDrag] = useState<{ id: string; dx: number } | null>(null);
+  const dragRef = useRef<{ id: string; x0: number } | null>(null);
+
+  const blockDown = (e: React.PointerEvent<HTMLDivElement>, id: string) => {
+    if (!onBlockMove) return;
+    e.preventDefault();
+    e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    dragRef.current = { id, x0: e.clientX };
+    setDrag({ id, dx: 0 });
+  };
+  const blockMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    setDrag({ id: d.id, dx: e.clientX - d.x0 });
+  };
+  const blockUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setDrag(null);
+    if (!d) return;
+    if ((e.currentTarget as Element).hasPointerCapture?.(e.pointerId)) {
+      (e.currentTarget as Element).releasePointerCapture(e.pointerId);
+    }
+    const delta = Math.round((e.clientX - d.x0) / Math.max(1, sx) * 4) / 4; // 1/4 de temps
+    if (delta !== 0) onBlockMove?.(d.id, delta);
+  };
+
   /** Clic sur la lane → déplacer la tête de lecture (scrub). La conversion
    * passe par le WRAP (pleine largeur du contenu) — indépendante du canvas
    * fenêtré. */
@@ -160,11 +202,53 @@ export const TrackLane = memo(function TrackLane({
     >
       <canvas
         ref={canvasRef}
+        onContextMenu={(e) => {
+          if (!onBlockMenu) return;
+          e.preventDefault();
+          const rect = wrapRef.current?.getBoundingClientRect();
+          if (!rect || rect.width <= 0) return;
+          // Repère du CONTENU : on retranche le défilement horizontal.
+          const px = e.clientX - rect.left + scrollLeft;
+          const beat = Math.max(0, Math.min(totalBeats, px / Math.max(1, sx)));
+          onBlockMenu(beat, e.clientX, e.clientY);
+        }}
         className="absolute top-0"
         style={{ left: scrollLeft, width: canvasW, height: laneHeight, display: 'block', cursor: 'copy', touchAction: 'none' }}
         onPointerDown={handleScrub}
         title="Clic : déplacer la tête de lecture · Molette : zoomer (centré sur le curseur)"
       />
+      {/* ── BLOCS MIDI (Option A) : contour sur toute la hauteur + bande
+          supérieure déplaçable. Le contour est transparent aux clics (le scrub
+          et les notes restent utilisables) ; seuls la bande et le clic droit
+          captent la souris. ── */}
+      {blocks.map(b => {
+        const left = b.startBeat * sx - scrollLeft + (drag?.id === b.id ? drag.dx : 0);
+        const w = Math.max(2, (b.endBeat - b.startBeat) * sx);
+        const visible = left + w > 0 && left < canvasW + 40;
+        if (!visible) return null;
+        const selected = selectedBlockId === b.id;
+        return (
+          <div key={b.id} className="absolute inset-y-0 pointer-events-none" style={{ left, width: w }} data-block-id={b.id}>
+            <div
+              className="absolute inset-0 rounded-sm"
+              style={{
+                border: `1px ${selected ? 'solid' : 'dashed'} ${selected ? '#fbbf24' : 'rgba(255,255,255,0.28)'}`,
+                background: selected ? 'rgba(251,191,36,0.06)' : 'transparent',
+              }}
+            />
+            <div
+              className="absolute left-0 right-0 top-0 h-3 cursor-grab active:cursor-grabbing"
+              style={{ background: selected ? 'rgba(251,191,36,0.35)' : `${color}55`, touchAction: 'none' }}
+              title="Glisser : déplacer le bloc · clic droit : menu (Scinder, Copier, Couper, Coller, Répéter, Supprimer)"
+              onPointerDown={(e) => blockDown(e, b.id)}
+              onPointerMove={blockMove}
+              onPointerUp={blockUp}
+              onPointerCancel={blockUp}
+            />
+          </div>
+        );
+      })}
+
       {/* Ligne de lecture animée (store playhead, sans re-render) */}
       <PlayheadLine scale={totalBeats > 0 ? width / totalBeats : 1} contentWidth={width} />
     </div>

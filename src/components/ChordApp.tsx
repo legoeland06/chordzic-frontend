@@ -33,6 +33,8 @@ import {
 import { loadStyleCatalog } from '../lib/styleVars';
 import { getPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 import { sectionAtChord } from '../lib/nowSection';
+import { midiBlocksFromDoc, midiBlocksToDoc } from '../lib/midiBlocks';
+import type { MidiBlocksByChannel } from '../lib/midiBlocks';
 import { missingOnlyTracks, missingStyleTracks, styleTagsFromStructure } from '../lib/styleTags';
 import { prefillFreshnessKey, ensurePrefillFresh, type PrefillRefs } from '../lib/prefill';
 import ChordNowModal from './ChordNowModal';
@@ -770,6 +772,12 @@ export default function ChordApp() {
 
   // ── État : piano roll (notes personnalisées par piste) ───────────
   const [pianoNotes, setPianoNotes] = useState<Record<number, PianoNote[]>>({});
+
+  /** BLOCS MIDI par canal (Option A, 30/10/2026) — régions éditables de la
+   *  timeline. Vide pour un canal = blocs DÉRIVÉS du contenu à l'affichage
+   *  (`deriveBlocks`) ; dès qu'un bloc est manipulé, la liste explicite est
+   *  écrite ici ET dans le document (champ optionnel, rétro-compatible). */
+  const [midiBlocks, setMidiBlocks] = useState<MidiBlocksByChannel>({});
   /** Canaux ENTIÈREMENT possédés par l'utilisateur (piste vidée
    * volontairement, ou piste dupliquée = copie exacte) — jamais
    * régénérés par le pré-remplissage seed. */
@@ -985,36 +993,63 @@ export default function ChordApp() {
   // coller, couper, supprimer les blocs…) — vit ICI pour survivre aux
   // changements de mode (Navig ↔ Live) ─────────────────────────────────
   const MAX_AUDIO_HISTORY = 100;
-  const audioHistRef = useRef<{ undo: AudioTrackState[][]; redo: AudioTrackState[][] }>({ undo: [], redo: [] });
+  /** Une entrée d'historique : l'état AVANT un geste, audio OU MIDI.
+   *  Une SEULE pile (et une seule paire de boutons ↩️/↪️) : un undo annule
+   *  le dernier geste quel qu'il soit — comportement attendu par Eric
+   *  (demande du 30/10/2026 : « penser à ajouter le undo/do »). */
+  type EditHistEntry =
+    | { kind: 'audio'; before: AudioTrackState[] }
+    | { kind: 'midi'; before: { notes: Record<number, PianoNote[]>; blocks: MidiBlocksByChannel } };
+  const editHistRef = useRef<{ undo: EditHistEntry[]; redo: EditHistEntry[] }>({ undo: [], redo: [] });
+  const audioHistRef = editHistRef; // ancien nom conservé pour les drapeaux canUndo/canRedo
   const [, setAudioHistVer] = useState(0);
-  /** Pousse l'état AVANT un geste d'édition terminé (appelé par DawView à
-   * la fin du geste si l'état a changé). Tout est immuable : les anciens
-   * états restent intacts par référence (buffers inclus). */
-  const pushAudioUndo = useCallback((before: AudioTrackState[]) => {
-    const h = audioHistRef.current;
-    h.undo.push(before);
+  const pushHistory = useCallback((e: EditHistEntry) => {
+    const h = editHistRef.current;
+    h.undo.push(e);
     if (h.undo.length > MAX_AUDIO_HISTORY) h.undo.shift();
     h.redo = [];
     setAudioHistVer(v => v + 1);
   }, []);
+  /** État AVANT un geste MIDI (notes + blocs d'un canal ou de tous). */
+  const pushMidiUndo = useCallback((before: { notes: Record<number, PianoNote[]>; blocks: MidiBlocksByChannel }) => {
+    pushHistory({ kind: 'midi', before });
+  }, [pushHistory]);
+  /** Pousse l'état AVANT un geste d'édition terminé (appelé par DawView à
+   * la fin du geste si l'état a changé). Tout est immuable : les anciens
+   * états restent intacts par référence (buffers inclus). */
+  const pushAudioUndo = useCallback((before: AudioTrackState[]) => {
+    pushHistory({ kind: 'audio', before });
+  }, [pushHistory]);
   /** Annule le dernier geste d'édition audio. */
   const audioUndo = useCallback(() => {
-    const h = audioHistRef.current;
+    const h = editHistRef.current;
     const prev = h.undo.pop();
     if (!prev) return;
-    h.redo.push(audioTracks);
-    setAudioTracks(prev);
+    if (prev.kind === 'audio') {
+      h.redo.push({ kind: 'audio', before: audioTracks });
+      setAudioTracks(prev.before);
+    } else {
+      h.redo.push({ kind: 'midi', before: { notes: pianoNotes, blocks: midiBlocks } });
+      setPianoNotes(prev.before.notes);
+      setMidiBlocks(prev.before.blocks);
+    }
     setAudioHistVer(v => v + 1);
-  }, [audioTracks]);
+  }, [audioTracks, pianoNotes, midiBlocks]);
   /** Rétablit le geste annulé. */
   const audioRedo = useCallback(() => {
-    const h = audioHistRef.current;
+    const h = editHistRef.current;
     const next = h.redo.pop();
     if (!next) return;
-    h.undo.push(audioTracks);
-    setAudioTracks(next);
+    if (next.kind === 'audio') {
+      h.undo.push({ kind: 'audio', before: audioTracks });
+      setAudioTracks(next.before);
+    } else {
+      h.undo.push({ kind: 'midi', before: { notes: pianoNotes, blocks: midiBlocks } });
+      setPianoNotes(next.before.notes);
+      setMidiBlocks(next.before.blocks);
+    }
     setAudioHistVer(v => v + 1);
-  }, [audioTracks]);
+  }, [audioTracks, pianoNotes, midiBlocks]);
 
   /** Met à jour une piste audio (volume, mute, nom… — JAMAIS les clips :
    * ils sont gérés par les opérations d'édition des blocs). */
@@ -1109,6 +1144,9 @@ export default function ChordApp() {
     setInput(doc.input ?? ''); setTempo(doc.tempo ?? 120); setSig(doc.sig ?? '4/4');
     setChords(parsedChords);
     setPianoNotes(doc.pianoNotes ?? {});
+    // Blocs MIDI : champ optionnel — absent = blocs dérivés du contenu à
+    // l'affichage (aucune migration pour les projets antérieurs).
+    setMidiBlocks(midiBlocksFromDoc((doc as GrilleDoc).midiBlocks, 100000));
     // Pistes audio : les lanes sont posées immédiatement, les buffers audio
     // sont fetchés + décodés en arrière-plan (hydratation asynchrone).
     hydrateAudioTracks(audioTracksFromDoc(doc as GrilleDoc));
@@ -1195,6 +1233,7 @@ export default function ChordApp() {
         jazzVars,
         drumKit: drumKit ?? undefined,
         markers: markersToDoc(markers),
+        midiBlocks: midiBlocksToDoc(midiBlocks),
       },
       { savedAt: new Date().toISOString(), autosave: true },
     ));
@@ -1207,7 +1246,7 @@ export default function ChordApp() {
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [input, tempo, sig, tracks, pianoNotes, audioTracks, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR, markers]);
+  }, [input, tempo, sig, tracks, pianoNotes, audioTracks, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR, markers, midiBlocks]);
 
   // ── FLUSH SYNCHRONE à la fermeture/actualisation : même si le debounce
   // n'a pas encore écrit, le dernier état connu est sauvegardé d'un coup. ──
@@ -1854,6 +1893,7 @@ export default function ChordApp() {
       audioTracks: audioTracks.map(audioTrackToDoc),
       reggaeVars,
       markers: markersToDoc(markers),
+      midiBlocks: midiBlocksToDoc(midiBlocks),
     },
     extra,
   );
@@ -2918,6 +2958,9 @@ export default function ChordApp() {
           <DawView
             tracks={tracks}
             pianoNotes={pianoNotes}
+            midiBlocks={midiBlocks}
+            onMidiBlocksChange={setMidiBlocks}
+            onMidiUndoPush={pushMidiUndo}
             audioTracks={audioTracks}
             onAudioTracksChange={setAudioTracks}
             onAudioUndoPush={pushAudioUndo}

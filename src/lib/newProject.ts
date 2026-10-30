@@ -125,6 +125,7 @@ export const CLASSIFICATION_ETAT: Record<keyof GrilleState, 'neuf' | 'conserve' 
   // DEFAULT_TRACKS, sans kit → kit standard) : c'est du contenu.
   drumKit: 'contenu',
   pianoNotes: 'contenu',
+  midiBlocks: 'contenu',   // blocs MIDI (régions) : contenu du projet, vidés
   audioTracks: 'contenu',
   markers: 'contenu',
 };

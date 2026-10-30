@@ -24,6 +24,12 @@ import { FaderVU } from './daw/FaderVU';
 import { MiniVU } from './daw/MiniVU';
 import { TrackLane } from './daw/TrackLane';
 import { LaneResizeHandle } from './daw/LaneResizeHandle';
+import {
+  blockAtBeat, deriveBlocks, insertBlock, moveBlock, moveNotesInRange, normalizeBlocks,
+  notesInRange, pasteNotes, removeBlockAt, removeNotesInRange, repeatNotesInRange,
+  splitBlockAt, splitNotesAt,
+} from '../lib/midiBlocks';
+import type { MidiBlockDoc, MidiBlocksByChannel } from '../lib/midiBlocks';
 import { LocatorField, LocatorHandle, LocatorRuler } from './daw/Locators';
 import { useLaneZoom } from './daw/useLaneZoom';
 import { useLevels } from './daw/useLevels';
@@ -114,6 +120,11 @@ import {
 interface DawViewProps {
   tracks: TrackConfig[];
   pianoNotes: Record<number, PianoNote[]>;
+  /** BLOCS MIDI par canal (régions éditables, Option A 30/10/2026). */
+  midiBlocks?: MidiBlocksByChannel;
+  onMidiBlocksChange?: (m: MidiBlocksByChannel) => void;
+  /** Pousse l'état AVANT un geste MIDI dans l'historique (undo/redo). */
+  onMidiUndoPush?: (before: { notes: Record<number, PianoNote[]>; blocks: MidiBlocksByChannel }) => void;
   /** Pistes AUDIO (enregistrements d'instrument) — v1 : un clip par piste. */
   audioTracks: AudioTrackState[];
   onAudioTracksChange: (tracks: AudioTrackState[]) => void;
@@ -307,7 +318,8 @@ interface DawViewProps {
 }
 
 export default function DawView({
-  tracks, pianoNotes, audioTracks, onAudioTracksChange,
+  tracks, pianoNotes, midiBlocks = {}, onMidiBlocksChange, onMidiUndoPush,
+  audioTracks, onAudioTracksChange,
   onAudioUndoPush, onAudioUndo, onAudioRedo, audioCanUndo, audioCanRedo,
   onUpdateAudioTrack, onRemoveAudioTrack,
   onAddAudioTrack, onAttachAudioBuffers, playing, hasWav, tempo, loopOn, locL, locR, onLocatorsChange, sig, input, engine,
@@ -712,6 +724,92 @@ export default function DawView({
     (id: string) => laneHeights[`a:${id}`] ?? AUDIO_LANE_H,
     [laneHeights],
   );
+
+  // ── BLOCS MIDI (Option A validée le 30/10/2026) ──────────────────────
+  /** État AVANT un geste MIDI — poussé dans l'historique (undo/redo) à la
+   *  fin du geste, exactement comme les gestes audio. */
+  const midiBeforeRef = useRef<{ notes: Record<number, PianoNote[]>; blocks: MidiBlocksByChannel } | null>(null);
+  const midiEditStart = useCallback(() => {
+    if (midiBeforeRef.current === null) midiBeforeRef.current = { notes: pianoNotes, blocks: midiBlocks };
+  }, [pianoNotes, midiBlocks]);
+  const midiEditEnd = useCallback(() => {
+    const before = midiBeforeRef.current;
+    midiBeforeRef.current = null;
+    if (before) onMidiUndoPush?.(before);
+  }, [onMidiUndoPush]);
+
+  /** Bloc sélectionné (clic droit) et position du menu contextuel. */
+  const [blockSel, setBlockSel] = useState<{ ch: number; id: string } | null>(null);
+  const [blockMenu, setBlockMenu] = useState<{ ch: number; beat: number; x: number; y: number } | null>(null);
+  /** Presse-papier MIDI interne (durée + notes relatives au début du bloc). */
+  const midiClipRef = useRef<{ len: number; notes: PianoNote[] } | null>(null);
+
+  /** Blocs EFFECTIFS d'un canal : explicites s'ils existent, sinon DÉRIVÉS
+   *  du contenu (projet antérieur au 30/10/2026 — aucune migration). */
+  const blocksOf = useCallback((ch: number): MidiBlockDoc[] => {
+    const explicit = midiBlocks[ch];
+    if (explicit && explicit.length > 0) return normalizeBlocks(explicit, totalBeats);
+    return deriveBlocks(pianoNotes[ch] ?? [], totalBeats, beatsPerBar);
+  }, [midiBlocks, pianoNotes, totalBeats, beatsPerBar]);
+
+  const commitBlocks = useCallback((ch: number, next: MidiBlockDoc[]) => {
+    onMidiBlocksChange?.({ ...midiBlocks, [ch]: normalizeBlocks(next, totalBeats) });
+  }, [midiBlocks, onMidiBlocksChange, totalBeats]);
+
+  /** Applique une édition de bloc : notes + blocs dans UN SEUL geste undo. */
+  const midiApply = useCallback((ch: number, nextNotes: PianoNote[], nextBlocks?: MidiBlockDoc[]) => {
+    midiEditStart();
+    onNotesChange(ch, nextNotes);
+    commitBlocks(ch, nextBlocks ?? blocksOf(ch));
+    midiEditEnd();
+  }, [midiEditStart, onNotesChange, commitBlocks, blocksOf, midiEditEnd]);
+
+  /** Clic droit dans une lane MIDI → sélectionne le bloc sous le curseur. */
+  const openBlockMenu = useCallback((ch: number, beat: number, x: number, y: number) => {
+    // AIMANTAGE : une coupure/un collage doit tomber sur la grille (sinon un
+    // beat à 8.0244 arrive dans le document — mesuré le 30/10).
+    const snapped = locSnapEnabled && locSnapUnit > 0 ? snapToGrid(beat, locSnapUnit) : beat;
+    const b = blockAtBeat(blocksOf(ch), snapped);
+    setBlockSel(b ? { ch, id: b.id } : null);
+    setBlockMenu({ ch, beat: snapped, x, y });
+  }, [blocksOf, locSnapEnabled, locSnapUnit]);
+
+  /** Actions du menu des blocs MIDI (mêmes gestes que les blocs audio). */
+  const blockAction = useCallback((action: 'split' | 'copy' | 'cut' | 'paste' | 'dup2' | 'dup4' | 'del') => {
+    const m = blockMenu;
+    if (!m) return;
+    const ch = m.ch;
+    const notes = pianoNotes[ch] ?? [];
+    const blocks = blocksOf(ch);
+    const b = blockAtBeat(blocks, m.beat);
+    if (action === 'copy' || action === 'cut') {
+      if (!b) { setBlockMenu(null); return; }
+      midiClipRef.current = { len: b.endBeat - b.startBeat, notes: notesInRange(notes, b.startBeat, b.endBeat) };
+      if (action === 'copy') { setBlockMenu(null); return; }
+      midiApply(ch, removeNotesInRange(notes, b.startBeat, b.endBeat), removeBlockAt(blocks, m.beat));
+      setBlockMenu(null);
+      return;
+    }
+    if (action === 'paste') {
+      const clip = midiClipRef.current;
+      if (clip) {
+        midiApply(ch, pasteNotes(notes, clip.notes, m.beat), insertBlock(blocks, m.beat, m.beat + clip.len));
+      }
+      setBlockMenu(null);
+      return;
+    }
+    if (!b) { setBlockMenu(null); return; }
+    if (action === 'split') {
+      midiApply(ch, splitNotesAt(notes, m.beat), splitBlockAt(blocks, m.beat));
+    } else if (action === 'dup2' || action === 'dup4') {
+      const times = action === 'dup2' ? 2 : 4;
+      const r = repeatNotesInRange(notes, b.startBeat, b.endBeat, times);
+      midiApply(ch, r.notes, insertBlock(blocks, b.startBeat, r.endBeat));
+    } else if (action === 'del') {
+      midiApply(ch, removeNotesInRange(notes, b.startBeat, b.endBeat), removeBlockAt(blocks, m.beat));
+    }
+    setBlockMenu(null);
+  }, [blockMenu, pianoNotes, blocksOf, midiApply]);
 
   /** Pitchs ACTIFS de la piste sélectionnée à la position de lecture —
    * même tête pour la lecture WAV et MIDI → illumination fidèle au contenu
@@ -2366,7 +2464,7 @@ export default function DawView({
               onClick={doAudioUndo}
               disabled={!audioCanUndo}
               className="px-1.5 py-0.5 rounded text-[11px] bg-gray-800/80 text-gray-300 hover:bg-cyan-900/60 hover:text-cyan-200 disabled:opacity-30 disabled:hover:bg-gray-800/80 disabled:hover:text-gray-300"
-              title="Annuler le dernier geste d'édition audio (Ctrl+Z)"
+              title="Annuler le dernier geste d'édition (audio ou blocs MIDI) — Ctrl+Z"
             >
               ↩️
             </button>
@@ -2894,6 +2992,19 @@ export default function DawView({
                           totalBeats={totalBeats}
                           compact
                           height={h}
+                          blocks={blocksOf(t.channel)}
+                          selectedBlockId={blockSel?.ch === t.channel ? blockSel.id : null}
+                          onBlockMenu={(beat, x, y) => openBlockMenu(t.channel, beat, x, y)}
+                          onBlockMove={(id, delta) => {
+                            const list = blocksOf(t.channel);
+                            const b = list.find(x => x.id === id);
+                            if (!b) return;
+                            midiApply(
+                              t.channel,
+                              moveNotesInRange(pianoNotes[t.channel] ?? [], b.startBeat, b.endBeat, delta),
+                              moveBlock(list, id, delta, totalBeats),
+                            );
+                          }}
                           onScrub={doScrub}
                           scrollLeft={lanesScrollLeft}
                           viewportW={lanesViewportW}
@@ -3094,6 +3205,65 @@ export default function DawView({
       {/* ── Piano Roll MODAL (grande échelle) — ouvert depuis ⛶ de la
           toolbar du PianoRoll intégré. Partage les MÊMES notes (pianoNotes)
           → cohérence totale et instantanée entre intégré et modal. ── */}
+      {/* ── MENU CONTEXTUEL DES BLOCS MIDI (clic droit dans une lane MIDI) ──
+          Mêmes gestes que les blocs audio : Scinder, Copier, Couper, Coller
+          ici, Dupliquer ×N, Supprimer. Chaque action est UN geste undo. */}
+      {blockMenu && (() => {
+        const blocks = blocksOf(blockMenu.ch);
+        const b = blockAtBeat(blocks, blockMenu.beat);
+        const Item = ({ onClick, disabled, children, title }: {
+          onClick: () => void; disabled?: boolean; children: React.ReactNode; title?: string;
+        }) => (
+          <button
+            onClick={onClick}
+            disabled={disabled}
+            title={title}
+            className={`w-full text-left px-3 py-1.5 transition-colors ${disabled
+              ? 'text-gray-600 cursor-not-allowed'
+              : 'text-gray-200 hover:bg-sky-900/50'}`}
+          >
+            {children}
+          </button>
+        );
+        return (
+          <div
+            className="fixed inset-0 z-[70]"
+            onPointerDown={() => setBlockMenu(null)}
+            onContextMenu={(e) => { e.preventDefault(); setBlockMenu(null); }}
+          >
+            <div
+              className="absolute w-52 rounded-md border border-gray-600 bg-gray-900 shadow-2xl text-[11px] py-1"
+              style={{
+                left: Math.max(4, Math.min(blockMenu.x, window.innerWidth - 220)),
+                top: Math.max(4, Math.min(blockMenu.y, window.innerHeight - 230)),
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+              data-testid="midi-block-menu"
+            >
+              <div className="px-3 py-1 text-[9px] uppercase tracking-wider text-gray-500">
+                {b ? `Bloc ${Math.round(b.startBeat)} → ${Math.round(b.endBeat)} temps` : 'Aucun bloc ici'}
+              </div>
+              <Item onClick={() => blockAction('split')} disabled={!b}
+                title="Scinder le bloc à l'endroit cliqué (les notes à cheval sont coupées)">
+                ✂️ Scinder ici
+              </Item>
+              <Item onClick={() => blockAction('copy')} disabled={!b}
+                title="Copier les notes du bloc">📋 Copier le bloc</Item>
+              <Item onClick={() => blockAction('cut')} disabled={!b}
+                title="Copier puis retirer les notes du bloc">✂ Copier + supprimer (couper)</Item>
+              <Item onClick={() => blockAction('paste')} disabled={!midiClipRef.current}
+                title="Coller le bloc copié à l'endroit cliqué">📥 Coller ici</Item>
+              <Item onClick={() => blockAction('dup2')} disabled={!b}
+                title="Dupliquer le bloc 2 fois à la suite">⧉ Dupliquer ×2</Item>
+              <Item onClick={() => blockAction('dup4')} disabled={!b}
+                title="Dupliquer le bloc 4 fois à la suite">⧉ Dupliquer ×4</Item>
+              <Item onClick={() => blockAction('del')} disabled={!b}
+                title="Supprimer les notes du bloc">🗑 Supprimer le bloc</Item>
+            </div>
+          </div>
+        );
+      })()}
+
       {modalPianoRoll !== null && (() => {
         const track = tracks.find(t => t.channel === modalPianoRoll);
         const channelNotes = pianoNotes[modalPianoRoll] ?? [];
