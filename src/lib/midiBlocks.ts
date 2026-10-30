@@ -159,6 +159,11 @@ export function deriveBlocks(
   notes: PianoNote[],
   totalBeats: number,
   barBeats = 4,
+  /** Préfixe d'identifiants (ex. `c0-`) : rend les ids DÉTERMINISTES pour une
+   *  piste. ⚠️ Indispensable : avec des ids aléatoires, un bloc dérivé change
+   *  d'identité à CHAQUE rendu, et un glisser perd sa cible (mesuré le
+   *  30/10 : aperçu déplacé, puis retour à la position d'origine). */
+  idPrefix = '',
 ): MidiBlockDoc[] {
   if (notes.length === 0 || totalBeats <= 0 || barBeats <= 0) return [];
   const bars = Math.max(1, Math.ceil(totalBeats / barBeats));
@@ -173,11 +178,17 @@ export function deriveBlocks(
   for (let b = 0; b < bars; b++) {
     if (used[b] && start < 0) start = b;
     if (!used[b] && start >= 0) {
-      out.push({ id: makeBlockId(), startBeat: start * barBeats, endBeat: b * barBeats });
+      out.push({ id: `mb-${idPrefix}${start * barBeats}-${b * barBeats}`, startBeat: start * barBeats, endBeat: b * barBeats });
       start = -1;
     }
   }
-  if (start >= 0) out.push({ id: makeBlockId(), startBeat: start * barBeats, endBeat: Math.min(totalBeats, bars * barBeats) });
+  if (start >= 0) {
+    out.push({
+      id: `mb-${idPrefix}${start * barBeats}-${Math.min(totalBeats, bars * barBeats)}`,
+      startBeat: start * barBeats,
+      endBeat: Math.min(totalBeats, bars * barBeats),
+    });
+  }
   return out;
 }
 

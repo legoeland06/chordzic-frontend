@@ -740,6 +740,9 @@ export default function DawView({
 
   /** Bloc sélectionné (clic droit) et position du menu contextuel. */
   const [blockSel, setBlockSel] = useState<{ ch: number; id: string } | null>(null);
+  /** Piste survolée (`m:<canal>` / `a:<id>`) — allume ENSEMBLE la colonne des
+   *  noms et la lane, sur toute la largeur (demande Eric 30/10/2026). */
+  const [hoverLane, setHoverLane] = useState<string | null>(null);
   const [blockMenu, setBlockMenu] = useState<{ ch: number; beat: number; x: number; y: number } | null>(null);
   /** Presse-papier MIDI interne (durée + notes relatives au début du bloc). */
   const midiClipRef = useRef<{ len: number; notes: PianoNote[] } | null>(null);
@@ -749,7 +752,7 @@ export default function DawView({
   const blocksOf = useCallback((ch: number): MidiBlockDoc[] => {
     const explicit = midiBlocks[ch];
     if (explicit && explicit.length > 0) return normalizeBlocks(explicit, totalBeats);
-    return deriveBlocks(pianoNotes[ch] ?? [], totalBeats, beatsPerBar);
+    return deriveBlocks(pianoNotes[ch] ?? [], totalBeats, beatsPerBar, `c${ch}-`);
   }, [midiBlocks, pianoNotes, totalBeats, beatsPerBar]);
 
   const commitBlocks = useCallback((ch: number, next: MidiBlockDoc[]) => {
@@ -803,8 +806,12 @@ export default function DawView({
       midiApply(ch, splitNotesAt(notes, m.beat), splitBlockAt(blocks, m.beat));
     } else if (action === 'dup2' || action === 'dup4') {
       const times = action === 'dup2' ? 2 : 4;
+      const len = b.endBeat - b.startBeat;
       const r = repeatNotesInRange(notes, b.startBeat, b.endBeat, times);
-      midiApply(ch, r.notes, insertBlock(blocks, b.startBeat, r.endBeat));
+      // ⚠️ Le bloc des COPIES est DISTINCT de l'original (règle Eric) :
+      // on l'ouvre à la fin du bloc source, pas au début — sinon la
+      // normalisation fusionnait les deux et « rien ne changeait ».
+      midiApply(ch, r.notes, insertBlock(blocks, b.endBeat, b.startBeat + len * times));
     } else if (action === 'del') {
       midiApply(ch, removeNotesInRange(notes, b.startBeat, b.endBeat), removeBlockAt(blocks, m.beat));
     }
@@ -2640,8 +2647,11 @@ export default function DawView({
               return (
                 <div
                   key={t.channel}
-                  className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-gray-800/40 select-none group ${isDragging ? 'opacity-40' : ''}`}
+                  className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-gray-800/40 select-none group transition-colors ${isDragging ? 'opacity-40' : ''} ${hoverLane === `m:${t.channel}` ? 'bg-sky-400/10 ring-1 ring-inset ring-sky-400/30' : ''}`}
                   style={{ height: h + 4 }}
+                  onMouseEnter={() => setHoverLane(`m:${t.channel}`)}
+                  onMouseLeave={() => setHoverLane(null)}
+                  data-testid={`lane-name-m-${t.channel}`}
                   draggable
                   onDragStart={(e) => {
                     setDragTrackIdx(i);
@@ -2772,8 +2782,11 @@ export default function DawView({
                     setDragAudioIdx(null);
                   }}
                   onDragEnd={() => setDragAudioIdx(null)}
-                  className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[var(--c-panel-3)] select-none group ${isDragging ? 'opacity-40' : ''}`}
+                  className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[var(--c-panel-3)] select-none group transition-colors ${isDragging ? 'opacity-40' : ''} ${hoverLane === `a:${t.id}` ? 'ring-1 ring-inset ring-sky-400/30' : ''}`}
                   style={{ height: audioHeight(t.id) }}
+                  onMouseEnter={() => setHoverLane(`a:${t.id}`)}
+                  onMouseLeave={() => setHoverLane(null)}
+                  data-testid={`lane-name-a-${t.id}`}
                   title="Glisser pour réordonner la piste audio (mixeur et lanes synchronisés)"
                 >
                   {/* REC ↔ STOP alterné (ergonomie : le même bouton) */}
@@ -2955,7 +2968,14 @@ export default function DawView({
                   const isExpanded = expandedCh === t.channel;
                   const h = midiHeight(t.channel);
                   return (
-                    <div key={t.channel} className="border-b border-gray-800/40" style={{ height: h + 4 }}>
+                    <div
+                      key={t.channel}
+                      className="relative border-b border-gray-800/40"
+                      style={{ height: h + 4 }}
+                      onMouseEnter={() => setHoverLane(`m:${t.channel}`)}
+                      onMouseLeave={() => setHoverLane(null)}
+                      data-testid={`lane-m-${t.channel}`}
+                    >
                       {isExpanded ? (
                         <PianoRoll
                           embedded
@@ -3008,7 +3028,15 @@ export default function DawView({
                           onScrub={doScrub}
                           scrollLeft={lanesScrollLeft}
                           viewportW={lanesViewportW}
+                          hovered={hoverLane === `m:${t.channel}`}
                         />
+                      )}
+                      {/* Piano Roll agrandi : voile de survol (le canvas du
+                          roll masquerait un fond sur le conteneur). En vue
+                          compacte, c'est `TrackLane` qui le dessine — sinon
+                          deux voiles se superposaient (mesuré : 2). */}
+                      {isExpanded && hoverLane === `m:${t.channel}` && (
+                        <div className="absolute inset-0 pointer-events-none border-y border-sky-400/35 bg-sky-400/10" data-testid="lane-hover-tint" />
                       )}
                     </div>
                   );
@@ -3016,7 +3044,14 @@ export default function DawView({
                 {/* Pistes AUDIO — lanes à la suite des pistes MIDI (même
                     échelle/zoom/scroll que les notes) */}
                 {audioTracks.map(t => (
-                  <div key={t.id} className="border-b border-cyan-950/60 bg-[var(--c-panel-3)]" style={{ height: audioHeight(t.id) }}>
+                  <div
+                    key={t.id}
+                    className="relative border-b border-cyan-950/60 bg-[var(--c-panel-3)]"
+                    style={{ height: audioHeight(t.id) }}
+                    onMouseEnter={() => setHoverLane(`a:${t.id}`)}
+                    onMouseLeave={() => setHoverLane(null)}
+                    data-testid={`lane-a-${t.id}`}
+                  >
                     <AudioClipEditor
                       track={t}
                       tempo={tempo}

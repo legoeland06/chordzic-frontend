@@ -13,7 +13,7 @@ import type { MidiBlockDoc } from '../../lib/midiBlocks';
 
 export const TrackLane = memo(function TrackLane({
   track, notes, totalBeats, compact, onScrub, scrollLeft = 0, viewportW = 0, height,
-  blocks = [], selectedBlockId = null, onBlockMenu, onBlockMove,
+  blocks = [], selectedBlockId = null, onBlockMenu, onBlockMove, hovered = false,
 }: {
   track: TrackConfig;
   notes: PianoNote[];
@@ -31,6 +31,8 @@ export const TrackLane = memo(function TrackLane({
   onBlockMenu?: (beat: number, clientX: number, clientY: number) => void;
   /** Glisser la bande supérieure d'un bloc → déplacement (en beats). */
   onBlockMove?: (id: string, deltaBeats: number) => void;
+  /** Piste survolée (nom OU lane) → voile discret sur toute la hauteur. */
+  hovered?: boolean;
   /** Décalage horizontal du viewport (px) — canvas fenêtré. */
   scrollLeft?: number;
   /** Largeur du viewport (px) — canvas fenêtré. */
@@ -161,10 +163,13 @@ export const TrackLane = memo(function TrackLane({
   const dragRef = useRef<{ id: string; x0: number } | null>(null);
 
   const blockDown = (e: React.PointerEvent<HTMLDivElement>, id: string) => {
-    if (!onBlockMove) return;
+    if (!onBlockMove || (e.button !== 0 && e.button !== undefined)) return;
     e.preventDefault();
     e.stopPropagation();
-    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    // ⚠️ `setPointerCapture` peut LEVER (pointeur inconnu / capture refusée) :
+    // non protégé, l'exception annulait l'armement du glisser AVANT
+    // `dragRef` — le bloc ne bougeait jamais (constaté le 30/10).
+    try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* capture indisponible */ }
     dragRef.current = { id, x0: e.clientX };
     setDrag({ id, dx: 0 });
   };
@@ -178,9 +183,11 @@ export const TrackLane = memo(function TrackLane({
     dragRef.current = null;
     setDrag(null);
     if (!d) return;
-    if ((e.currentTarget as Element).hasPointerCapture?.(e.pointerId)) {
-      (e.currentTarget as Element).releasePointerCapture(e.pointerId);
-    }
+    try {
+      if ((e.currentTarget as Element).hasPointerCapture?.(e.pointerId)) {
+        (e.currentTarget as Element).releasePointerCapture(e.pointerId);
+      }
+    } catch { /* capture déjà relâchée */ }
     const delta = Math.round((e.clientX - d.x0) / Math.max(1, sx) * 4) / 4; // 1/4 de temps
     if (delta !== 0) onBlockMove?.(d.id, delta);
   };
@@ -189,6 +196,9 @@ export const TrackLane = memo(function TrackLane({
    * passe par le WRAP (pleine largeur du contenu) — indépendante du canvas
    * fenêtré. */
   const handleScrub = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // ⚠️ Clic DROIT ne déplace pas la tête : il ouvre le menu des blocs
+    // (`onContextMenu`). Sans cette garde, les deux clics scrubaient.
+    if (e.button !== 0) return;
     const rect = wrapRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return;
     const beats = Math.max(0, ((e.clientX - rect.left) / rect.width) * totalBeats);
@@ -207,9 +217,12 @@ export const TrackLane = memo(function TrackLane({
           e.preventDefault();
           const rect = wrapRef.current?.getBoundingClientRect();
           if (!rect || rect.width <= 0) return;
-          // Repère du CONTENU : on retranche le défilement horizontal.
-          const px = e.clientX - rect.left + scrollLeft;
-          const beat = Math.max(0, Math.min(totalBeats, px / Math.max(1, sx)));
+          // ⚠️ NE PAS rajouter `scrollLeft` : le wrapper est DANS le conteneur
+          // défilant (sa boîte glisse déjà avec le scroll), tandis que le
+          // canvas est repositionné de `scrollLeft` pour rester dans la vue.
+          // L'ajouter comptait le défilement DEUX FOIS → clic droit « Aucun
+          // bloc ici » dès que la vue était décalée (mesuré le 30/10).
+          const beat = Math.max(0, Math.min(totalBeats, (e.clientX - rect.left) / Math.max(1, sx)));
           onBlockMenu(beat, e.clientX, e.clientY);
         }}
         className="absolute top-0"
@@ -237,7 +250,7 @@ export const TrackLane = memo(function TrackLane({
               }}
             />
             <div
-              className="absolute left-0 right-0 top-0 h-3 cursor-grab active:cursor-grabbing"
+              className="pointer-events-auto absolute left-0 right-0 top-0 h-3 cursor-grab active:cursor-grabbing"
               style={{ background: selected ? 'rgba(251,191,36,0.35)' : `${color}55`, touchAction: 'none' }}
               title="Glisser : déplacer le bloc · clic droit : menu (Scinder, Copier, Couper, Coller, Répéter, Supprimer)"
               onPointerDown={(e) => blockDown(e, b.id)}
@@ -248,6 +261,15 @@ export const TrackLane = memo(function TrackLane({
           </div>
         );
       })}
+
+      {/* Survol de la piste : voile discret AU-DESSUS du canvas (un fond sur
+          le conteneur serait masqué par le canvas). Demande Eric 30/10/2026. */}
+      {hovered && (
+        <div
+          className="absolute inset-0 pointer-events-none border-y border-sky-400/35 bg-sky-400/10"
+          data-testid="lane-hover-tint"
+        />
+      )}
 
       {/* Ligne de lecture animée (store playhead, sans re-render) */}
       <PlayheadLine scale={totalBeats > 0 ? width / totalBeats : 1} contentWidth={width} />
