@@ -27,7 +27,7 @@ import { LaneResizeHandle } from './daw/LaneResizeHandle';
 import {
   blockAtBeat, deriveBlocks, insertBlock, moveBlock, moveNotesInRange, normalizeBlocks,
   notesInRange, pasteNotes, removeBlockAt, removeNotesInRange, repeatNotesInRange,
-  splitBlockAt, splitNotesAt,
+  resizeBlockEdge, splitBlockAt, splitNotesAt,
 } from '../lib/midiBlocks';
 import type { MidiBlockDoc, MidiBlocksByChannel } from '../lib/midiBlocks';
 import { LocatorField, LocatorHandle, LocatorRuler } from './daw/Locators';
@@ -3015,6 +3015,16 @@ export default function DawView({
                           blocks={blocksOf(t.channel)}
                           selectedBlockId={blockSel?.ch === t.channel ? blockSel.id : null}
                           onBlockMenu={(beat, x, y) => openBlockMenu(t.channel, beat, x, y)}
+                          onBlockTrim={(id, edge, beat) => {
+                            // TRIM NON DESTRUCTIF : seule la fenêtre change,
+                            // aucune note n'est touchée (undo = un geste).
+                            const list = blocksOf(t.channel);
+                            const next = resizeBlockEdge(list, id, edge, beat);
+                            if (next === list) return;
+                            midiEditStart();
+                            commitBlocks(t.channel, next);
+                            midiEditEnd();
+                          }}
                           onBlockMove={(id, delta) => {
                             const list = blocksOf(t.channel);
                             const b = list.find(x => x.id === id);

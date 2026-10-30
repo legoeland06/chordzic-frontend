@@ -291,3 +291,60 @@ export function midiBlocksToDoc(map: MidiBlocksByChannel) {
   }
   return out;
 }
+
+/**
+ * Notes EFFECTIVES pour la LECTURE (trim NON destructif — Option A, règle
+ * validée le 30/10/2026, alignée sur Ableton/Logic/Reaper) :
+ * - une note qui COMMENCE hors d'un bloc ne joue pas ;
+ * - une note qui DÉPASSE la borne est coupée à cette borne ;
+ * - `blocks` vide = aucune fenêtre : toutes les notes jouent (comportement
+ *   historique, et blocs dérivés qui couvrent tout le contenu).
+ *
+ * Le DOCUMENT n'est jamais modifié : c'est le même tableau de notes, filtré.
+ * Rallonger le bloc fait donc réapparaître les notes — comme dans un DAW.
+ */
+export function clampNotesToBlocks(notes: PianoNote[], blocks: MidiBlockDoc[]): PianoNote[] {
+  if (blocks.length === 0) return notes;
+  const out: PianoNote[] = [];
+  for (const n of notes) {
+    const b = blocks.find(x => n.startTime >= x.startBeat && n.startTime < x.endBeat);
+    if (!b) continue;
+    const end = Math.min(n.startTime + n.duration, b.endBeat);
+    const duration = Math.max(1 / 64, end - n.startTime);
+    out.push(duration === n.duration ? n : { ...n, duration });
+  }
+  return out;
+}
+
+/**
+ * Déplace UNE BORNE d'un bloc (poignée gauche/droite) — TRIM NON DESTRUCTIF :
+ * aucun note n'est touchée, seule la fenêtre de lecture change.
+ * Refusé si la borne franchit le bloc voisin ou descend sous la longueur
+ * minimale (le bloc reste alors inchangé).
+ */
+export function resizeBlockEdge(
+  blocks: MidiBlockDoc[],
+  id: string,
+  edge: 'left' | 'right',
+  beat: number,
+): MidiBlockDoc[] {
+  const i = blocks.findIndex(b => b.id === id);
+  if (i < 0) return blocks;
+  const b = blocks[i];
+  const prev = blocks[i - 1];
+  const next = blocks[i + 1];
+  const floor = prev ? prev.endBeat : 0;
+  const ceil = next ? next.startBeat : Number.POSITIVE_INFINITY;
+  if (edge === 'left') {
+    const start = Math.max(floor, Math.min(b.endBeat - MIDI_BLOCK_MIN_BEATS, beat));
+    if (start === b.startBeat) return blocks;
+    const out = [...blocks];
+    out[i] = { ...b, startBeat: start };
+    return out;
+  }
+  const end = Math.min(ceil, Math.max(b.startBeat + MIDI_BLOCK_MIN_BEATS, beat));
+  if (end === b.endBeat) return blocks;
+  const out = [...blocks];
+  out[i] = { ...b, endBeat: end };
+  return out;
+}

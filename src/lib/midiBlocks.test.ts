@@ -6,9 +6,10 @@
 import { describe, expect, it } from 'vitest';
 import type { PianoNote } from './pianoRollTypes';
 import {
-  MIDI_BLOCK_MIN_BEATS, blockAtBeat, deriveBlocks, insertBlock, midiBlocksFromDoc,
+  MIDI_BLOCK_MIN_BEATS, blockAtBeat, clampNotesToBlocks, deriveBlocks, insertBlock, midiBlocksFromDoc,
   midiBlocksToDoc, moveBlock, moveNotesInRange, normalizeBlocks, notesInRange,
-  pasteNotes, removeBlockAt, removeNotesInRange, repeatNotesInRange, splitBlockAt, splitNotesAt,
+  pasteNotes, removeBlockAt, removeNotesInRange, repeatNotesInRange, resizeBlockEdge,
+  splitBlockAt, splitNotesAt,
 } from './midiBlocks';
 
 const n = (id: string, startTime: number, duration: number, pitch = 60, velocity = 80): PianoNote =>
@@ -165,5 +166,58 @@ describe('(dé)sérialisation du document', () => {
     expect(out['0'][0].id).toBeTruthy();
     expect(out['3']).toBeUndefined();
     expect(midiBlocksFromDoc(null, 16)).toEqual({});
+  });
+});
+
+describe('clampNotesToBlocks — fenêtre de LECTURE (trim non destructif)', () => {
+  const blocks = [{ id: 'b', startBeat: 0, endBeat: 8 }];
+
+  it('aucun bloc -> toutes les notes jouent (comportement historique)', () => {
+    const notes = [n('a', 0, 2), n('b', 20, 2)];
+    expect(clampNotesToBlocks(notes, [])).toBe(notes);
+  });
+
+  it('note qui COMMENCE hors du bloc -> ne joue pas', () => {
+    const out = clampNotesToBlocks([n('a', 0, 2), n('b', 9, 2)], blocks);
+    expect(out.map(x => x.id)).toEqual(['a']);
+  });
+
+  it('note qui DÉPASSE la borne -> coupée à la borne (document intact)', () => {
+    const notes = [n('a', 6, 6)]; // 6 -> 12, bloc finit à 8
+    const out = clampNotesToBlocks(notes, blocks);
+    expect(out[0].duration).toBe(2);
+    expect(notes[0].duration).toBe(6); // la source n'est PAS modifiée
+  });
+
+  it('note entièrement dedans -> renvoyée telle quelle (même référence)', () => {
+    const note = n('a', 1, 2);
+    expect(clampNotesToBlocks([note], blocks)[0]).toBe(note);
+  });
+});
+
+describe('resizeBlockEdge — déplacement de borne (non destructif)', () => {
+  const blocks = [
+    { id: 'b1', startBeat: 0, endBeat: 8 },
+    { id: 'b2', startBeat: 12, endBeat: 20 },
+  ];
+
+  it('borne droite : rien à droite -> on peut étendre', () => {
+    const out = resizeBlockEdge(blocks, 'b2', 'right', 26);
+    expect(out[1]).toMatchObject({ startBeat: 12, endBeat: 26 });
+  });
+
+  it('borne droite : bloquée par le bloc suivant', () => {
+    const out = resizeBlockEdge(blocks, 'b1', 'right', 16);
+    expect(out[0].endBeat).toBe(12); // pas au-delà du suivant
+  });
+
+  it('borne gauche : bloquée par le bloc précédent et longueur minimale', () => {
+    expect(resizeBlockEdge(blocks, 'b2', 'left', 2)[1].startBeat).toBe(8);   // butée = fin b1
+    expect(resizeBlockEdge(blocks, 'b2', 'left', 19.99)[1].startBeat).toBe(20 - MIDI_BLOCK_MIN_BEATS);
+  });
+
+  it('déplacement sans effet -> même tableau (pas de re-render inutile)', () => {
+    expect(resizeBlockEdge(blocks, 'b1', 'left', 0)).toBe(blocks);
+    expect(resizeBlockEdge(blocks, 'inconnu', 'right', 9)).toBe(blocks);
   });
 });

@@ -14,7 +14,7 @@ import { snapToGrid } from '../../lib/pianoRollTypes';
 
 export const TrackLane = memo(function TrackLane({
   track, notes, totalBeats, compact, onScrub, scrollLeft = 0, viewportW = 0, height,
-  blocks = [], selectedBlockId = null, onBlockMenu, onBlockMove, hovered = false, snapUnit = 0,
+  blocks = [], selectedBlockId = null, onBlockMenu, onBlockMove, onBlockTrim, hovered = false, snapUnit = 0,
 }: {
   track: TrackConfig;
   notes: PianoNote[];
@@ -36,6 +36,8 @@ export const TrackLane = memo(function TrackLane({
   hovered?: boolean;
   /** Pas d'aimantation du glisser (beats) — 0 = libre (1/4 de temps). */
   snapUnit?: number;
+  /** Déplacement d'une BORNE de bloc (trim non destructif) — `beat` aimanté. */
+  onBlockTrim?: (id: string, edge: 'left' | 'right', beat: number) => void;
   /** Décalage horizontal du viewport (px) — canvas fenêtré. */
   scrollLeft?: number;
   /** Largeur du viewport (px) — canvas fenêtré. */
@@ -165,6 +167,14 @@ export const TrackLane = memo(function TrackLane({
   const [drag, setDrag] = useState<{ id: string; dx: number } | null>(null);
   const dragRef = useRef<{ id: string; x0: number } | null>(null);
 
+  /** Beat (repère du CONTENU) sous le curseur, aimanté sur la grille. */
+  const beatAtClientX = (clientX: number): number => {
+    const rect = wrapRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return 0;
+    const raw = Math.max(0, Math.min(totalBeats, (clientX - rect.left) / Math.max(1, sx)));
+    return snapUnit > 0 ? snapToGrid(raw, snapUnit) : Math.round(raw * 4) / 4;
+  };
+
   /** Déplacement (px) de l'aperçu, AIMANTÉ sur la grille choisie : on
    *  aimante le DÉBUT du bloc (position absolue), puis on revient en px —
    *  sinon un glisser de 3 px laissait le bloc sur un temps « sale ». */
@@ -271,6 +281,32 @@ export const TrackLane = memo(function TrackLane({
                 background: selected ? 'rgba(251,191,36,0.06)' : 'transparent',
               }}
             />
+            {onBlockTrim && (
+              <>
+                <div
+                  className="pointer-events-auto absolute left-0 top-0 bottom-0 w-1.5 -translate-x-1/2 cursor-ew-resize hover:bg-amber-300/60"
+                  title="Glisser : déplacer la borne GAUCHE du bloc (les notes hors fenêtre ne jouent plus)"
+                  data-testid="block-edge-left"
+                  onPointerDown={(e) => {
+                    e.preventDefault(); e.stopPropagation();
+                    try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* capture refusée */ }
+                    onBlockTrim(b.id, 'left', beatAtClientX(e.clientX));
+                  }}
+                  onPointerMove={(e) => { if (e.buttons === 1) onBlockTrim(b.id, 'left', beatAtClientX(e.clientX)); }}
+                />
+                <div
+                  className="pointer-events-auto absolute right-0 top-0 bottom-0 w-1.5 translate-x-1/2 cursor-ew-resize hover:bg-amber-300/60"
+                  title="Glisser : déplacer la borne DROITE du bloc (les notes hors fenêtre ne jouent plus)"
+                  data-testid="block-edge-right"
+                  onPointerDown={(e) => {
+                    e.preventDefault(); e.stopPropagation();
+                    try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* capture refusée */ }
+                    onBlockTrim(b.id, 'right', beatAtClientX(e.clientX));
+                  }}
+                  onPointerMove={(e) => { if (e.buttons === 1) onBlockTrim(b.id, 'right', beatAtClientX(e.clientX)); }}
+                />
+              </>
+            )}
             <div
               className="pointer-events-auto absolute left-0 right-0 top-0 h-3 cursor-grab active:cursor-grabbing"
               style={{ background: selected ? 'rgba(251,191,36,0.35)' : `${color}55`, touchAction: 'none' }}

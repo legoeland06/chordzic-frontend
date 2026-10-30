@@ -33,7 +33,7 @@ import {
 import { loadStyleCatalog } from '../lib/styleVars';
 import { getPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 import { sectionAtChord } from '../lib/nowSection';
-import { midiBlocksFromDoc, midiBlocksToDoc } from '../lib/midiBlocks';
+import { clampNotesToBlocks, midiBlocksFromDoc, midiBlocksToDoc } from '../lib/midiBlocks';
 import type { MidiBlocksByChannel } from '../lib/midiBlocks';
 import { missingOnlyTracks, missingStyleTracks, styleTagsFromStructure } from '../lib/styleTags';
 import { prefillFreshnessKey, ensurePrefillFresh, type PrefillRefs } from '../lib/prefill';
@@ -778,6 +778,13 @@ export default function ChordApp() {
    *  (`deriveBlocks`) ; dès qu'un bloc est manipulé, la liste explicite est
    *  écrite ici ET dans le document (champ optionnel, rétro-compatible). */
   const [midiBlocks, setMidiBlocks] = useState<MidiBlocksByChannel>({});
+  /** Ref MIROIR des blocs : `pianoNotesToCustom` est appelée depuis des
+   *  `useCallback` mémoïsés (play, exports) qui capturent une ANCIENNE
+   *  version de la fonction — donc un ancien `midiBlocks` (mesuré le 30/10 :
+   *  payload à 6 notes au lieu de 5 après un trim). La ref, elle, est
+   *  toujours à jour. */
+  const midiBlocksRef = useRef<MidiBlocksByChannel>({});
+  midiBlocksRef.current = midiBlocks;
   /** Canaux ENTIÈREMENT possédés par l'utilisateur (piste vidée
    * volontairement, ou piste dupliquée = copie exacte) — jamais
    * régénérés par le pré-remplissage seed. */
@@ -1187,7 +1194,11 @@ export default function ChordApp() {
    * partagé par la lecture Navig, l'export de section, le MIDI et le bounce. */
   const pianoNotesToCustom = (notes: Record<number, PianoNote[]>) =>
     Object.entries(notes).flatMap(([ch, chNotes]) =>
-      (chNotes as PianoNote[]).map(n => ({
+      // TRIM NON DESTRUCTIF (Option A, 30/10/2026) : les blocs d'un canal
+      // forment une FENÊTRE de lecture — une note qui commence hors bloc ne
+      // joue pas, une note qui dépasse est coupée à la borne. Le document
+      // garde les notes intactes (rallonger le bloc les fait réentendre).
+      clampNotesToBlocks(chNotes as PianoNote[], midiBlocksRef.current[ch] ?? []).map(n => ({
         channel: parseInt(ch),
         start_time: n.startTime,
         pitch: n.pitch,
