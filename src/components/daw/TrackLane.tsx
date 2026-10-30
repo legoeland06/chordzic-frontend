@@ -11,13 +11,16 @@ import { useTheme } from '../../lib/theme';
 import { laneHeightFor, PITCH_PX, trackColor, trackIcon } from './dawLayout';
 
 export const TrackLane = memo(function TrackLane({
-  track, notes, totalBeats, compact, onScrub, scrollLeft = 0, viewportW = 0,
+  track, notes, totalBeats, compact, onScrub, scrollLeft = 0, viewportW = 0, height,
 }: {
   track: TrackConfig;
   notes: PianoNote[];
   totalBeats: number;
   compact: boolean;
   onScrub: (beats: number) => void;
+  /** Hauteur IMPOSÉE par l'utilisateur (poignée de redimensionnement) ;
+   *  absente = hauteur calculée par `laneHeightFor` (compact / détail). */
+  height?: number;
   /** Décalage horizontal du viewport (px) — canvas fenêtré. */
   scrollLeft?: number;
   /** Largeur du viewport (px) — canvas fenêtré. */
@@ -50,7 +53,7 @@ export const TrackLane = memo(function TrackLane({
 
   // laneHeightFor attend `detailed` : on lui passe l'inverse de `compact`
   // (compact=true → aperçu → hauteur réduite ; compact=false → détail complet).
-  const laneHeight = laneHeightFor(notes, !compact);
+  const laneHeight = height ?? laneHeightFor(notes, !compact);
 
   // Canvas FENÊTRÉ : il ne couvre que la partie VISIBLE du contenu
   // ([scrollLeft, scrollLeft+canvasW[). Sans viewportW → pleine largeur.

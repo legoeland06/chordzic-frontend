@@ -23,6 +23,7 @@ import { Knob } from './daw/Knob';
 import { FaderVU } from './daw/FaderVU';
 import { MiniVU } from './daw/MiniVU';
 import { TrackLane } from './daw/TrackLane';
+import { LaneResizeHandle } from './daw/LaneResizeHandle';
 import { LocatorField, LocatorHandle, LocatorRuler } from './daw/Locators';
 import { useLaneZoom } from './daw/useLaneZoom';
 import { useLevels } from './daw/useLevels';
@@ -664,6 +665,53 @@ export default function DawView({
       return nv;
     });
   }, []);
+
+  // ── Hauteur des pistes (demande Eric 30/10/2026) ────────────────────
+  /** Hauteurs PERSONNALISÉES des lanes, par clé `m:<canal>` (MIDI) ou
+   *  `a:<id>` (audio). Absente = hauteur par défaut (compact / Piano Roll
+   *  pour une piste MIDI agrandie, AUDIO_LANE_H pour l'audio). Persistée
+   *  (localStorage) : le réglage survit au rechargement. Toutes les pistes
+   *  du panel sont redimensionnables — pas seulement celle dont le Piano
+   *  Roll est ouvert. */
+  const LANE_H_STORE = 'chordzic_lane_heights';
+  const LANE_H_MIN = 26;
+  const LANE_H_MAX = 900;
+  const [laneHeights, setLaneHeights] = useState<Record<string, number>>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(LANE_H_STORE) || '{}') as Record<string, unknown>;
+      const out: Record<string, number> = {};
+      for (const [k, v] of Object.entries(raw)) if (typeof v === 'number' && v > 0) out[k] = v;
+      return out;
+    } catch { return {}; }
+  });
+  // Persistance par EFFET (jamais dans l'updater : StrictMode l'appelle deux fois).
+  useEffect(() => {
+    try { localStorage.setItem(LANE_H_STORE, JSON.stringify(laneHeights)); } catch { /* stockage indisponible */ }
+  }, [laneHeights]);
+  const setLaneHeight = useCallback((key: string, px: number) => {
+    const h = Math.max(LANE_H_MIN, Math.min(LANE_H_MAX, Math.round(px)));
+    setLaneHeights(prev => (prev[key] === h ? prev : { ...prev, [key]: h }));
+  }, []);
+  const resetLaneHeight = useCallback((key: string) => {
+    setLaneHeights(prev => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
+  /** Hauteur effective d'une lane MIDI (canal) — défaut : compact, ou
+   *  hauteur Piano Roll quand la piste est agrandie. */
+  const midiHeight = useCallback(
+    (ch: number) => laneHeights[`m:${ch}`]
+      ?? (expandedCh === ch ? LANE_PIANOROLL_H : LANE_COMPACT_H),
+    [laneHeights, expandedCh],
+  );
+  /** Hauteur effective d'une lane audio. */
+  const audioHeight = useCallback(
+    (id: string) => laneHeights[`a:${id}`] ?? AUDIO_LANE_H,
+    [laneHeights],
+  );
 
   /** Pitchs ACTIFS de la piste sélectionnée à la position de lecture —
    * même tête pour la lecture WAV et MIDI → illumination fidèle au contenu
@@ -2485,7 +2533,7 @@ export default function DawView({
             </div>
             {tracks.map((t, i) => {
               const isExpanded = expandedCh === t.channel;
-              const h = isExpanded ? LANE_PIANOROLL_H : LANE_COMPACT_H;
+              const h = midiHeight(t.channel);
               const isDragging = dragTrackIdx === i;
               /* Piste DUPLIQUÉE ? (ses notes portent l'id `dup-…`) — le libellé
                  « éditée par toi » serait trompeur : régénérer REMPLACE la
@@ -2494,7 +2542,7 @@ export default function DawView({
               return (
                 <div
                   key={t.channel}
-                  className={`flex items-center gap-1 pl-1 pr-1 border-b border-gray-800/40 select-none group ${isDragging ? 'opacity-40' : ''}`}
+                  className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-gray-800/40 select-none group ${isDragging ? 'opacity-40' : ''}`}
                   style={{ height: h + 4 }}
                   draggable
                   onDragStart={(e) => {
@@ -2587,6 +2635,14 @@ export default function DawView({
                   >
                     ⧉
                   </button>
+                  {/* Redimensionnement en HAUTEUR de la piste (30/10/2026) */}
+                  <LaneResizeHandle
+                    height={h}
+                    min={LANE_H_MIN}
+                    max={LANE_H_MAX}
+                    onResize={(px) => setLaneHeight(`m:${t.channel}`, px)}
+                    onReset={() => resetLaneHeight(`m:${t.channel}`)}
+                  />
                 </div>
               );
             })}
@@ -2618,8 +2674,8 @@ export default function DawView({
                     setDragAudioIdx(null);
                   }}
                   onDragEnd={() => setDragAudioIdx(null)}
-                  className={`flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[var(--c-panel-3)] select-none group ${isDragging ? 'opacity-40' : ''}`}
-                  style={{ height: AUDIO_LANE_H }}
+                  className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[var(--c-panel-3)] select-none group ${isDragging ? 'opacity-40' : ''}`}
+                  style={{ height: audioHeight(t.id) }}
                   title="Glisser pour réordonner la piste audio (mixeur et lanes synchronisés)"
                 >
                   {/* REC ↔ STOP alterné (ergonomie : le même bouton) */}
@@ -2699,6 +2755,14 @@ export default function DawView({
                   >
                     ✕
                   </button>
+                  {/* Redimensionnement en HAUTEUR de la piste (30/10/2026) */}
+                  <LaneResizeHandle
+                    height={audioHeight(t.id)}
+                    min={LANE_H_MIN}
+                    max={LANE_H_MAX}
+                    onResize={(px) => setLaneHeight(`a:${t.id}`, px)}
+                    onReset={() => resetLaneHeight(`a:${t.id}`)}
+                  />
                 </div>
               );
             })}
@@ -2791,7 +2855,7 @@ export default function DawView({
               <div ref={lanesContentRef} style={{ width: Math.max(totalBeats * lanePpb, 1), minWidth: '100%' }}>
                 {tracks.map(t => {
                   const isExpanded = expandedCh === t.channel;
-                  const h = isExpanded ? LANE_PIANOROLL_H : LANE_COMPACT_H;
+                  const h = midiHeight(t.channel);
                   return (
                     <div key={t.channel} className="border-b border-gray-800/40" style={{ height: h + 4 }}>
                       {isExpanded ? (
@@ -2805,7 +2869,7 @@ export default function DawView({
                           drumNames={drumMap}
                           pixelsPerBeat={laneEffectivePpb}
                           totalBeats={totalBeats}
-                          height={LANE_PIANOROLL_H}
+                          height={Math.max(120, h - 4)}
                           tempo={tempo}
                           engine={engine}
                           onPreviewNote={(pitch) => engine.playPreviewNote(t.channel, pitch)}
@@ -2829,6 +2893,7 @@ export default function DawView({
                           notes={pianoNotes[t.channel] ?? []}
                           totalBeats={totalBeats}
                           compact
+                          height={h}
                           onScrub={doScrub}
                           scrollLeft={lanesScrollLeft}
                           viewportW={lanesViewportW}
@@ -2840,13 +2905,13 @@ export default function DawView({
                 {/* Pistes AUDIO — lanes à la suite des pistes MIDI (même
                     échelle/zoom/scroll que les notes) */}
                 {audioTracks.map(t => (
-                  <div key={t.id} className="border-b border-cyan-950/60 bg-[var(--c-panel-3)]" style={{ height: AUDIO_LANE_H }}>
+                  <div key={t.id} className="border-b border-cyan-950/60 bg-[var(--c-panel-3)]" style={{ height: audioHeight(t.id) }}>
                     <AudioClipEditor
                       track={t}
                       tempo={tempo}
                       totalBeats={totalBeats}
                       contentWidthPx={locContentW}
-                      height={AUDIO_LANE_H}
+                      height={audioHeight(t.id)}
                       onScrub={doScrub}
                       getPlayheadBeat={getPlayheadPosition}
                       onClipsChange={(clips) => commitAudioTracks(
@@ -2893,9 +2958,13 @@ export default function DawView({
                 id="pianoroll-keys-slot"
                 className="absolute right-0 z-20 border-l border-gray-800/60"
                 style={{
-                  top: laneTop(expandedIndex, LANE_COMPACT_H, 4, LOC_BAR_H + MARKER_LANE_H),
+                  // Somme des hauteurs RÉELLES des pistes précédentes : les
+                  // hauteurs sont désormais réglables piste par piste, donc
+                  // `laneTop` (index × hauteur compacte) ne peut plus servir.
+                  top: LOC_BAR_H + MARKER_LANE_H
+                    + tracks.slice(0, Math.max(0, expandedIndex)).reduce((a, tr) => a + midiHeight(tr.channel) + 4, 0),
                   width: keysVisible ? PIANO_KEYBOARD_WIDTH : 20,
-                  height: LANE_PIANOROLL_H + 4,
+                  height: (expandedCh !== null ? midiHeight(expandedCh) : LANE_PIANOROLL_H) + 4,
                 }}
               >
                 {/* Bouton toggle SUR la marge — toujours visible */}
