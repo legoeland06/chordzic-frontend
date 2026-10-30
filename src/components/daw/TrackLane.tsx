@@ -10,10 +10,11 @@ import { paletteCanvas } from '../../lib/palette';
 import { useTheme } from '../../lib/theme';
 import { laneHeightFor, PITCH_PX, trackColor, trackIcon } from './dawLayout';
 import type { MidiBlockDoc } from '../../lib/midiBlocks';
+import { snapToGrid } from '../../lib/pianoRollTypes';
 
 export const TrackLane = memo(function TrackLane({
   track, notes, totalBeats, compact, onScrub, scrollLeft = 0, viewportW = 0, height,
-  blocks = [], selectedBlockId = null, onBlockMenu, onBlockMove, hovered = false,
+  blocks = [], selectedBlockId = null, onBlockMenu, onBlockMove, hovered = false, snapUnit = 0,
 }: {
   track: TrackConfig;
   notes: PianoNote[];
@@ -33,6 +34,8 @@ export const TrackLane = memo(function TrackLane({
   onBlockMove?: (id: string, deltaBeats: number) => void;
   /** Piste survolée (nom OU lane) → voile discret sur toute la hauteur. */
   hovered?: boolean;
+  /** Pas d'aimantation du glisser (beats) — 0 = libre (1/4 de temps). */
+  snapUnit?: number;
   /** Décalage horizontal du viewport (px) — canvas fenêtré. */
   scrollLeft?: number;
   /** Largeur du viewport (px) — canvas fenêtré. */
@@ -162,6 +165,17 @@ export const TrackLane = memo(function TrackLane({
   const [drag, setDrag] = useState<{ id: string; dx: number } | null>(null);
   const dragRef = useRef<{ id: string; x0: number } | null>(null);
 
+  /** Déplacement (px) de l'aperçu, AIMANTÉ sur la grille choisie : on
+   *  aimante le DÉBUT du bloc (position absolue), puis on revient en px —
+   *  sinon un glisser de 3 px laissait le bloc sur un temps « sale ». */
+  const snapDx = (id: string, rawDx: number): number => {
+    const blk = blocks.find(b => b.id === id);
+    if (!blk) return rawDx;
+    const rawStart = Math.max(0, blk.startBeat + rawDx / Math.max(1, sx));
+    const snapped = snapUnit > 0 ? snapToGrid(rawStart, snapUnit) : Math.round(rawStart * 4) / 4;
+    return (snapped - blk.startBeat) * sx;
+  };
+
   const blockDown = (e: React.PointerEvent<HTMLDivElement>, id: string) => {
     if (!onBlockMove || (e.button !== 0 && e.button !== undefined)) return;
     e.preventDefault();
@@ -176,7 +190,7 @@ export const TrackLane = memo(function TrackLane({
   const blockMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
     if (!d) return;
-    setDrag({ id: d.id, dx: e.clientX - d.x0 });
+    setDrag({ id: d.id, dx: snapDx(d.id, e.clientX - d.x0) });
   };
   const blockUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
@@ -188,8 +202,9 @@ export const TrackLane = memo(function TrackLane({
         (e.currentTarget as Element).releasePointerCapture(e.pointerId);
       }
     } catch { /* capture déjà relâchée */ }
-    const delta = Math.round((e.clientX - d.x0) / Math.max(1, sx) * 4) / 4; // 1/4 de temps
-    if (delta !== 0) onBlockMove?.(d.id, delta);
+    const dx = snapDx(d.id, e.clientX - d.x0);
+    const delta = Math.round((dx / Math.max(1, sx)) * 1000) / 1000; // beats, déjà aimanté
+    if (Math.abs(delta) > 1e-6) onBlockMove?.(d.id, delta);
   };
 
   /** Clic sur la lane → déplacer la tête de lecture (scrub). La conversion
@@ -235,9 +250,16 @@ export const TrackLane = memo(function TrackLane({
           et les notes restent utilisables) ; seuls la bande et le clic droit
           captent la souris. ── */}
       {blocks.map(b => {
-        const left = b.startBeat * sx - scrollLeft + (drag?.id === b.id ? drag.dx : 0);
+        // ⚠️ PAS de `- scrollLeft` : le wrapper est DANS le conteneur
+        // défilant, donc sa boîte glisse déjà avec le scroll ; seul le canvas
+        // est repositionné de `+scrollLeft` pour rester dans la vue (avec son
+        // bitmap dessiné en `-scrollLeft`). Les deux se compensent. Soustraire
+        // scrollLeft ici décalait la zone de déplacement de tout le défilement
+        // dès qu'on zoomait (signalé par Eric le 30/10).
+        const left = b.startBeat * sx + (drag?.id === b.id ? drag.dx : 0);
         const w = Math.max(2, (b.endBeat - b.startBeat) * sx);
-        const visible = left + w > 0 && left < canvasW + 40;
+        // Fenêtre visible du contenu : [scrollLeft, scrollLeft + canvasW].
+        const visible = left + w > scrollLeft - 40 && left < scrollLeft + canvasW + 40;
         if (!visible) return null;
         const selected = selectedBlockId === b.id;
         return (

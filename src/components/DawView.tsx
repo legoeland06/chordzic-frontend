@@ -3029,6 +3029,7 @@ export default function DawView({
                           scrollLeft={lanesScrollLeft}
                           viewportW={lanesViewportW}
                           hovered={hoverLane === `m:${t.channel}`}
+                          snapUnit={locSnapEnabled ? locSnapUnit : 0}
                         />
                       )}
                       {/* Piano Roll agrandi : voile de survol (le canvas du
