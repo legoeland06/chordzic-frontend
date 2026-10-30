@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { inputSegments } from './grilleInput';
 import {
   CHORD_SECTION_TAGS,
   isAnnotationWord,
@@ -642,5 +643,42 @@ describe('<TEMPO> — plusieurs tempi dans le même texte', () => {
     const g = parseGrille('<TEMPO 96>\n1:C', 120);
     expect(g.tempoMap).toEqual([{ beat: 0, bpm: 96 }]);
     expect(g.tempo).toBe(96);
+  });
+});
+
+describe('<Lyrics> — TEXTE LIBRE multi-lignes (30/10/2026)', () => {
+  const input = [
+    '<Intro>', '1:C 1:G', '</Intro>',
+    '<Lyrics>',
+    '   Voila mon texte',
+    '   avec un retour chariot',
+    '</Lyrics>',
+    '<Couplet>', '1:Am 1:F', '</Couplet>',
+  ].join('\n');
+
+  it('les lignes de paroles ne sont PAS parsee comme des accords', () => {
+    expect(parseGrille(input).chords).toHaveLength(4); // C G Am F
+  });
+
+  it('les paroles sont conservees dans la section, ligne par ligne', () => {
+    const sec = (parseGrille(input).sections ?? []).find(s => /lyrics/i.test(s.tag ?? ''));
+    expect(sec?.lines).toContain('Voila mon texte');
+    expect(sec?.lines).toContain('avec un retour chariot');
+  });
+
+  it('grilleGroups ignore les paroles : indices alignes sur les accords', () => {
+    const total = grilleGroups(input).reduce((a, x) => a + x.indices.length, 0);
+    expect(total).toBe(parseGrille(input).chords.length);
+  });
+
+  it('inputSegments conserve chaque ligne de paroles en RAW', () => {
+    const segs = inputSegments(input);
+    const raws = segs.filter(s => s.kind === 'raw').map(s => s.text ?? '');
+    expect(raws.some(x => x.includes('Voila mon texte'))).toBe(true);
+    expect(raws.some(x => x.includes('avec un retour chariot'))).toBe(true);
+  });
+
+  it('hors <Lyrics>, une ligne de texte reste une erreur d accord (comportement inchange)', () => {
+    expect(() => parseGrille('<Couplet>\nBonjour tout le monde\n</Couplet>')).toThrow();
   });
 });

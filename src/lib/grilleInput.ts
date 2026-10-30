@@ -9,7 +9,7 @@
  */
 import { citationTagOn, collapseDuplicateSections, expandSectionCitations } from './sectionRefs';
 import type { ChordData } from '../types/chord';
-import { hasTag, isAnnotationWord, parseRepeat, tagSegments } from '../types/chord';
+import { hasTag, isAnnotationWord, isLyricsTag, parseRepeat, tagSegments } from '../types/chord';
 
 /** Reconstruit la chaîne de saisie depuis les accords (ordre courant). */
 export function inputFromChords(chords: ChordData[]): string {
@@ -86,6 +86,8 @@ export function inputSegments(input: string): InputSegment[] {
   let current: { block: string; tag: string | null } | null = null;
   let nullOcc = 0;
   let afterTag = false; // une ligne de balise vient de clore le contexte
+  /** Dans <Lyrics> : chaque ligne est du TEXTE (raw), jamais des accords. */
+  let inLyrics = false;
   for (const rawLine of source.split('\n')) {
     const line = rawLine.trim();
     if (!line) { segs.push({ kind: 'raw', text: rawLine }); continue; }
@@ -101,6 +103,7 @@ export function inputSegments(input: string): InputSegment[] {
     // que `parseGrille` (une regex restrictive décalerait les indices).
     if (hasTag(line)) {
       for (const { close, name } of tagSegments(line)) {
+        if (isLyricsTag(name)) inLyrics = !close;
         if (close) {
           current = null;
         } else {
@@ -113,6 +116,9 @@ export function inputSegments(input: string): InputSegment[] {
       segs.push({ kind: 'raw', text: rawLine });
       continue;
     }
+    // Ligne de PAROLES (<Lyrics>) : conservée telle quelle, jamais comptée.
+    if (inLyrics) { segs.push({ kind: 'raw', text: rawLine }); continue; }
+
     // Ligne d'accords.
     let capacity = 0;
     for (const p of line.split(/\s+/)) {

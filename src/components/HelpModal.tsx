@@ -300,6 +300,14 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               peuvent se répéter ; leur contenu alimente le <b>PDF de présentation</b> (rubrique 📄).
             </p>
             <p>
+              <b className="text-white">&lt;Lyrics&gt; : texte LIBRE multi-lignes.</b> Tout ce qui est écrit entre
+              <code>&lt;Lyrics&gt;</code> et <code>&lt;/Lyrics&gt;</code> est conservé <b>tel quel, un vers par ligne</b>
+              (retours chariot inclus) et n'est <b>jamais</b> interprété comme des accords — on peut donc écrire ses
+              paroles directement dans le champ :
+              <code>{'<Lyrics>\n   Voilà mon texte\n</Lyrics>'}</code>. Hors de cette balise, une ligne de texte reste
+              une erreur d'accord (comportement inchangé).
+            </p>
+            <p>
               <b className="text-white">Annotations musicales :</b> une ligne <code>**</code> peut porter une
               <b> instruction</b> (mot entier, insensible à la casse et aux accents) que le <b>générateur</b> respecte.
               Le texte non reconnu reste des paroles (ignoré). Vocabulaire reconnu :

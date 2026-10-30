@@ -703,6 +703,15 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **30/10/2026 — 📝 `<Lyrics>` en TEXTE LIBRE multi-lignes** : le contenu entre
+  `<Lyrics>` et `</Lyrics>` est conservé tel quel, **un vers par ligne**, et
+  n'est plus parsé comme des accords — on écrit les paroles directement dans le
+  champ (`<Lyrics>` / `   Voilà mon texte` / `</Lyrics>`). Trois passeurs mis à
+  jour : `parseGrille` (aucun accord produit), `grilleGroups` (indices des
+  capsules alignés) et `inputSegments` (les lignes de paroles restent `raw`
+  lors d'une réécriture structurée). Vérifié : grille de test → **4 accords**
+  (C, G, Am, F), paroles intactes, aucune erreur. 1409 tests verts.
+
 - **29/10/2026 — 🎼 Modal circulaire : repère en GROS + rubrique (balise) en dessous** :
   le nom du repère passe de **10 px à 18 px** (`text-base sm:text-lg`, gras) et,
   **juste en dessous**, le cercle affiche la **rubrique** qui regroupe les capsules

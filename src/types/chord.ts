@@ -126,6 +126,12 @@ export function isAnnotationWord(raw: string): boolean {
  *  (sectionContent). */
 export const CHORD_SECTION_TAGS = ['Titre', 'Lyrics', 'Intro', 'Couplet', 'Refrain', 'Pont'] as const;
 
+/** Balise de PAROLES : son contenu est du TEXTE LIBRE (retours à la ligne
+ *  conservés), jamais des accords (demande Eric 30/10/2026). */
+export function isLyricsTag(name: string): boolean {
+  return /^lyrics$/i.test(name.trim());
+}
+
 /** Une section de structure : le tag (sans < >) + ses lignes de contenu
  *  (accords et/ou lyrics — les lignes `**` sont conservées telles quelles). */
 export interface GrilleSection {
@@ -467,6 +473,8 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
    *  durées des accords déjà lus (sert à placer balises et annotations). */
   let beat = 0;
   let current: GrilleSection | null = null;
+  /** Dans un bloc <Lyrics> : les lignes sont du TEXTE, pas des accords. */
+  let inLyrics = false;
 
   for (const rawLine of source.split('\n')) {
     const line = rawLine.trim();
@@ -512,6 +520,7 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
             continue;
           }
           if (/^TEMPO$/i.test(name)) continue; // </TEMPO> ou <TEMPO> seul
+          if (isLyricsTag(name)) inLyrics = m[1] !== '/';
           if (m[1] === '/') {
             // Fermeture : si une ANNOTATION encadrante de ce nom est ouverte
             // → on clôt SA PLAGE (end_beat) ; sinon → fermeture de section.
@@ -535,6 +544,13 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
           if (text && current) current.lines.push(text);
         }
       }
+      continue;
+    }
+
+    // Dans <Lyrics> : TEXTE LIBRE (les retours à la ligne sont conservés tels
+    // quels, une ligne = un vers) — jamais parsé comme accords.
+    if (inLyrics) {
+      if (current) current.lines.push(line); else comments.push(line);
       continue;
     }
 
@@ -612,6 +628,9 @@ export function grilleGroups(input: string): GrilleChordGroup[] {
     if (current && current.indices.length > 0) groups.push(current);
     current = null;
   };
+  /** Dans <Lyrics> : aucune ligne ne produit d'accord (texte libre), sinon le
+   *  décompte des indices ne correspondrait plus à parseGrille. */
+  let inLyrics = false;
   for (const rawLine of source.split('\n')) {
     const line = rawLine.trim();
     if (!line || isCommentLine(line)) continue;
@@ -623,11 +642,14 @@ export function grilleGroups(input: string): GrilleChordGroup[] {
     // restrictive casserait la répartition/groupement des capsules.
     if (hasTag(line)) {
       for (const { close, name } of tagSegments(line)) {
+        if (isLyricsTag(name)) inLyrics = !close;
         if (close) flush();
         else { flush(); current = { tag: name, indices: [] }; }
       }
       continue;
     }
+    // Texte de paroles : ignoré pour les accords (le bloc reste ouvert).
+    if (inLyrics) continue;
     // Ligne d'accords : alimente le bloc courant (ou en ouvre un hors balise).
     if (current === null) current = { tag: null, indices: [] };
     for (const p of line.split(/\s+/)) {
