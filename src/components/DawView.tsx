@@ -3304,7 +3304,7 @@ export default function DawView({
               <Item onClick={() => blockAction('dup4')} disabled={!b}
                 title="Dupliquer le bloc 4 fois à la suite">⧉ Dupliquer ×4</Item>
               <Item onClick={() => blockAction('del')} disabled={!b}
-                title="Supprimer les notes du bloc">🗑 Supprimer le bloc</Item>
+                title="EFFACE définitivement les notes du bloc (le document est modifié — Ctrl+Z pour revenir)">🗑 Supprimer le bloc et ses notes</Item>
             </div>
           </div>
         );

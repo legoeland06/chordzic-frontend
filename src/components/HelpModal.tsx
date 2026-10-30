@@ -1335,6 +1335,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
               qui est aussi une interface audio (le son du piano arrive au PC par le même câble, 24 bits / 44,1 kHz).
             </p>
             <Row k="Bloc audio — clic droit" v="Menu contextuel complet : Scinder (✂️), Dupliquer (facteur ×N), Copier, Couper, Coller ici, Supprimer. Toutes ces actions passent par l'historique UNDO." />
+            <Row k="Bloc MIDI — clic droit" v="Les pistes MIDI ont les MÊMES blocs que l'audio : Scinder ici (✂️, la note à cheval est partagée en deux), Copier, Couper, Coller ici, Dupliquer ×2 / ×4 (les copies vont dans un NOUVEAU bloc), Supprimer (EFFACE définitivement les notes du bloc, Ctrl+Z pour revenir). La bande supérieure d'un bloc le fait glisser (aimanté sur le Snap) ; les deux poignées de bord resserrent la FENÊTRE de lecture sans toucher aux notes : une note qui commence hors du bloc ne joue pas, une note qui dépasse est coupée à la borne — rallonger le bloc la fait réentendre." />
             <p className="mt-2">
               <b className="text-white">Créer une piste :</b> onglet Mixer → <b className="text-emerald-400">➕ Piste</b> →{' '}
               <b className="text-cyan-300">🎙️ Piste audio</b> (ou le bouton « ➕ Piste audio » de la barre{' '}
