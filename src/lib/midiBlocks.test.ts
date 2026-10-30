@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PianoNote } from './pianoRollTypes';
 import {
-  MIDI_BLOCK_MIN_BEATS, blockAtBeat, clampNotesToBlocks, deriveBlocks, insertBlock, midiBlocksFromDoc,
+  MIDI_BLOCK_MIN_BEATS, blockAtBeat, clampNotesToBlocks, deriveBlocks, growBlocksToInclude, insertBlock, midiBlocksFromDoc,
   midiBlocksToDoc, moveBlock, moveNotesInRange, normalizeBlocks, notesInRange,
   pasteNotes, removeBlockAt, removeNotesInRange, repeatNotesInRange, resizeBlockEdge,
   splitBlockAt, splitNotesAt,
@@ -219,5 +219,37 @@ describe('resizeBlockEdge — déplacement de borne (non destructif)', () => {
   it('déplacement sans effet -> même tableau (pas de re-render inutile)', () => {
     expect(resizeBlockEdge(blocks, 'b1', 'left', 0)).toBe(blocks);
     expect(resizeBlockEdge(blocks, 'inconnu', 'right', 9)).toBe(blocks);
+  });
+});
+
+describe('growBlocksToInclude — ré-agrandir le bloc autour d une note éditée', () => {
+  const blocks = [{ id: 'b', startBeat: 0, endBeat: 8 }];
+
+  it('note déjà couverte -> blocs inchangés (même référence)', () => {
+    expect(growBlocksToInclude(blocks, { startTime: 2, duration: 1 }, 64)).toBe(blocks);
+  });
+
+  it('note à droite du bloc -> la borne droite s étend', () => {
+    const out = growBlocksToInclude(blocks, { startTime: 10, duration: 2 }, 64);
+    expect(out[0]).toMatchObject({ startBeat: 0, endBeat: 12 });
+  });
+
+  it('note à gauche du bloc -> la borne gauche s étend', () => {
+    const out = growBlocksToInclude([{ id: 'b', startBeat: 8, endBeat: 16 }], { startTime: 5, duration: 1 }, 64);
+    expect(out[0]).toMatchObject({ startBeat: 5, endBeat: 16 });
+  });
+
+  it('aucun bloc -> un bloc d une mesure est créé autour de la note', () => {
+    const out = growBlocksToInclude([], { startTime: 9, duration: 1 }, 64);
+    expect(out).toHaveLength(1);
+    expect(out[0].startBeat).toBe(8);
+    expect(out[0].endBeat).toBe(12);
+  });
+
+  it('choisit le bloc le plus PROCHE', () => {
+    const two = [{ id: 'a', startBeat: 0, endBeat: 4 }, { id: 'b', startBeat: 20, endBeat: 24 }];
+    const out = growBlocksToInclude(two, { startTime: 5, duration: 1 }, 64);
+    expect(out[0].endBeat).toBe(6);   // étendu côté bloc A
+    expect(out[1]).toEqual(two[1]);   // bloc B intact
   });
 });

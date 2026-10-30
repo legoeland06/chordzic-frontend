@@ -30,6 +30,7 @@ import {
 import {
   xFromBeat,
 } from '../lib/pianoRollCoords';
+import type { MidiBlockDoc } from '../lib/midiBlocks';
 import {
   PianoNote,
   DEFAULT_PIXELS_PER_BEAT,
@@ -107,6 +108,9 @@ interface PianoRollProps {
   /** Mode embarqué (intégré dans une lane) : masque le bouton ✕ Fermer,
    * Échap ne ferme pas. La fermeture se fait par le repli de la lane. */
   embedded?: boolean;
+  /** BLOCS MIDI du canal : une note qui COMMENCE hors d'un bloc ne joue pas
+   * et est dessinée en GRIS (demande Eric 30/10/2026). */
+  blocks?: MidiBlockDoc[];
   /** Durée totale GLOBALE (beats) — en mode embarqué, le piano roll doit
    * s'aligner sur l'échelle des lanes (pas de fit-to-width local). */
   totalBeats?: number;
@@ -187,8 +191,7 @@ function PianoRoll({
   tempo,
   engine,
   onSnapChange,
-  totalBeats,
-}: PianoRollProps) {
+  totalBeats, blocks = [],}: PianoRollProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** Canvas de la colonne clavier (fixe à droite, hors du scroll). */
   const keysCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -506,6 +509,10 @@ function PianoRoll({
     }
 
     // ── Dessiner les notes ──
+    /** Note HORS FENÊTRE (ne joue pas) : dessinée en GRIS. */
+    const isMasked = (n: PianoNote) =>
+      blocks.length > 0 && !blocks.some(b => n.startTime >= b.startBeat && n.startTime < b.endBeat);
+
     const drawNote = (note: PianoNote) => {
       const x = xFromBeat(note.startTime, ppb, scrollLeft);
       const y = (userMaxPitch - note.pitch) * rowH;
@@ -529,6 +536,18 @@ function PianoRoll({
         ctx.strokeStyle = '#ff5a5a';
         ctx.lineWidth = 2.5;
         ctx.strokeRect(x, y, noteW, noteH);
+      } else if (isMasked(note)) {
+        // HORS FENÊTRE DE LECTURE : gris neutre + contour pointillé. La note
+        // existe (document) mais ne joue pas ; éditer ou élargir le bloc la
+        // réactive (demande Eric 30/10/2026).
+        ctx.fillStyle = 'rgba(130,140,155,0.55)';
+        ctx.fillRect(x, y, noteW, noteH);
+        ctx.save();
+        ctx.setLineDash([3, 2]);
+        ctx.strokeStyle = 'rgba(200,210,225,0.45)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, noteW - 1, noteH - 1);
+        ctx.restore();
       } else {
         // Rectangle principal (couleur selon la vélocité)
         ctx.fillStyle = velocityColor(note.velocity);

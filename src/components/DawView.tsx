@@ -25,7 +25,7 @@ import { MiniVU } from './daw/MiniVU';
 import { TrackLane } from './daw/TrackLane';
 import { LaneResizeHandle } from './daw/LaneResizeHandle';
 import {
-  blockAtBeat, deriveBlocks, insertBlock, moveBlock, moveNotesInRange, normalizeBlocks,
+  blockAtBeat, deriveBlocks, growBlocksToInclude, insertBlock, moveBlock, moveNotesInRange, normalizeBlocks,
   notesInRange, pasteNotes, removeBlockAt, removeNotesInRange, repeatNotesInRange,
   resizeBlockEdge, splitBlockAt, splitNotesAt,
 } from '../lib/midiBlocks';
@@ -766,6 +766,22 @@ export default function DawView({
     commitBlocks(ch, nextBlocks ?? blocksOf(ch));
     midiEditEnd();
   }, [midiEditStart, onNotesChange, commitBlocks, blocksOf, midiEditEnd]);
+
+  /** Édition dans un Piano Roll : on transmet les notes, puis on AGRANDIT les
+   *  blocs pour contenir toute note qui tomberait hors fenêtre (demande Eric
+   *  30/10/2026 : « si elles sont réactivées ou que d'autres notes les
+   *  remplacent, il faut ré-agrandir le bloc »). Un seul geste undo. */
+  const handleRollNotesChange = useCallback((ch: number, next: PianoNote[]) => {
+    onNotesChange(ch, next);
+    const blocks = blocksOf(ch);
+    if (blocks.length === 0) return;
+    let grown = blocks;
+    for (const n of next) grown = growBlocksToInclude(grown, n, totalBeats, beatsPerBar);
+    if (grown === blocks) return;
+    midiEditStart();
+    commitBlocks(ch, grown);
+    midiEditEnd();
+  }, [onNotesChange, blocksOf, totalBeats, beatsPerBar, midiEditStart, commitBlocks, midiEditEnd]);
 
   /** Clic droit dans une lane MIDI → sélectionne le bloc sous le curseur. */
   const openBlockMenu = useCallback((ch: number, beat: number, x: number, y: number) => {
@@ -2980,7 +2996,8 @@ export default function DawView({
                         <PianoRoll
                           embedded
                           notes={pianoNotes[t.channel] ?? []}
-                          onNotesChange={onNotesChange}
+                          onNotesChange={handleRollNotesChange}
+                          blocks={blocksOf(t.channel)}
                           trackLabel={t.label}
                           channel={t.channel}
                           isDrum={t.channel === 9 || !!t.drums}
@@ -3341,7 +3358,8 @@ export default function DawView({
               <div className="flex-1 min-h-0">
                 <PianoRoll
                   notes={channelNotes}
-                  onNotesChange={onNotesChange}
+                  onNotesChange={handleRollNotesChange}
+                  blocks={blocksOf(modalPianoRoll)}
                   trackLabel={label}
                   channel={modalPianoRoll}
                   isDrum={track?.channel === 9 || !!track?.drums}

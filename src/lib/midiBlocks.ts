@@ -348,3 +348,40 @@ export function resizeBlockEdge(
   out[i] = { ...b, endBeat: end };
   return out;
 }
+
+/**
+ * AGRANDIT les blocs pour contenir une note éditée (demande Eric 30/10/2026 :
+ * « si elles sont réactivées ou que d'autres notes les remplacent, il faut
+ * ré-agrandir le bloc »).
+ *
+ * La note est rattachée au bloc le PLUS PROCHE (à défaut : un nouveau bloc
+ * d'une mesure autour d'elle). Les notes restent la source de vérité : on ne
+ * fait qu'étendre la fenêtre qui les rend audibles et visibles.
+ */
+export function growBlocksToInclude(
+  blocks: MidiBlockDoc[],
+  note: Pick<PianoNote, 'startTime' | 'duration'>,
+  totalBeats: number,
+  barBeats = 4,
+): MidiBlockDoc[] {
+  const start = note.startTime;
+  const end = note.startTime + note.duration;
+  if (blocks.some(b => start >= b.startBeat && start < b.endBeat)) return blocks;
+  if (blocks.length === 0) {
+    const from = Math.max(0, Math.floor(start / barBeats) * barBeats);
+    const to = Math.min(totalBeats, Math.max(from + barBeats, Math.ceil(end)));
+    return [{ id: makeBlockId(), startBeat: from, endBeat: to }];
+  }
+  // Bloc le plus proche (distance à l'intervalle, 0 si chevauchement)
+  let best = 0;
+  let bestD = Number.POSITIVE_INFINITY;
+  blocks.forEach((b, i) => {
+    const d = start < b.startBeat ? b.startBeat - start : start >= b.endBeat ? start - b.endBeat : 0;
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  const b = blocks[best];
+  const out = [...blocks];
+  if (start < b.startBeat) out[best] = { ...b, startBeat: Math.max(0, Math.min(start, b.startBeat)) };
+  else out[best] = { ...b, endBeat: Math.max(b.endBeat, Math.min(totalBeats, end)) };
+  return out;
+}

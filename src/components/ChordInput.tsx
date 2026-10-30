@@ -17,6 +17,8 @@ import {
   getSuggestions, getTagSuggestions, isAutoClosedTag, replaceToken, validateTags,
 } from '../lib/autocomplete';
 import { fetchAnnotations } from '../lib/annotations';
+import { highlightGrille } from '../lib/grilleHighlight';
+import type { HighlightSegment } from '../lib/grilleHighlight';
 
 interface ChordInputProps {
   input: string;
@@ -33,6 +35,17 @@ interface ChordInputProps {
   caretRequestRef?: React.MutableRefObject<number | null>;
   /** Position du curseur (pour les suggestions contextuelles). */
   onCursorChange?: (pos: number) => void;
+}
+
+/** Classe CSS d'un segment coloré (demande Eric 30/10/2026). */
+function segmentClass(s: HighlightSegment): string {
+  switch (s.kind) {
+    case 'tag-struct': return `font-bold text-amber-300${s.closing ? ' opacity-70' : ''}`;
+    case 'tag-style': return `font-bold text-violet-300${s.closing ? ' opacity-70' : ''}`;
+    case 'tag-self': return 'font-bold text-cyan-300';
+    case 'comment': return 'italic text-emerald-400/80';
+    default: return 'text-gray-100';
+  }
 }
 
 export default function ChordInput({ input, onChange, cursorRef, onFocus, caretRequestRef, onCursorChange }: ChordInputProps) {
@@ -54,6 +67,8 @@ export default function ChordInput({ input, onChange, cursorRef, onFocus, caretR
   /** Suggestions d'ANNOTATIONS (catalogue moteur) et validation des balises. */
   const [annotationTags, setAnnotationTags] = useState<string[]>([]);
   const [validation, setValidation] = useState<string | null>(null);
+  /** Texte découpé pour le CALQUE coloré (une entrée par ligne). */
+  const segments = highlightGrille(input);
 
   /** Charge le catalogue d'annotations À LA DEMANDE (première balise tapée)
    *  — ne perturbe pas le cache/partage du panneau Annotations au montage. */
@@ -217,23 +232,44 @@ export default function ChordInput({ input, onChange, cursorRef, onFocus, caretR
         <span className="text-amber-400">&lt;Intro&gt; &lt;Couplet&gt;…</span> = structure
       </label>
 
-      {/* Zone de texte */}
-      <textarea
-        ref={inputRef}
-        value={input}
-        onChange={handleInputChange}
-        onSelect={syncCursor}
-        onClick={syncCursor}
-        onFocus={onFocus}
-        onKeyUp={syncCursor}
-        onKeyDown={handleInputKeyDown}
-        onBlur={() => {
-          setTimeout(() => { setSuggestions([]); setSuggestToken(null); }, 200);
-        }}
-        rows={9}
-        className="w-full bg-gray-800 text-white text-sm font-mono px-4 py-3 rounded-lg border border-gray-700 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-none overflow-hidden min-h-[150px]"
-        placeholder={'<Titre>Ma chanson</Titre>\n<Intro>\n4:Cm7 2:FM7 4:G7 4:C\n</Intro>\n** Paroles du couplet'}
-      />
+      {/* Zone de texte + CALQUE de coloration : le textarea garde la saisie
+          et le curseur (texte transparent, caret visible) ; le calque affiche
+          les mêmes caractères, typés. Métriques IDENTIQUES (font-mono, même
+          taille, même padding, white-space pre-wrap) — sinon le texte
+          coloré se décale de la saisie. */}
+      <div className="relative">
+        <pre
+          aria-hidden="true"
+          data-testid="grille-highlight"
+          className="absolute inset-0 m-0 bg-gray-800 text-sm font-mono px-4 py-3 rounded-lg border border-transparent whitespace-pre-wrap break-words pointer-events-none overflow-hidden"
+        >
+          {segments.map((line, i) => (
+            <span key={i}>
+              {line.map((s, j) => (
+                <span key={j} className={segmentClass(s)}>{s.text}</span>
+              ))}
+              {i < segments.length - 1 ? '\n' : null}
+            </span>
+          ))}
+        </pre>
+        <textarea
+          ref={inputRef}
+          value={input}
+          onChange={handleInputChange}
+          onSelect={syncCursor}
+          onClick={syncCursor}
+          onFocus={onFocus}
+          onKeyUp={syncCursor}
+          onKeyDown={handleInputKeyDown}
+          onBlur={() => {
+            setTimeout(() => { setSuggestions([]); setSuggestToken(null); }, 200);
+          }}
+          rows={9}
+          className="relative w-full bg-transparent text-sm font-mono px-4 py-3 rounded-lg border border-gray-700 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-none overflow-hidden min-h-[150px] caret-white placeholder:text-gray-500 whitespace-pre-wrap break-words"
+          style={{ color: 'transparent', caretColor: '#ffffff' }}
+          placeholder={'<Titre>Ma chanson</Titre>\n<Intro>\n4:Cm7 2:FM7 4:G7 4:C\n</Intro>\n** Paroles du couplet'}
+        />
+      </div>
 
       {/* Validation des balises au fil de la frappe */}
       {validation && (
