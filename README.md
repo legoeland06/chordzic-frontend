@@ -714,6 +714,13 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 ## Notes de version
 
+- **v2.26.0 (04/11/2026) — 📚 Documentation alignée sur le code** : README,
+  GUIDE et aide intégrée mis à jour (six onglets du panneau supérieur, blocs
+  MIDI éditables, compteur de tests réel). Version `2.22.1` → **`2.26.0`**,
+  qui rattrape les fonctionnalités livrées du 16/10 au 30/10 (panneaux en
+  onglets, flux de document, mode clair, blocs MIDI, Lyrics en texte libre).
+  1409 tests verts, tsc 0 erreur.
+
 - **30/10/2026 — 🎛 Blocs MIDI éditables (Option A)** : les pistes MIDI reçoivent le
   menu de blocs des pistes audio — Scinder ici, Copier/Couper/Coller, Dupliquer
   ×2/×4 dans un bloc distinct, Supprimer (avec Ctrl+Z), glisser la bande
