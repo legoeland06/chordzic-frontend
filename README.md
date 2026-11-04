@@ -15,12 +15,21 @@ et export audio.
 
 ---
 
-## Vue unique — deux vues de panneau
+## Vue unique — six onglets de panneau
 
 Depuis la fusion du 14/09, l'application n'a plus **qu'un seul mode** : la vue
-**DAW** (panneau supérieur + pistes horizontales). Le panneau supérieur propose
-**🎹 Piano** (reconnaissance d'accords → insertion dans la PISTE cible **ou** dans
-la GRILLE) et **🎚 Mixer**.
+**DAW** (panneau supérieur + pistes horizontales). Depuis le 26/10, le panneau
+supérieur (rétractable) regroupe **six onglets** — l'onglet actif est mémorisé
+(`panelTab` dans les préférences de disposition) :
+
+| Onglet | Contenu |
+|---|---|
+| 🎹 **Piano** (défaut) | LivePiano : reconnaissance d'accords → insertion dans la PISTE cible **ou** dans la GRILLE (+ Grille) |
+| 📝 **Structure** | Accords & structure : champ d'édition, réorganisation, annotations, tonalité |
+| 🧱 **Capsules** | Grille d'accords en capsules groupées (voir § Capsules) |
+| 🎛 **Variabilités** | Sous-onglets 🎺 Salsa / 🥁 Reggae / 🎷 Jazz (catalogues servis par le serveur) |
+| 🎓 **Apprentissage** | Corpus d'exemples, réapprentissage, rapport différentiel, influence du profil |
+| 🎚 **Mixer** | Faders, instruments, MUTE, effets, colonnes audio |
 
 > **24/09/2026 : la vue 🎼 Live a été SUPPRIMÉE.** Elle n'apportait plus qu'une
 > seule capacité propre — écrire l'accord reconnu dans la grille — désormais
@@ -326,7 +335,8 @@ Le chantier « disposition » (23/09) rend l'interface adaptable sans jamais
 casser les zooms des Piano Rolls.
 
 - **Zones redimensionnables** : le cœur est une pile verticale — **Transport** /
-  **Panneau de contrôle** / **Panneau supérieur** (Piano·Mixer) /
+  **Panneau de contrôle** / **Panneau supérieur** (6 onglets : Piano · Structure ·
+  Capsules · Variabilités · Apprentissage · Mixer) /
   **Pistes (timeline)** — séparée par des **poignées glissables**. Chaque zone
   défile **en interne** ; les **tailles sont mémorisées** (F5 compris).
 - **Colonne des pistes** : la colonne des **noms de pistes** (timeline) et la
@@ -371,6 +381,7 @@ casser les zooms des Piano Rolls.
   Ctrl+molette / G-H = zoom · Shift+molette = horizontal · **⛶ Scan** = zoom sur la sélection
 - **Clavier en marge rétractable** (bouton 🎹 sur la marge, préférence mémorisée)
 - **Copier / coller inter-pistes** : collage miroir aux mêmes emplacements, fusion annulable Ctrl+Z
+- **Blocs MIDI éditables** (30/10, même menu que les blocs audio via clic droit) : **Scinder ici** (✂️, la note à cheval est partagée), Copier / Couper / Coller ici, **Dupliquer ×2 / ×4** (les copies vont dans un NOUVEAU bloc), **Supprimer** (efface définitivement les notes, Ctrl+Z pour revenir). La **bande supérieure** du bloc le fait glisser (aimanté au Snap) ; les **deux poignées de bord** resserrent la **fenêtre de lecture** sans toucher aux notes : une note qui commence hors du bloc ne joue pas, une note qui dépasse est coupée à la borne — rallonger le bloc la fait réentendre.
 - Pistes 🎹 instrument et 🥁 **drums** (canal 9)
 
 ## Samples (boucles)
@@ -699,9 +710,27 @@ via WASAPI/CoreAudio, rendu WAV via l'exécutable FluidSynth + SoundFont).
 
 **Eric BRUNEAU** — vibe coding Deepseek (legoeland)
 
-*954 tests unitaires (Vitest) — tsc strict à 0 erreur*
+*1409 tests unitaires (Vitest) — tsc strict à 0 erreur*
 
 ## Notes de version
+
+- **30/10/2026 — 🎛 Blocs MIDI éditables (Option A)** : les pistes MIDI reçoivent le
+  menu de blocs des pistes audio — Scinder ici, Copier/Couper/Coller, Dupliquer
+  ×2/×4 dans un bloc distinct, Supprimer (avec Ctrl+Z), glisser la bande
+  supérieure (aimanté au Snap) et **trim non destructif** par les poignées de
+  bord (fenêtre de lecture : les notes hors fenêtre ne jouent pas, celles qui
+  dépassent sont coupées aux bornes). Undo/redo audio et MIDI, notes hors
+  fenêtre grisées dans le Piano Roll et la vue pistes. 1409 tests verts.
+
+- **26/10/2026 — 🧱 Panneaux migrés en ONGLETS + zones en flux de document** :
+  le panneau supérieur passe à **six onglets** (🎹 Piano · 📝 Structure ·
+  🧱 Capsules · 🎛 Variabilités · 🎓 Apprentissage · 🎚 Mixer), avec
+  sous-onglets Salsa/Reggae/Jazz dans Variabilités. Le type `panelTab` est
+  étendu et normalisé (les anciennes valeurs restent valides), l'onglet actif
+  est mémorisé. Les zones passent en **flux de document** : la page grandit
+  avec le projet (`--chordzic-work-min-h`) au lieu d'écraser les panneaux.
+  Test `DawView.fusion` adapté (activation de l'onglet Structure) — 1328 tests
+  verts à l'époque.
 
 - **30/10/2026 — 📝 `<Lyrics>` en TEXTE LIBRE multi-lignes** : le contenu entre
   `<Lyrics>` et `</Lyrics>` est conservé tel quel, **un vers par ligne**, et

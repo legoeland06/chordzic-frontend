@@ -27,21 +27,30 @@ chordj            # lance tout : FluidSynth + backend :4000 + frontend dev :5176
 
 ---
 
-## 2. Vue unique — trois vues de panneau
+## 2. Vue unique — six onglets de panneau
 
 chordZIC n'a plus qu'**un seul mode** : l'application **est** la vue **DAW**.
-Le « Live » n'est plus un mode mais une **vue**. Le panneau supérieur
-(rétractable via le chevron ▲/▼ — la reconnaissance d'accords continue même
-replié) propose **trois vues** :
+Le « Live » n'est plus un mode : la reconnaissance d'accords vit dans l'onglet
+**Piano**. Le panneau supérieur (rétractable via le chevron ▲/▼ — la
+reconnaissance continue même replié) regroupe **six onglets**, et l'onglet
+actif est **mémorisé** :
 
-| | 🎼 **Live** | 🎹 **Piano** | 🎚 **Mixer** |
-|---|---|---|---|
-| Rôle | reconnaissance d'accords → **insertion dans la GRILLE** | reconnaissance → **insertion dans la PISTE** cible (notes) | faders, instruments, MUTE, effets |
-| Idéal pour | composer / jouer la grille | arranger / enregistrer | mixer les pistes |
+| Onglet | Rôle |
+|---|---|
+| 🎹 **Piano** (défaut) | reconnaissance d'accords → **insertion dans la PISTE** cible ; bouton **+ Grille** pour écrire dans la grille |
+| 📝 **Structure** | champ d'édition des accords, réorganisation, annotations, tonalité |
+| 🧱 **Capsules** | grille d'accords en capsules groupées |
+| 🎛 **Variabilités** | réglages des styles — sous-onglets 🎺 **Salsa** / 🥁 **Reggae** / 🎷 **Jazz** |
+| 🎓 **Apprentissage** | corpus d'exemples, réapprentissage, influence du profil |
+| 🎚 **Mixer** | faders, instruments, MUTE, effets, colonnes audio |
 
-En dessous : la **grille d'accords** (capsules), l'**éditeur de texte**
-(📝 Accords & structure), les **pistes horizontales**, les **locators [L, R[**,
-la barre de **transport sticky**, l'**export/PDF**, le **bounce PostProd**.
+> ℹ️ L'ancienne vue 🎼 Live a été supprimée le 24/09 : le bouton **« + Grille »**
+de la vue Piano assure l'insertion dans la grille (le reste — piano illuminé,
+reconnaissance, GraphChord, timer d'auto-insertion — était déjà identique).
+
+En dessous : la **grille d'accords** (capsules), les **pistes horizontales**,
+les **locators [L, R[**, la barre de **transport sticky**, l'**export/PDF**,
+le **bounce PostProd**.
 
 Lecture : **▶ Play** (rendu WAV lu par le navigateur) et **▶ MIDI** (toutes les
 pistes sur le port MIDI choisi, ex. Roland).
@@ -236,6 +245,12 @@ arrangement complet) ; sortez du nœud pour arrêter.
   (MIDI comme audio).
 - **Piano Roll** : dessinez/éditez les notes (snap, quantiser, vélocité,
   durée, undo Ctrl+Z…).
+- **Blocs MIDI éditables** : clic droit sur un bloc → Scinder ici, Copier /
+  Couper / Coller, **Dupliquer ×2 / ×4** (copies dans un nouveau bloc),
+  **Supprimer** (Ctrl+Z pour revenir). La **bande supérieure** fait glisser le
+  bloc (aimanté au Snap) ; les **poignées de bord** resserrent la **fenêtre de
+  lecture** sans toucher aux notes (une note hors fenêtre ne joue pas, une note
+  qui dépasse est coupée à la borne).
 
 ![Panneau des pistes (vue DAW)](screenshots/trackPanel.png)
 
@@ -302,9 +317,10 @@ Chaque piste peut aussi avoir son **instrument de rendu**
 - **Un kit PAR piste** : chaque piste de percussion (Drums, Percus…) a **son
   propre kit**, choisi **dans le Mixer** (sélecteur + bouton 🥁 qui ouvre
   l'éditeur pour cette piste). Vos anciennes grilles gardent leur kit (migration).
-- **🎛️ Variabilité reggae** : panneau à **onglets** (Structure / Charley /
-  Ornements / Motifs / Basse) avec presets — chaque jauge indique par un repère
-  gris la valeur **historique** ; le **↺** remet un réglage seul.
+- **🎛️ Variabilités** (onglet du panneau supérieur) : sous-onglets 🎺 **Salsa**
+  / 🥁 **Reggae** / 🎷 **Jazz**. Chaque style a ses groupes (Structure /
+  Charley / Ornements / Motifs / Basse) avec presets — chaque jauge indique par
+  un repère gris la valeur **historique** ; le **↺** remet un réglage seul.
 - **🪟 Accord en lecture** : le cercle translucide est **déplaçable** à la souris
   (glisser), **double-clic** pour le recentrer, ✕ pour le masquer.
 
