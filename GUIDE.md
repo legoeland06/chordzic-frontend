@@ -81,7 +81,8 @@ Format : `durée:Accord` séparés par des espaces.
   ouvertes et **recoupe les lignes trop longues à 8 accords maximum par ligne**
   (règle du 14/09/2026 ; les paroles et le texte ne sont jamais touchés).
 
-![ChordPanel — grille en capsules + clavier (vue 🎼 Live)](screenshots/pianoKeyboard_chordPanel.png)
+![Grille d'accords en capsules (onglet Capsules)](screenshots/capsules.png)
+*Accords en capsules, groupés par structure.*
 
 ### 🎼 Assistant d'harmonie
 
@@ -201,7 +202,6 @@ La grille (vue 🎼 Live) s'affiche en **capsules** côte à côte, intelligente
 - **La structure est préservée** : réordonner / supprimer / modifier dans la
   grille réécrit le champ d'édition **sans jamais perdre les balises**.
 
-![Modal de détail d'un accord](screenshots/chordDetails.png)
 
 ---
 
@@ -211,27 +211,25 @@ Piano **88 touches (A0 → C8)** aligné sur l'étendue réelle de votre clavier
 MIDI (Roland) ; les touches s'illuminent quand vous jouez. Cliquable
 (souris/doigt, multi-touches) et MIDI.
 
-- **Vue 🎼 Live** : l'accord plaqué est reconnu (affiché en très gros) et
+- **Insertion** : l'accord plaqué est reconnu (affiché en très gros) et
   inséré dans la grille au clic / « + Grille » / **timer d'auto-insertion**
-  (1-5 s).
-- **Vue 🎹 Piano** : l'accord reconnu est inséré en **notes** dans la piste
-  cible, le piano illumine le contenu joué, et le Roland sonne avec
-  l'instrument de la piste (program change + sustain).
+  (1-5 s) — ou en **notes** dans la piste cible, le piano illuminant le
+  contenu joué, avec l'instrument de la piste (program change + sustain).
 
-![LivePiano — accord illuminé](screenshots/livePiano.png)
+![LivePiano — accord illuminé](screenshots/livepiano.png)
 
 ---
 
-## 6. GraphChord — graphe d'accords (vues 🎼 Live et 🎹 Piano)
+## 6. GraphChord — graphe d'accords (vue Piano)
 
 Bouton 🕸️ : graphe des **24 triades** cliquables. **Molette ↑** sur une
 triade → ses **variantes** (Cm → Cm7, Cm6, Cm9, Cm11…) arrivent au premier
-plan ; **clic** = insertion (grille en vue 🎼 Live, notes de la piste en vue
-🎹 Piano). **Survol > 4 s** = pré-écoute de l'accord en boucle (4 mesures,
-arrangement complet) ; sortez du nœud pour arrêter.
+plan ; **clic** = insertion dans la grille ou en notes dans la piste.
+**Survol** (1,5 s, réglable) = pré-écoute de l'accord en boucle avec
+l'arrangement complet ; sortez du nœud pour arrêter.
 
-![GraphChord — graphe des triades et variantes](screenshots/chordGrapheExtends.png)
-*GraphChord : variantes d'une triade au premier plan (ambre) après un rollUp à la molette*
+![GraphChord — graphe des triades et variantes](screenshots/graphchord.png)
+*GraphChord : les 24 triades et leurs relations.*
 
 ---
 
@@ -252,9 +250,9 @@ arrangement complet) ; sortez du nœud pour arrêter.
   lecture** sans toucher aux notes (une note hors fenêtre ne joue pas, une note
   qui dépasse est coupée à la borne).
 
-![Panneau des pistes (vue DAW)](screenshots/trackPanel.png)
+![Pistes et timeline (vue DAW)](screenshots/pistes-audio.png)
 
-![Piano Roll intégré (vue DAW)](screenshots/pianoRollIntegre.png)
+![Blocs MIDI (vue DAW)](screenshots/blocs-midi.png)
 
 - **Table de mixage** (vue 🎚 Mixer du panneau supérieur) : faders,
   MUTE, effets (reverb/chorus/delay/drive), colonnes audio.
@@ -264,7 +262,7 @@ arrangement complet) ; sortez du nœud pour arrêter.
 - **Rendu + lecture** : ▶ Play = rendu WAV interne (FluidSynth) lu par le
   navigateur ; ▶ MIDI = toutes les pistes sur le port choisi (Roland).
 
-![Table de mixage (vue DAW)](screenshots/controlPanel_tableMixage_vueDAW.png)
+![Table de mixage (vue DAW)](screenshots/mixer.png)
 
 ### Pistes audio (enregistrement de l'instrument)
 
@@ -290,7 +288,7 @@ Badge 🎛️ (panneau supérieur) → sélecteur d'instruments, **moteur live**
 - 🎸 **Surge XT** (presets → audio USB → haut-parleurs du Roland)
 - 🎹 **FluidSynth** (SoundFont GM — 128 instruments GM)
 
-![Sélecteur d'instruments (moteur live)](screenshots/instrumentChecker.png)
+![Mixer et instruments](screenshots/instruments.png)
 
 Chaque piste peut aussi avoir son **instrument de rendu**
 (SFZ / Surge / SoundFont) pour l'export WAV. **Pistes drums** : kit GM
@@ -334,8 +332,6 @@ signature, style, binaire/ternaire), **structure rubrique par rubrique**
 identiques consécutives compactées** (« COUPLET ×5 » — le contenu n'est
 imprimé qu'une fois), pagination automatique.
 
-![Export PDF d'une grille (WalkingOnMyFeets)](screenshots/pdfExportGrille.png)
-*PDF de présentation : rubriques colorées par section, accords et structure lisibles*
 
 ---
 
@@ -392,7 +388,6 @@ fermer les modales.
 Le bouton **❓** ouvre la documentation complète, **recherchable**, avec
 **lecture vocale** des rubriques (synthèse Piper locale).
 
-![HelpModal — sommaire des rubriques](screenshots/helpmodal.png)
 
 **Pas de son ?** Vérifiez FluidSynth (relancé par `chordj`), la sortie MIDI
 (⚙ / `chordj midi-port`), le volume master, le mute des pistes. Le backend
@@ -401,7 +396,6 @@ se reconnecte automatiquement si FluidSynth redémarre.
 **Questions ?** Le ❓ de l'app contient une rubrique par fonctionnalité —
 utilisez la recherche (« capsules », « audio », « graph »…).
 
-![HelpModal — recherche filtrée](screenshots/helpmodal-recherche.png)
 
 ---
 
