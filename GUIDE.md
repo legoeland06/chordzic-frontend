@@ -295,8 +295,6 @@ Badge 🎛️ (panneau supérieur) → sélecteur d'instruments, **moteur live**
 - 🎸 **Surge XT** (presets → audio USB → haut-parleurs du Roland)
 - 🎹 **FluidSynth** (SoundFont GM — 128 instruments GM)
 
-![Mixer et instruments](screenshots/instruments.png)
-
 Chaque piste peut aussi avoir son **instrument de rendu**
 (SFZ / Surge / SoundFont) pour l'export WAV. **Pistes drums** : kit GM
 (percussion), piste **Percus** automatique générée (reggae/jazz).

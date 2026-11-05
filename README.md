@@ -308,9 +308,6 @@ Collage **miroir** aux mêmes emplacements et valeurs ; fusion annulable.
 
 ### Instruments
 
-![Sélecteur d'instruments](screenshots/instruments.png)
-*Moteur live : Roland thru, Surge XT, FluidSynth.*
-
 - **Moteur live** (ce que vous entendez en jouant) : 🔌 **Roland GM** (thru),
   🎸 **Surge XT** (VST3 → audio USB), 🎹 **FluidSynth** (SoundFont GM).
 - **Rendu par piste** : SFZ / VST3 / SoundFont, assignable dans le Mixer.
