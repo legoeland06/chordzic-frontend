@@ -231,6 +231,13 @@ l'arrangement complet ; sortez du nœud pour arrêter.
 ![GraphChord — graphe des triades et variantes](screenshots/graphchord.png)
 *GraphChord : les 24 triades et leurs relations.*
 
+### Tonnetz
+
+Bouton **Tonnetz** : même principe que GraphChord sous forme de **rosace
+harmonique** — clic pour jouer/insérer, survol pour la pré-écoute.
+
+![Tonnetz — rosace harmonique](screenshots/tonnetz.png)
+
 ---
 
 ## 7. La vue DAW (mode unique)

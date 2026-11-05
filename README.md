@@ -240,6 +240,15 @@ Bouton 🕸️ : graphe des **24 triades**. Molette ↑ sur une triade → ses
 **variantes** ; clic = insertion ; **survol** (1,5 s, réglable) = pré-écoute
 en boucle avec l'arrangement complet.
 
+### Tonnetz
+
+![Tonnetz — rosace harmonique](screenshots/tonnetz.png)
+*Tonnetz : rosace des relations entre accords, jouable au clic.*
+
+Bouton **Tonnetz** : la même matière que GraphChord, présentée en **rosace
+harmonique**. **Clic** pour jouer et insérer un accord ; **survol** pour la
+pré-écoute avec l'arrangement complet.
+
 ---
 
 ## 5. Édition avancée
