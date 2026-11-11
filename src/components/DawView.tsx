@@ -80,6 +80,7 @@ import { ALL_MIDI_CHANNELS, channelLabel, isChannelTaken, isPercussion } from '.
 import type { ReggaeVarsCatalog, ReggaeVarsVals } from '../lib/reggaeVars';
 import PlayheadLine from './PlayheadLine';
 import TransportReadout from './TransportReadout';
+import { onSync, sendSync, applyRemote } from '../lib/stateSync';
 import SyncBadge from './SyncBadge';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard, subscribeProjectClipboard } from '../lib/projectClipboard';
 import { getPlayheadPosition, playheadScrollLeft, setPlayheadPosition, subscribePlayhead } from '../lib/playhead';
@@ -365,6 +366,37 @@ export default function DawView({
   /** Canal dont la lane est AGRANDIE (PianoRoll intégré). Une seule à la
    * fois : la barre d'outils (dans la zone transport) pilote cette piste. */
   const [expandedCh, setExpandedCh] = useState<number | null>(null);
+
+  // ── Sync inter-postes : piste sélectionnée + tête de lecture ──────────
+  // Poste unique : nos propres messages reviennent avec notre origine et
+  // sont ignorés → aucun changement de comportement.
+  const trackSyncReadyRef = useRef(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => { trackSyncReadyRef.current = true; }, 0);
+    return () => window.clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (trackSyncReadyRef.current) sendSync('track', { channel: expandedCh });
+  }, [expandedCh]);
+  useEffect(() => {
+    const off = onSync((m) => {
+      if (m.type === 'track' && (typeof m.channel === 'number' || m.channel === null)) {
+        applyRemote(() => setExpandedCh(m.channel as number | null));
+      } else if (m.type === 'playhead' && typeof m.beat === 'number' && playState !== 'playing') {
+        setPlayheadPosition(m.beat);
+      } else if (m.type === 'transport' && m.action === 'stop' && playState !== 'playing') {
+        setPlayheadPosition(0);
+      }
+    });
+    return off;
+  }, [playState]);
+  useEffect(() => {
+    if (playState !== 'playing') return;
+    const id = window.setInterval(() => {
+      sendSync('playhead', { beat: getPlayheadPosition() });
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [playState]);
   /** Canal ouvert dans le Piano Roll MODAL (grande échelle) — ouvert depuis
    * le bouton ⛶ de la toolbar du PianoRoll intégré. Les deux partagent les
    * MÊMES notes (pianoNotes) : cohérence totale et instantanée. */

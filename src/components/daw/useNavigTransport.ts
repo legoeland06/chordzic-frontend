@@ -19,6 +19,7 @@ import { computeStartBeats, loopWindowSec, wrapLoopPositionSec } from '../../lib
 import type { AudioEngine } from '../../lib/audioEngine';
 import type { KitPlayers } from './useKitPlayers';
 import type { PlayState } from './dawTypes';
+import { sendSync } from '../../lib/stateSync';
 
 export interface NavigTransportDeps {
   engine: AudioEngine;
@@ -66,6 +67,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
   const doStop = useCallback(() => {
     // Coupe la lecture serveur (sans effet si rien ne joue).
     fetch('/server-stop', { method: 'POST' }).catch(() => {});
+    sendSync('transport', { action: 'stop' });
     stopMidi();
     engine.stop();
     // 🥁 Kit navigateur : couper les voix et armer un nouveau départ.
@@ -133,6 +135,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
       } else {
         engine.playNavigFrom(secAt(fromBeats, tempo, engine.getTempoMap?.() ?? []), loopOn, delaySec);
       }
+      sendSync('transport', { action: 'play', beat: fromBeats });
       setPlayState('playing');
     };
 
