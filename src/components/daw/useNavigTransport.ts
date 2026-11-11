@@ -100,11 +100,18 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     // navigateur peut garder le contexte « suspended » → batterie muette).
     resumeAllKits();
     if (playState === 'paused') {
-      // ⚠️ La reprise ne se PLANIFIE pas (resume d'un contexte/gain) : le délai
-      // est ignoré dans ce cas (le REC démarre d'un état arrêté, pas en pause).
-      engine.resumePianoRoll();
-      setPlayState('playing');
-      return;
+      if (serverAudio) {
+        // Mode serveur : PAS de reprise locale (le son sortirait du navigateur).
+        // On coupe la lecture serveur et on repart par le chemin serveur.
+        fetch('/server-stop', { method: 'POST' }).catch(() => {});
+        setPlayState('idle');
+      } else {
+        // ⚠️ La reprise ne se PLANIFIE pas (resume d'un contexte/gain) : le délai
+        // est ignoré dans ce cas (le REC démarre d'un état arrêté, pas en pause).
+        engine.resumePianoRoll();
+        setPlayState('playing');
+        return;
+      }
     }
     // Re-rendre si le CONTENU a changé OU si la config du clic a changé
     // (la case « Dans le rendu », la sortie, le son, le volume…). Sans ça,

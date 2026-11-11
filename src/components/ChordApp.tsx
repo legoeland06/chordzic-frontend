@@ -1870,12 +1870,15 @@ export default function ChordApp() {
     // Aucun son local. Si le serveur ne répond pas, on retombe sur la lecture
     // locale ci-dessous — jamais de silence surprise.
     const hasAudioClips = audioTracks.some(t => !t.mute && (t.clips ?? []).length > 0);
-    if (serverAudio && !prepareOnly && hasAudioClips) {
-      // Le rendu serveur ne contient que le MIDI : les prises audio vivent
-      // dans le navigateur. On repasse en lecture locale pour ne pas les perdre.
-      setStatus('🔊 Pistes audio : lecture locale (le mode serveur ne les lit pas)');
-      setStatusColor('text-amber-400');
-    } else if (serverAudio && !prepareOnly) {
+    if (serverAudio && !prepareOnly) {
+      // ⚠️ MODE SERVEUR EXCLUSIF : aucun repli sur le moteur du navigateur.
+      // Un repli silencieux faisait sortir le son du Mac de façon imprévisible.
+      if (hasAudioClips) {
+        setStatus('🔊 Mode serveur : pistes audio non lues (MIDI uniquement)');
+        setStatusColor('text-amber-400');
+      }
+      // Coupe toute lecture locale résiduelle avant de lancer le serveur.
+      try { engine.stop(); } catch { /* ignore */ }
       const srvBody = {
         sequence: chordsToPlay.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time })),
         tempo, sig,
@@ -1905,7 +1908,10 @@ export default function ChordApp() {
         setStatus('▶ Lecture sur le serveur'); setStatusColor('text-green-400');
         return;
       } catch {
-        setStatus('⚠️ Serveur indisponible — lecture locale'); setStatusColor('text-amber-400');
+        setPlaying(false);
+        setStatus('❌ Lecture serveur impossible — aucun son local (mode serveur)');
+        setStatusColor('text-red-400');
+        return;
       }
     }
 
