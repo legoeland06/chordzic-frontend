@@ -1194,7 +1194,11 @@ export default function ChordApp() {
     setMidiBlocks(midiBlocksFromDoc((doc as GrilleDoc).midiBlocks, 100000));
     // Pistes audio : les lanes sont posées immédiatement, les buffers audio
     // sont fetchés + décodés en arrière-plan (hydratation asynchrone).
-    hydrateAudioTracks(audioTracksFromDoc(doc as GrilleDoc));
+    // ⚠️ Un document SANS champ audioTracks (ancienne grille, session
+    // partagée minimale) ne doit PAS effacer les pistes audio locales.
+    if (Array.isArray((doc as GrilleDoc).audioTracks)) {
+      hydrateAudioTracks(audioTracksFromDoc(doc as GrilleDoc));
+    }
     // Les pistes de la grille REMPLACENT celles du projet courant (les
     // pistes orphelines de la session précédente sont retirées).
     // 🥁 MULTI-KIT — MIGRATION : l'ancien kit global (`drumKit`) du document
@@ -1865,7 +1869,13 @@ export default function ChordApp() {
     // 🔊 SON SUR LE SERVEUR (multi-poste) : rendu puis lecture sur le PC.
     // Aucun son local. Si le serveur ne répond pas, on retombe sur la lecture
     // locale ci-dessous — jamais de silence surprise.
-    if (serverAudio && !prepareOnly) {
+    const hasAudioClips = audioTracks.some(t => !t.mute && (t.clips ?? []).length > 0);
+    if (serverAudio && !prepareOnly && hasAudioClips) {
+      // Le rendu serveur ne contient que le MIDI : les prises audio vivent
+      // dans le navigateur. On repasse en lecture locale pour ne pas les perdre.
+      setStatus('🔊 Pistes audio : lecture locale (le mode serveur ne les lit pas)');
+      setStatusColor('text-amber-400');
+    } else if (serverAudio && !prepareOnly) {
       const srvBody = {
         sequence: chordsToPlay.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time })),
         tempo, sig,
@@ -1919,7 +1929,7 @@ export default function ChordApp() {
       setPlaying(false);
       setStatus(`❌ Erreur: ${e.message}`); setStatusColor('text-red-400');
     });
-  }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, locL, locR, prefillChords, prefillKeyFor, prefillRefs, channelsKey, groove, structureOfInput, serverAudio]);
+  }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, locL, locR, prefillChords, prefillKeyFor, prefillRefs, channelsKey, groove, structureOfInput, serverAudio, audioTracks]);
 
   /** PRÉPARATION du play-along (rendu en cache, SANS lecture) : appelée avant
    * le décompte d'un enregistrement audio pour que la musique démarre PILE
@@ -2045,7 +2055,9 @@ export default function ChordApp() {
         const d = await r.json();
         if (!alive || !d || d.empty) return;
         sessionRevRef.current = d.revision;
-        const emptyLocal = !input.trim() && !Object.values(pianoNotes).some(n => n.length > 0);
+        const emptyLocal = !input.trim()
+          && !Object.values(pianoNotes).some(n => n.length > 0)
+          && audioTracks.length === 0;
         if (emptyLocal) {
           applyGrilleDoc(d.doc, d.name);
           setStatus(`📡 Session « ${d.name} » rejointe`); setStatusColor('text-sky-400');
