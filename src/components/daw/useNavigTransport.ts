@@ -67,6 +67,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
   const doStop = useCallback(() => {
     // Coupe la lecture serveur (sans effet si rien ne joue).
     fetch('/server-stop', { method: 'POST' }).catch(() => {});
+    serverStartRef.current = null;
     sendSync('transport', { action: 'stop' });
     stopMidi();
     engine.stop();
@@ -135,6 +136,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
       } else {
         engine.playNavigFrom(secAt(fromBeats, tempo, engine.getTempoMap?.() ?? []), loopOn, delaySec);
       }
+      if (serverAudio) serverStartRef.current = { at: performance.now(), from: fromBeats };
       sendSync('transport', { action: 'play', beat: fromBeats });
       setPlayState('playing');
     };
@@ -167,6 +169,8 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     }
   }, [playState, engine, tempo, midiPlaying, stopMidi, startMidi]);
   // Ticker : position de lecture → ligne verticale (+ détection de fin)
+  /** Horloge locale quand le SON est sur le serveur (aucun moteur local). */
+  const serverStartRef = useRef<{ at: number; from: number } | null>(null);
   const doStopRef = useRef(doStop);
   doStopRef.current = doStop;
   useEffect(() => {
@@ -176,6 +180,17 @@ export function useNavigTransport(deps: NavigTransportDeps) {
       const tmap = engine.getTempoMap?.() ?? [];
       const raw = engine.getPianoRollPositionRaw();
       const dur = engine.getPianoRollDuration();
+      // 🔊 SON SUR LE SERVEUR : aucun moteur local → la tête avance sur une
+      // horloge locale (même tempo), sinon elle resterait figée.
+      if (serverAudio && (raw < 0 || dur <= 0)) {
+        const st = serverStartRef.current;
+        if (!st) return;
+        const beat = st.from + ((performance.now() - st.at) / 1000) * (tempo / 60);
+        if (beat >= totalBeats) { doStopRef.current(); return; }
+        setPlayheadPosition(beat);
+        refreshLevels(beat);
+        return;
+      }
       if (raw < 0 || dur <= 0) return;
       // Intervalle de boucle EFFECTIF : la fin est BORNÉE à la durée réelle du
       // morceau — un locator droit placé APRÈS la dernière mesure ne doit pas
@@ -221,7 +236,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
       refreshLevels(b);
     }, 40);
     return () => clearInterval(id);
-  }, [playState, engine, tempo, loopOn, refreshLevels, locL, locR]);
+  }, [playState, engine, tempo, loopOn, refreshLevels, locL, locR, serverAudio, totalBeats]);
 
   return { doPlay, doPause, doStop, doBegin, doScrub };
 }
