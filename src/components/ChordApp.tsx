@@ -119,6 +119,8 @@ import {
   audioTracksFromDoc,
   audioTrackToDoc,
   clipsForEngine,
+  clipDurationSec,
+  startSecFromBeats,
   makeAudioTrackId,
   withClipBuffer,
   type AudioClipState,
@@ -1890,6 +1892,17 @@ export default function ChordApp() {
         kits: kitsFromTracks(),
         master_vol: volume,
         tracks: tracksToApi(tracks, { banks: false }),
+        // Pistes audio (prises navigateur) → mixées par le serveur.
+        audio_clips: audioTracks.flatMap(t => t.mute ? [] : (t.clips ?? [])
+          .filter(c => !!c.file)
+          .map(c => ({
+            file: c.file,
+            start_sec: startSecFromBeats(c.startBeat, tempo),
+            src_start_sec: c.srcStartSec ?? 0,
+            duration_sec: clipDurationSec(c),
+            volume: t.volume ?? 1,
+            pan: t.pan ?? 0,
+          }))),
         ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
         ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
       };

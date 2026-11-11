@@ -10,7 +10,7 @@
  *
  * Extrait de DawView.tsx (découpage du 24/09/2026) — logique inchangée.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { clampLanePpb, minLanePpb } from '../../lib/laneScale';
 import { LANE_PPB, LANE_ZOOM_MAX } from './dawLayout';
@@ -89,5 +89,16 @@ export function useLaneZoom(totalBeats: number) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [totalBeats, lanesViewportW]);
 
-  return { lanePpb, lanesScrollRef, lanesViewportW };
+  /** Dézoom TOTAL : tout le morceau tient dans la largeur visible. */
+  const zoomToFit = useCallback(() => {
+    const el = lanesScrollRef.current;
+    if (!el) return;
+    const p = minPpbFor(el);
+    lanePpbRef.current = p;
+    setLanePpb(p);
+    el.scrollLeft = 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [totalBeats]);
+
+  return { lanePpb, lanesScrollRef, lanesViewportW, zoomToFit };
 }

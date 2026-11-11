@@ -514,7 +514,23 @@ export default function DawView({
   }, [input, pianoNotes]);
 
   // ── Zoom molette des lanes + viewport + fit-to-width : `daw/useLaneZoom.ts`.
-  const { lanePpb, lanesScrollRef, lanesViewportW } = useLaneZoom(totalBeats);
+  const { lanePpb, lanesScrollRef, lanesViewportW, zoomToFit } = useLaneZoom(totalBeats);
+  /** Mode DÉPLACEMENT (tactile) : glisser la vue horizontale sans dessiner. */
+  const [panMode, setPanMode] = useState(false);
+  const panRef = useRef<{ x: number; left: number; active: boolean } | null>(null);
+  const onPanDown = (e: React.PointerEvent) => {
+    const el = lanesScrollRef.current;
+    if (!el) return;
+    panRef.current = { x: e.clientX, left: el.scrollLeft, active: true };
+    try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  };
+  const onPanMove = (e: React.PointerEvent) => {
+    const p = panRef.current;
+    const el = lanesScrollRef.current;
+    if (!p?.active || !el) return;
+    el.scrollLeft = p.left - (e.clientX - p.x);
+  };
+  const onPanUp = () => { panRef.current = null; };
 
   /** 🎯 Recentre la vue des pistes sur la TÊTE DE LECTURE (demande Eric
    * 27/10) : défilement horizontal doux, tête au centre du viewport.
@@ -2679,6 +2695,27 @@ export default function DawView({
               >
                 ⇥ Suivre
               </button>
+              <button
+                onClick={zoomToFit}
+                data-tel="timeline:zoom-fit"
+                className="shrink-0 rounded px-1 text-[9px] leading-none bg-gray-800 text-gray-400 hover:bg-sky-900/50 hover:text-sky-200"
+                style={{ height: 15 }}
+                title="Dézoomer tout le projet (ajuster à la largeur)"
+              >
+                ⤢ Tout
+              </button>
+              <button
+                onClick={() => setPanMode(v => !v)}
+                data-tel="timeline:pan-mode"
+                aria-pressed={panMode}
+                className={`shrink-0 rounded px-1 text-[9px] leading-none ${panMode ? 'bg-sky-600 text-white' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'}`}
+                style={{ height: 15 }}
+                title={panMode
+                  ? 'Mode déplacement ACTIF : glisser la vue horizontalement (la saisie des notes est suspendue)'
+                  : 'Mode déplacement : glisser la vue horizontale (tactile)'}
+              >
+                ✋
+              </button>
             </div>
             {/* 🚩 PISTE REPÈRES (en amont des pistes) — nom + ajout à la tête
                 de lecture. Les bandes colorées défilent avec les lanes. */}
@@ -3022,7 +3059,13 @@ export default function DawView({
                 />
               </div>
             )}
-            <div ref={lanesScrollRef} className="overflow-x-auto" onScroll={(e) => setLanesScrollLeft(e.currentTarget.scrollLeft)}>
+            <div ref={lanesScrollRef} className="overflow-x-auto"
+              style={panMode ? { touchAction: 'pan-x' } : undefined}
+              onPointerDownCapture={panMode ? onPanDown : undefined}
+              onPointerMoveCapture={panMode ? onPanMove : undefined}
+              onPointerUpCapture={panMode ? onPanUp : undefined}
+              onPointerCancel={panMode ? onPanUp : undefined}
+              onScroll={(e) => setLanesScrollLeft(e.currentTarget.scrollLeft)}>
               <div ref={lanesContentRef} style={{ width: Math.max(totalBeats * lanePpb, 1), minWidth: '100%' }}>
                 {tracks.map(t => {
                   const isExpanded = expandedCh === t.channel;
