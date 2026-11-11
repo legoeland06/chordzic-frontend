@@ -80,7 +80,7 @@ import { ALL_MIDI_CHANNELS, channelLabel, isChannelTaken, isPercussion } from '.
 import type { ReggaeVarsCatalog, ReggaeVarsVals } from '../lib/reggaeVars';
 import PlayheadLine from './PlayheadLine';
 import TransportReadout from './TransportReadout';
-import { onSync, sendSync, applyRemote } from '../lib/stateSync';
+import { onSync, sendSync, applyRemote, setClientInfo } from '../lib/stateSync';
 import SyncBadge from './SyncBadge';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard, subscribeProjectClipboard } from '../lib/projectClipboard';
 import { getPlayheadPosition, playheadScrollLeft, setPlayheadPosition, subscribePlayhead } from '../lib/playhead';
@@ -517,6 +517,12 @@ export default function DawView({
   const { lanePpb, lanesScrollRef, lanesViewportW, zoomToFit } = useLaneZoom(totalBeats);
   /** Mode DÉPLACEMENT (tactile) : glisser la vue horizontale sans dessiner. */
   const [panMode, setPanMode] = useState(false);
+
+  // Fiche « Postes connectés » : onglet, piste, transport.
+  useEffect(() => {
+    setClientInfo({ tab: panelTab, track: expandedCh, transport: playState });
+  }, [panelTab, expandedCh, playState]);
+
   const panRef = useRef<{ x: number; left: number; active: boolean } | null>(null);
   const onPanDown = (e: React.PointerEvent) => {
     const el = lanesScrollRef.current;
@@ -545,6 +551,12 @@ export default function DawView({
     );
     el.scrollTo({ left, behavior: 'smooth' });
   };
+  // Recentrer demandé depuis un autre poste.
+  useEffect(() => {
+    const h = () => scrollToPlayhead();
+    window.addEventListener('chordzic:recenter', h);
+    return () => window.removeEventListener('chordzic:recenter', h);
+  }, [scrollToPlayhead]);
 
   /** ⇥ SUIVI de la tête de lecture : déplacement CONTINU et fluide.
    *

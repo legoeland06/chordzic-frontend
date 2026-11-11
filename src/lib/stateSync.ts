@@ -26,6 +26,101 @@ const ORIGIN =
 /** Vrai pendant l'application d'un message distant (évite le ping-pong). */
 let applyingRemote = false;
 
+/** Fiche envoyée au serveur (modale « Postes connectés »). */
+export type ClientInfo = {
+  name?: string;
+  platform?: string;
+  browser?: string;
+  version?: string;
+  audio_mode?: string;
+  session?: string;
+  revision?: number;
+  transport?: string;
+  tempo?: number;
+  tab?: string;
+  track?: number | null;
+  rtt_ms?: number | null;
+  audio_tracks?: number;
+  volume?: number;
+  reconnects?: number;
+};
+
+let clientInfo: ClientInfo = {};
+let rttMs: number | null = null;
+let reconnects = 0;
+let pingTimer: number | null = null;
+let hbTimer: number | null = null;
+
+function bundleVersion(): string {
+  if (typeof document === 'undefined') return 'dev';
+  const src = document.querySelector('script[src*="/assets/index-"]')?.getAttribute('src') ?? '';
+  const m = src.match(/index-([^.]+)\.js/);
+  return m ? m[1] : 'dev';
+}
+
+function describeBrowser(): string {
+  if (typeof navigator === 'undefined') return 'inconnu';
+  const ua = navigator.userAgent;
+  const edge = ua.match(/Edg\/(\d+)/);
+  const chrome = ua.match(/Chrome\/(\d+)/);
+  const firefox = ua.match(/Firefox\/(\d+)/);
+  const safari = ua.match(/Version\/(\d+).*Safari/);
+  if (edge) return `Edge ${edge[1]}`;
+  if (firefox) return `Firefox ${firefox[1]}`;
+  if (chrome) return `Chrome ${chrome[1]}`;
+  if (safari) return `Safari ${safari[1]}`;
+  return 'navigateur';
+}
+
+function describePlatform(): string {
+  if (typeof navigator === 'undefined') return 'inconnu';
+  const uaData = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData;
+  return uaData?.platform || navigator.platform || 'inconnu';
+}
+
+// Fiche initiale (le nom peut être personnalisé plus tard).
+clientInfo = {
+  name: `${describePlatform()} · ${describeBrowser()}`,
+  platform: describePlatform(),
+  browser: describeBrowser(),
+  version: bundleVersion(),
+  reconnects: 0,
+};
+
+/** Met à jour la fiche locale (envoyée au prochain heartbeat). */
+export function setClientInfo(partial: Partial<ClientInfo>): void {
+  clientInfo = { ...clientInfo, ...partial };
+}
+
+function sendHello(): void {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  socket.send(JSON.stringify({ type: 'hello', id: ORIGIN, ...clientInfo }));
+}
+
+function sendHeartbeat(): void {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  socket.send(JSON.stringify({ type: 'heartbeat', id: ORIGIN, ...clientInfo, rtt_ms: rttMs, reconnects }));
+}
+
+function startTimers(): void {
+  stopTimers();
+  hbTimer = window.setInterval(sendHeartbeat, 2000);
+  pingTimer = window.setInterval(() => {
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'ping', t: Date.now() }));
+    }
+  }, 5000);
+  // Premier ping immédiat pour afficher une latence rapidement.
+  if (socket?.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: 'ping', t: Date.now() }));
+  }
+}
+
+function stopTimers(): void {
+  if (hbTimer !== null) { window.clearInterval(hbTimer); hbTimer = null; }
+  if (pingTimer !== null) { window.clearInterval(pingTimer); pingTimer = null; }
+}
+
 let socket: WebSocket | null = null;
 let started = false;
 let retryMs = 1000;
@@ -48,6 +143,8 @@ function connect(): void {
 
   ws.onopen = () => {
     retryMs = 1000;
+    sendHello();
+    startTimers();
   };
   ws.onmessage = (ev) => {
     let msg: SyncMessage;
@@ -57,6 +154,10 @@ function connect(): void {
       return;
     }
     if (!msg || typeof msg.type !== 'string') return;
+    if (msg.type === 'pong' && typeof msg.t === 'number') {
+      rttMs = Math.max(0, Date.now() - msg.t);
+      return;
+    }
     if (msg.origin === ORIGIN) return; // notre propre écho
     handlers.forEach((h) => {
       try {
@@ -68,6 +169,8 @@ function connect(): void {
   };
   ws.onclose = () => {
     socket = null;
+    stopTimers();
+    reconnects += 1;
     if (!started) return;
     const delay = retryMs;
     retryMs = Math.min(retryMs * 2, 15000);
@@ -153,4 +256,5 @@ export function __resetStateSyncForTests(): void {
   handlers.clear();
   applyingRemote = false;
   retryMs = 1000;
+  rttMs = null;
 }

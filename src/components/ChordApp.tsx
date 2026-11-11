@@ -34,7 +34,7 @@ import {
 import { loadStyleCatalog } from '../lib/styleVars';
 import { getPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 import { sectionAtChord } from '../lib/nowSection';
-import { onSync, sendSync, applyRemote } from '../lib/stateSync';
+import { onSync, sendSync, applyRemote, setClientInfo, syncOrigin, stopSync } from '../lib/stateSync';
 import { clampNotesToBlocks, midiBlocksFromDoc, midiBlocksToDoc } from '../lib/midiBlocks';
 import type { MidiBlocksByChannel } from '../lib/midiBlocks';
 import { missingOnlyTracks, missingStyleTracks, styleTagsFromStructure } from '../lib/styleTags';
@@ -697,6 +697,7 @@ export default function ChordApp() {
   const [serverAudio, setServerAudio] = useLayoutPref('serverAudio', false);
   /** Session partagée (modèle B) : bandeau de mise à jour + révision connue. */
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [sessionName, setSessionName] = useState('');
   const sessionRevRef = useRef(0);
 
   // ── Sync d'état entre clients (observation seule) ────────────────────
@@ -2057,6 +2058,7 @@ export default function ChordApp() {
         applyGrilleDoc(d.doc, d.name);
         sessionRevRef.current = d.revision;
         setSessionNotice(null);
+        setSessionName(d.name);
         setStatus(`📡 Session « ${d.name} » rechargée`); setStatusColor('text-sky-400');
       }
     } catch {
@@ -2074,10 +2076,53 @@ export default function ChordApp() {
       if (r.ok) {
         const j = await r.json();
         sessionRevRef.current = j.revision;
+        setSessionName(name);
         setSessionNotice(null);
       }
     } catch { /* publication non bloquante */ }
   };
+
+  // ── Fiche « Postes connectés » : état envoyé au serveur ────────────
+  useEffect(() => {
+    setClientInfo({
+      audio_mode: serverAudio ? 'server' : 'local',
+      session: sessionName,
+      revision: sessionRevRef.current,
+      tempo,
+      transport: playing ? 'playing' : 'idle',
+      audio_tracks: audioTracks.filter(t => (t.clips ?? []).length > 0).length,
+      volume,
+    });
+  }, [serverAudio, sessionName, tempo, playing, audioTracks, volume]);
+
+  // ── Actions ciblées reçues d'un autre poste ─────────────────────────
+  useEffect(() => onSync((m) => {
+    if (m.type !== 'client-action' || m.target !== syncOrigin()) return;
+    const payload = (m.payload ?? {}) as { message?: string };
+    switch (m.action) {
+      case 'become-master':
+        setServerAudio(false);
+        setStatus('🔊 Ce poste est maître du son'); setStatusColor('text-emerald-400');
+        break;
+      case 'mute':
+        setServerAudio(true);
+        setStatus('🔇 Ce poste est muet (son sur le serveur)'); setStatusColor('text-amber-400');
+        break;
+      case 'reload-session':
+        void reloadSession();
+        break;
+      case 'recenter':
+        window.dispatchEvent(new CustomEvent('chordzic:recenter'));
+        break;
+      case 'toast':
+        if (payload.message) { setStatus(`💬 ${payload.message}`); setStatusColor('text-sky-400'); }
+        break;
+      case 'disconnect':
+        stopSync();
+        setStatus('🔌 Déconnecté par un autre poste'); setStatusColor('text-red-400');
+        break;
+    }
+  }), []);
 
   // Au montage : rejoindre la session si le projet local est vide, sinon
   // proposer de la recharger (jamais d'écrasement silencieux).
@@ -2089,6 +2134,7 @@ export default function ChordApp() {
         const d = await r.json();
         if (!alive || !d || d.empty) return;
         sessionRevRef.current = d.revision;
+        setSessionName(d.name);
         const emptyLocal = !input.trim()
           && !Object.values(pianoNotes).some(n => n.length > 0)
           && audioTracks.length === 0;
@@ -2109,6 +2155,7 @@ export default function ChordApp() {
     if (m.type === 'session' && typeof m.name === 'string' && typeof m.revision === 'number') {
       if (m.revision <= sessionRevRef.current) return;
       sessionRevRef.current = m.revision;
+      setSessionName(m.name);
       if (m.action === 'open') {
         // Ouverture explicite depuis un autre poste : on SUIT automatiquement.
         void (async () => {
