@@ -693,6 +693,9 @@ export default function ChordApp() {
   const [sig, setSig] = useState('4/4');
   /** 🔊 Son sur le serveur (multi-poste) — désactivé par défaut. */
   const [serverAudio, setServerAudio] = useLayoutPref('serverAudio', false);
+  /** Session partagée (modèle B) : bandeau de mise à jour + révision connue. */
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const sessionRevRef = useRef(0);
 
   // ── Sync d'état entre clients (observation seule) ────────────────────
   // Poste unique : le serveur renvoie notre propre message (même origine),
@@ -2000,10 +2003,70 @@ export default function ChordApp() {
       setProjectName(name);
       setStatus(`💾 Grille « ${name} » sauvegardée (fichier JSON)`); setStatusColor('text-green-400');
       sendSync('saved', { name });
+      try {
+        const sr = await fetch(`${API_BASE}/session/open`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name }),
+        });
+        if (sr.ok) {
+          const sj = await sr.json();
+          sessionRevRef.current = sj.revision;
+          setSessionNotice(null);
+        }
+      } catch { /* sauvegarde locale OK même si la session n'est pas publiée */ }
     } catch {
       setStatus('❌ Sauvegarde impossible (serveur injoignable)'); setStatusColor('text-red-400');
     }
   };
+
+  /** Recharge la session partagée courante (document serveur). */
+  const reloadSession = async () => {
+    try {
+      const r = await fetch(`${API_BASE}/session`);
+      const d = await r.json();
+      if (d && !d.empty) {
+        applyGrilleDoc(d.doc, d.name);
+        sessionRevRef.current = d.revision;
+        setSessionNotice(null);
+        setStatus(`📡 Session « ${d.name} » rechargée`); setStatusColor('text-sky-400');
+      }
+    } catch {
+      setStatus('❌ Session indisponible'); setStatusColor('text-red-400');
+    }
+  };
+
+  // Au montage : rejoindre la session si le projet local est vide, sinon
+  // proposer de la recharger (jamais d'écrasement silencieux).
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const r = await fetch(`${API_BASE}/session`);
+        const d = await r.json();
+        if (!alive || !d || d.empty) return;
+        sessionRevRef.current = d.revision;
+        const emptyLocal = !input.trim() && !Object.values(pianoNotes).some(n => n.length > 0);
+        if (emptyLocal) {
+          applyGrilleDoc(d.doc, d.name);
+          setStatus(`📡 Session « ${d.name} » rejointe`); setStatusColor('text-sky-400');
+        } else {
+          setSessionNotice(d.name);
+        }
+      } catch { /* pas de session : comportement local inchangé */ }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Notification de session venue d'un autre poste.
+  useEffect(() => onSync((m) => {
+    if (m.type === 'session' && typeof m.name === 'string' && typeof m.revision === 'number') {
+      if (m.revision <= sessionRevRef.current) return;
+      sessionRevRef.current = m.revision;
+      setSessionNotice(m.name);
+      setStatus(`📡 Session « ${m.name} » mise à jour (autre poste)`); setStatusColor('text-sky-400');
+    }
+  }), []);
 
   const handleLoad = async (entry: GrilleEntry) => {
     // La liste des grilles est LÉGÈRE (métadonnées + aperçu tronqué, SANS le
@@ -2976,6 +3039,13 @@ export default function ChordApp() {
          (`--chordzic-work-min-h`) ; +2rem = le rembourrage py-4. */
       style={{ minHeight: '100vh' }}
     >
+      {sessionNotice && (
+        <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2 rounded-lg border border-sky-700 bg-[#0b1620] px-3 py-1.5 text-[12px] text-sky-200 shadow-xl">
+          📡 Session « {sessionNotice} » disponible
+          <button className="rounded bg-sky-700 px-2 py-1 text-white" onClick={() => void reloadSession()}>Recharger</button>
+          <button className="rounded border border-sky-800 px-2 py-1" onClick={() => setSessionNotice(null)}>Plus tard</button>
+        </div>
+      )}
       {/* Pleine largeur (option A — 21:37) : l'app occupe tout l'écran,
           les composants internes sont flex-wrap / pourcentages / fit scales.
           Coquille pleine hauteur (23/09) : les zones de travail se partagent
