@@ -2045,6 +2045,21 @@ export default function ChordApp() {
     }
   };
 
+  /** Publie un DOCUMENT comme session courante (ouverture/import/save). */
+  const publishSession = async (doc: unknown, name: string) => {
+    try {
+      const r = await fetch(`${API_BASE}/session/set`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, doc }),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        sessionRevRef.current = j.revision;
+        setSessionNotice(null);
+      }
+    } catch { /* publication non bloquante */ }
+  };
+
   // Au montage : rejoindre la session si le projet local est vide, sinon
   // proposer de la recharger (jamais d'écrasement silencieux).
   useEffect(() => {
@@ -2075,6 +2090,22 @@ export default function ChordApp() {
     if (m.type === 'session' && typeof m.name === 'string' && typeof m.revision === 'number') {
       if (m.revision <= sessionRevRef.current) return;
       sessionRevRef.current = m.revision;
+      if (m.action === 'open') {
+        // Ouverture explicite depuis un autre poste : on SUIT automatiquement.
+        void (async () => {
+          try {
+            const r = await fetch(`${API_BASE}/session`);
+            const d = await r.json();
+            if (d && !d.empty) {
+              applyGrilleDoc(d.doc, d.name);
+              setSessionNotice(null);
+              setStatus(`📡 Projet « ${d.name} » ouvert depuis un autre poste`);
+              setStatusColor('text-sky-400');
+            }
+          } catch { /* on garde le projet courant */ }
+        })();
+        return;
+      }
       setSessionNotice(m.name);
       setStatus(`📡 Session « ${m.name} » mise à jour (autre poste)`); setStatusColor('text-sky-400');
     }
@@ -2097,6 +2128,7 @@ export default function ChordApp() {
     // Même application que la restauration autosave (tous les champs :
     // grille, tempo, mesure, pistes, notes, réglages, volume, locators…).
     applyGrilleDoc(doc, doc.name || null);
+    void publishSession(doc, doc.name || entry.name || 'session');
     setShowLoadModal(false);
     setStatus(`📂 Grille « ${doc.name} » chargée`); setStatusColor('text-blue-400');
   };
@@ -2835,6 +2867,7 @@ export default function ChordApp() {
           }
           setStatus(`📥 Grille importée depuis ${file.name}`); setStatusColor('text-green-400');
           setProjectName(file.name.replace(/\.json$/i, '').trim() || null);
+          void publishSession(data, data.name || file.name.replace(/\.json$/i, '').trim() || 'import');
           // Même batch que le reste (pas de setTimeout) : le pré-remplissage
           // ne part qu'une fois, avec les bons accords.
           try { const grille = parseGrille(data.input ?? '', data.tempo || 120); setChords(grille.chords); } catch {}
