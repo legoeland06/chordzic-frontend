@@ -80,6 +80,7 @@ import { ALL_MIDI_CHANNELS, channelLabel, isChannelTaken, isPercussion } from '.
 import type { ReggaeVarsCatalog, ReggaeVarsVals } from '../lib/reggaeVars';
 import PlayheadLine from './PlayheadLine';
 import TransportReadout from './TransportReadout';
+import SyncBadge from './SyncBadge';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard, subscribeProjectClipboard } from '../lib/projectClipboard';
 import { getPlayheadPosition, playheadScrollLeft, setPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 import { AudioEngine, TrackConfig, FX_ZERO } from '../lib/audioEngine';
@@ -1468,6 +1469,9 @@ export default function DawView({
         >
           {midiPlaying ? <Square className="w-3.5 h-3.5" /> : <Cable className="w-3.5 h-3.5" />} {midiPlaying ? 'STOP' : 'MIDI'}
         </button>
+
+        {/* Nombre de postes connectés (discret, ≥ 2 seulement). */}
+        <SyncBadge />
 
         {/* Accord en cours — OUVERT À LA DEMANDE (fermé par défaut). */}
         <button

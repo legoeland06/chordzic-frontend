@@ -738,6 +738,14 @@ export default function ChordApp() {
   };
   const [status, setStatus] = useState('Prêt');
   const [statusColor, setStatusColor] = useState('text-gray-400');
+
+  // Notification de sauvegarde venue d'un autre poste (aucune action locale).
+  useEffect(() => onSync((m) => {
+    if (m.type === 'saved' && typeof m.name === 'string') {
+      setStatus(`💾 « ${m.name} » enregistré par un autre poste`);
+      setStatusColor('text-sky-400');
+    }
+  }), []);
   const [audioStarted, setAudioStarted] = useState(false);
 
   // ── Mode réel du clic (mode séparé) : channels / mixed_fallback ──
@@ -1949,6 +1957,7 @@ export default function ChordApp() {
       setShowSaveModal(false);
       setProjectName(name);
       setStatus(`💾 Grille « ${name} » sauvegardée (fichier JSON)`); setStatusColor('text-green-400');
+      sendSync('saved', { name });
     } catch {
       setStatus('❌ Sauvegarde impossible (serveur injoignable)'); setStatusColor('text-red-400');
     }
