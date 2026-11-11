@@ -26,6 +26,7 @@ import type { SampleLoopCfg } from '../lib/browserSynth';
 import { deriveRenderEngine } from '../lib/browserSynth';
 import { DEFAULT_SAMPLE_VOLUME } from '../lib/sampleLoop';
 import { NEW_PROJECT_SETTINGS, newProjectReggaeVars } from '../lib/newProject';
+import { useLayoutPref } from '../lib/layoutPrefs';
 import {
   EMPTY_REGGAE_VARS, clampReggaeVars, loadReggaeCatalog,
   type ReggaeVarsCatalog, type ReggaeVarsVals,
@@ -690,6 +691,8 @@ export default function ChordApp() {
   // Synchronise l'engine avec le groove (déclaré APRÈS le state).
   useEffect(() => { engineRef.current?.setGroove(groove); }, [groove]);
   const [sig, setSig] = useState('4/4');
+  /** 🔊 Son sur le serveur (multi-poste) — désactivé par défaut. */
+  const [serverAudio, setServerAudio] = useLayoutPref('serverAudio', false);
 
   // ── Sync d'état entre clients (observation seule) ────────────────────
   // Poste unique : le serveur renvoie notre propre message (même origine),
@@ -1855,6 +1858,44 @@ export default function ChordApp() {
     const grille = { titre: 'Session', tempo, chords: chordsToPlay, structure };
     // En mode Navig (rendu WAV), le WAV sera disponible à l'extraction
     if (browserAudio && !prepareOnly) setHasWav(true);
+
+    // 🔊 SON SUR LE SERVEUR (multi-poste) : rendu puis lecture sur le PC.
+    // Aucun son local. Si le serveur ne répond pas, on retombe sur la lecture
+    // locale ci-dessous — jamais de silence surprise.
+    if (serverAudio && !prepareOnly) {
+      const srvBody = {
+        sequence: chordsToPlay.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time })),
+        tempo, sig,
+        pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt,
+        use432, groove,
+        ...(structure.length > 0 ? { structure } : {}),
+        reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars,
+        ...(tonality ? { tonality } : {}),
+        kits: kitsFromTracks(),
+        master_vol: volume,
+        tracks: tracksToApi(tracks, { banks: false }),
+        ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
+        ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
+      };
+      try {
+        const r = await fetch(`${API_BASE}/render-wav`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(srvBody),
+        });
+        if (!r.ok) throw new Error(`rendu ${r.status}`);
+        const wav = await r.blob();
+        const r2 = await fetch(`${API_BASE}/server-play`, {
+          method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav,
+        });
+        if (!r2.ok) throw new Error(`lecture serveur ${r2.status}`);
+        setPlaying(true);
+        setStatus('▶ Lecture sur le serveur'); setStatusColor('text-green-400');
+        return;
+      } catch {
+        setStatus('⚠️ Serveur indisponible — lecture locale'); setStatusColor('text-amber-400');
+      }
+    }
+
     if (prepareOnly) {
       // PRÉPARATION SEULE : rendu mis en cache, AUCUN son, aucune tête de
       // lecture (voir engine.prepareNavig) — le démarrage suivant est immédiat.
@@ -1875,7 +1916,7 @@ export default function ChordApp() {
       setPlaying(false);
       setStatus(`❌ Erreur: ${e.message}`); setStatusColor('text-red-400');
     });
-  }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, locL, locR, prefillChords, prefillKeyFor, prefillRefs, channelsKey, groove, structureOfInput]);
+  }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, locL, locR, prefillChords, prefillKeyFor, prefillRefs, channelsKey, groove, structureOfInput, serverAudio]);
 
   /** PRÉPARATION du play-along (rendu en cache, SANS lecture) : appelée avant
    * le décompte d'un enregistrement audio pour que la musique démarre PILE
@@ -1883,6 +1924,7 @@ export default function ChordApp() {
   const preparePlayAlong = useCallback(() => play(0, undefined, true), [play]);
 
   const stop = () => {
+    if (serverAudio) { fetch(`${API_BASE}/server-stop`, { method: 'POST' }).catch(() => {}); }
     if (engineRef.current) engineRef.current.stop();
     setPlaying(false); setHighlighted(-1);
     setStatus('■ Arrêté'); setStatusColor('text-gray-400');
@@ -3024,6 +3066,8 @@ export default function ChordApp() {
             locR={locR}
             onLocatorsChange={handleLocatorsChange}
             onPlay={play}
+            serverAudio={serverAudio}
+            onServerAudioChange={setServerAudio}
             onPrepare={preparePlayAlong}
             onExtractWav={handleExtractWav}
             onTempoChange={setTempo}

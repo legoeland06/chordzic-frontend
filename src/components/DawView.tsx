@@ -200,6 +200,9 @@ interface DawViewProps {
   onSetSig: (v: string) => void;
   engine: AudioEngine;                  // lecture / pause / seek
   onPlay: (startAtBeats?: number) => void; // rend le WAV (moteur interne, silencieux) + joue — le son du synthé se fait via ▶ MIDI
+  /** 🔊 Son sur le serveur (multi-poste) — désactivé par défaut. */
+  serverAudio?: boolean;
+  onServerAudioChange?: (v: boolean) => void;
   onExtractWav: () => void;
   onTempoChange: (t: number) => void;
   onSetLoop: (v: boolean) => void;
@@ -339,6 +342,7 @@ export default function DawView({
   onInputChange, inputCursorRef,
   onSetSig,
   onPlay, onExtractWav, onTempoChange, onSetLoop,
+  serverAudio = false, onServerAudioChange = () => {},
   onSave, onLoad, onExport, onImport, onImportPdf,
   sampleLoop, onSampleLoopChange,
   onAddTrack, onRemoveTrack, onDuplicateTrack, onUpdateTrack, onReorderTracks, onNotesChange, onPlayMidiAll, onHelp, onShowNow = () => {},
@@ -602,7 +606,7 @@ export default function DawView({
   const { doPlay, doPause, doStop, doBegin, doScrub } = useNavigTransport({
     engine, playState, setPlayState, setLevels, refreshLevels,
     midiPlaying, startMidi, stopMidi, onPlay, getPlayheadPosition, setPlayheadPosition,
-    tempo, totalBeats, loopOn, locL, locR, contentSig, renderSigRef, renderClickSigRef,
+    tempo, totalBeats, loopOn, locL, locR, contentSig, renderSigRef, renderClickSigRef, serverAudio,
     getClickSig, kit,
     audioRecIsOn: () => audioRecStateRef.current !== 'off',
     stopAudioRec: () => { void stopAudioRecRef.current(); },
@@ -1496,6 +1500,10 @@ export default function DawView({
           {transportMenuOpen && (
             <div className="absolute left-0 top-full mt-1 z-50 w-72 rounded-lg border border-[#2a3342] bg-[var(--c-bg-2)] p-1 shadow-[0_12px_30px_rgba(0,0,0,0.8)]">
               <div className="px-2 py-1 text-[9px] uppercase tracking-wider text-gray-500">Transport</div>
+              <label className="flex items-center gap-2 px-2 py-1 text-[11px] text-gray-300 cursor-pointer hover:bg-gray-800/50 rounded">
+                <input type="checkbox" checked={serverAudio} onChange={e => onServerAudioChange(e.target.checked)} />
+                🔊 Son sur le serveur (multi-poste)
+              </label>
               <button
                 onClick={() => { doBegin(); setTransportMenuOpen(false); }}
                 data-tel="transport:begin"

@@ -47,6 +47,8 @@ export interface NavigTransportDeps {
    *  Elles ne sont appelées qu'à l'exécution de `doStop`, après montage. */
   audioRecIsOn: () => boolean;
   stopAudioRec: () => void;
+  /** 🔊 Lecture sur le serveur : force le rendu via onPlay (aucun son local). */
+  serverAudio?: boolean;
 }
 
 export function useNavigTransport(deps: NavigTransportDeps) {
@@ -55,12 +57,15 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     startMidi, stopMidi, onPlay, getPlayheadPosition, setPlayheadPosition,
     tempo, totalBeats, loopOn, locL, locR, contentSig, renderSigRef,
     renderClickSigRef, getClickSig, kit, audioRecIsOn, stopAudioRec,
+    serverAudio = false,
   } = deps;
   const {
     kitPlayerRef, kitSamplersRef, kitTickActiveRef, kitMapRef, midiPlayingRef,
     stopAllKits, resumeAllKits,
   } = kit;
   const doStop = useCallback(() => {
+    // Coupe la lecture serveur (sans effet si rien ne joue).
+    fetch('/server-stop', { method: 'POST' }).catch(() => {});
     stopMidi();
     engine.stop();
     // 🥁 Kit navigateur : couper les voix et armer un nouveau départ.
@@ -114,7 +119,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
 
     /** Démarre réellement la musique (cache chaud = instantané, sinon rendu). */
     const lancerLaMusique = (fromBeats: number, delaySec: number) => {
-      const rendu = clickSeparated || contentSig !== renderSigRef.current || clickSig !== renderClickSigRef.current;
+      const rendu = serverAudio || clickSeparated || contentSig !== renderSigRef.current || clickSig !== renderClickSigRef.current;
       window.__audioDbg?.(
         `doPlay : branche=${rendu ? 'RENDU' : 'CACHE'}`
         + `${clickSeparated ? ' (clic séparé)' : ''}`

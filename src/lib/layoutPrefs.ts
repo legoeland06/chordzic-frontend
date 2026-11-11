@@ -81,6 +81,7 @@ export const LAYOUT_DEFAULTS: {
   chordGridOpen: boolean;
   chordInputOpen: boolean;
   filesPanelOpen: boolean;
+  serverAudio: boolean;
 } = {
   panelOpen: true,
   panelTab: 'piano',
@@ -88,6 +89,7 @@ export const LAYOUT_DEFAULTS: {
   chordGridOpen: true,
   chordInputOpen: false,
   filesPanelOpen: true,
+  serverAudio: false,
 };
 
 /**
