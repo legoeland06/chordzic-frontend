@@ -3,6 +3,13 @@
 > Ce fichier reprend l'historique auparavant contenu dans le README.
 > Les entrées sont classées de la plus récente à la plus ancienne.
 
+- **v2.27.0 (11/11/2026) — 🔗 Push d'état entre clients (WebSocket)** : le
+  serveur expose `/ws`, un relais qui rediffuse les changements d'état (tempo,
+  signature, onglet actif) entre navigateurs. Chaque client ignore son propre
+  écho grâce à `origin` ; en **poste unique**, aucun changement de
+  comportement. Le canal ne détient aucun état métier : les composants restent
+  la source de vérité. Tests : 1409 verts.
+
 - **v2.26.0 (04/11/2026) — 📚 Documentation alignée sur le code** : README,
   GUIDE et aide intégrée mis à jour (six onglets du panneau supérieur, blocs
   MIDI éditables, compteur de tests réel). Version `2.22.1` → **`2.26.0`**,

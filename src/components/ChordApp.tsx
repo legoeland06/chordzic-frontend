@@ -33,6 +33,7 @@ import {
 import { loadStyleCatalog } from '../lib/styleVars';
 import { getPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 import { sectionAtChord } from '../lib/nowSection';
+import { onSync, sendSync, applyRemote } from '../lib/stateSync';
 import { clampNotesToBlocks, midiBlocksFromDoc, midiBlocksToDoc } from '../lib/midiBlocks';
 import type { MidiBlocksByChannel } from '../lib/midiBlocks';
 import { missingOnlyTracks, missingStyleTracks, styleTagsFromStructure } from '../lib/styleTags';
@@ -689,6 +690,29 @@ export default function ChordApp() {
   // Synchronise l'engine avec le groove (déclaré APRÈS le state).
   useEffect(() => { engineRef.current?.setGroove(groove); }, [groove]);
   const [sig, setSig] = useState('4/4');
+
+  // ── Sync d'état entre clients (observation seule) ────────────────────
+  // Poste unique : le serveur renvoie notre propre message (même origine),
+  // il est ignoré → aucun changement de comportement.
+  const syncReadyRef = useRef(false);
+  useEffect(() => {
+    const off = onSync((m) => {
+      if (m.type === 'tempo' && typeof m.value === 'number'
+          && m.value >= 20 && m.value <= 300) {
+        applyRemote(() => setTempo(m.value as number));
+      } else if (m.type === 'sig' && typeof m.value === 'string') {
+        applyRemote(() => setSig(m.value as string));
+      }
+    });
+    const t = window.setTimeout(() => { syncReadyRef.current = true; }, 0);
+    return () => { window.clearTimeout(t); off(); };
+  }, []);
+  useEffect(() => {
+    if (syncReadyRef.current) sendSync('tempo', { value: tempo });
+  }, [tempo]);
+  useEffect(() => {
+    if (syncReadyRef.current) sendSync('sig', { value: sig });
+  }, [sig]);
 
   // ── Boucle sample du mode Navig ──────────────────────────────────
   /** Sample audio (quelques mesures) répété en boucle pendant la lecture

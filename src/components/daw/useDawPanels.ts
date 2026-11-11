@@ -9,9 +9,10 @@
  *
  * Extrait de DawView.tsx (découpage du 24/09/2026) — logique inchangée.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { LAYOUT_DEFAULTS, normalizePanelTab, useLayoutPref, type PanelTab } from '../../lib/layoutPrefs';
+import { onSync, sendSync, applyRemote } from '../../lib/stateSync';
 
 export function useDawPanels() {
   /** Tranches du mixeur dépliées (clé `midi-<canal>` ou `audio-<id>`). */
@@ -42,6 +43,22 @@ export function useDawPanels() {
   const [panelOpen, setPanelOpen] = useLayoutPref('panelOpen', LAYOUT_DEFAULTS.panelOpen);
   const [panelTabStored, setPanelTab] = useLayoutPref<PanelTab>('panelTab', LAYOUT_DEFAULTS.panelTab);
   const panelTab = normalizePanelTab(panelTabStored);
+
+  // Sync de l'onglet actif entre clients (observation seule ; poste unique :
+  // notre propre écho est ignoré, donc aucun changement de comportement).
+  const panelSyncReady = useRef(false);
+  useEffect(() => {
+    const off = onSync((m) => {
+      if (m.type === 'panel' && typeof m.tab === 'string') {
+        applyRemote(() => setPanelTab(normalizePanelTab(m.tab as PanelTab)));
+      }
+    });
+    const t = window.setTimeout(() => { panelSyncReady.current = true; }, 0);
+    return () => { window.clearTimeout(t); off(); };
+  }, [setPanelTab]);
+  useEffect(() => {
+    if (panelSyncReady.current) sendSync('panel', { tab: panelTab });
+  }, [panelTab]);
   /** Modal 🎛️ Instruments du rendu (SFZ/VST3 par piste). */
   const [showInstruments, setShowInstruments] = useState(false);
   const [showDrumKit, setShowDrumKit] = useState(false);
