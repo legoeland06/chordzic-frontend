@@ -124,7 +124,9 @@ interface DawViewProps {
   pianoNotes: Record<number, PianoNote[]>;
   /** BLOCS MIDI par canal (régions éditables, Option A 30/10/2026). */
   midiBlocks?: MidiBlocksByChannel;
-  onMidiBlocksChange?: (m: MidiBlocksByChannel) => void;
+  onMidiBlocksChange?: (
+    m: MidiBlocksByChannel | ((prev: MidiBlocksByChannel) => MidiBlocksByChannel),
+  ) => void;
   /** Pousse l'état AVANT un geste MIDI dans l'historique (undo/redo). */
   onMidiUndoPush?: (before: { notes: Record<number, PianoNote[]>; blocks: MidiBlocksByChannel }) => void;
   /** Pistes AUDIO (enregistrements d'instrument) — v1 : un clip par piste. */
@@ -794,9 +796,15 @@ export default function DawView({
   /** État AVANT un geste MIDI — poussé dans l'historique (undo/redo) à la
    *  fin du geste, exactement comme les gestes audio. */
   const midiBeforeRef = useRef<{ notes: Record<number, PianoNote[]>; blocks: MidiBlocksByChannel } | null>(null);
+  /** État MIDI du DERNIER rendu — un geste peut partir d'un callback créé
+   *  avant une modification voisine : l'instantané d'undo doit malgré tout
+   *  refléter ce qui est réellement affiché (sinon l'annulation ressuscite
+   *  des blocs disparus sur d'autres pistes). */
+  const midiLatestRef = useRef({ notes: pianoNotes, blocks: midiBlocks });
+  useEffect(() => { midiLatestRef.current = { notes: pianoNotes, blocks: midiBlocks }; }, [pianoNotes, midiBlocks]);
   const midiEditStart = useCallback(() => {
-    if (midiBeforeRef.current === null) midiBeforeRef.current = { notes: pianoNotes, blocks: midiBlocks };
-  }, [pianoNotes, midiBlocks]);
+    if (midiBeforeRef.current === null) midiBeforeRef.current = midiLatestRef.current;
+  }, []);
   const midiEditEnd = useCallback(() => {
     const before = midiBeforeRef.current;
     midiBeforeRef.current = null;
@@ -821,8 +829,11 @@ export default function DawView({
   }, [midiBlocks, pianoNotes, totalBeats, beatsPerBar]);
 
   const commitBlocks = useCallback((ch: number, next: MidiBlockDoc[]) => {
-    onMidiBlocksChange?.({ ...midiBlocks, [ch]: normalizeBlocks(next, totalBeats) });
-  }, [midiBlocks, onMidiBlocksChange, totalBeats]);
+    // ⚠️ Mise à jour FONCTIONNELLE : un `{ ...midiBlocks }` capturé dans une
+    // closure périmée écrasait les blocs modifiés sur les AUTRES pistes
+    // (bug « dupliquer/étirer une piste casse les autres »).
+    onMidiBlocksChange?.(prev => ({ ...prev, [ch]: normalizeBlocks(next, totalBeats) }));
+  }, [onMidiBlocksChange, totalBeats]);
 
   /** Applique une édition de bloc : notes + blocs dans UN SEUL geste undo. */
   const midiApply = useCallback((ch: number, nextNotes: PianoNote[], nextBlocks?: MidiBlockDoc[]) => {
