@@ -166,15 +166,25 @@ export function useNavigTransport(deps: NavigTransportDeps) {
    * la lecture MIDI depuis la position cliquée. */
   const doScrub = useCallback(async (beats: number) => {
     setPlayheadPosition(beats);
+    const sec = secAt(beats, tempo, engine.getTempoMap?.() ?? []);
+    // ⚠️ UN SEUL MOTEUR À LA FOIS (mesuré 14/11 : un scrub pendant la lecture
+    // faisait apparaître un 3e flux audio — lecteur serveur lancé par-dessus
+    // la lecture navigateur → « mur de son »).
     if (midiPlaying) {
+      // Lecture MIDI serveur : on coupe d'abord TOUT lecteur local, sinon les
+      // deux moteurs jouent en parallèle et le son s'empile.
+      engine.stop();
+      setLevels({});
       await stopMidi();
       startMidi(beats);
       return;
     }
+    // Lecture navigateur : aucun lecteur serveur ne doit rester actif.
+    await stopMidi();
     if (playState === 'playing' || playState === 'paused') {
-      engine.seekNavig(secAt(beats, tempo, engine.getTempoMap?.() ?? []));
+      engine.seekNavig(sec);
     }
-  }, [playState, engine, tempo, midiPlaying, stopMidi, startMidi]);
+  }, [playState, engine, tempo, midiPlaying, stopMidi, startMidi, setLevels]);
   // Ticker : position de lecture → ligne verticale (+ détection de fin)
   /** Horloge locale quand le SON est sur le serveur (aucun moteur local). */
   const serverStartRef = useRef<{ at: number; from: number } | null>(null);
