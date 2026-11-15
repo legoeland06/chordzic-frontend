@@ -139,6 +139,15 @@ export class KitTrackPlayer {
     this.running = true;
   }
 
+  /** RECALE la frontière sur une nouvelle position SANS rejouer les coups
+   *  sautés. Indispensable au déplacement de la tête : `tick()` programme
+   *  tous les coups de `from` à `to`, donc un saut en avant déclenchait d'un
+   *  coup toute la plage sautée — le « mur de son » du kit ZicKit (15/11). */
+  seek(beat: number): void {
+    this.lastBeat = beat - EPS;
+    this.lastPos = beat;
+  }
+
   stop(): void {
     this.running = false;
     this.lastBeat = Number.NEGATIVE_INFINITY;

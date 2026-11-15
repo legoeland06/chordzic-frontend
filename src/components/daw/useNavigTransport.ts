@@ -166,6 +166,9 @@ export function useNavigTransport(deps: NavigTransportDeps) {
    * la lecture MIDI depuis la position cliquée. */
   const doScrub = useCallback(async (beats: number) => {
     setPlayheadPosition(beats);
+    // KIT BATTERIE : on recale SANS rejouer les coups sautés (sinon un saut
+    // en avant déclenche toute la plage ignorée = « mur de son »).
+    kitPlayerRef.current?.seek(beats);
     const sec = secAt(beats, tempo, engine.getTempoMap?.() ?? []);
     // ⚠️ UN SEUL MOTEUR À LA FOIS (mesuré 14/11 : un scrub pendant la lecture
     // faisait apparaître un 3e flux audio — lecteur serveur lancé par-dessus

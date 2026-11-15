@@ -182,3 +182,28 @@ describe('kitPlayback — KitTrackPlayer', () => {
     expect(p.noteCount).toBe(0);
   });
 });
+
+describe('KitTrackPlayer — déplacement de la tête (mur de son)', () => {
+  const notes = [1, 2, 3, 4, 5, 11].map(b => trig(b));
+
+  it('sans seek, un saut en avant rejoue toute la plage sautée (bug d’origine)', () => {
+    const fired: number[] = [];
+    const p = new KitTrackPlayer(n => fired.push(n.atBeat));
+    p.setNotes(notes);
+    p.start(0);
+    p.tick(10, 0.5, 0, null);       // saut 0 → 10 temps d'un coup
+    expect(fired.length).toBe(5);   // les 5 coups de la plage sautée partent ensemble
+  });
+
+  it('seek() recale sans rejouer les coups sautés', () => {
+    const fired: number[] = [];
+    const p = new KitTrackPlayer(n => fired.push(n.atBeat));
+    p.setNotes(notes);
+    p.start(0);
+    p.seek(10);                     // la tête est déplacée en 10
+    p.tick(10.1, 0.5, 0, null);     // aucun coup entre 10 et 10,1
+    expect(fired).toEqual([]);
+    p.tick(11, 0.5, 0, null);       // le coup à 11 doit partir, lui
+    expect(fired).toEqual([11]);
+  });
+});
