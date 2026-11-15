@@ -66,6 +66,7 @@ export default function PlayheadLine({ scale, contentWidth, color = '#f87171' }:
   return (
     <div
       ref={lineRef}
+      data-playhead-line
       className="absolute top-0 bottom-0 z-20 pointer-events-none"
       style={{ left: 0, width: 2, backgroundColor: color }}
     >

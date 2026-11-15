@@ -569,6 +569,30 @@ export default function DawView({
    * directement (pas de `scrollTo` animé, qui entrerait en conflit avec la
    * cadence de la tête) ; la position de la tête ne change pas d'un pixel à
    * l'écran, c'est le contenu qui défile. */
+  /** Cible de défilement pour le suivi : on part de la position **réelle**
+   * de la tête à l'écran (géométrie DOM), pas d'un calcul en temps.
+   *
+   * ⚠️ Correctif 15/11 : l'ancien calcul `beat/totalBeats × scrollWidth`
+   * supposait que le contenu vaut exactement `totalBeats × pixelsParTemps`.
+   * Dès qu'un projet a du contenu qui déborde (piste audio plus longue que
+   * la grille, par ex. AngelEys), `scrollWidth` est plus grand → la vue
+   * défilait trop tôt et la tête restait décalée vers la gauche. La
+   * géométrie de la ligne est juste par construction, quel que soit le
+   * projet. */
+  const cibleSuivi = useCallback((el: HTMLElement): number => {
+    const max = Math.max(0, el.scrollWidth - el.clientWidth);
+    const line = el.querySelector<HTMLElement>('[data-playhead-line]');
+    if (line) {
+      const lr = line.getBoundingClientRect();
+      const er = el.getBoundingClientRect();
+      const xContenu = lr.left - er.left + el.scrollLeft;
+      return Math.max(0, Math.min(max, xContenu - el.clientWidth / 2));
+    }
+    return playheadScrollLeft(
+      getPlayheadPosition(), totalBeats, el.scrollWidth, el.clientWidth,
+    );
+  }, [totalBeats]);
+
   const [followPlayhead, setFollowPlayhead] = useState(false);
   useEffect(() => {
     if (!followPlayhead) return;
@@ -586,9 +610,7 @@ export default function DawView({
     const step = () => {
       const el = lanesScrollRef.current;
       if (el) {
-        const target = playheadScrollLeft(
-          getPlayheadPosition(), totalBeats, el.scrollWidth, el.clientWidth,
-        );
+        const target = cibleSuivi(el);
         const cur = el.scrollLeft;
         const diff = target - cur;
         if (Math.abs(diff) > 0.05) el.scrollLeft = cur + diff * LISSE;
@@ -599,16 +621,11 @@ export default function DawView({
     // suite (sinon il fallait attendre qu'elle atteigne le milieu de l'écran).
     const el0 = lanesScrollRef.current;
     if (el0) {
-      el0.scrollTo({
-        left: playheadScrollLeft(
-          getPlayheadPosition(), totalBeats, el0.scrollWidth, el0.clientWidth,
-        ),
-        behavior: 'smooth',
-      });
+      el0.scrollTo({ left: cibleSuivi(el0), behavior: 'smooth' });
     }
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [followPlayhead, totalBeats, lanesScrollRef]);
+  }, [followPlayhead, totalBeats, lanesScrollRef, cibleSuivi]);
 
   // ── Split NOMS ⇄ LANES et ORDRE des zones : hooks dédiés (voir
   //    `daw/useTimelineSplit.ts` et `daw/useZoneOrder.ts`).
