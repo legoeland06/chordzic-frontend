@@ -572,8 +572,10 @@ export default function DawView({
   const [followPlayhead, setFollowPlayhead] = useState(false);
   useEffect(() => {
     if (!followPlayhead) return;
-    const el = lanesScrollRef.current;
-    if (!el) return;
+    // ⚠️ Le conteneur est RELU À CHAQUE IMAGE : capturé une seule fois, il
+    // devenait obsolète dès que la vue des pistes était re-montée (changement
+    // d'onglet/zone) — le suivi restait alors actif à l'écran mais ne faisait
+    // plus défiler quoi que ce soit (régression signalée le 15/11).
     let raf = 0;
     /* La position de la tête n'est publiée que ~25 fois par seconde par le
      * moteur audio : recaler `scrollLeft` sur la valeur brute donnerait un
@@ -582,14 +584,28 @@ export default function DawView({
      * glisse en continu, avec un retard constant imperceptible (≈ 5-8 px). */
     const LISSE = 0.22;
     const step = () => {
-      const target = playheadScrollLeft(
-        getPlayheadPosition(), totalBeats, el.scrollWidth, el.clientWidth,
-      );
-      const cur = el.scrollLeft;
-      const diff = target - cur;
-      if (Math.abs(diff) > 0.05) el.scrollLeft = cur + diff * LISSE;
+      const el = lanesScrollRef.current;
+      if (el) {
+        const target = playheadScrollLeft(
+          getPlayheadPosition(), totalBeats, el.scrollWidth, el.clientWidth,
+        );
+        const cur = el.scrollLeft;
+        const diff = target - cur;
+        if (Math.abs(diff) > 0.05) el.scrollLeft = cur + diff * LISSE;
+      }
       raf = requestAnimationFrame(step);
     };
+    // Recadrage IMMÉDIAT à l'activation : la tête vient au centre tout de
+    // suite (sinon il fallait attendre qu'elle atteigne le milieu de l'écran).
+    const el0 = lanesScrollRef.current;
+    if (el0) {
+      el0.scrollTo({
+        left: playheadScrollLeft(
+          getPlayheadPosition(), totalBeats, el0.scrollWidth, el0.clientWidth,
+        ),
+        behavior: 'smooth',
+      });
+    }
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [followPlayhead, totalBeats, lanesScrollRef]);
