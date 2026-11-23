@@ -155,6 +155,10 @@ export class AudioEngine {
   private effMute(t: TrackConfig): boolean {
     return effectiveMute(t, this.soloOn());
   }
+  /** B (23/11) : le ▶ rend avec la BANQUE UNIQUE (celle du moteur live), pour
+   *  une identité parfaite avec le player :8090. Passer à true rétablira les
+   *  instruments par piste (voie A, après export dans le JSON). */
+  private static readonly USE_PER_TRACK_BANKS = false;
   /** Config instruments libres pour le rendu WAV : {canal: {engine, path}}.
    * Vide → rendu FluidSynth (GM) classique. */
   private renderInstruments: Record<number, import('./browserSynth').RenderInstrument> = {};
@@ -452,8 +456,10 @@ export class AudioEngine {
       ...(renderer ? { renderer } : {}),
       // Instruments libres (SFZ/VST3) par canal — activés si au moins un
       // instrument non-FluidSynth est choisi.
-      ...(this.renderEngine() ? { engine: this.renderEngine() } : {}),
-      ...(Object.keys(this.renderInstruments).length > 0 ? { instruments: this.renderInstruments } : {}),
+      ...(AudioEngine.USE_PER_TRACK_BANKS && this.renderEngine()
+        ? { engine: this.renderEngine() } : {}),
+      ...(AudioEngine.USE_PER_TRACK_BANKS && Object.keys(this.renderInstruments).length > 0
+        ? { instruments: this.renderInstruments } : {}),
     };
   }
 
