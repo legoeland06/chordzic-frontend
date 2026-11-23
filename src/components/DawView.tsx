@@ -2712,7 +2712,9 @@ export default function DawView({
       {/* ═══ PISTE MASTER — courbe de volume (sous les pistes) ═══
           Permet les automatisations de volume avec courbes sur le bus master :
           la courbe est appliquée au WAV final (gain par échantillon). */}
-      <div className="mt-1 shrink-0 border-t border-[#c9a45c55]">
+      {/* Même ORIGINE que les lanes (décalage = colonne des noms + séparateur) :
+          les points de la courbe tombent donc sur la grille du morceau. */}
+      <div className="mt-1 shrink-0 border-t border-[#c9a45c55]" style={{ paddingLeft: Math.round((timelineGroupW * namesPct()) / 100) + 6, paddingRight: 6 }}>
         <div className="flex items-center gap-2 px-1 py-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#c9a45c]">Master</span>
           <button
@@ -2733,6 +2735,7 @@ export default function DawView({
               viewportW={lanesViewportW}
               height={90}
               color="#c9a45c"
+              snapBeats={1}
               onChange={(c) => onAutomationChange?.('master', 'volume', c)}
             />
           </div>

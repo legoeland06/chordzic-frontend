@@ -24,12 +24,15 @@ export interface AutomationLaneProps {
   height?: number;
   color: string;
   onChange: (curve: AutomationCurve) => void;
+  /** Pas de la grille en temps (1 = une noire). 0/absent = pas d'arrondi. */
+  snapBeats?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export default function AutomationLane({
   kind, curve, totalBeats, sx, scrollLeft, viewportW, height = 42, color, onChange,
+  snapBeats = 0,
 }: AutomationLaneProps) {
   const ref = useRef<SVGSVGElement>(null);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
@@ -46,7 +49,10 @@ export default function AutomationLane({
   /** Coordonnées locales → beat (borné) et valeur. */
   const coords = (clientX: number, clientY: number) => {
     const r = ref.current!.getBoundingClientRect();
-    const beat = clamp((clientX - r.left) / sx, 0, totalBeats);
+    let beat = clamp((clientX - r.left) / sx, 0, totalBeats);
+    // ALIGNEMENT SUR LA GRILLE : les points tombent sur le pas demandé
+    // (1 temps par défaut côté master) — plus de points « entre deux temps ».
+    if (snapBeats > 0) beat = Math.round(beat / snapBeats) * snapBeats;
     const value = vOf(clientY - r.top);
     return { beat, value: kind === 'volume' ? Math.round(value) : +value.toFixed(2) };
   };
