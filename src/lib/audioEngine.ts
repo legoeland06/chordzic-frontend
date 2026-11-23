@@ -465,6 +465,9 @@ export class AudioEngine {
     if (!hasPlayableContent(grille.chords.length, customNotes?.length ?? 0)) { this.playing = false; return; }
 
     if (this._browserAudio) {
+      // AUTOMATION des pistes AUDIO (volume de piste) : la courbe doit être
+      // connue du synthé AVANT de démarrer les clips.
+      this.browserSynth.setAudioAutomation(automation, this.tempo, this.effectiveTempoMap());
       await this.browserSynth.playGrille(
         grille, this.tempo, loop,
         this._navRenderOpts(grille, loop, customNotes, customChannels, loopInterval, startAtBeats, renderer, automation),

@@ -141,6 +141,10 @@ export class BrowserSynth {
   private audioCtx: AudioContext | null = null;
   private source: AudioBufferSourceNode | null = null;
   private _playing = false;
+  /** Courbes de VOLUME des pistes audio (volume de piste), + tempo/carte. */
+  private _audioAuto: Record<string, any> = {};
+  private _audioAutoTempo = 120;
+  private _audioAutoMap: { beat: number; bpm: number }[] = [];
   /** Annulation des RENDUS en attente (STOP = arrêt complet, Eric 23/11). */
   private _genCtrl: AbortController | null = null;
   /** Résout la promesse de fin de lecture du mode séparé (au Stop). */
@@ -432,6 +436,21 @@ export class BrowserSynth {
         }
         panner.connect(analyser);
         analyser.connect(ctx.destination);
+        // AUTOMATION de VOLUME de la piste (courbe « volume de piste ») :
+        // rampes programmées depuis le début du morceau, décalées au départ.
+        const curve = this._audioAuto[`a:${trackId}`]?.volume;
+        if (curve?.enabled && Array.isArray(curve.points) && curve.points.length) {
+          const t0 = ctx.currentTime;
+          const startBeat = this._secToBeat(pos || 0);
+          gain.gain.cancelScheduledValues(t0);
+          gain.gain.setValueAtTime(Math.max(0, Math.min(1, this._curveVal(curve.points, startBeat) / 127)), t0);
+          for (const pt of curve.points) {
+            const t = t0 + (this._beatToSec(pt.beat) - (pos || 0));
+            if (t > t0 + 0.005) {
+              gain.gain.linearRampToValueAtTime(Math.max(0, Math.min(1, pt.value / 127)), t);
+            }
+          }
+        }
         g = { gain, analyser };
         groups.set(trackId, g);
       }
@@ -442,7 +461,9 @@ export class BrowserSynth {
       if (!clip) continue;
       try {
         const group = getGroup(clip.trackId);
-        group.gain.gain.value = Math.max(0, Math.min(100, clip.volume)) / 100;
+        const autoVol = this._audioAuto[`a:${clip.trackId}`]?.volume;
+        const hasAuto = !!(autoVol?.enabled && autoVol.points?.length);
+        if (!hasAuto) group.gain.gain.value = Math.max(0, Math.min(100, clip.volume)) / 100;
         const src = ctx.createBufferSource();
         src.buffer = clip.buffer;
         src.connect(group.gain);
@@ -1538,6 +1559,36 @@ export class BrowserSynth {
     }
   }
 
+  setAudioAutomation(m: Record<string, any> | undefined, tempo: number, map?: { beat: number; bpm: number }[]) {
+    this._audioAuto = m || {};
+    this._audioAutoTempo = tempo || 120;
+    this._audioAutoMap = map || [];
+  }
+  private _beatToSec(b: number): number {
+    let t = 0, b0 = 0, bpm = this._audioAutoTempo || 120;
+    for (const e of [...this._audioAutoMap].sort((x, y) => x.beat - y.beat)) {
+      if (e.beat <= 0) { bpm = e.bpm || bpm; continue; }
+      if (e.beat >= b) break;
+      t += ((e.beat - b0) * 60) / bpm; b0 = e.beat; bpm = e.bpm || bpm;
+    }
+    return t + ((b - b0) * 60) / bpm;
+  }
+  private _secToBeat(sec: number): number {
+    let b = 0, bpm = this._audioAutoTempo || 120, t = 0;
+    for (const e of [...this._audioAutoMap].sort((x, y) => x.beat - y.beat)) {
+      if (e.beat <= 0) { bpm = e.bpm || bpm; continue; }
+      const span = ((e.beat - b) * 60) / bpm;
+      if (t + span > sec) break;
+      t += span; b = e.beat; bpm = e.bpm || bpm;
+    }
+    return b + ((sec - t) * bpm) / 60;
+  }
+  private _curveVal(points: { beat: number; value: number }[], beat: number): number {
+    if (!points.length) return 127;
+    let v = points[0].value;
+    for (const p of points) { if (p.beat <= beat) v = p.value; else break; }
+    return v;
+  }
   stop() {
     // STOP COMPLET : coupe aussi toute GÉNÉRATION en attente (rendu WAV /
     // pré-remplissage des notes) — plus de réponse qui arrive après le stop.

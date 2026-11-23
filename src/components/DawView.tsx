@@ -185,7 +185,7 @@ interface DawViewProps {
   onRecAccompaniment?: (channel: number) => Promise<{ buffer: AudioBuffer; offsetSec: number } | null>;
   /** Courbes de contrôle (pitch/volume) par canal MIDI. */
   automation?: AutomationByChannel;
-  onAutomationChange?: (ch: number | 'master', kind: 'pitch' | 'volume', curve: AutomationCurve) => void;
+  onAutomationChange?: (ch: number | string, kind: 'pitch' | 'volume', curve: AutomationCurve) => void;
   /** VARIABILITÉ du style reggae (panneau UI). */
   reggaeVars: ReggaeVarsVals;
   onReggaeVarsChange: (v: ReggaeVarsVals) => void;
@@ -484,6 +484,8 @@ export default function DawView({
   const [learningOpen, setLearningOpen] = useState(false);
   /** Courbe de volume de la piste MASTER (automation, sous les pistes). */
   const [masterAutoOpen, setMasterAutoOpen] = useState(true);
+  /** Courbes de volume des pistes AUDIO (volume de PISTE, choix Eric). */
+  const [audioAutoOpen, setAudioAutoOpen] = useState(false);
   /** Sous-onglet de VARIABILITÉS (salsa / reggae / jazz). */
   const [varsTab, setVarsTab] = useState<'salsa' | 'reggae' | 'jazz'>('salsa');
   /** Accord en cours pendant la lecture — calculé depuis
@@ -2300,7 +2302,7 @@ export default function DawView({
                   }}
                   onDragEnd={() => setDragAudioIdx(null)}
                   className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[var(--c-panel-3)] select-none group transition-colors ${isDragging ? 'opacity-40' : ''} ${hoverLane === `a:${t.id}` ? 'ring-1 ring-inset ring-sky-400/30' : ''}`}
-                  style={{ height: audioHeight(t.id) }}
+                  style={{ height: audioHeight(t.id) + (audioAutoOpen ? 64 : 0) }}
                   onMouseEnter={() => setHoverLane(`a:${t.id}`)}
                   onMouseLeave={() => setHoverLane(null)}
                   data-testid={`lane-name-a-${t.id}`}
@@ -2323,6 +2325,11 @@ export default function DawView({
                   >
                     {armed ? '■' : '●'}
                   </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setAudioAutoOpen(v => !v); }}
+                    className={`w-4 h-4 shrink-0 rounded text-[9px] font-bold border transition-colors ${audioAutoOpen ? 'bg-cyan-950 text-cyan-300 border-cyan-800' : 'bg-gray-800 text-gray-500 border-gray-700'}`}
+                    title="Afficher/masquer la courbe de VOLUME de cette piste audio"
+                  >🎚</button>
                   <div
                     className="flex-1 min-w-0 cursor-default flex flex-col justify-center"
                     title={`${t.name}${(t.clips ?? []).length > 0 ? ` — ${t.clips.length} prise(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' (non sauvegardé)' : ''}` : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper · chaque REC ajoute une prise`}
@@ -2626,7 +2633,7 @@ export default function DawView({
                   <div
                     key={t.id}
                     className="relative border-b border-cyan-950/60 bg-[var(--c-panel-3)]"
-                    style={{ height: audioHeight(t.id) }}
+                    style={{ height: audioHeight(t.id) + (audioAutoOpen ? 64 : 0) }}
                     onMouseEnter={() => setHoverLane(`a:${t.id}`)}
                     onMouseLeave={() => setHoverLane(null)}
                     data-testid={`lane-a-${t.id}`}
@@ -2661,6 +2668,22 @@ export default function DawView({
                           }
                         : null}
                     />
+                    {audioAutoOpen && (
+                      <div className="absolute left-0 right-0" style={{ top: audioHeight(t.id), height: 64 }}>
+                        <AutomationLane
+                          kind="volume"
+                          curve={automation?.[`a:${t.id}`]?.volume}
+                          totalBeats={totalBeats}
+                          sx={laneEffectivePpb}
+                          scrollLeft={lanesScrollLeft}
+                          viewportW={lanesViewportW}
+                          height={64}
+                          color="#22d3ee"
+                          snapBeats={1}
+                          onChange={(c) => onAutomationChange?.(`a:${t.id}`, 'volume', c)}
+                        />
+                      </div>
+                    )}
                   </div>
                 ))}
                 {/* PISTE MASTER — courbe de volume, MÊME échelle/zoom que les pistes */}
