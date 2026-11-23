@@ -2506,8 +2506,8 @@ export default function ChordApp() {
       tracks: tracksToApi(tracks, { banks: false, solo: soloOn }),
       ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
       ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
-      ...(renderEngine ? { engine: renderEngine } : {}),
-      ...(Object.keys(renderInstruments).length > 0 ? { instruments: renderInstruments } : {}),
+      // B (23/11) : comme le ▶, l'export ne doit PAS envoyer les banques par
+      // piste (identité de son Play/export). A rétablira les deux ensemble.
       automation: automationToDoc(automation),
     };
   };
