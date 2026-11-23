@@ -51,6 +51,8 @@ export interface RenderOptions {
   tempo_map?: { beat: number; bpm: number }[];
   /** BUS MASTER : compresseur + limiteur appliqués au WAV final. */
   master?: { comp: boolean; limiter: boolean };
+  /** Banque de son du rendu (chemin .sf2/.sf3) — celle du moteur live. */
+  soundfont?: string;
   pattern?: string;
   groove?: 'ternaire' | 'binaire';
   walking?: boolean;
