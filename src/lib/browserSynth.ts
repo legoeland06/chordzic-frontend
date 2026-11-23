@@ -141,6 +141,8 @@ export class BrowserSynth {
   private audioCtx: AudioContext | null = null;
   private source: AudioBufferSourceNode | null = null;
   private _playing = false;
+  /** Annulation des RENDUS en attente (STOP = arrêt complet, Eric 23/11). */
+  private _genCtrl: AbortController | null = null;
   /** Résout la promesse de fin de lecture du mode séparé (au Stop). */
   private _navPlayResolver: (() => void) | null = null;
   private _buffer: AudioBuffer | null = null;
@@ -926,10 +928,14 @@ export class BrowserSynth {
     }
 
     const endpoint = renderEndpoint(body.renderer === 'external' ? 'external' : 'internal');
+    // Nouveau rendu = on annule le précédent s'il était encore en vol.
+    this._genCtrl?.abort();
+    this._genCtrl = new AbortController();
     const resp = await fetch(`${backendUrl()}${endpoint}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal: this._genCtrl.signal,
     });
     if (!resp.ok) {
       const msg = await resp.text();
@@ -990,10 +996,13 @@ export class BrowserSynth {
       if (opts.tracks) body.tracks = opts.tracks;
       if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;
     }
+    this._genCtrl?.abort();
+    this._genCtrl = new AbortController();
     const resp = await fetch(`${backendUrl()}/render-notes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal: this._genCtrl.signal,
     });
     if (!resp.ok) throw new Error(`render-notes failed: ${resp.status}`);
     const data = await resp.json();
@@ -1530,6 +1539,10 @@ export class BrowserSynth {
   }
 
   stop() {
+    // STOP COMPLET : coupe aussi toute GÉNÉRATION en attente (rendu WAV /
+    // pré-remplissage des notes) — plus de réponse qui arrive après le stop.
+    this._genCtrl?.abort();
+    this._genCtrl = null;
     this._playing = false;
     this._stopSampleLoop();
     this._stopAudioClips();
