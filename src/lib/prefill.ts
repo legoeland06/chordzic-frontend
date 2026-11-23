@@ -44,6 +44,8 @@ export interface PrefillParams {
   jazz?: ReggaeVarsVals;
   /** Tonalité détectée (assistant d'harmonie) — `null` = inconnue. */
   tonality: { tonic: number; minor: boolean } | null;
+  /** COURBES DE CONTRÔLE sérialisées (pitch/volume) — changent le rendu. */
+  automation?: string;
 }
 
 /**
@@ -67,6 +69,7 @@ export function prefillFreshnessKey(p: PrefillParams): string {
     ...(p.salsa ? { salsa: p.salsa } : {}),
     ...(p.jazz ? { jazz: p.jazz } : {}),
     ...(p.tonality ? { tonality: p.tonality } : {}),
+    ...(p.automation ? { automation: p.automation } : {}),
   });
 }
 

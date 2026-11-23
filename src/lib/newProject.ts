@@ -128,4 +128,5 @@ export const CLASSIFICATION_ETAT: Record<keyof GrilleState, 'neuf' | 'conserve' 
   midiBlocks: 'contenu',   // blocs MIDI (régions) : contenu du projet, vidés
   audioTracks: 'contenu',
   markers: 'contenu',
+  automation: 'contenu',    // courbes pitch/volume du projet (vidées)
 };

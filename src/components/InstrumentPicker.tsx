@@ -68,6 +68,17 @@ const SOURCE_META: Record<LiveSource, { icon: string; label: string; hint: strin
   fluid: { icon: '🎹', label: 'FluidSynth', hint: 'SoundFont GM du serveur (son PC)' },
 };
 
+/** Élément de la liste plate (navigation ↑/↓ + rendu). */
+type FlatItem =
+  | { kind: 'surge'; preset: SurgePreset }
+  | { kind: 'sfz'; item: CatalogItem }
+  | { kind: 'sf2'; sf: SoundfontInfo };
+
+/** Clé stable d'un élément de la liste plate (chemin de l'instrument). */
+function itemKey(i: FlatItem): string {
+  return i.kind === 'surge' ? i.preset.path : i.kind === 'sfz' ? i.item.path : i.sf.path;
+}
+
 export default function InstrumentPicker({
   channels, value, onChange, live, onLiveChange, onClose,
   liveBusy = false, liveError = null,
@@ -125,11 +136,6 @@ export default function InstrumentPicker({
     [soundfonts, query],
   );
 
-  /** Liste plate d'items pour l'onglet courant (navigation ↑/↓ + rendu). */
-  type FlatItem =
-    | { kind: 'surge'; preset: SurgePreset }
-    | { kind: 'sfz'; item: CatalogItem }
-    | { kind: 'sf2'; sf: SoundfontInfo };
   const flatList: FlatItem[] = useMemo(() => {
     if (tab === 'best') return bestFiltered.map(preset => ({ kind: 'surge' as const, preset }));
     if (tab === 'surge') return surgeFiltered.map(preset => ({ kind: 'surge' as const, preset }));
@@ -137,8 +143,6 @@ export default function InstrumentPicker({
     return sf2Filtered.map(sf => ({ kind: 'sf2' as const, sf }));
   }, [tab, bestFiltered, surgeFiltered, sfzFiltered, sf2Filtered]);
 
-  const itemKey = (i: FlatItem) =>
-    i.kind === 'surge' ? i.preset.path : i.kind === 'sfz' ? i.item.path : i.sf.path;
 
   // Sélection courante dans la liste plate : l'instrument live si présent.
   const livePath = live.source === 'vst3' ? live.vst3.preset?.path ?? null : null;

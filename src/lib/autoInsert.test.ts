@@ -67,7 +67,7 @@ describe('computeAutoInsert — timer d’insertion automatique', () => {
   });
 
   it('notes brutes (non identifiées) : le timer ne s’arme pas', () => {
-    let s = initialAutoInsertState();
+    const s = initialAutoInsertState();
     const r = computeAutoInsert(s, T0, 2000, 'C·B|0,11', false);
     expect(r.shouldInsert).toBe(false);
     expect(r.next.firstSeenAt).toBeNull();

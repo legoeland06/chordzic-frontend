@@ -135,6 +135,12 @@ describe('cutClipAt', () => {
     expect(cutClipAt([c], c.id, 0.01, T)).toHaveLength(1);
     expect(cutClipAt([c], c.id, 50, T)).toHaveLength(1);
   });
+
+  it('conserve le GROUPE sur les deux moitiés', () => {
+    const c = { ...takeClip('f.wav', 0, 5), groupId: 'g1' };
+    const out = cutClipAt([c], c.id, 4, T);
+    expect(out.map(x => x.groupId)).toEqual(['g1', 'g1']);
+  });
 });
 
 describe('planClipPlay / planClips', () => {
@@ -254,6 +260,25 @@ describe('sérialisation / migration doc', () => {  it('conserve le drapeau SOLO
   it('sans solo : champ absent (docs existants inchangés)', () => {
     const t: AudioTrackState = { id: 'a1', name: 'A', volume: 100, mute: false, clips: [] };
     expect(audioTrackToDoc(t)).not.toHaveProperty('solo');
+  });
+
+  it('conserve groupId et muted des clips (doc ↔ état)', () => {
+    const t: AudioTrackState = {
+      id: 'g1', name: 'G', volume: 100, mute: false,
+      clips: [{
+        id: 'c1', file: 'f.wav', startBeat: 0, srcStartSec: 0, srcEndSec: 2,
+        groupId: 'grp-1', muted: true, buffer: null,
+      }],
+    };
+    const doc = audioTrackToDoc(t);
+    expect(doc.clips[0].groupId).toBe('grp-1');
+    expect(doc.clips[0].muted).toBe(true);
+    const back = audioTracksFromDoc({
+      type: 'chordJAVA-grille', version: 3, input: '', tempo: 120, sig: '4/4',
+      audioTracks: [doc],
+    });
+    expect(back[0].clips[0].groupId).toBe('grp-1');
+    expect(back[0].clips[0].muted).toBe(true);
   });
   it('extrait les pistes avec clips (file par clip)', () => {
     const tracks = audioTracksFromDoc({
@@ -640,5 +665,21 @@ describe('import audio local (wav/mp3) — noms + piste créée', () => {
     expect(c.buffer).toBe(BUF);
     const tiny = importedAudioTrack('T', 'f.wav', 2, 0.001, BUF);
     expect(clipDurationSec(tiny.clips[0])).toBe(AUDIO_CLIP_MIN_SEC);
+  });
+});
+
+describe('clipsForEngine — blocs muets', () => {
+  it('ignore un bloc marqué muted (silence, mais conservé dans la piste)', () => {
+    const buffer = { duration: 2 } as unknown as AudioBuffer;
+    const clip = (id: string, muted?: boolean) => ({
+      id, file: `${id}.wav`, startBeat: 0, srcStartSec: 0, srcEndSec: 2, muted,
+      buffer,
+    });
+    const tracks = [{
+      id: 't1', name: 'Audio', volume: 80, mute: false,
+      clips: [clip('a'), clip('b', true)],
+    }] as unknown as Parameters<typeof clipsForEngine>[0];
+    const out = clipsForEngine(tracks, 120);
+    expect(out.map(c => c.id)).toEqual(['a']);
   });
 });

@@ -228,7 +228,8 @@ describe('DawView — mixeur : changement de canal MIDI', () => {
   function mixerColumns(c: HTMLElement): HTMLElement[] {
     return [...c.querySelectorAll('div')].filter(d =>
       typeof d.className === 'string' && d.className.includes('shrink-0')
-      && d.className.includes('h-[320px]'));
+      && d.className.includes('h-[320px]')
+      && !d.hasAttribute('data-mixer-master')); // la bande MASTER n'est pas une piste
   }
 
   /** Déplie la colonne d'une piste du mixeur (bouton « … ») — la forme

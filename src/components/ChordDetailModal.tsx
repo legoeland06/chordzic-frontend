@@ -128,7 +128,10 @@ export default function ChordDetailModal({
                         return;
                       }
                     }
-                    if (e.key === 'Enter') commitEdit();
+                    if (e.key === 'Enter') {
+                      if ((e.nativeEvent as KeyboardEvent).isComposing || e.keyCode === 229) return;
+                      commitEdit();
+                    }
                     if (e.key === 'Escape') {
                       setEditing(false);
                       setEditText(`${chord.time}:${chord.chiffrage}`);

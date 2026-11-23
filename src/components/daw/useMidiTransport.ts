@@ -50,7 +50,8 @@ export function useMidiTransport(deps: MidiTransportDeps) {
       midiTimerRef.current = null;
     }
     try { await fetch(`${API_BASE}/navig-stop-midi`, { method: 'POST' }); } catch { /* ignore */ }
-  }, []);
+    engine.stopAudioClipsNow();
+  }, [engine]);
   const startMidi = useCallback((fromBeats = 0, excludeChannel?: number, recAfterBeats?: number): Promise<boolean> => {
     // Toggle exclusif : la lecture MIDI remplace la lecture WAV (sinon le
     // WAV — et son clic mixé — continue de tourner par-dessus le MIDI).
@@ -91,14 +92,14 @@ export function useMidiTransport(deps: MidiTransportDeps) {
       setPlayheadPosition(beats);
     }, 50);
     return result;
-  }, [onPlayMidiAll, tempo, totalBeats, stopMidi, engine, playState, loopOn, locL, locR]);
+  }, [onPlayMidiAll, tempo, totalBeats, stopMidi, engine, playState, loopOn, locL, locR, setLevels, setPlayState, setPlayheadPosition]);
   /** Bascule la lecture MIDI globale (bouton ▶ MIDI et raccourci
    * Shift+Espace du PianoRoll) : démarre à la position courante (respectant
    * la boucle) ou arrête si elle tourne déjà. */
   const toggleMidiPlay = useCallback(() => {
     if (midiPlaying) stopMidi();
     else startMidi(computeStartBeats(loopOn, locL, locR, getPlayheadPosition()));
-  }, [midiPlaying, stopMidi, startMidi, loopOn, locL, locR]);
+  }, [midiPlaying, stopMidi, startMidi, loopOn, locL, locR, getPlayheadPosition]);
 
   return { midiPlaying, setMidiPlaying, startMidi, stopMidi, toggleMidiPlay };
 }

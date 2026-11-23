@@ -9,7 +9,7 @@ import {
   MIDI_BLOCK_MIN_BEATS, blockAtBeat, clampNotesToBlocks, deriveBlocks, growBlocksToInclude, insertBlock, midiBlocksFromDoc,
   midiBlocksToDoc, moveBlock, moveNotesInRange, normalizeBlocks, notesInRange,
   pasteNotes, removeBlockAt, removeNotesInRange, repeatNotesInRange, resizeBlockEdge,
-  splitBlockAt, splitNotesAt,
+  splitBlockAt, splitNotesAt, dropNotesInMutedBlocks, cutBeatForBlock,
 } from './midiBlocks';
 
 const n = (id: string, startTime: number, duration: number, pitch = 60, velocity = 80): PianoNote =>
@@ -81,6 +81,20 @@ describe('blocs — sélection et découpe', () => {
     expect(moved.find(b => b.id === 'b2')).toMatchObject({ startBeat: 8, endBeat: 16 });
     // borné : ne sort pas de [0, total]
     expect(moveBlock(withNew, 'b1', -99, 32).find(b => b.id === 'b1')?.startBeat).toBe(0);
+  });
+
+  it('moveBlock bute contre les voisins — jamais de fusion ni de disparition', () => {
+    const list = [
+      { id: 'a', startBeat: 0, endBeat: 4 },
+      { id: 'b', startBeat: 4, endBeat: 8 },
+    ];
+    // Glisser b sur a : bloqué (même tableau = aucun re-render)
+    expect(moveBlock(list, 'b', -2, 16)).toBe(list);
+    // Vers la droite : autorisé, taille conservée
+    expect(moveBlock(list, 'b', 2, 16).find(x => x.id === 'b')).toMatchObject({ startBeat: 6, endBeat: 10 });
+    // Après normalisation, les DEUX blocs existent toujours
+    const moved = moveBlock(list, 'b', 2, 16);
+    expect(normalizeBlocks(moved, 16).map(x => x.id)).toEqual(['a', 'b']);
   });
 });
 
@@ -167,6 +181,13 @@ describe('(dé)sérialisation du document', () => {
     expect(out['3']).toBeUndefined();
     expect(midiBlocksFromDoc(null, 16)).toEqual({});
   });
+
+  it('conserve un canal VIDÉ (dernier bloc supprimé ne réapparaît pas)', () => {
+    expect(midiBlocksToDoc({ '0': [] })).toEqual({ '0': [] });
+    expect(midiBlocksFromDoc({ '0': [] }, 16)).toEqual({ '0': [] });
+    // Un canal absent reste absent → dérivation autorisée pour les anciens projets
+    expect(midiBlocksFromDoc({}, 16)).toEqual({});
+  });
 });
 
 describe('clampNotesToBlocks — fenêtre de LECTURE (trim non destructif)', () => {
@@ -251,5 +272,78 @@ describe('growBlocksToInclude — ré-agrandir le bloc autour d une note édité
     const out = growBlocksToInclude(two, { startTime: 5, duration: 1 }, 64);
     expect(out[0].endBeat).toBe(6);   // étendu côté bloc A
     expect(out[1]).toEqual(two[1]);   // bloc B intact
+  });
+});
+
+describe('dropNotesInMutedBlocks', () => {
+  const note = (startTime: number, id = String(startTime)) => ({ id, startTime, duration: 1, pitch: 60, velocity: 90 }) as never;
+  it('sans bloc muet, renvoie les notes telles quelles', () => {
+    const notes = [note(0), note(4)];
+    expect(dropNotesInMutedBlocks(notes, [{ id: 'a', startBeat: 0, endBeat: 8 }])).toHaveLength(2);
+  });
+  it('retire les notes qui commencent dans un bloc muet', () => {
+    const notes = [note(0), note(4), note(8)];
+    const blocks = [{ id: 'a', startBeat: 0, endBeat: 4 }, { id: 'b', startBeat: 4, endBeat: 8, muted: true }];
+    expect(dropNotesInMutedBlocks(notes, blocks).map(n => n.startTime)).toEqual([0, 8]);
+  });
+});
+
+describe('muted — préservation du drapeau', () => {
+  it('normalizeBlocks conserve muted', () => {
+    const out = normalizeBlocks([{ id: 'a', startBeat: 0, endBeat: 4, muted: true }], 100);
+    expect(out[0].muted).toBe(true);
+  });
+  it('aller-retour document conserve muted', () => {
+    const map = { '1': [{ id: 'a', startBeat: 0, endBeat: 4, muted: true }] };
+    const doc = midiBlocksToDoc(map as never);
+    expect((doc['1'][0] as { muted?: boolean }).muted).toBe(true);
+    const back = midiBlocksFromDoc(doc, 100);
+    expect(back['1'][0].muted).toBe(true);
+  });
+});
+
+describe('cutBeatForBlock — point de coupe du menu « Scinder ici »', () => {
+  const bloc = { id: 'a', startBeat: 0, endBeat: 4 };
+
+  it('utilise la grille quand elle tombe DANS le bloc', () => {
+    const grand = { id: 'g', startBeat: 0, endBeat: 16 };
+    expect(cutBeatForBlock(grand, 8.3, 4)).toBe(8);
+  });
+
+  it('retombe sur le clic brut quand l’aimant tombe sur la borne', () => {
+    // Régression 22/11/2026 : bloc dérivé [0,4] + aimant 1 mesure → 0 → la
+    // découpe était refusée et « Scinder ici » ne faisait RIEN.
+    const cut = cutBeatForBlock(bloc, 1.2, 4);
+    expect(cut).toBeCloseTo(1.2, 6);
+    expect(splitBlockAt([bloc], cut)).toHaveLength(2);
+  });
+
+  it('borne le clic au minimum requis par rapport aux bords', () => {
+    expect(cutBeatForBlock(bloc, 0.01, 0)).toBeCloseTo(MIDI_BLOCK_MIN_BEATS, 6);
+    expect(cutBeatForBlock(bloc, 3.99, 0)).toBeCloseTo(4 - MIDI_BLOCK_MIN_BEATS, 6);
+  });
+
+  it('un bloc plus court que 2× le minimum rend un point dans le bloc', () => {
+    const court = { id: 'c', startBeat: 2, endBeat: 2.3 };
+    const cut = cutBeatForBlock(court, 2.1, 0);
+    expect(cut).toBeCloseTo(2.1, 6);
+  });
+});
+
+describe('groupId — persistance du groupe de blocs', () => {
+  it('normalizeBlocks conserve groupId', () => {
+    const out = normalizeBlocks([{ id: 'a', startBeat: 0, endBeat: 4, groupId: 'g1' }], 16);
+    expect(out[0].groupId).toBe('g1');
+  });
+
+  it('aller-retour document conserve groupId', () => {
+    const map = { '0': [{ id: 'a', startBeat: 0, endBeat: 4, groupId: 'g1' }] };
+    expect(midiBlocksFromDoc(midiBlocksToDoc(map as never), 16)).toEqual(map);
+  });
+
+  it('splitBlockAt conserve le groupe sur les deux moitiés', () => {
+    const out = splitBlockAt([{ id: 'a', startBeat: 0, endBeat: 8, groupId: 'g1' }], 4);
+    expect(out).toHaveLength(2);
+    expect(out.every(b => b.groupId === 'g1')).toBe(true);
   });
 });

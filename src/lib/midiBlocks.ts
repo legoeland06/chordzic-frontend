@@ -13,13 +13,18 @@
  *
  * Toutes les fonctions sont PURES (testables sans DOM).
  */
-import type { PianoNote } from './pianoRollTypes';
+import { snapToGrid, type PianoNote } from './pianoRollTypes';
 
 /** Un bloc MIDI : intervalle [startBeat, endBeat[ de la piste. */
 export interface MidiBlockDoc {
   id: string;
   startBeat: number;
   endBeat: number;
+  /** Bloc muet : ses notes restent visibles/éditables mais ne sont ni
+   *  jouées ni exportées. Absent = sonore. */
+  muted?: boolean;
+  /** Groupe : les blocs d'un même groupe se déplacent ensemble. Absent = seul. */
+  groupId?: string;
 }
 
 /** Blocs par canal MIDI (clés en chaîne, comme le document). */
@@ -200,6 +205,8 @@ export function normalizeBlocks(blocks: MidiBlockDoc[], totalBeats: number): Mid
       id: b.id || makeBlockId(),
       startBeat: Math.max(0, Math.min(totalBeats, b.startBeat)),
       endBeat: Math.max(0, Math.min(totalBeats, b.endBeat)),
+      ...(b.muted ? { muted: true } : {}),
+      ...(b.groupId ? { groupId: b.groupId } : {}),
     }))
     .filter(b => b.endBeat - b.startBeat >= MIDI_BLOCK_MIN_BEATS)
     .sort((a, b) => a.startBeat - b.startBeat);
@@ -216,6 +223,34 @@ export function normalizeBlocks(blocks: MidiBlockDoc[], totalBeats: number): Mid
   return out;
 }
 
+/** Point de COUPE d'un clic dans un bloc.
+ *
+ * La grille (locators) est utilisée SI le point aimanté tombe à l'intérieur du
+ * bloc ; sinon on retombe sur le clic BRUT, borné à [start+MIN, end-MIN].
+ *
+ * ⚠️ Sans ce repli (mesuré le 22/11/2026) : les blocs DÉRIVÉS sont alignés sur
+ * la mesure (ex. [0,4]) ; avec un aimant de 1 mesure, tout clic à l'intérieur
+ * était ramené sur la BORNE → `splitBlockAt` refusait (coupure à 0 beat du
+ * bord) → « Scinder ici » ne faisait RIEN, sans message.
+ */
+export function cutBeatForBlock(
+  block: MidiBlockDoc,
+  rawBeat: number,
+  snapUnit = 0,
+): number {
+  const min = MIDI_BLOCK_MIN_BEATS;
+  const lo = block.startBeat + min;
+  const hi = block.endBeat - min;
+  // Bloc trop court pour une coupure sûre : on rend le clic borné au bloc
+  // (la découpe refusera, mais l'appelant garde un point cohérent).
+  if (hi <= lo) return Math.min(block.endBeat, Math.max(block.startBeat, rawBeat));
+  if (snapUnit > 0) {
+    const snapped = snapToGrid(rawBeat, snapUnit);
+    if (snapped >= lo && snapped <= hi) return snapped;
+  }
+  return Math.min(hi, Math.max(lo, rawBeat));
+}
+
 /** Bloc contenant `beat` (bornes [start, end[), ou null. */
 export function blockAtBeat(blocks: MidiBlockDoc[], beat: number): MidiBlockDoc | null {
   for (const b of blocks) if (beat >= b.startBeat && beat < b.endBeat) return b;
@@ -230,8 +265,8 @@ export function splitBlockAt(blocks: MidiBlockDoc[], beat: number): MidiBlockDoc
   const out: MidiBlockDoc[] = [];
   for (const x of blocks) {
     if (x.id !== b.id) { out.push(x); continue; }
-    out.push({ id: x.id, startBeat: x.startBeat, endBeat: beat });
-    out.push({ id: makeBlockId(), startBeat: beat, endBeat: x.endBeat });
+    out.push({ ...x, id: x.id, endBeat: beat });
+    out.push({ ...x, id: makeBlockId(), startBeat: beat, endBeat: x.endBeat });
   }
   return out;
 }
@@ -248,19 +283,33 @@ export function insertBlock(blocks: MidiBlockDoc[], startBeat: number, endBeat: 
   return [...blocks, { id: makeBlockId(), startBeat, endBeat }];
 }
 
-/** Décale un bloc (glisser) : le bloc ET ses notes. */
+/** Décale un bloc (glisser) : le bloc ET ses notes.
+ *
+ * ⚠️ BUTÉE contre les voisins (mesuré le 22/11/2026) : sans elle, glisser un
+ * bloc sur son voisin produisait un CHEVAUCHEMENT que `normalizeBlocks`
+ * fusionnait ensuite → le bloc déplacé DISPARAISSAIT (absorbé, id perdu).
+ * Le bloc s'arrête donc au contact du précédent / du suivant ; s'il n'y a
+ * aucun espace, il ne bouge pas (même tableau, pas de re-render inutile). */
 export function moveBlock(
   blocks: MidiBlockDoc[],
   id: string,
   deltaBeats: number,
   totalBeats: number,
 ): MidiBlockDoc[] {
-  return blocks.map(b => {
-    if (b.id !== id) return b;
-    const len = b.endBeat - b.startBeat;
-    const start = Math.max(0, Math.min(totalBeats - len, b.startBeat + deltaBeats));
-    return { ...b, startBeat: start, endBeat: start + len };
-  });
+  const i = blocks.findIndex(b => b.id === id);
+  if (i < 0) return blocks;
+  const b = blocks[i];
+  const len = b.endBeat - b.startBeat;
+  const prev = blocks[i - 1];
+  const next = blocks[i + 1];
+  const floor = prev ? prev.endBeat : 0;
+  const ceil = next ? next.startBeat - len : totalBeats - len;
+  if (ceil < floor) return blocks; // aucun espace entre les voisins
+  const start = Math.max(floor, Math.min(ceil, b.startBeat + deltaBeats));
+  if (start === b.startBeat) return blocks;
+  const out = [...blocks];
+  out[i] = { ...b, startBeat: start, endBeat: start + len };
+  return out;
 }
 
 // ── (Dé)sérialisation document ───────────────────────────────────────────
@@ -276,18 +325,35 @@ export function midiBlocksFromDoc(raw: unknown, totalBeats: number): MidiBlocksB
         !!b && typeof b === 'object'
         && typeof (b as { startBeat?: unknown }).startBeat === 'number'
         && typeof (b as { endBeat?: unknown }).endBeat === 'number')
-      .map(b => ({ id: typeof b.id === 'string' && b.id ? b.id : makeBlockId(), startBeat: b.startBeat, endBeat: b.endBeat }));
+      .map(b => {
+        const groupId = (b as { groupId?: unknown }).groupId;
+        return {
+          id: typeof b.id === 'string' && b.id ? b.id : makeBlockId(),
+          startBeat: b.startBeat, endBeat: b.endBeat,
+          ...((b as { muted?: unknown }).muted === true ? { muted: true } : {}),
+          ...(typeof groupId === 'string' && groupId ? { groupId } : {}),
+        };
+      });
     const norm = normalizeBlocks(blocks, totalBeats);
-    if (norm.length > 0) out[ch] = norm;
+    // Une liste VIDE est un choix EXPLICITE (« aucun bloc sur ce canal ») :
+    // la conserver, sinon `blocksOf` re-dérive les blocs et le dernier bloc
+    // supprimé RÉAPPARAÎT au rechargement (mesuré le 22/11/2026).
+    out[ch] = norm;
   }
   return out;
 }
 
 /** Blocs -> document (forme stable, sans champs inutiles). */
 export function midiBlocksToDoc(map: MidiBlocksByChannel) {
-  const out: Record<string, Array<{ id: string; startBeat: number; endBeat: number }>> = {};
+  const out: Record<string, Array<{ id: string; startBeat: number; endBeat: number; muted?: boolean }>> = {};
   for (const [ch, blocks] of Object.entries(map)) {
-    if (blocks.length > 0) out[ch] = blocks.map(b => ({ id: b.id, startBeat: b.startBeat, endBeat: b.endBeat }));
+    // Écrire même les listes vides : c'est le marqueur « ce canal a été
+    // édité » qui empêche la re-dérivation au chargement.
+    out[ch] = blocks.map(b => ({
+      id: b.id, startBeat: b.startBeat, endBeat: b.endBeat,
+      ...(b.muted ? { muted: true } : {}),
+      ...(b.groupId ? { groupId: b.groupId } : {}),
+    }));
   }
   return out;
 }
@@ -384,4 +450,12 @@ export function growBlocksToInclude(
   if (start < b.startBeat) out[best] = { ...b, startBeat: Math.max(0, Math.min(start, b.startBeat)) };
   else out[best] = { ...b, endBeat: Math.max(b.endBeat, Math.min(totalBeats, end)) };
   return out;
+}
+
+/** Notes effectivement JOUÉES : retire celles qui commencent dans un bloc muet.
+ *  Le bloc muet reste une région éditable — seules les notes sont tues. */
+export function dropNotesInMutedBlocks(notes: PianoNote[], blocks: MidiBlockDoc[]): PianoNote[] {
+  const muted = blocks.filter(b => b.muted);
+  if (muted.length === 0) return notes;
+  return notes.filter(n => !muted.some(b => n.startTime >= b.startBeat && n.startTime < b.endBeat));
 }

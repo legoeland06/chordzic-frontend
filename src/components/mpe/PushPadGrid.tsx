@@ -179,9 +179,11 @@ function PushPadGrid({ onClose }: PushPadGridProps) {
     stored.slots.forEach((s, i) => {
       if (s.file) void player.load(i, padSampleUrl(s.file));
     });
+    // Map des timers figée ici : le ref ne doit pas être relu au démontage.
+    const timers = serverTimersRef.current;
     return () => {
-      for (const [, t] of serverTimersRef.current) window.clearTimeout(t);
-      serverTimersRef.current.clear();
+      for (const [, t] of timers) window.clearTimeout(t);
+      timers.clear();
       player.stopMetronome();
       player.stopAll();
       void stopPadServer();

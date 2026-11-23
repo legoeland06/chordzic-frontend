@@ -122,6 +122,9 @@ export class AudioEngine {
    *  tempi au moment précis où un payload est construit, sans dépendre de
    *  l'ordre des setState de React. */
   private gridText = '';
+  /** BUS MASTER (piste master du mixeur) : compresseur + limiteur. */
+  private masterComp = false;
+  private masterLim = false;
   private sig = "4/4";
   private browserSynth = new BrowserSynth();
   private _browserAudio = false;
@@ -222,6 +225,8 @@ export class AudioEngine {
   /** Carte des tempi déclarée dans le texte de la grille. */
   setTempoMap(m: { beat: number; bpm: number }[]) { this.tempoMap = m || []; }
   setGrid(text: string) { this.gridText = text || ''; }
+  setMasterFx(comp: boolean, lim: boolean) { this.masterComp = comp; this.masterLim = lim; }
+  private masterFx() { return (this.masterComp || this.masterLim) ? { comp: this.masterComp, limiter: this.masterLim } : undefined; }
   /** Carte des tempi effective (pour la tête de lecture, entre autres). */
   getTempoMap(): { beat: number; bpm: number }[] { return this.effectiveTempoMap(); }
   /** Carte effective : celle du TEXTE si disponible, sinon celle posée. */
@@ -275,7 +280,7 @@ export class AudioEngine {
   getDiatonicExt(): boolean    { return this.diatonicExt; }
 
   /** Envoie la configuration courante au backend (POST /config). */
-  private sendConfig(extra: any = {}) {
+  private sendConfig(extra: Record<string, unknown> = {}) {
     fetch(`${backendUrl()}/config`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -285,6 +290,7 @@ export class AudioEngine {
             drums: t.drums ?? false,
           effects: t.fx ?? FX_ZERO,
           transpose: t.transpose ?? 0,
+        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
         })),
         pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(),
         walking: this.walking, diatonic_ext: this.diatonicExt,
@@ -335,7 +341,7 @@ export class AudioEngine {
       // Mode navigateur : aperçu du synthétiseur local en boucle (jusqu'au stop).
       await this.stop();
       await this.browserSynth.playChordPreview(chord, this.tempo, {
-        tempo: this.tempo, tempo_map: this.effectiveTempoMap(),
+        tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(),
         pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt,
         sig: this.sig,
         master_vol: this.masterVol,
@@ -343,6 +349,7 @@ export class AudioEngine {
           channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
           drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
           transpose: t.transpose ?? 0,
+        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
         })),
       }, bars);
       return;
@@ -359,7 +366,7 @@ export class AudioEngine {
           // temps), bouclées — le générateur-hôte varie sur la boucle.
           // GraphChord = 4 mesures ; Tonnetz = 2 mesures (demande Eric).
           seq: Array.from({ length: bars }, () => ({ notes: noteNames, beats: 4.0 })),
-          tempo: this.tempo, tempo_map: this.effectiveTempoMap(), sig: this.sig,
+          tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), sig: this.sig,
           pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432,
           loop_enabled: true,
           master_vol: this.masterVol,
@@ -367,6 +374,7 @@ export class AudioEngine {
             channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
             drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
             transpose: t.transpose ?? 0,
+        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
           })),
         }),
       });
@@ -390,9 +398,11 @@ export class AudioEngine {
     loopInterval?: { start: number; end: number },
     startAtBeats?: number,
     renderer?: Renderer,
+    automation?: Record<string, unknown>,
   ): RenderOptions {
     return {
-      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
+      ...(automation && Object.keys(automation).length > 0 ? { automation } : {}),
+      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
       master_vol: this.masterVol,
       // 🥁 Kit perso assigné : les pistes de PERCUSSION sont jouées par le
       // sampler NAVIGATEUR (voir kitPlayback.ts) → on les MUTE côté rendu
@@ -404,6 +414,7 @@ export class AudioEngine {
         drums: t.drums ?? false,
         effects: t.fx ?? FX_ZERO,
         transpose: t.transpose ?? 0,
+        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
       })),
       // Structure (balises + annotations `**`) → transitions du générateur
       // (fill, crash de section, break, shot…) appliquées à la lecture.
@@ -435,16 +446,17 @@ export class AudioEngine {
     loopInterval?: { start: number; end: number },
     startAtBeats?: number,
     renderer?: Renderer,
+    automation?: Record<string, unknown>,
   ): Promise<void> {
     if (!hasPlayableContent(grille.chords.length, customNotes?.length ?? 0)) return;
     if (!this._browserAudio) return;
     await this.browserSynth.prepareGrille(
       grille, this.tempo, loop,
-      this._navRenderOpts(grille, loop, customNotes, customChannels, loopInterval, startAtBeats, renderer),
+      this._navRenderOpts(grille, loop, customNotes, customChannels, loopInterval, startAtBeats, renderer, automation),
     );
   }
 
-  async playGrille(grille: GrilleData, loop?: boolean, customNotes?: RenderOptions['customNotes'], customChannels?: number[], loopInterval?: { start: number; end: number }, startAtBeats?: number, renderer?: Renderer): Promise<void> {
+  async playGrille(grille: GrilleData, loop?: boolean, customNotes?: RenderOptions['customNotes'], customChannels?: number[], loopInterval?: { start: number; end: number }, startAtBeats?: number, renderer?: Renderer, automation?: Record<string, unknown>): Promise<void> {
     await this.stop();
     const gen = this.playGen;
     this.playing = true;
@@ -455,7 +467,7 @@ export class AudioEngine {
     if (this._browserAudio) {
       await this.browserSynth.playGrille(
         grille, this.tempo, loop,
-        this._navRenderOpts(grille, loop, customNotes, customChannels, loopInterval, startAtBeats, renderer),
+        this._navRenderOpts(grille, loop, customNotes, customChannels, loopInterval, startAtBeats, renderer, automation),
       );
     } else {
       const sequence = grille.chords.map(c => ({
@@ -466,7 +478,7 @@ export class AudioEngine {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            sequence, tempo: this.tempo, tempo_map: this.effectiveTempoMap(), sig: this.sig,
+            sequence, tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), sig: this.sig,
             pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, loop_enabled: loop || false,
             // RÈGLE GLOBALE (Eric) : le repeat se réfère UNIQUEMENT aux
             // locators [L, R[ — sans eux, le serveur boucle le morceau complet.
@@ -476,8 +488,10 @@ export class AudioEngine {
             drums: t.drums ?? false,
               effects: t.fx ?? FX_ZERO,
               transpose: t.transpose ?? 0,
+        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
             })),
             custom_notes: customNotes || [],
+            ...(automation && Object.keys(automation).length > 0 ? { automation } : {}),
             ...(grille.structure && grille.structure.length > 0 ? { structure: grille.structure } : {}),
           }),
         });
@@ -543,7 +557,7 @@ export class AudioEngine {
       notes: chordToNoteNames(c), beats: 4.0 / c.time,
     }));
     return this.browserSynth.getPianoNotes(sequence, this.tempo, {
-      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
+      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
       // Structure (balises + annotations) → le générateur place ses
       // transitions aux changements de section et aux annotations.
       structure: grille.structure,
@@ -553,6 +567,7 @@ export class AudioEngine {
         drums: t.drums ?? false,
         effects: t.fx ?? FX_ZERO,
         transpose: t.transpose ?? 0,
+        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
       })),
     });
   }
@@ -574,7 +589,7 @@ export class AudioEngine {
     // Tous les canaux en mode custom (les autres vides) → seul `channel` est rendu
     const customChannels = [0, 2, 3, 4, 9];
     await this.browserSynth.playPianoRollChannel(customNotes, customChannels, tempo, {
-      tempo: this.tempo, tempo_map: this.effectiveTempoMap(),
+      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(),
       pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
       master_vol: this.masterVol,
       tracks: this.tracks.map(t => ({
@@ -582,6 +597,7 @@ export class AudioEngine {
             drums: t.drums ?? false,
         effects: t.fx ?? FX_ZERO,
         transpose: t.transpose ?? 0,
+        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
       })),
     });
   }
@@ -629,6 +645,21 @@ export class AudioEngine {
   /** Configure les clips des pistes AUDIO (enregistrements d'instrument) —
    * joués par le navigateur en parallèle du WAV, synchronisés sur la position
    * (même horloge que la boucle sample). Appliqués en direct en lecture. */
+  /** Charge les clips sans effet de bord (lecture MIDI). */
+  setAudioClipsQuiet(clips: import('./audioClip').EngineAudioClip[]): void {
+    this.browserSynth.setAudioClipsQuiet(clips);
+  }
+
+  /** Coupe les clips audio (Stop). */
+  stopAudioClipsNow(): void {
+    this.browserSynth.stopAudioClipsNow();
+  }
+
+  /** Aligne les clips audio sur une position (secondes), sans toucher à l'état. */
+  startAudioClipsAt(offsetSec: number, loop?: { atSec: number; everySec: number }): void {
+    this.browserSynth.startAudioClipsAt(offsetSec, loop);
+  }
+
   setAudioClips(clips: import('./audioClip').EngineAudioClip[]): void {
     this.browserSynth.setAudioClips(clips);
   }

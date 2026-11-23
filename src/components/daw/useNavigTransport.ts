@@ -84,14 +84,14 @@ export function useNavigTransport(deps: NavigTransportDeps) {
       window.__audioDbg?.('■ transport pendant un REC audio → arrêt de la prise');
       stopAudioRec();
     }
-  }, [engine, stopMidi]);
+  }, [engine, stopMidi, kitPlayerRef, kitTickActiveRef, stopAllKits, setPlayState, setLevels, setPlayheadPosition, audioRecIsOn, stopAudioRec]);
   const doBegin = useCallback(() => {
     stopMidi();
     engine.stop();
     setPlayState('idle');
     setPlayheadPosition(0);
     setLevels({});
-  }, [engine, stopMidi]);
+  }, [engine, stopMidi, setPlayState, setPlayheadPosition, setLevels]);
   const doPlay = useCallback((delaySec = 0) => {
     // ⚠️ `doPlay` sert AUSSI de handler de clic (`onClick={doPlay}`) : l'argument
     // reçu est alors un événement React → on ne garde qu'un nombre fini positif.
@@ -153,7 +153,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     // y compris pendant la lecture) — le morceau peut démarrer sur un cache ou
     // sur un rendu (1-3 s), ce qui rendait tout alignement automatique instable.
     lancerLaMusique(startBeats, retard);
-  }, [playState, contentSig, engine, onPlay, tempo, loopOn, locL, locR]);
+  }, [playState, contentSig, engine, onPlay, tempo, loopOn, locL, locR, setPlayState, setPlayheadPosition, getClickSig, getPlayheadPosition, renderClickSigRef, renderSigRef, resumeAllKits, serverAudio]);
   const doPause = useCallback(() => {
     engine.pausePianoRoll();
     // 🥁 Kit navigateur : couper les voix ; la reprise recale la frontière.
@@ -161,7 +161,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     kitPlayerRef.current?.stop();
     stopAllKits();
     setPlayState('paused');
-  }, [engine]);
+  }, [engine, kitPlayerRef, kitTickActiveRef, setPlayState, stopAllKits]);
   /** Scrub : clic sur une lane → déplace la tête. En lecture MIDI, relance
    * la lecture MIDI depuis la position cliquée. */
   const doScrub = useCallback(async (beats: number) => {
@@ -187,7 +187,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
     if (playState === 'playing' || playState === 'paused') {
       engine.seekNavig(sec);
     }
-  }, [playState, engine, tempo, midiPlaying, stopMidi, startMidi, setLevels]);
+  }, [playState, engine, tempo, midiPlaying, stopMidi, startMidi, setLevels, setPlayheadPosition, kitPlayerRef]);
   // Ticker : position de lecture → ligne verticale (+ détection de fin)
   /** Horloge locale quand le SON est sur le serveur (aucun moteur local). */
   const serverStartRef = useRef<{ at: number; from: number } | null>(null);
@@ -256,7 +256,7 @@ export function useNavigTransport(deps: NavigTransportDeps) {
       refreshLevels(b);
     }, 40);
     return () => clearInterval(id);
-  }, [playState, engine, tempo, loopOn, refreshLevels, locL, locR, serverAudio, totalBeats]);
+  }, [playState, engine, tempo, loopOn, refreshLevels, locL, locR, serverAudio, totalBeats, kitMapRef, kitPlayerRef, kitSamplersRef, kitTickActiveRef, midiPlayingRef, setPlayheadPosition]);
 
   return { doPlay, doPause, doStop, doBegin, doScrub };
 }

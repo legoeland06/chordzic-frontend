@@ -57,7 +57,7 @@ export function classifyTag(name: string, closing = false): HighlightKind {
   return 'tag-struct';
 }
 
-const TAG_RE = /<\/?\s*[A-Za-z][A-Za-z0-9 +\-]*\s*\/?>/g;
+const TAG_RE = /<\/?\s*[A-Za-z][A-Za-z0-9 +-]*\s*\/?>/g;
 
 /** Découpe UNE ligne en segments typés. */
 export function highlightLine(line: string): HighlightSegment[] {

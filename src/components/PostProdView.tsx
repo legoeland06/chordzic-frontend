@@ -508,7 +508,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.code === 'Space') { e.preventDefault(); playState === 'playing' ? doPause() : doPlay(); return; }
+      if (e.code === 'Space') { e.preventDefault(); if (playState === 'playing') doPause(); else doPlay(); return; }
       if (e.key === 'v' || e.key === 'V') setTool('select');
       if (e.key === 'b' || e.key === 'B') setTool('split');
       if (e.key === 'e' || e.key === 'E') setTool('erase');
@@ -558,7 +558,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
     onStatus('⏳ Rendu offline du mix…');
     try {
       const blob = await engine.exportWav();
-      const base = (projectName ?? 'projet').replace(/[^\w\-]+/g, '_') || 'projet';
+      const base = (projectName ?? 'projet').replace(/[^\w-]+/g, '_') || 'projet';
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -607,7 +607,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
   // Thème : le ruler et les lanes sont dessinés en CANVAS → palette par
   // thème, redessinée à chaque bascule (dépendance `theme` plus bas).
   const theme = useTheme();
-  const PAL = paletteCanvas(theme);
+  const PAL = useMemo(() => paletteCanvas(theme), [theme]);
 
   // ── Dessin : ruler + lanes (redessinés à chaque changement) ───────
   useEffect(() => {
@@ -781,7 +781,7 @@ export default function PostProdView({ session, engine, projectName, onBackToNav
         }
       }
     });
-  }, [session, contentW, totalSec, barSec, beatsPerBar, pps, selected, region, peaksMap, eraseHover, theme]);
+  }, [session, contentW, totalSec, barSec, beatsPerBar, pps, selected, region, peaksMap, eraseHover, theme, PAL.fond, PAL.grille, PAL.grilleForte, PAL.texte]);
 
   // ── Rendu ─────────────────────────────────────────────────────────
   return (

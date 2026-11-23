@@ -28,6 +28,10 @@ import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, ClipboardPaste, Scissors } from 'lucide-react';
 import { computePeaksFromChannels } from '../lib/peaks';
 import {
+  canGroup, clampGroupDelta, clickSelection, expandSelectionWithGroups,
+  groupSelection, hasGrouped, ungroupSelection,
+} from '../lib/blockGroups';
+import {
   AUDIO_CLIP_MIN_SEC,
   applyCarriedBuffers,
   clipDurationBeats,
@@ -35,8 +39,6 @@ import {
   cutClipAtSnap,
   duplicateClipConcat,
   makeAudioTrackId,
-  moveClip,
-  moveClipSnap,
   pasteAudioClips,
   removeClip,
   snapBeatToGrid,
@@ -110,7 +112,8 @@ export default memo(function AudioClipEditor({
     return b?.duration ?? Math.max(c.srcEndSec, c.srcStartSec + AUDIO_CLIP_MIN_SEC);
   };
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [anchorId, setAnchorId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   /** Menu CONTEXTUEL d'un bloc (clic droit) : scinder, dupliquer, copier,
    *  couper, coller, supprimer — avec undo. */
@@ -128,6 +131,10 @@ export default memo(function AudioClipEditor({
     origEndBeat: number;
     origSrc: [number, number];
     unit: number;
+    /** Blocs emportés par le geste (sélection + groupes). */
+    moveIds: Set<string>;
+    /** Liste au moment du pointerdown (base du déplacement groupé). */
+    origClips: AudioClipDoc[];
     move: (ev: PointerEvent) => void;
     up: () => void;
   } | null>(null);
@@ -146,8 +153,22 @@ export default memo(function AudioClipEditor({
     if (dragRef.current) return;
     e.stopPropagation();
     e.preventDefault();
+    const mods = { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey };
+    if (edge === null && (mods.ctrl || mods.shift)) {
+      // Ctrl/Cmd = bascule, Maj = plage : on ne démarre PAS de drag.
+      const r = clickSelection(track.clips.map(c => c.id), selectedIds, clip.id, mods, anchorId);
+      setSelectedIds(expandSelectionWithGroups(track.clips, r.selected));
+      setAnchorId(r.anchor);
+      return;
+    }
+    // Clic simple sur un bloc déjà sélectionné → on déplace TOUTE la sélection ;
+    // sinon la sélection devient ce bloc (étendu à son groupe).
+    const selection = selectedIds.has(clip.id)
+      ? selectedIds
+      : expandSelectionWithGroups(track.clips, new Set([clip.id]));
+    setSelectedIds(selection);
+    setAnchorId(clip.id);
     onGestureStart?.();
-    setSelectedId(clip.id);
     setDragging(true);
     // Clic sur le CORPS du bloc : ancre de coupe (position brute, aimantée
     // au moment de scinder — la grille peut changer entre-temps).
@@ -162,6 +183,8 @@ export default memo(function AudioClipEditor({
       origEndBeat: number;
       origSrc: [number, number];
       unit: number;
+      moveIds: Set<string>;
+      origClips: AudioClipDoc[];
       move: (ev: PointerEvent) => void;
       up: () => void;
     } = {
@@ -172,6 +195,8 @@ export default memo(function AudioClipEditor({
       origEndBeat: clip.startBeat + clipDurationBeats(clip, tempo),
       origSrc: [clip.srcStartSec, clip.srcEndSec],
       unit,
+      moveIds: edge === null ? selection : new Set([clip.id]),
+      origClips: track.clips,
       move: () => {},
       up: () => {},
     };
@@ -180,11 +205,20 @@ export default memo(function AudioClipEditor({
       const current = track.clips.find(c => c.id === d.clipId);
       const bd = current ? bufferDurOf(current) : 0;
       if (d.mode === 'move') {
-        // Déplacement : le beat de DÉBUT est aimanté (ou libre si unit = 0)
+        // Déplacement GROUPÉ : le début du bloc saisi est aimanté (ou libre
+        // si unit = 0), puis le MÊME delta réel est appliqué à toute la
+        // sélection — borné pour que tous les blocs restent ≥ 0.
         const raw = d.origStartBeat + deltaBeats;
-        onClipsChange(d.unit > 0
-          ? moveClipSnap(track.clips, d.clipId, raw, d.unit)
-          : moveClip(track.clips, d.clipId, raw));
+        const mainStart = d.unit > 0 ? snapBeatToGrid(raw, d.unit) : raw;
+        const wanted = mainStart - d.origStartBeat;
+        const spans = d.origClips
+          .filter(c => d.moveIds.has(c.id))
+          .map(c => ({ start: c.startBeat, end: c.startBeat + clipDurationBeats(c, tempo) }));
+        const real = clampGroupDelta(spans, wanted);
+        if (real === 0) { onClipsChange(d.origClips); return; }
+        onClipsChange(d.origClips.map(c => d.moveIds.has(c.id)
+          ? { ...c, startBeat: Math.max(0, c.startBeat + real) }
+          : c));
       } else if (d.mode === 'trimR') {
         // Réduire/élargir la fin : le beat de FIN est aimanté
         const endRaw = d.origEndBeat + deltaBeats;
@@ -228,7 +262,7 @@ export default memo(function AudioClipEditor({
     const next = cutClipAtSnap(track.clips, clip.id, cutBeatFor(clip), unit, tempo);
     if (next !== track.clips) {
       onClipsChange(next);
-      setSelectedId(null);
+      setSelectedIds(new Set());
     }
     onGestureEnd?.();
     setDupMenu(null);
@@ -238,7 +272,7 @@ export default memo(function AudioClipEditor({
   const removeClipById = (clipId: string) => {
     onGestureStart?.();
     onClipsChange(removeClip(track.clips, clipId));
-    setSelectedId(null);
+    setSelectedIds(prev => new Set([...prev].filter(id => id !== clipId)));
     onGestureEnd?.();
     setDupMenu(null);
   };
@@ -271,7 +305,10 @@ export default memo(function AudioClipEditor({
   const openClipMenu = (e: React.MouseEvent, clip: AudioClipDoc) => {
     e.preventDefault();
     e.stopPropagation();
-    setSelectedId(clip.id);
+    setSelectedIds(selectedIds.has(clip.id)
+      ? selectedIds
+      : expandSelectionWithGroups(track.clips, new Set([clip.id])));
+    setAnchorId(clip.id);
     const rect = wrapRef.current?.getBoundingClientRect();
     setDupFactor(2);
     setDupMenu({
@@ -298,12 +335,34 @@ export default memo(function AudioClipEditor({
 
   /** Scinde le clip sélectionné EN DEUX à l'endroit cliqué (grille) — sinon
    * au playhead, sinon au centre. */
-  const splitSelected = () => { if (selectedId) splitClipById(selectedId); };
+  const splitSelected = () => {
+    const id = anchorId && selectedIds.has(anchorId) ? anchorId : [...selectedIds][0];
+    if (id) splitClipById(id);
+  };
 
-  // ── Presse-papiers audio (bloc sélectionné) ─────────────────────────
-  const copySelected = () => { if (selectedId) copyClipById(selectedId); };
-  const cutSelected = () => { if (selectedId) cutClipById(selectedId); };
-  const removeSelected = () => { if (selectedId) removeClipById(selectedId); };
+  // ── Presse-papiers audio (TOUTE la sélection) ─────────────────────────
+  const selectedClips = () => track.clips.filter(c => selectedIds.has(c.id));
+  const copySelected = () => {
+    const clips = selectedClips();
+    if (clips.length > 0) setProjectClipboard(makeAudioClipboard(clips, track.id, track.name, false));
+  };
+  const cutSelected = () => {
+    if (selectedIds.size === 0) return;
+    setProjectClipboard(makeAudioClipboard(selectedClips(), track.id, track.name, false));
+    onGestureStart?.();
+    onClipsChange(track.clips.filter(c => !selectedIds.has(c.id)));
+    setSelectedIds(new Set());
+    onGestureEnd?.();
+    setDupMenu(null);
+  };
+  const removeSelected = () => {
+    if (selectedIds.size === 0) return;
+    onGestureStart?.();
+    onClipsChange(track.clips.filter(c => !selectedIds.has(c.id)));
+    setSelectedIds(new Set());
+    onGestureEnd?.();
+    setDupMenu(null);
+  };
   /** Colle le presse-papiers audio DANS CETTE piste :
    *  - même piste d'origine → relatif : minStart posé sur la TÊTE DE LECTURE ;
    *  - autre piste → miroir : mêmes emplacements (startBeat absolus). */
@@ -319,7 +378,7 @@ export default memo(function AudioClipEditor({
       // piste sont transportés par le presse-papiers (fix 07/09) — sans
       // eux, seuls les cadres étaient collés (ni waveform ni son).
       onClipsChange(applyCarriedBuffers(next, cb.audioBuffers ?? {}));
-      setSelectedId(null);
+      setSelectedIds(new Set());
     }
     onGestureEnd?.();
   };
@@ -348,8 +407,8 @@ export default memo(function AudioClipEditor({
         const durBeats = (durSec * tempo) / 60;
         const x = Math.max(0, clip.startBeat) * sx;
         const w = Math.max(2, durBeats * sx);
-        const selected = selectedId === clip.id;
-        const marker = selected ? cutMarkerOf(clip) : null;
+        const selected = selectedIds.has(clip.id);
+        const marker = anchorId === clip.id ? cutMarkerOf(clip) : null;
         return (
           <div
             key={clip.id}
@@ -358,12 +417,12 @@ export default memo(function AudioClipEditor({
             style={{ left: x, width: w, height, cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' }}
             onPointerDown={(e) => startDrag(e, clip, null)}
             onContextMenu={(e) => openClipMenu(e, clip)}
-            onDoubleClick={() => setSelectedId(clip.id)}
+            onDoubleClick={() => { setSelectedIds(new Set([clip.id])); setAnchorId(clip.id); }}
             title="Glisser : déplacer · bords : réduire/élargir · clic : sélectionner + point de coupe (✂️ Scinder) · CLIC DROIT : multiduplication (facteur)"
           >
             <div
               className="absolute inset-0 overflow-hidden rounded-sm"
-              style={{ border: `1px solid ${muted ? '#2b4a55' : selected ? '#a8ecff' : '#4a8fa8'}` }}
+              style={{ border: `1px solid ${muted ? '#2b4a55' : selected ? '#a8ecff' : '#4a8fa8'}`, opacity: clip.muted ? 0.45 : 1 }}
             >
               <ClipWaveform
                 buffer={(clip as AudioClipDoc & { buffer?: AudioBuffer | null }).buffer ?? null}
@@ -381,7 +440,13 @@ export default memo(function AudioClipEditor({
                   title="Point de coupe (aimanté à la grille)"
                 />
               )}
-              {selected && (
+              {clip.groupId && (
+                <span
+                  className="pointer-events-none absolute bottom-0.5 right-0.5 z-20 text-[9px] text-amber-300"
+                  title="Bloc groupé — il se déplace avec son groupe"
+                >⛓</span>
+              )}
+              {selected && anchorId === clip.id && (
                 <span className="absolute top-0.5 left-0.5 z-20 flex items-center gap-0.5 rounded bg-black/85 border border-cyan-500/60 px-1 py-0.5">
                   <button
                     className="text-cyan-200 hover:bg-cyan-900 rounded px-0.5 text-[10px] leading-none"
@@ -475,6 +540,20 @@ export default memo(function AudioClipEditor({
           onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
         >
           <div className="px-2 py-1 text-[9px] uppercase tracking-wider text-gray-500">Bloc audio</div>
+          <button onClick={() => {
+            onGestureStart?.();
+            onClipsChange(groupSelection(track.clips, selectedIds));
+            onGestureEnd?.();
+            setDupMenu(null);
+          }} disabled={!canGroup(selectedIds)} data-tel="audio:group"
+            className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-amber-200 hover:bg-amber-900/40 disabled:opacity-40">⛓ Grouper la sélection</button>
+          <button onClick={() => {
+            onGestureStart?.();
+            onClipsChange(ungroupSelection(track.clips, selectedIds));
+            onGestureEnd?.();
+            setDupMenu(null);
+          }} disabled={!hasGrouped(track.clips, selectedIds)} data-tel="audio:ungroup"
+            className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[var(--c-raise)] disabled:opacity-40">⛓ Dégrouper</button>
           <button onClick={() => splitClipById(dupMenu.clipId)} data-tel="audio:split"
             className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-cyan-100 hover:bg-cyan-900/60"
             title="Scinder le bloc à l'ancre de coupe, sinon au playhead, sinon au centre">✂️ Scinder</button>
@@ -496,6 +575,17 @@ export default memo(function AudioClipEditor({
             className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-amber-200 hover:bg-amber-900/40">✂️ Couper</button>
           <button onClick={() => { pasteHere(); setDupMenu(null); }} data-tel="audio:paste"
             className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-cyan-200 hover:bg-cyan-900/50">📥 Coller ici</button>
+          <button
+            onClick={() => {
+              onClipsChange(track.clips.map(c => (c.id === dupMenu.clipId ? { ...c, muted: !c.muted } : c)));
+              setDupMenu(null);
+              onGestureStart?.();
+              onGestureEnd?.();
+            }}
+            data-tel="audio:mute"
+            className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-cyan-100 hover:bg-cyan-900/50"
+            title="Le bloc reste visible et éditable mais n'est plus joué (ni à l'export)"
+          >{track.clips.find(c => c.id === dupMenu.clipId)?.muted ? '🔊 Rétablir le son' : '🔇 Rendre muet le bloc'}</button>
           <button onClick={() => removeClipById(dupMenu.clipId)} data-tel="audio:delete"
             className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-red-300 hover:bg-red-900/50">🗑 Supprimer</button>
           <button onClick={() => setDupMenu(null)}
@@ -523,10 +613,10 @@ const LaneBackground = memo(function LaneBackground({
   // Thème : les pistes audio sont dessinées en CANVAS (fond, grille, forme
   // d'onde) — palette par thème + redessin à la bascule (`theme` en deps).
   const theme = useTheme();
-  const PAL = paletteCanvas(theme);
+  const PAL = useMemo(() => paletteCanvas(theme), [theme]);
   const clair = theme === 'light';
 
-  const AUDIO = couleursPisteAudio(theme, muted);
+  const AUDIO = useMemo(() => couleursPisteAudio(theme, muted), [theme, muted]);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -552,7 +642,7 @@ const LaneBackground = memo(function LaneBackground({
       ctx.lineTo(x, height);
       ctx.stroke();
     }
-  }, [winW, scrollLeft, sx, totalBeats, contentWidthPx, height, muted, theme]);
+  }, [winW, scrollLeft, sx, totalBeats, contentWidthPx, height, muted, theme, AUDIO.fond, PAL.grille]);
   return (
     <canvas
       ref={ref}
@@ -579,9 +669,9 @@ const ClipWaveform = memo(function ClipWaveform({
 }) {
   // Thème : forme d'onde dessinée en CANVAS → palette par thème.
   const theme = useTheme();
-  const PAL = paletteCanvas(theme);
+  const PAL = useMemo(() => paletteCanvas(theme), [theme]);
   const clair = theme === 'light';
-  const AUDIO = couleursPisteAudio(theme, muted);
+  const AUDIO = useMemo(() => couleursPisteAudio(theme, muted), [theme, muted]);
   const ref = useRef<HTMLCanvasElement>(null);
   const winDur = Math.max(0, srcEndSec - srcStartSec);
   /** Pics du buffer complet (une fois par buffer) — la fenêtre est lue dedans. */
@@ -635,7 +725,7 @@ const ClipWaveform = memo(function ClipWaveform({
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-  }, [buffer, bufferPeaks, srcStartSec, srcEndSec, winDur, widthPx, canvasW, heightPx, muted, loading, theme, AUDIO.trace, AUDIO.fond, AUDIO.voile]);
+  }, [buffer, bufferPeaks, srcStartSec, srcEndSec, winDur, widthPx, canvasW, heightPx, muted, loading, theme, AUDIO.trace, AUDIO.fond, AUDIO.voile, PAL.texte]);
   return (
     <canvas
       ref={ref}
@@ -688,7 +778,7 @@ const LivePreviewBlock = memo(function LivePreviewBlock({
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-  }, [preview, totalSamples, canvasW, w, height, preview.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [preview, totalSamples, canvasW, w, height, preview.version]);  
 
   if (totalSamples <= 0) return null;
   return (

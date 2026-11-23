@@ -107,7 +107,7 @@ function LivePiano({
     // Annule les note-off différés des clics courts (plus de timer orphelin).
     for (const [, t] of shortTimersRef.current) window.clearTimeout(t);
     shortTimersRef.current.clear();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
 
   const handleDown = (e: React.PointerEvent<HTMLLIElement>, pitch: number) => {

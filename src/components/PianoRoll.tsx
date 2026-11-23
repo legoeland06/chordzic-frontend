@@ -18,7 +18,7 @@
  * tout est dessiné sur un canvas avec rendu optimisé.
  */
 
-import React, { memo, useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react';
+import React, { memo, useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import PlayheadLine from './PlayheadLine';
 import { pianoRollShortcut } from '../lib/pianoRollShortcuts';
@@ -381,7 +381,7 @@ function PianoRoll({
     if (!fit) return;
     if (fit.minPitch !== userMinPitch) setUserMinPitch(fit.minPitch);
     if (fit.maxPitch !== userMaxPitch) setUserMaxPitch(fit.maxPitch);
-  }, [embedded, viewportH, userMinPitch, userMaxPitch]);
+  }, [embedded, viewportH, userMinPitch, userMaxPitch, rowH]);
 
   // Recalculer la hauteur totale en fonction des touches visibles
   const totalPitchRange = userMaxPitch - userMinPitch;
@@ -417,7 +417,7 @@ function PianoRoll({
 
   // ── Thème : le canvas est dessiné en JS → palette par thème ─────────
   const theme = useTheme();
-  const PAL = paletteCanvas(theme);
+  const PAL = useMemo(() => paletteCanvas(theme), [theme]);
 
   // ── Dessin du canvas ────────────────────────────────────────────────
   const draw = useCallback(() => {
@@ -625,7 +625,7 @@ function PianoRoll({
       ctx.fill();
     }
 
-  }, [notes, creatingNote, effectivePixelsPerBeat, scrollLeft, userMinPitch, userMaxPitch, channelColor, height, selectedIds, marquee, pianoPlaying, snapUnit, snapEnabled, recordingNotes, vZoom, theme]);
+  }, [creatingNote, effectivePixelsPerBeat, scrollLeft, userMinPitch, userMaxPitch, selectedIds, marquee, pianoPlaying, snapUnit, snapEnabled, recordingNotes, PAL.fond, PAL.grille, PAL.grilleForte, PAL.texte, blocks, rowH]);
 
   // ── Re-draw à chaque changement ──
   useEffect(() => {
@@ -683,7 +683,7 @@ function PianoRoll({
         ctx.fillText(label, 4, y + rowH - 3);
       }
     }
-  }, [userMinPitch, userMaxPitch, canvasHeight, height, keysVisible, isDrum, drumNames, channel, vZoom]);
+  }, [userMinPitch, userMaxPitch, canvasHeight, height, keysVisible, isDrum, drumNames, channel, vZoom, PAL.fond, PAL.texte, PAL.toucheBlanche, PAL.toucheFilet, PAL.toucheNoire, PAL.toucheTexte, rowH]);
 
   // ── Redimensionnement du canvas ──
   useEffect(() => {
@@ -1223,7 +1223,7 @@ function PianoRoll({
   const commitNotes = useCallback((newNotes: PianoNote[]) => {
     if (pianoPlaying !== 'idle') stopPlayback();
     onNotesChange(channel, newNotes);
-  }, [pianoPlaying, stopPlayback, onNotesChange]);
+  }, [pianoPlaying, stopPlayback, onNotesChange, channel]);
 
   // ── Historique undo/redo ──────────────────────────────────────────
   const snapshotNotes = useCallback((list: PianoNote[]): PianoNote[] => list.map(n => ({ ...n })), []);

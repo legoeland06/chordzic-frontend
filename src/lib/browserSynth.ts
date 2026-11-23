@@ -49,6 +49,8 @@ export interface RenderOptions {
   /** CARTE DES TEMPI (`<TEMPO n>` multiples) : la dernière entrée de beat ≤
    *  position donne le tempo en vigueur. Vide = tempo unique. */
   tempo_map?: { beat: number; bpm: number }[];
+  /** BUS MASTER : compresseur + limiteur appliqués au WAV final. */
+  master?: { comp: boolean; limiter: boolean };
   pattern?: string;
   groove?: 'ternaire' | 'binaire';
   walking?: boolean;
@@ -70,6 +72,8 @@ export interface RenderOptions {
   }>;
   /** Canaux en mode PianoRoll (même vides) — les autres jouent le mode classique. */
   customChannels?: number[];
+  /** COURBES DE CONTRÔLE (pitch/volume) par canal — optionnel. */
+  automation?: Record<string, unknown>;
   /** Intégrer le clic (métronome) au WAV rendu — synchro parfaite. */
   click_in_render?: boolean;
   /** RENDU SANS LECTURE : chauffe le cache (le Play/REC suivant démarre
@@ -177,6 +181,8 @@ export class BrowserSynth {
    * boucle sample (synchro échantillon-précise par construction). Chaque
    * clip est positionné en SECONDES sur la timeline du morceau.
    * Voir setAudioClips / _syncAudioClips / _watchClips. */
+  /** Timer de relance des clips à chaque cycle de boucle (lecture MIDI). */
+  private _clipLoopTimer: number | null = null;
   private _audioClips: {
     id: string;
     trackId: string;
@@ -251,6 +257,12 @@ export class BrowserSynth {
    * changement est appliqué IMMÉDIATEMENT (resynchronisation sur la position
    * courante) ; à l'arrêt, les clips sont simplement mémorisés pour le
    * prochain Play. Passer [] retire toutes les pistes audio. */
+  /** Charge les clips SANS resynchroniser : aucun effet de bord sur la
+   *  lecture en cours (utilisé par la lecture MIDI). */
+  setAudioClipsQuiet(clips: EngineAudioClip[]): void {
+    this._audioClips = clips.map(c => ({ ...c }));
+  }
+
   setAudioClips(clips: EngineAudioClip[]) {
     this._audioClips = clips.map(c => ({
       id: c.id,
@@ -331,6 +343,39 @@ export class BrowserSynth {
    * commencé est rejoint (offset), un clip qui chevauche la fin de passe est
    * tronqué (règle locators stricte). Quand la lecture boucle, un watchdog
    * re-planifie les clips à chaque wrap (nouvelle passe). */
+  /** Démarre les clips audio à une POSITION donnée (secondes), sans altérer
+   *  l'état de lecture. `loop` (optionnel) relance les clips à chaque cycle. */
+  startAudioClipsAt(offsetSec: number, loop?: { atSec: number; everySec: number }): void {
+    this._startClipsAt(offsetSec);
+    if (this._clipLoopTimer !== null) { clearInterval(this._clipLoopTimer); this._clipLoopTimer = null; }
+    if (loop && loop.everySec > 0.05) {
+      this._clipLoopTimer = window.setInterval(() => { this._startClipsAt(loop.atSec); }, loop.everySec * 1000);
+    }
+  }
+
+  /** Arrête les clips (et le cas échéant la relance de boucle). */
+  stopAudioClipsNow(): void {
+    if (this._clipLoopTimer !== null) { clearInterval(this._clipLoopTimer); this._clipLoopTimer = null; }
+    this._stopAudioClips();
+  }
+
+  /** Cœur : démarre les clips à `offsetSec` avec sauvegarde/restauration de
+   *  l'état de lecture (aucune régression sur le mode WAV). */
+  private _startClipsAt(offsetSec: number): void {
+    if (!this.audioCtx || this._audioClips.length === 0) return;
+    const saved = {
+      playing: this._playing, sepActive: this._sepActive, sepRendered: this._sepRendered,
+      sepStartMs: this._sepStartMs, sepTotalSec: this._sepTotalSec,
+    };
+    this._playing = true; this._sepActive = true; this._sepRendered = true;
+    this._sepTotalSec = this._passEndSec() || saved.sepTotalSec;
+    this._sepStartMs = performance.now() - Math.max(0, offsetSec) * 1000;
+    this._syncAudioClips();
+    this._playing = saved.playing; this._sepActive = saved.sepActive;
+    this._sepRendered = saved.sepRendered; this._sepStartMs = saved.sepStartMs;
+    this._sepTotalSec = saved.sepTotalSec;
+  }
+
   private _syncAudioClips() {
     const ctx = this.audioCtx;
     if (!this._playing || !ctx) {
@@ -748,6 +793,7 @@ export class BrowserSynth {
       if (opts.tracks) body.tracks = opts.tracks;
       if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;
       if (opts.master_vol !== undefined) body.master_vol = opts.master_vol;
+      if (opts.automation && Object.keys(opts.automation).length > 0) body.automation = opts.automation;
       if (opts.customNotes && opts.customNotes.length > 0) {
         body.custom_notes = opts.customNotes;
       }
@@ -807,6 +853,7 @@ export class BrowserSynth {
       if (opts.tracks) body.tracks = opts.tracks;
       if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;
       if (opts.master_vol !== undefined) body.master_vol = opts.master_vol;
+      if (opts.automation && Object.keys(opts.automation).length > 0) body.automation = opts.automation;
     }
     // Config du clic (source de vérité : le serveur) — mode Navig
     await this._applyClickConfig(body);

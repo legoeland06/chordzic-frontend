@@ -113,6 +113,7 @@ export function SaveModal({ show, onClose, onSave, title, placeholder, buttonLab
               value={name}
               onChange={e => setName(e.target.value)}
               onKeyDown={e => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') submit(name);
                 if (e.key === 'Escape') onClose();
               }}

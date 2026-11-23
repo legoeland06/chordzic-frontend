@@ -252,7 +252,10 @@ export function MarkerEditor({
           key={`s${marker.startBeat}`}
           defaultValue={locBeatToMes(marker.startBeat, beatsPerBar)}
           onBlur={(e) => commitPos(e.target.value, 'start')}
-          onKeyDown={(e) => { if (e.key === 'Enter') commitPos((e.target as HTMLInputElement).value, 'start'); }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Enter') commitPos((e.target as HTMLInputElement).value, 'start');
+          }}
           className="w-14 bg-[var(--c-bg)] border border-[var(--c-line-2)] rounded px-1 py-0.5 text-[10px] font-mono text-[#7dd3fc] outline-none focus:border-[var(--c-line-strong)]"
           title="Début (mesure.temps)"
         />
@@ -265,7 +268,10 @@ export function MarkerEditor({
           key={`e${marker.endBeat}`}
           defaultValue={locBeatToMes(marker.endBeat, beatsPerBar)}
           onBlur={(e) => commitPos(e.target.value, 'end')}
-          onKeyDown={(e) => { if (e.key === 'Enter') commitPos((e.target as HTMLInputElement).value, 'end'); }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Enter') commitPos((e.target as HTMLInputElement).value, 'end');
+          }}
           className="w-14 bg-[var(--c-bg)] border border-[var(--c-line-2)] rounded px-1 py-0.5 text-[10px] font-mono text-[#fbbf24] outline-none focus:border-[var(--c-line-strong)]"
           title="Fin (mesure.temps)"
         />

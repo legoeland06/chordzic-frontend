@@ -15,7 +15,7 @@ import { snapToGrid } from '../../lib/pianoRollTypes';
 
 export const TrackLane = memo(function TrackLane({
   track, notes, totalBeats, compact, onScrub, scrollLeft = 0, viewportW = 0, height,
-  blocks = [], selectedBlockId = null, onBlockMenu, onBlockMove, onBlockTrim, hovered = false, snapUnit = 0,
+  blocks = [], selectedBlockIds = [], onBlockMenu, onBlockMove, onBlockTrim, onBlockSelect, hovered = false, snapUnit = 0,
 }: {
   track: TrackConfig;
   notes: PianoNote[];
@@ -27,8 +27,10 @@ export const TrackLane = memo(function TrackLane({
   height?: number;
   /** BLOCS MIDI de la piste (régions éditables — Option A, 30/10/2026). */
   blocks?: MidiBlockDoc[];
-  /** Bloc sélectionné (contour accentué). */
-  selectedBlockId?: string | null;
+  /** Blocs sélectionnés (contour accentué). */
+  selectedBlockIds?: string[];
+  /** Clic sur la bande d'un bloc : sélection (Ctrl/Maj gérés par le parent). */
+  onBlockSelect?: (id: string, mods: { ctrl: boolean; shift: boolean }) => void;
   /** Clic droit dans la lane → menu des blocs (`beat` sous le curseur). */
   onBlockMenu?: (beat: number, clientX: number, clientY: number) => void;
   /** Glisser la bande supérieure d'un bloc → déplacement (en beats). */
@@ -90,7 +92,7 @@ export const TrackLane = memo(function TrackLane({
   // Thème : le fond des pistes est dessiné en CANVAS → palette par thème,
   // redessinée à chaque bascule.
   const theme = useTheme();
-  const PAL = paletteCanvas(theme);
+  const PAL = useMemo(() => paletteCanvas(theme), [theme]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -165,7 +167,7 @@ export const TrackLane = memo(function TrackLane({
       }
     }
 
-  }, [visibleNotes, color, width, canvasW, laneHeight, minPitch, maxPitch, totalBeats, compact, scrollLeft, theme]);
+  }, [visibleNotes, color, width, canvasW, laneHeight, minPitch, maxPitch, totalBeats, compact, scrollLeft, theme, PAL.fond, PAL.grille, PAL.grilleForte, PAL.texte]);
 
   /** Échelle px/beat réelle (le contenu peut être étiré par minWidth). */
   const sx = totalBeats > 0 ? width / totalBeats : 1;
@@ -197,6 +199,14 @@ export const TrackLane = memo(function TrackLane({
     if (!onBlockMove || (e.button !== 0 && e.button !== undefined)) return;
     e.preventDefault();
     e.stopPropagation();
+    const mods = { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey };
+    if (mods.ctrl || mods.shift) {
+      // Ctrl/Cmd = bascule, Maj = plage : pas de drag.
+      onBlockSelect?.(id, mods);
+      return;
+    }
+    // Bloc hors sélection → nouvelle sélection (le parent étend au groupe).
+    if (!selectedBlockIds.includes(id)) onBlockSelect?.(id, mods);
     // ⚠️ `setPointerCapture` peut LEVER (pointeur inconnu / capture refusée) :
     // non protégé, l'exception annulait l'armement du glisser AVANT
     // `dragRef` — le bloc ne bougeait jamais (constaté le 30/10).
@@ -273,12 +283,12 @@ export const TrackLane = memo(function TrackLane({
         // bitmap dessiné en `-scrollLeft`). Les deux se compensent. Soustraire
         // scrollLeft ici décalait la zone de déplacement de tout le défilement
         // dès qu'on zoomait (signalé par Eric le 30/10).
-        const left = b.startBeat * sx + (drag?.id === b.id ? drag.dx : 0);
+        const left = b.startBeat * sx + (drag && selectedBlockIds.includes(b.id) ? drag.dx : 0);
         const w = Math.max(2, (b.endBeat - b.startBeat) * sx);
         // Fenêtre visible du contenu : [scrollLeft, scrollLeft + canvasW].
         const visible = left + w > scrollLeft - 40 && left < scrollLeft + canvasW + 40;
         if (!visible) return null;
-        const selected = selectedBlockId === b.id;
+        const selected = selectedBlockIds.includes(b.id);
         return (
           <div key={b.id} className="absolute inset-y-0 pointer-events-none" style={{ left, width: w }} data-block-id={b.id}>
             <div
@@ -286,8 +296,12 @@ export const TrackLane = memo(function TrackLane({
               style={{
                 border: `1px ${selected ? 'solid' : 'dashed'} ${selected ? '#fbbf24' : 'rgba(255,255,255,0.28)'}`,
                 background: selected ? 'rgba(251,191,36,0.06)' : 'transparent',
+                opacity: b.muted ? 0.45 : 1,
               }}
             />
+            {b.muted && (
+              <span className="absolute left-1 top-0.5 text-[9px] text-amber-300/80 pointer-events-none">🔇</span>
+            )}
             {onBlockTrim && (
               <>
                 <div
@@ -318,6 +332,18 @@ export const TrackLane = memo(function TrackLane({
               className="pointer-events-auto absolute left-0 right-0 top-0 h-3 cursor-grab active:cursor-grabbing"
               style={{ background: selected ? 'rgba(251,191,36,0.35)' : `${color}55`, touchAction: 'none' }}
               title="Glisser : déplacer le bloc · clic droit : menu (Scinder, Copier, Couper, Coller, Répéter, Supprimer)"
+              // ⚠️ La BANDE est au-dessus du canvas : sans ce relais, le clic
+              // droit sur un bloc n'atteignait jamais `onContextMenu` du canvas
+              // → menu (Scinder/Dupliquer) muet au-dessus des blocs.
+              onContextMenu={(e) => {
+                if (!onBlockMenu || !wrapRef.current) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const rect = wrapRef.current.getBoundingClientRect();
+                if (rect.width <= 0) return;
+                const beat = Math.max(0, Math.min(totalBeats, (e.clientX - rect.left) / Math.max(1, sx)));
+                onBlockMenu(beat, e.clientX, e.clientY);
+              }}
               onPointerDown={(e) => blockDown(e, b.id)}
               onPointerMove={blockMove}
               onPointerUp={blockUp}

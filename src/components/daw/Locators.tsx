@@ -27,6 +27,8 @@ export function LocatorField({ label, color, value, beatsPerBar, min, max, onCha
           onChange={(e) => setEditing(e.target.value)}
           onBlur={(e) => commit(e.target.value)}
           onKeyDown={(e) => {
+            // IME : Entrée confirme une composition (CJK, touches mortes) — ne pas valider.
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (e.key === 'Enter') {
               commit((e.target as HTMLInputElement).value);
               (e.target as HTMLInputElement).blur();

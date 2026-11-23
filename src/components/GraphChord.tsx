@@ -469,7 +469,7 @@ function GraphChord({ onPick, onClose, onPreview, onPreviewStop }: GraphChordPro
         if (!a || !b) continue;
         if (!a.primary || !b.primary) continue;
         const rest = l.notes.length >= 2 ? LINK_REST - l.notes.length * 14 : LINK_REST_WEAK;
-        let dx = b.x - a.x; let dy = b.y - a.y;
+        const dx = b.x - a.x; const dy = b.y - a.y;
         const d = Math.max(1, Math.hypot(dx, dy));
         const f = (d - rest) * LINK_STIFFNESS;
         const fx = (dx / d) * f;

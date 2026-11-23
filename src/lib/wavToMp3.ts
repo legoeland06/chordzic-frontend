@@ -84,5 +84,5 @@ export async function wavBlobToMp3(wav: Blob, opts: Mp3EncodeOptions = {}): Prom
 
 /** Assainit un nom de fichier (remplace les caractères invalides). */
 export function sanitizeFileName(name: string): string {
-  return name.replace(/[^\w\-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+  return name.replace(/[^\w-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
 }

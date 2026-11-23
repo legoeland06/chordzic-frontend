@@ -181,6 +181,7 @@ export function SessionPresetModal({
               value={name}
               onChange={e => setName(e.target.value)}
               onKeyDown={e => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter' && name.trim()) { void onSave(name.trim()); }
                 if (e.key === 'Escape') onClose();
               }}

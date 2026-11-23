@@ -26,6 +26,7 @@ import type { SampleLoopCfg } from '../lib/browserSynth';
 import { deriveRenderEngine } from '../lib/browserSynth';
 import { DEFAULT_SAMPLE_VOLUME } from '../lib/sampleLoop';
 import { NEW_PROJECT_SETTINGS, newProjectReggaeVars } from '../lib/newProject';
+import { audioTracksOnLoadAction, type AudioTracksLoadMode } from '../lib/audioDocLoad';
 import { useLayoutPref } from '../lib/layoutPrefs';
 import {
   EMPTY_REGGAE_VARS, clampReggaeVars, loadReggaeCatalog,
@@ -35,7 +36,12 @@ import { loadStyleCatalog } from '../lib/styleVars';
 import { getPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 import { sectionAtChord } from '../lib/nowSection';
 import { onSync, sendSync, applyRemote, setClientInfo, syncOrigin, stopSync } from '../lib/stateSync';
-import { clampNotesToBlocks, midiBlocksFromDoc, midiBlocksToDoc } from '../lib/midiBlocks';
+import { clampNotesToBlocks, midiBlocksFromDoc, midiBlocksToDoc, dropNotesInMutedBlocks } from '../lib/midiBlocks';
+import { automationFromDoc, automationToDoc, valueAt as automationValueAt } from '../lib/automation';
+import { midiStart } from '../lib/midiStart';
+import { prepareAccompaniment, getAccompaniment } from '../lib/recAccompaniment';
+import type { AutomationByChannel } from '../lib/automation';
+import type { MidiBlockDoc } from '../lib/midiBlocks';
 import type { MidiBlocksByChannel } from '../lib/midiBlocks';
 import { missingOnlyTracks, missingStyleTracks, styleTagsFromStructure } from '../lib/styleTags';
 import { prefillFreshnessKey, ensurePrefillFresh, type PrefillRefs } from '../lib/prefill';
@@ -60,10 +66,11 @@ import { EXPORT_COUNT_IN_BARS, type CountInKind } from '../lib/countIn';
 import { downloadBlob, exportMidi as exportMidiApi } from '../lib/midiExport';
 import { tonalityPayload } from '../lib/harmony';
 import { metroRecPayload } from '../lib/metroPrefs';
-import HelpModal from './HelpModal';
 import ThemeToggle from './ThemeToggle';
-import DawView from './DawView';
-import PostProdView from './PostProdView';
+// Vues lourdes chargées à la demande : le bundle initial ne les embarque plus.
+const HelpModal = React.lazy(() => import('./HelpModal'));
+const DawView = React.lazy(() => import('./DawView'));
+const PostProdView = React.lazy(() => import('./PostProdView'));
 import { PostProdEngine } from '../lib/postProdEngine';
 import { PostProdSession, PostProdTrack, createFullClip, trackColorForChannel } from '../lib/postProdTypes';
 import { backendUrl, chordToNoteNames, chordIndexAtBeat } from '../lib/chordUtils';
@@ -137,6 +144,18 @@ import {
 } from '../lib/liveInstrument';
 
 const API_BASE = backendUrl();
+/** Retire les notes des blocs MIDI marqués muets (lecture ET export). */
+function notesWithMutes(
+  notes: Record<number, PianoNote[]>,
+  blocks: Record<string, MidiBlockDoc[]>,
+): Record<number, PianoNote[]> {
+  const out: Record<number, PianoNote[]> = {};
+  for (const [ch, arr] of Object.entries(notes)) {
+    out[Number(ch)] = dropNotesInMutedBlocks(arr, blocks[ch] ?? []);
+  }
+  return out;
+}
+
 
 // Clé localStorage des ANCIENNES grilles (migration unique vers le serveur)
 const STORAGE_KEY = 'chordjava_saved_grilles';
@@ -434,6 +453,10 @@ export default function ChordApp() {
   /** Vrai pendant un chargement de grille : l'auto-config Reggae est suspendue
    * (elle écraserait les instruments sauvegardés — bug « Load 2 fois »). */
   const suppressAutoConfigRef = useRef(false);
+  /** Pattern DÉJÀ configuré par le document chargé : tant que l'effet
+   *  d'auto-config n'a pas vu ce pattern, il ne doit RIEN appliquer (sinon il
+   *  réécrit les volumes/instruments du projet avec le preset du style). */
+  const autoConfigSkipPatternRef = useRef<string | null>(null);
 
   // ── Pistes dynamiques : ajout / suppression ────────────────────────
   /** Canaux MIDI proposés pour une nouvelle piste instrument (le 9 est réservé aux drums).
@@ -683,13 +706,13 @@ export default function ChordApp() {
   };
   /** Carte canal→kit des pistes de percussion (multi-kit) — pour les payloads
    *  de rendu qui contournent le moteur (export de section, bounce). */
-  const kitsFromTracks = () => {
+  const kitsFromTracks = useCallback(() => {
     const out: Record<number, string> = {};
     for (const t of tracks) {
       if ((t.channel === 9 || t.drums) && t.kit && t.kit.trim()) out[t.channel] = t.kit.trim();
     }
     return out;
-  };
+  }, [tracks]);
   // Synchronise l'engine avec le groove (déclaré APRÈS le state).
   useEffect(() => { engineRef.current?.setGroove(groove); }, [groove]);
   const [sig, setSig] = useState('4/4');
@@ -819,6 +842,8 @@ export default function ChordApp() {
    *  (`deriveBlocks`) ; dès qu'un bloc est manipulé, la liste explicite est
    *  écrite ici ET dans le document (champ optionnel, rétro-compatible). */
   const [midiBlocks, setMidiBlocks] = useState<MidiBlocksByChannel>({});
+  /** Courbes de contrôle (pitch/volume) par canal MIDI — cf. lib/automation. */
+  const [automation, setAutomation] = useState<AutomationByChannel>({});
   /** Ref MIROIR des blocs : `pianoNotesToCustom` est appelée depuis des
    *  `useCallback` mémoïsés (play, exports) qui capturent une ANCIENNE
    *  version de la fonction — donc un ancien `midiBlocks` (mesuré le 30/10 :
@@ -1177,7 +1202,11 @@ export default function ChordApp() {
    * restauration autosave et le Load serveur (les deux doivent restaurer
    * EXACTEMENT les mêmes champs). Le nom du projet est fourni par l'appelant
    * (autosave : projectName du doc ; Load : nom de la grille). */
-  const applyGrilleDoc = (doc: GrilleEntry | GrilleDoc, projectNameValue: string | null) => {
+  const applyGrilleDoc = (
+    doc: GrilleEntry | GrilleDoc,
+    projectNameValue: string | null,
+    mode: AudioTracksLoadMode = 'load',
+  ) => {
     // Les instruments/paramètres sauvegardés ont priorité sur l'auto-config
     suppressAutoConfigRef.current = true;
     // Parse AVANT de poser l'état : les accords font partie du MÊME batch
@@ -1195,11 +1224,33 @@ export default function ChordApp() {
     // Blocs MIDI : champ optionnel — absent = blocs dérivés du contenu à
     // l'affichage (aucune migration pour les projets antérieurs).
     setMidiBlocks(midiBlocksFromDoc((doc as GrilleDoc).midiBlocks, 100000));
+    // Marques d'édition : restaurées telles quelles — sinon le pré-remplissage
+    // regarnissait les mesures volontairement vidées après un F5.
+    {
+      const eb = (doc as GrilleDoc).editedBars;
+      if (eb && typeof eb === 'object') {
+        editedBarsRef.current = new Map(
+          Object.entries(eb).map(([ch, bars]) => [Number(ch), new Set((bars as number[]) ?? [])]),
+        );
+      } else if (mode === 'load') {
+        editedBarsRef.current = new Map();
+      }
+      const ec = (doc as GrilleDoc).editedChannels;
+      if (Array.isArray(ec)) {
+        editedChannelsRef.current = new Set(ec.map(Number));
+      } else if (mode === 'load') {
+        editedChannelsRef.current = new Set();
+      }
+    }
+    setAutomation(automationFromDoc((doc as GrilleDoc).automation, 100000));
     // Pistes audio : les lanes sont posées immédiatement, les buffers audio
     // sont fetchés + décodés en arrière-plan (hydratation asynchrone).
-    // ⚠️ Un document SANS champ audioTracks (ancienne grille, session
-    // partagée minimale) ne doit PAS effacer les pistes audio locales.
-    if (Array.isArray((doc as GrilleDoc).audioTracks)) {
+    // ⚠️ RÈGLE (22/11/2026) : CHARGER un projet REMPLACE les pistes audio,
+    // même si le document n'a pas de champ `audioTracks` (grille antérieure
+    // au v3) — sinon une piste restée en mémoire s'injectait dans le projet
+    // chargé. Seule une mise à jour de SESSION du même projet (`mode
+    // 'session'`) peut conserver les prises locales.
+    if (audioTracksOnLoadAction(Array.isArray((doc as GrilleDoc).audioTracks), mode) === 'replace') {
       hydrateAudioTracks(audioTracksFromDoc(doc as GrilleDoc));
     }
     // Les pistes de la grille REMPLACENT celles du projet courant (les
@@ -1216,6 +1267,9 @@ export default function ChordApp() {
     }
     if (doc.drumKit) setDrumKitRev(r => r + 1);
     if (doc.pattern) setDrumPattern(doc.pattern);
+    // Auto-config : le document fait foi (instruments/volumes), le preset du
+    // style ne doit pas les réécrire après le chargement.
+    autoConfigSkipPatternRef.current = doc.pattern ?? '';
     if (doc.groove) setGroove(doc.groove);
     if (doc.reggaeVars) setReggaeVars(clampReggae(doc.reggaeVars));
     if (doc.salsaVars) setSalsaVars(clampSalsa(doc.salsaVars));
@@ -1234,6 +1288,11 @@ export default function ChordApp() {
     setMarkers(markersFromDoc((doc as GrilleDoc).markers));
     setProjectName(projectNameValue);
   };
+  /** Version courante de `applyGrilleDoc` — les effets de MONTAGE
+   *  (restauration d'autosave, session distante) l'appellent via ce ref pour
+   *  ne pas dépendre d'une fonction recréée à chaque rendu. */
+  const applyGrilleDocRef = useRef(applyGrilleDoc);
+  applyGrilleDocRef.current = applyGrilleDoc;
 
   /** Convertit les notes des piano rolls au format backend (custom_notes) —
    * partagé par la lecture Navig, l'export de section, le MIDI et le bounce. */
@@ -1263,7 +1322,7 @@ export default function ChordApp() {
     // grille vide (contenu dans les notes) — l'autosave doit se restaurer
     // quand même (bug « plus aucune persistance après F5 »).
     const projectName = typeof data.projectName === 'string' && data.projectName ? data.projectName : null;
-    applyGrilleDoc(data, projectName);
+    applyGrilleDocRef.current(data, projectName, 'session');
     setLastAutosaveAt(data.savedAt ? new Date(data.savedAt).getTime() : Date.now());
     setStatus('♻️ Session restaurée (sauvegarde automatique locale)');
     setStatusColor('text-green-400');
@@ -1290,8 +1349,9 @@ export default function ChordApp() {
         drumKit: drumKit ?? undefined,
         markers: markersToDoc(markers),
         midiBlocks: midiBlocksToDoc(midiBlocks),
+        automation: automationToDoc(automation),
       },
-      { savedAt: new Date().toISOString(), autosave: true },
+      { savedAt: new Date().toISOString(), autosave: true, ...editedMarksDoc() },
     ));
     autosavePayloadRef.current = payload;
     const t = setTimeout(() => {
@@ -1302,7 +1362,7 @@ export default function ChordApp() {
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [input, tempo, sig, tracks, pianoNotes, audioTracks, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR, markers, midiBlocks]);
+  }, [input, tempo, sig, tracks, pianoNotes, audioTracks, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR, markers, midiBlocks, automation]);
 
   // ── FLUSH SYNCHRONE à la fermeture/actualisation : même si le debounce
   // n'a pas encore écrit, le dernier état connu est sauvegardé d'un coup. ──
@@ -1340,7 +1400,7 @@ export default function ChordApp() {
     // migrées. Une grille locale dont le nom sanitisé existe déjà côté
     // serveur ne doit JAMAIS être perdue : elle reste en local.
     const migrateLocalStorage = async () => {
-      let local: GrilleEntry[] = [];
+      let local: GrilleEntry[];
       try { local = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { local = []; }
       if (local.length === 0) return;
 
@@ -1407,8 +1467,8 @@ export default function ChordApp() {
       setStatus(`✅ ${grille.chords.length} accords`);
       setStatusColor('text-green-400');
       setHighlighted(-1);
-    } catch (e: any) {
-      setStatus(`❌ ${e.message}`);
+    } catch (e) {
+      setStatus(`❌ ${e instanceof Error ? e.message : String(e)}`);
       setStatusColor('text-red-400');
     }
   };
@@ -1611,7 +1671,8 @@ export default function ChordApp() {
     chords: chordsFor, tempo, walkingBass, drumPattern, groove, sig,
     channelsKey, structure: structureOfInput(), reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, tonality,
     tempoMap: tempoMapOfInput(),
-  }), [tempo, walkingBass, drumPattern, groove, sig, channelsKey, structureOfInput, reggaeVars, tonality, tempoMapOfInput]);
+    automation: JSON.stringify(automationToDoc(automation)),
+  }), [tempo, walkingBass, drumPattern, groove, sig, channelsKey, structureOfInput, reggaeVars, salsaVars, jazzVars, tonality, tempoMapOfInput, automation]);
 
   /** Régénère les pistes seed pour `chordsFor` (une note par temps, idem
    * render-notes). Retourne tôt si la clé de fraîcheur est inchangée. */
@@ -1668,7 +1729,7 @@ export default function ChordApp() {
       return changed ? next : prev;
     });
     prefillKeyRef.current = key;
-  }, [getEngine, tempo, walkingBass, drumPattern, groove, sig, channelsKey, tracks, input, structureOfInput, reggaeVars]);
+  }, [getEngine, tempo, walkingBass, drumPattern, groove, sig, tracks, structureOfInput, prefillKeyFor, tempoMapOfInput]);
 
   // Effet : pré-remplissage à chaque changement de grille/paramètres — dans
   // TOUS les modes (Live compris), pour que les pistes seed soient toujours
@@ -1711,7 +1772,7 @@ export default function ChordApp() {
     // (revue indépendante A1, 15/10/2026).
     prefillKeyRef.current = '';
     void ensurePrefillFresh(prefillKeyFor(chords), prefillRefs, () => prefillChords(chords));
-  }, [sig, pianoNotes, tracks, chords, prefillChords, lockedBars]);
+  }, [sig, tracks, chords, prefillChords, prefillKeyFor, prefillRefs, lockedBars]);
 
   /** ▶ Jouer du modal détail : GÉNÈRE la capsule entière UNE SEULE FOIS
    *  (pas de boucle) — même algorithme que GraphChord (playChordLoop) : la
@@ -1783,7 +1844,7 @@ export default function ChordApp() {
     } catch (e) {
       console.warn('Pré-écoute GraphChord :', e);
     }
-  }, [tempo, volume, tracks, use432, drumPattern, sig, getEngine, walkingBass]);
+  }, [volume, tracks, use432, drumPattern, sig, getEngine, walkingBass]);
 
   /** Coupe la pré-écoute GraphChord (le survol s'est terminé). */
   const stopGraphPreview = useCallback(async () => {
@@ -1835,7 +1896,7 @@ export default function ChordApp() {
     // en customNotes pour le backend (calculé AVANT le garde-fou : la
     // lecture Navig doit marcher avec des notes même si la grille Live est
     // vide).
-    const customNotes = pianoNotesToCustom(pianoNotesRef.current);
+    const customNotes = pianoNotesToCustom(notesWithMutes(pianoNotesRef.current, midiBlocksRef.current));
     // Rien à jouer : alerte UNIQUEMENT si la grille ET les notes sont vides.
     if (!hasPlayableContent(chordsToPlay.length, customNotes.length)) {
       setStatus('❌ Rien à jouer — entre des accords (Live) ou des notes (Navig)');
@@ -1906,6 +1967,7 @@ export default function ChordApp() {
           }))),
         ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
         ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
+        automation: automationToDoc(automation),
       };
       try {
         const r = await fetch(`${API_BASE}/render-wav`, {
@@ -1938,18 +2000,83 @@ export default function ChordApp() {
         customChannels.length > 0 ? customChannels : undefined,
         locR > locL ? { start: locL, end: locR } : undefined,
         startAtBeats, renderer,
+        automationToDoc(automation),
       );
       return;
     }
     engine.playGrille(grille, loopOn, customNotes.length > 0 ? customNotes : undefined, customChannels.length > 0 ? customChannels : undefined,
-      locR > locL ? { start: locL, end: locR } : undefined, startAtBeats, renderer).then(() => {
+      locR > locL ? { start: locL, end: locR } : undefined, startAtBeats, renderer, automationToDoc(automation)).then(() => {
       setPlaying(false); setHighlighted(-1);
       setStatus('✅ Lecture terminée'); setStatusColor('text-green-400');
     }).catch((e) => {
       setPlaying(false);
       setStatus(`❌ Erreur: ${e.message}`); setStatusColor('text-red-400');
     });
-  }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, locL, locR, prefillChords, prefillKeyFor, prefillRefs, channelsKey, groove, structureOfInput, serverAudio, audioTracks]);
+  }, [chords, tempo, volume, tracks, use432, drumPattern, sig, getEngine, loopOn, input, browserAudio, locL, locR, prefillChords, prefillKeyFor, prefillRefs, groove, structureOfInput, serverAudio, audioTracks, automation, diatonicExt, jazzVars, salsaVars, reggaeVars, tonality, walkingBass, kitsFromTracks]);
+
+  // ── INVALIDATION DU CACHE AUDIO quand les courbes changent ──────────────
+  // Le rendu WAV est mémorisé (prepare) et n'était re-déclenché que par un
+  // changement de notes : une courbe pitch/volume restait donc INAUDIBLE
+  // jusqu'à la prochaine édition de note. On re-prépare (sans jouer) après
+  // un court debounce pour couvrir le glisser d'un point.
+  const playRef = useRef(play);
+  playRef.current = play;
+
+  // ── CLÉ DE FRAÎCHEUR DU RENDU AUDIO ─────────────────────────────────────
+  // Tout ce qui change le SON sans changer les notes doit invalider le buffer
+  // préparé, sinon le réglage reste inaudible jusqu'à la prochaine édition de
+  // note (même classe de bug que l'automatisation).
+  // Signature du CONTENU joué : notes (pitch/début/durée/vélocité) et blocs
+  // MIDI (fenêtres + mutes). Sans elle, éditer un bloc pendant la lecture ne
+  // changeait RIEN au son (le rendu restait celui d'avant l'édition).
+  const contentSig = useMemo(() => JSON.stringify({
+    n: Object.entries(pianoNotes).map(([ch, ns]) => [
+      ch,
+      ns.map(n => [n.pitch, Math.round(n.startTime * 1000), Math.round(n.duration * 1000), n.velocity]),
+    ]),
+    b: midiBlocksToDoc(midiBlocks),
+  }), [pianoNotes, midiBlocks]);
+
+  const renderFreshnessKey = JSON.stringify({
+    content: contentSig,
+    automation: automationToDoc(automation),
+    master: volume,
+    use432,
+    drumKit: drumKit ?? null,
+    kit: kitTarget ?? null,
+    tracks: tracks.map(t => ({
+      c: t.channel, p: t.program, v: t.volume, mute: t.mute, solo: t.solo ?? null,
+      drums: t.drums ?? false, tr: t.transpose ?? 0,
+      bank: [t.bankMsb ?? null, t.bankLsb ?? null],
+      fx: t.fx ?? null, kit: t.kit ?? null,
+    })),
+  });
+  const renderKeyRef = useRef<string | null>(null);
+  const playingRef = useRef(false);
+  playingRef.current = typeof playing !== 'undefined' ? playing : false;
+  const bouncingRef = useRef(false);
+  bouncingRef.current = bouncing;
+  useEffect(() => {
+    if (renderKeyRef.current === null) { renderKeyRef.current = renderFreshnessKey; return; }
+    if (renderFreshnessKey === renderKeyRef.current) return;
+    renderKeyRef.current = renderFreshnessKey;
+    // PENDANT la lecture : le son est un WAV déjà rendu — pour que l'édition
+    // (bloc MIDI, note, réglage) soit VRAIMENT entendue, on re-rend puis on
+    // reprend à la position courante. Debounce large : un glisser de note ou
+    // de fader ne déclenche qu'une reprise, à la fin du geste.
+    if (playingRef.current) {
+      if (bouncingRef.current) return;
+      const pos = getPlayheadPosition();
+      const t = setTimeout(() => {
+        setStatus('🎛 Modification appliquée — reprise à la position courante…');
+        setStatusColor('text-sky-400');
+        void playRef.current(pos, undefined, false);
+      }, 800);
+      return () => clearTimeout(t);
+    }
+    const t = setTimeout(() => { void playRef.current(0, undefined, true); }, 700);
+    return () => clearTimeout(t);
+  }, [renderFreshnessKey]);
 
   /** PRÉPARATION du play-along (rendu en cache, SANS lecture) : appelée avant
    * le décompte d'un enregistrement audio pour que la musique démarre PILE
@@ -1963,10 +2090,12 @@ export default function ChordApp() {
     setStatus('■ Arrêté'); setStatusColor('text-gray-400');
   };
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- helper non mémoïsé, consommé par un handler (découpage de ChordApp à faire)
   const clear = () => { stop(); setChords([]); setHighlighted(-1); setStatus('Prêt'); setStatusColor('text-gray-400'); };
 
   // ─── Drag & Drop ────────────────────────────────────────────────
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- idem : helper non mémoïsé consommé par un handler
   const rebuildInputFromChords = (newChords: ChordData[]) => {
     // Reconstruction STRUCTURÉE (08/09) : les balises/commentaires/lignes du
     // champ d'édition sont préservées — la grille reste groupée après un
@@ -2003,6 +2132,17 @@ export default function ChordApp() {
   /** Construit l'objet grille complet (format v3) — partagé save/export/autosave.
    * Inclut désormais volume + locators [L, R[ (restaurés au chargement/F5)
    * et la piste REPÈRES. */
+  /** Marques d'édition utilisateur (mesures + pistes possédées) — écrites
+   *  dans le document pour survivre à un rafraîchissement. */
+  const editedMarksDoc = () => ({
+    editedBars: Object.fromEntries(
+      [...editedBarsRef.current.entries()]
+        .filter(([, bars]) => bars.size > 0)
+        .map(([ch, bars]) => [String(ch), [...bars].sort((a, b) => a - b)]),
+    ),
+    editedChannels: [...editedChannelsRef.current].sort((a, b) => a - b),
+  });
+
   const buildGrilleObject = (extra: Record<string, unknown>) => buildGrilleDoc(
     {
       input, tempo, sig, tracks, pattern: drumPattern, groove, use432, loopOn,
@@ -2012,8 +2152,9 @@ export default function ChordApp() {
       reggaeVars,
       markers: markersToDoc(markers),
       midiBlocks: midiBlocksToDoc(midiBlocks),
+      automation: automationToDoc(automation),
     },
-    extra,
+    { ...editedMarksDoc(), ...extra },
   );
 
   const handleSave = async (saveName: string) => {
@@ -2055,7 +2196,7 @@ export default function ChordApp() {
       const r = await fetch(`${API_BASE}/session`);
       const d = await r.json();
       if (d && !d.empty) {
-        applyGrilleDoc(d.doc, d.name);
+        applyGrilleDoc(d.doc, d.name, 'session');
         sessionRevRef.current = d.revision;
         setSessionNotice(null);
         setSessionName(d.name);
@@ -2093,7 +2234,7 @@ export default function ChordApp() {
       audio_tracks: audioTracks.filter(t => (t.clips ?? []).length > 0).length,
       volume,
     });
-  }, [serverAudio, sessionName, tempo, playing, audioTracks, volume]);
+  }, [serverAudio, sessionName, tempo, playing, audioTracks, volume, automation]);
 
   // ── Actions ciblées reçues d'un autre poste ─────────────────────────
   useEffect(() => onSync((m) => {
@@ -2122,6 +2263,7 @@ export default function ChordApp() {
         setStatus('🔌 Déconnecté par un autre poste'); setStatusColor('text-red-400');
         break;
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- abonnement monté une seule fois (session partagée)
   }), []);
 
   // Au montage : rejoindre la session si le projet local est vide, sinon
@@ -2139,7 +2281,7 @@ export default function ChordApp() {
           && !Object.values(pianoNotes).some(n => n.length > 0)
           && audioTracks.length === 0;
         if (emptyLocal) {
-          applyGrilleDoc(d.doc, d.name);
+          applyGrilleDoc(d.doc, d.name, 'session');
           setStatus(`📡 Session « ${d.name} » rejointe`); setStatusColor('text-sky-400');
         } else {
           setSessionNotice(d.name);
@@ -2163,7 +2305,7 @@ export default function ChordApp() {
             const r = await fetch(`${API_BASE}/session`);
             const d = await r.json();
             if (d && !d.empty) {
-              applyGrilleDoc(d.doc, d.name);
+              applyGrilleDocRef.current(d.doc, d.name, 'session');
               setSessionNotice(null);
               setStatus(`📡 Projet « ${d.name} » ouvert depuis un autre poste`);
               setStatusColor('text-sky-400');
@@ -2341,7 +2483,7 @@ export default function ChordApp() {
       lastParsedInput.current = input;
       try { chordsToExport = parseGrille(input, tempo).chords; } catch { /* grille conservée */ }
     }
-    const customNotes = pianoNotesToCustom(pianoNotes);
+    const customNotes = pianoNotesToCustom(notesWithMutes(pianoNotes, midiBlocks));
     const customChannels = customChannelsOf(pianoNotes);
     const structure = structureOfInput();
     const renderEngine = deriveRenderEngine(renderInstruments);
@@ -2358,6 +2500,7 @@ export default function ChordApp() {
       ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
       ...(renderEngine ? { engine: renderEngine } : {}),
       ...(Object.keys(renderInstruments).length > 0 ? { instruments: renderInstruments } : {}),
+      automation: automationToDoc(automation),
     };
   };
 
@@ -2443,7 +2586,7 @@ export default function ChordApp() {
       lastParsedInput.current = input;
       try { chordsToExport = parseGrille(input, tempo).chords; } catch { /* grille conservée */ }
     }
-    const customNotes = pianoNotesToCustom(pianoNotes);
+    const customNotes = pianoNotesToCustom(notesWithMutes(pianoNotes, midiBlocks));
     if (!hasPlayableContent(chordsToExport.length, customNotes.length)) {
       setExport4Msg('❌ Rien à exporter — entre des accords (Live) ou des notes (Navig)');
       return;
@@ -2549,6 +2692,8 @@ export default function ChordApp() {
     applyLoadedTracks(DEFAULT_TRACKS);
     // Piano rolls & édition
     setPianoNotes({});
+    setMidiBlocks({});   // blocs MIDI : contenu du projet → purgés
+    setAutomation({});   // courbes pitch/volume : contenu du projet → purgées
     setAudioTracks([]); // pistes audio : tout est purgé avec le projet
     setMarkers([]);     // piste Repères : purgée aussi
     setDragIdx(null);
@@ -2586,7 +2731,7 @@ export default function ChordApp() {
   const doExport = (name: string) => {
     const data = buildGrilleObject({ exportedAt: new Date().toISOString() });
     // Nom de fichier lisible : sanitisation du nom choisi par l'utilisateur
-    const safeName = name.trim().replace(/[^\w\-]+/g, '_').replace(/_+/g, '_') || 'grille';
+    const safeName = name.trim().replace(/[^\w-]+/g, '_').replace(/_+/g, '_') || 'grille';
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -2608,7 +2753,7 @@ export default function ChordApp() {
       return;
     }
     // Nom de fichier : début de la grille + horodatage
-    const base = (input.slice(0, 24).replace(/[^\w\-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '')) || 'grille';
+    const base = (input.slice(0, 24).replace(/[^\w-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '')) || 'grille';
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -2634,7 +2779,7 @@ export default function ChordApp() {
       lastParsedInput.current = input;
       try { chordsToExport = parseGrille(input, tempo).chords; } catch { /* grille conservée */ }
     }
-    const customNotes = pianoNotesToCustom(pianoNotes);
+    const customNotes = pianoNotesToCustom(notesWithMutes(pianoNotes, midiBlocks));
     if (!hasPlayableContent(chordsToExport.length, customNotes.length)) {
       setStatus('❌ Rien à exporter — entre des accords (Live) ou des notes (Navig)');
       setStatusColor('text-red-400');
@@ -2660,6 +2805,7 @@ export default function ChordApp() {
       section_end: locR,
       ...(renderEngine ? { engine: renderEngine } : {}),
       ...(Object.keys(renderInstruments).length > 0 ? { instruments: renderInstruments } : {}),
+      automation: automationToDoc(automation),
     };
     setStatus(`⏳ Rendu de la section [${locL} – ${locR}[ (beats)...`); setStatusColor('text-yellow-400');
     let blob: Blob;
@@ -2707,11 +2853,33 @@ export default function ChordApp() {
       setStatus(`❌ Conversion MP3 échouée : ${e instanceof Error ? e.message : String(e)}`);
       setStatusColor('text-red-400');
     }
-  }, [locL, locR, chords, input, tempo, sig, drumPattern, walkingBass, volume, tracks, pianoNotes, renderInstruments, projectName, structureOfInput, soloOn]);
+  }, [locL, locR, chords, input, tempo, sig, drumPattern, walkingBass, volume, tracks, pianoNotes, renderInstruments, projectName, structureOfInput, soloOn, automation, diatonicExt, groove, jazzVars, kitsFromTracks, midiBlocks, reggaeVars, salsaVars, tonality, use432]);
 
   /** Lecture MIDI (mode Navig) : joue TOUTES les pistes (grille + notes
    * personnalisées) sur le port MIDI choisi (ex. Roland) — comme le mode Live.
    * `startAtBeats` : position de départ (0 = début). */
+  /** Prépare l'accompagnement WAV d'une prise (mêmes instruments que la
+   *  lecture) — utilisé par DawView quand le flag `chordzic_rec_wav` est actif. */
+  const prepareRecAccompaniment = useCallback(async (channel: number) => {
+    const song = chords.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time }));
+    const allNotes = pianoNotesToCustom(notesWithMutes(pianoNotes, midiBlocks));
+    const body: Record<string, unknown> = {
+      sequence: song, tempo, sig, master_vol: volume,
+      pattern: drumPattern, groove, use432,
+      tracks: tracksToApi(tracks.map(t => (t.channel === channel ? { ...t, mute: true } : t)), {}),
+      custom_notes: allNotes.filter(n => n.channel !== channel),
+      custom_channels: Object.keys(pianoNotes).map(Number).filter(c => c !== channel),
+      ...(deriveRenderEngine(renderInstruments) ? { engine: deriveRenderEngine(renderInstruments) } : {}),
+      ...(Object.keys(renderInstruments).length > 0 ? { instruments: renderInstruments } : {}),
+    };
+    const sigKey = JSON.stringify(body);
+    const hot = getAccompaniment(sigKey);
+    const buffer = hot ?? (await prepareAccompaniment(sigKey, body));
+    if (!buffer) return null;
+    const offsetSec = (getPlayheadPosition() * 60) / Math.max(1, tempo);
+    return { buffer, offsetSec };
+  }, [chords, tempo, sig, volume, drumPattern, groove, use432, tracks, pianoNotes, midiBlocks, renderInstruments]);
+
   const playMidiAll = useCallback(async (startAtBeats = 0, excludeChannel?: number, recAfterBeats?: number) => {
     const hasNotes = Object.values(pianoNotes).some(notes => notes.length > 0);
     if (!hasPlayableContent(chords.length, hasNotes ? 1 : 0)) {
@@ -2721,7 +2889,7 @@ export default function ChordApp() {
     // P2 (télémétrie) : la modale ne se rouvre PLUS au départ — 157 fermetures
     // en 6 jours. Elle reste accessible par le bouton dédié.
     const sequence = chords.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time }));
-    const customNotes = pianoNotesToCustom(pianoNotes);
+    const customNotes = pianoNotesToCustom(notesWithMutes(pianoNotes, midiBlocks));
     const customChannels = customChannelsOf(pianoNotes);
     const structure = structureOfInput();
     const body: Record<string, unknown> = {
@@ -2734,7 +2902,13 @@ export default function ChordApp() {
       loop_enabled: loopOn,
       tracks: tracksToApi(tracks, { solo: soloOn }),
       master_vol: volume,
+      // MÊMES INSTRUMENTS QUE LE RENDU : le menu Instruments (banques sf2/sf3)
+      // doit être transmis à la lecture MIDI, sinon l'accompagnement joue les
+      // programmes GM par défaut et ne sonne pas comme la lecture.
+      ...(deriveRenderEngine(renderInstruments) ? { engine: deriveRenderEngine(renderInstruments) } : {}),
+      ...(Object.keys(renderInstruments).length > 0 ? { instruments: renderInstruments } : {}),
       custom_notes: customNotes.length > 0 ? customNotes : undefined,
+      automation: automationToDoc(automation),
       custom_channels: customChannels.length > 0 ? customChannels : undefined,
       start_at: startAtBeats > 0 ? startAtBeats : undefined,
       // Play-along REC : le canal en cours d'enregistrement est exclu
@@ -2747,12 +2921,21 @@ export default function ChordApp() {
       // MÉTRONOME EXTERNE (metro1.2.py) : en REC, c'est LUI qui fait le
       // décompte et le clic pendant la prise (le serveur démarre le script à
       // l'instant exact du 1er temps puis coupe son propre clic).
-      ...(recAfterBeats !== undefined ? { metro_rec: metroRecPayload() } : {}),
+      // Métronome EXTERNE : envoyé UNIQUEMENT s'il a une sortie configurée.
+      // Sinon le serveur appliquait un pré-roll de 900 ms pour un métronome
+      // qui ne démarre jamais → blanc avant le décompte (mesuré le 17/11).
+      ...(recAfterBeats !== undefined && metroRecPayload().sink.trim()
+        ? { metro_rec: metroRecPayload() }
+        : {}),
       // Locators [L, R[ : le repeat boucle l'intervalle au lieu du morceau
       // complet (le backend ne les utilise que si loop_enabled).
       ...(locR > locL ? { loop_start: locL, loop_end: locR } : {}),
     };
     try {
+      // PISTES AUDIO : clips chargés SANS effet de bord, puis démarrés à
+      // la position EXACTE mesurée par le serveur (started_at_ms).
+      const midiClips = clipsForEngine(audioTracks, tempo, { solo: soloOn });
+      engineRef.current?.setAudioClipsQuiet(midiClips);
       const resp = await fetch(`${API_BASE}/navig-play-midi`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -2763,6 +2946,15 @@ export default function ChordApp() {
         return false;
       }
       const data = await resp.json();
+      midiStart.atMs = Number(data.started_at_ms) || 0;
+      midiStart.musicAtMs = Number(data.music_at_ms) || midiStart.atMs;
+      if (midiClips.length > 0 && typeof data.started_at_ms === 'number' && data.started_at_ms > 0) {
+        const offsetSec = Math.max(0, (Date.now() - data.started_at_ms) / 1000);
+        const loop = loopOn && locR > locL
+          ? { atSec: (locL * 60) / Math.max(1, tempo), everySec: ((locR - locL) * 60) / Math.max(1, tempo) }
+          : undefined;
+        engineRef.current?.startAudioClipsAt(offsetSec, loop);
+      }
       setStatus(`🎹 MIDI : ${data.notes} notes sur le port choisi (${data.duration_sec}s)`);
       setStatusColor('text-green-400');
       return true;
@@ -2770,7 +2962,7 @@ export default function ChordApp() {
       setStatus('❌ MIDI : backend injoignable'); setStatusColor('text-red-400');
       return false;
     }
-  }, [chords, pianoNotes, tempo, drumPattern, walkingBass, sig, tracks, volume, loopOn, locL, locR, input, structureOfInput, soloOn, tempoMapOfInput]);
+  }, [chords, pianoNotes, tempo, drumPattern, walkingBass, sig, tracks, volume, loopOn, locL, locR, structureOfInput, soloOn, tempoMapOfInput, automation, audioTracks, diatonicExt, groove, jazzVars, midiBlocks, reggaeVars, renderInstruments, salsaVars, tonality, use432]);
 
   /** Bounce multitrack → mode PostProd.
    * Rend chaque piste en WAV (avec ses effets MIDI) via /render-tracks, décode
@@ -2785,7 +2977,7 @@ export default function ChordApp() {
     setStatus('⏳ Bounce multitrack…'); setStatusColor('text-blue-400');
     try {
       const sequence = chords.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time }));
-      const customNotes = pianoNotesToCustom(pianoNotes);
+      const customNotes = pianoNotesToCustom(notesWithMutes(pianoNotes, midiBlocks));
       const customChannels = customChannelsOf(pianoNotes);
       const structure = structureOfInput();
       const body: Record<string, unknown> = {
@@ -2796,6 +2988,7 @@ export default function ChordApp() {
         tracks: tracksToApi(tracks, { solo: soloOn }),
         master_vol: volume,
         custom_notes: customNotes.length > 0 ? customNotes : undefined,
+      automation: automationToDoc(automation),
         custom_channels: customChannels.length > 0 ? customChannels : undefined,
       };
       const resp = await fetch(`${API_BASE}/render-tracks`, {
@@ -2866,7 +3059,7 @@ export default function ChordApp() {
     try {
       const res = await importGrillePdf(file);
       if (res.kind === 'text' && res.input) {
-        suppressAutoConfigRef.current = true;
+        autoConfigSkipPatternRef.current = res.pattern ?? '';
         setInput(res.input);
         if (res.tempo) setTempo(res.tempo);
         if (res.sig) setSig(res.sig);
@@ -2895,7 +3088,7 @@ export default function ChordApp() {
         const data = parseImportedGrille(ev.target?.result as string);
         if (data) {
           // Les instruments/paramètres importés ont priorité sur l'auto-config
-          suppressAutoConfigRef.current = true;
+          autoConfigSkipPatternRef.current = data.pattern ?? '';
           setInput(data.input ?? ''); setTempo(data.tempo || 120);
           if (data.sig) setSig(data.sig);
           if (data.tracks && data.tracks.length > 0) applyLoadedTracks(data.tracks);
@@ -2962,6 +3155,15 @@ export default function ChordApp() {
     // Auto-config Reggae : quand on sélectionne le pattern reggae, les
     // paramètres suivants sont forcés automatiquement. Suspendue pendant
     // un chargement de grille (les instruments sauvegardés ont priorité).
+    // ⚠️ Le drapeau n'est levé QUE quand le pattern du document est bien en
+    // place : le premier passage de l'effet se fait parfois encore avec
+    // l'ancien pattern (état initial), et consommait le drapeau trop tôt.
+    if (autoConfigSkipPatternRef.current !== null) {
+      const pending = autoConfigSkipPatternRef.current;
+      if (pending === '' || pending === drumPattern) autoConfigSkipPatternRef.current = null;
+      engineRef.current?.setPattern(drumPattern);
+      return;
+    }
     if (suppressAutoConfigRef.current) {
       suppressAutoConfigRef.current = false;
       engineRef.current?.setPattern(drumPattern);
@@ -3025,7 +3227,7 @@ export default function ChordApp() {
       // payload, quel que soit l'ordre des rendus React.
       engineRef.current.setGrid(input);
     } catch { /* grille invalide : on garde la carte précédente */ }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [input, tempo]);
 
   // Parse automatique avec debounce
@@ -3135,8 +3337,8 @@ export default function ChordApp() {
       downloadGrillePdf(input, { titre: projectName, tempo, sig, pattern: drumPattern, groove });
       setStatus(`📄 PDF généré`);
       setStatusColor('text-green-400');
-    } catch (e: any) {
-      setStatus(`❌ PDF : ${e.message}`);
+    } catch (e) {
+      setStatus(`❌ PDF : ${e instanceof Error ? e.message : String(e)}`);
       setStatusColor('text-red-400');
     }
   }, [input, projectName, tempo, sig, groove, drumPattern]);
@@ -3212,6 +3414,7 @@ export default function ChordApp() {
         {/* Zone de travail : occupe le reste de la hauteur de l'écran */}
         <div className="flex-1 min-h-0 flex flex-col">
         {/* Mode PostProd : édition audio multipiste (bounce du Navig) */}
+        <React.Suspense fallback={<div className="p-6 text-sm text-gray-400">Chargement de l’espace de travail…</div>}>
         {postProdSession && showPostProd ? (
           <PostProdView
             session={postProdSession}
@@ -3272,6 +3475,12 @@ export default function ChordApp() {
             onRegenerateBars={handleRegenerateBars}
             onPlayMidiAll={playMidiAll}
             onHelp={() => setShowHelp(true)}
+            automation={automation}
+            onRecAccompaniment={prepareRecAccompaniment}
+            onAutomationChange={(ch, kind, curve) => setAutomation(prev => ({
+              ...prev,
+              [String(ch)]: { ...prev[String(ch)], [kind]: curve },
+            }))}
             onShowNow={() => setNowModalClosed(false)}
             mode={mode}
             onSetMode={setMode}
@@ -3340,6 +3549,7 @@ export default function ChordApp() {
             inputCaretRef={inputCaretRef}
           />
         )}
+        </React.Suspense>
         </div>
 
         {/* Modal « accord en cours » — affiché dans les DEUX modes (Live et
@@ -3529,7 +3739,7 @@ export default function ChordApp() {
           chordsCount={chords.length} playing={() => playing}
           previewBeats={selectedPreviewBeats}
           onClose={() => setSelectedChord(null)}
-          onTogglePlay={() => { playing ? stop() : selectedChord && playChordPreview(selectedChord, selectedPreviewBeats); }}
+          onTogglePlay={() => { if (playing) stop(); else if (selectedChord) playChordPreview(selectedChord, selectedPreviewBeats); }}
           onPrev={() => {
             // Navigation par RUN : on remonte au début du run précédent.
             const prevStart = selectedChordIdx > 0 ? runBounds(chords, selectedChordIdx - 1).start : -1;
@@ -3554,7 +3764,9 @@ export default function ChordApp() {
         />
 
         {/* Aide utilisateur */}
-        <HelpModal show={showHelp} onClose={() => setShowHelp(false)} />
+        <React.Suspense fallback={null}>
+          <HelpModal show={showHelp} onClose={() => setShowHelp(false)} />
+        </React.Suspense>
 
         {/* Modal 🎛 MPE — le module sélectionné dans le menu (Seaboard,
             Push 3 — pads, et les futurs contrôleurs du registry). */}

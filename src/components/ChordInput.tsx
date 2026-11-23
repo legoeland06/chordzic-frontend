@@ -126,7 +126,7 @@ export default function ChordInput({ input, onChange, cursorRef, onFocus, caretR
         if (cursorRef) cursorRef.current = { start: newCursor, end: newCursor };
       }
     });
-  }, [input, suggestToken, onChange]);
+  }, [input, suggestToken, onChange, cursorRef]);
 
   /** Gère la saisie : met à jour le texte + recalcule les suggestions. */
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -139,7 +139,7 @@ export default function ChordInput({ input, onChange, cursorRef, onFocus, caretR
     // comme <Intro>/<Couplet>. Jamais pour <Titre> ni <TEMPO n> (autonome),
     // et jamais si la fermeture existe déjà après le curseur (édition d'un
     // bloc existant).
-    const justTyped = /(^|[\s])(<([A-Za-z][A-Za-z0-9 +\-]*)>)$/.exec(before);
+    const justTyped = /(^|[\s])(<([A-Za-z][A-Za-z0-9 +-]*)>)$/.exec(before);
     if (justTyped && isAutoClosedTag(justTyped[2])) {
       const name = justTyped[3].trim();
       const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -198,6 +198,8 @@ export default function ChordInput({ input, onChange, cursorRef, onFocus, caretR
 
   /** Gère les touches : Tab/Enter valider, ↑↓ navigation, Esc fermer. */
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Composition IME en cours : Entrée/Tab servent à confirmer la composition.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (suggestions.length === 0) return;
 
     if (e.key === 'Tab' || e.key === 'Enter') {

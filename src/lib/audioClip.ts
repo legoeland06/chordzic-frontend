@@ -28,6 +28,11 @@ export interface AudioClipDoc {
   srcStartSec: number;
   /** Fin de la fenêtre (secondes) — durée = srcEndSec − srcStartSec. */
   srcEndSec: number;
+  /** Bloc muet : le contenu reste visible et éditable, mais n'est PAS joué
+   *  (ni dans le mix, ni à l'export). Absent = sonore. */
+  muted?: boolean;
+  /** Groupe : les blocs d'un même groupe se déplacent ensemble. Absent = seul. */
+  groupId?: string;
 }
 
 /** Piste audio sérialisée dans le document v3. */
@@ -182,7 +187,10 @@ export function duplicateClipConcat(
   if (!(durBeats > 0)) return clips;
   const out = [...clips];
   for (let k = 1; k <= n; k++) {
-    out.push({ ...src, id: makeAudioTrackId(), startBeat: src.startBeat + k * durBeats });
+    // Les copies sont INDÉPENDANTES : pas de `groupId` hérité (sinon elles
+    // se déplaceraient avec le groupe de l'original).
+    const { groupId: _g, ...rest } = src;
+    out.push({ ...rest, id: makeAudioTrackId(), startBeat: src.startBeat + k * durBeats });
   }
   return out;
 }
@@ -407,6 +415,7 @@ export function cutClipAt(
     startBeat: clip.startBeat,
     srcStartSec: clip.srcStartSec,
     srcEndSec: roundSec(cutSec),
+    ...(clip.groupId ? { groupId: clip.groupId } : {}),
   };
   const right: AudioClipDoc = {
     id: makeAudioTrackId(),
@@ -414,6 +423,7 @@ export function cutClipAt(
     startBeat: roundSec(cutBeat),
     srcStartSec: roundSec(cutSec),
     srcEndSec: clip.srcEndSec,
+    ...(clip.groupId ? { groupId: clip.groupId } : {}),
   };
   const out: AudioClipDoc[] = [];
   for (const c of clips) {
@@ -521,11 +531,23 @@ export function pasteAudioClips(
   if (source.length === 0) return clips;
   const minStart = minStartOf(source);
   const offset = mode === 'relative' ? snapBeatToGrid(anchorBeatRaw, unit) - minStart : 0;
-  const added: AudioClipDoc[] = source.map(c => ({
-    ...c,
-    id: makeId(),
-    startBeat: roundSec(Math.max(0, c.startBeat + offset)),
-  }));
+  // Groupes RECRÉÉS : coller ne doit pas rattacher les copies au groupe
+  // d'origine. Un même groupe source garde son unité dans le collage.
+  const remap = new Map<string, string>();
+  const added: AudioClipDoc[] = source.map(c => {
+    const { groupId: oldGroup, ...rest } = c;
+    let groupId: string | undefined;
+    if (oldGroup) {
+      if (!remap.has(oldGroup)) remap.set(oldGroup, `grp-${makeId()}`);
+      groupId = remap.get(oldGroup);
+    }
+    return {
+      ...rest,
+      id: makeId(),
+      startBeat: roundSec(Math.max(0, c.startBeat + offset)),
+      ...(groupId ? { groupId } : {}),
+    };
+  });
   return [...clips, ...added];
 }
 
@@ -581,6 +603,7 @@ export function clipsForEngine(
   for (const t of audioTracks) {
     if (effectiveMute(t, soloOn)) continue;
     for (const c of t.clips) {
+      if (c.muted) continue;           // bloc muet : jamais planifié
       const dur = clipDurationSec(c);
       if (!c.buffer || dur <= 0) continue;
       out.push({
@@ -664,6 +687,8 @@ export function audioTrackToDoc(t: AudioTrackState): AudioTrackDoc {
       startBeat: c.startBeat,
       srcStartSec: c.srcStartSec,
       srcEndSec: c.srcEndSec,
+      ...(c.muted ? { muted: true } : {}),
+      ...(c.groupId ? { groupId: c.groupId } : {}),
     })),
   };
 }
@@ -698,6 +723,8 @@ export function audioTracksFromDoc(doc: GrilleDoc): AudioTrackDoc[] {
           startBeat: typeof cc.startBeat === 'number' ? cc.startBeat : 0,
           srcStartSec: typeof cc.srcStartSec === 'number' ? Math.max(0, cc.srcStartSec) : 0,
           srcEndSec: typeof cc.srcEndSec === 'number' ? Math.max(0, cc.srcEndSec) : 0,
+          ...(cc.muted ? { muted: true } : {}),
+          ...(typeof cc.groupId === 'string' && cc.groupId ? { groupId: cc.groupId } : {}),
         });
       }
     } else if (typeof d.startBeat === 'number' || typeof d.durationSec === 'number') {

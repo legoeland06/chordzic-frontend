@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* ── Repère de focus clavier global (accessibilité) ────────────────────────
+   L'app utilise `outline-none` à de nombreux endroits ; cette règle NON
+   layerisée prime sur les utilitaires Tailwind (le non-layerisé gagne sur les
+   @layer). Elle ne s'affiche qu'au clavier (:focus-visible), jamais au clic. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--c-focus, #7cc4ff);
+  outline-offset: 2px;
+}
+
 /* ── ChordPanel (mode Live) : dimensions RESPONSIVES des capsules (08/09) ──
    --cap-beat : largeur d'un temps (px). 26 px/temps sur grand écran, réduit
    sur petit écran — les capsules gardent des largeurs PROPORTIONNELLES à la
@@ -376,3 +385,19 @@ html, body, #root {
    cyan très sombre devient un cyan clair sur fond blanc. */
 [data-theme="light"] .border-cyan-950\/60 { border-color: #bae6fd; }
 [data-theme="light"] .border-cyan-900\/60 { border-color: #a5f3fc; }
+
+/* ── Labo patterns batterie : mobile en PORTRAIT **et PAYSAGE** ──────────
+   Le seuil `sm` (640 px) ne suffit pas : un téléphone en paysage fait
+   780-900 px de large. On traite donc aussi les écrans BAS. */
+/* Trois vues : portée / combinaisons / paramètres — SUR TOUTES LES TAILLES
+   (le poste de travail utilise le même système d'onglets que le mobile). */
+.drumlab-tabs { display: flex; }
+.drumlab-panel[data-mobile-tab="staff"] .drumlab-params,
+.drumlab-panel[data-mobile-tab="staff"] .drumlab-combos { display: none; }
+.drumlab-panel[data-mobile-tab="combos"] .drumlab-params,
+.drumlab-panel[data-mobile-tab="combos"] .drumlab-staff { display: none; }
+.drumlab-panel[data-mobile-tab="params"] .drumlab-combos,
+.drumlab-panel[data-mobile-tab="params"] .drumlab-staff { display: none; }
+@media (max-width: 639px), (max-height: 520px) {
+  .drumlab-panel { height: 100%; max-height: none; border-radius: 0; border-width: 0; }
+}

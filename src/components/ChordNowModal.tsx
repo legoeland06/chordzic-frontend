@@ -14,7 +14,7 @@
  * Rendu UNE SEULE FOIS (dans ChordApp) — un doublon dans DawView provoquait
  * deux modal superposés pendant la lecture (corrigé le 15/09).
  */
-import { memo, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { getChordColor } from '../types/chord';
 
 interface ChordNowModalProps {
@@ -45,6 +45,15 @@ function ChordNowModal({ chords, highlighted, playing, marker = null, section = 
 
   // FERMÉ PAR DÉFAUT : l'utilisateur l'ouvre à la demande (bouton 🎼 du
   // transport). Il reste affiché même hors lecture (accord courant).
+  // ── MODE COMPACT (mémoire locale) : petit rectangle arrondi, accords
+  //    courant + suivant seulement. Demande Eric 16/11/2026.
+  const [compact, setCompact] = useState(() => {
+    try { return localStorage.getItem('chordzic_now_compact') === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('chordzic_now_compact', compact ? '1' : '0'); } catch { /* stockage indisponible */ }
+  }, [compact]);
+
   const current = !closed && highlighted >= 0 ? chords[highlighted] : undefined;
   const next = highlighted + 1 < chords.length ? chords[highlighted + 1] : undefined;
   if (!current) return null;
@@ -76,7 +85,7 @@ function ChordNowModal({ chords, highlighted, playing, marker = null, section = 
     <div className="fixed inset-0 z-40 flex items-center justify-center pointer-events-none">
       {/* Cercle translucide (DÉPLAÇABLE) */}
       <div
-        className="relative w-72 h-72 sm:w-96 sm:h-96 rounded-full bg-gray-950/50 backdrop-blur-sm border border-gray-700/40 shadow-[0_0_80px_rgba(0,0,0,0.6)] flex flex-col items-center justify-center gap-1.5 px-6 pointer-events-auto cursor-move touch-none select-none"
+        className={`relative bg-gray-950/50 backdrop-blur-sm border border-gray-700/40 shadow-[0_0_80px_rgba(0,0,0,0.6)] flex items-center justify-center pointer-events-auto cursor-move touch-none select-none ${compact ? 'w-56 h-24 sm:w-64 sm:h-24 rounded-2xl gap-3 px-4' : 'w-72 h-72 sm:w-96 sm:h-96 rounded-full flex-col gap-1.5 px-6'}`}
         style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}
         title="Glisser pour déplacer · double-clic pour recentrer"
         onPointerDown={onPointerDown}
@@ -87,6 +96,13 @@ function ChordNowModal({ chords, highlighted, playing, marker = null, section = 
         data-testid="chord-now-circle"
       >
         {/* Fermer l'affichage — SANS arrêter la lecture. */}
+        <button
+          onClick={(e) => { e.stopPropagation(); setCompact(v => !v); }}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute top-4 right-14 w-8 h-8 rounded-full bg-gray-900/80 border border-gray-700 text-gray-400 hover:text-white hover:border-gray-500 transition-colors text-xs cursor-pointer"
+          title={compact ? 'Affichage normal' : 'Affichage compact'}
+          aria-label={compact ? 'Passer en affichage normal' : 'Passer en affichage compact'}
+        >{compact ? '⤢' : '⤡'}</button>
         {onClose && (
           <button
             onClick={onClose}
@@ -99,12 +115,12 @@ function ChordNowModal({ chords, highlighted, playing, marker = null, section = 
           </button>
         )}
         {/* Poignée visuelle (indice de déplacement) */}
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 text-[10px] text-gray-600" aria-hidden>⠿</div>
+        {!compact && <div className="absolute top-3 left-1/2 -translate-x-1/2 text-[10px] text-gray-600" aria-hidden>⠿</div>}
         {/* Titre : le NOM DU REPÈRE courant quand la tête est dans une
             section (couleur du repère pour la reconnaître d'un coup d'œil),
             sinon « En lecture » / « Accord ». */}
         <div
-          className="text-base sm:text-lg font-bold uppercase tracking-[0.18em] text-gray-500 max-w-[88%] truncate"
+          className={`text-base sm:text-lg font-bold uppercase tracking-[0.18em] text-gray-500 max-w-[88%] truncate ${compact ? 'hidden' : ''}`}
           style={marker ? { color: marker.color } : undefined}
           title={marker ? `Repère : ${marker.label}` : undefined}
           data-testid="chord-now-section"
@@ -116,7 +132,7 @@ function ChordNowModal({ chords, highlighted, playing, marker = null, section = 
             l'en-tête de section de la grille (occurrence + « ×N »). */}
         {section && (
           <div
-            className="text-[10px] sm:text-xs uppercase tracking-[0.3em] text-gray-400 max-w-[85%] truncate flex items-center gap-1.5"
+            className={`text-[10px] sm:text-xs uppercase tracking-[0.3em] text-gray-400 max-w-[85%] truncate items-center gap-1.5 ${compact ? 'hidden' : 'flex'}`}
             title={`Rubrique : ${section}${sectionCount > 1 ? ` (${sectionCount} passages identiques)` : ''}`}
             data-testid="chord-now-rubrique"
           >
@@ -130,7 +146,7 @@ function ChordNowModal({ chords, highlighted, playing, marker = null, section = 
         )}
         {/* Accord courant — très gros */}
         <div
-          className="text-7xl sm:text-8xl font-bold font-mono leading-none"
+          className={`${compact ? 'text-4xl' : 'text-7xl sm:text-8xl'} font-bold font-mono leading-none`}
           style={{ color: getChordColor(highlighted) }}
           title="Accord joué par la séquence"
         >
@@ -139,7 +155,7 @@ function ChordNowModal({ chords, highlighted, playing, marker = null, section = 
         {/* Accord suivant (petit, transparent) */}
         {next && (
           <div
-            className="text-xl sm:text-2xl font-mono opacity-40"
+            className={`${compact ? 'text-sm' : 'text-xl sm:text-2xl'} font-mono opacity-40`}
             style={{ color: getChordColor(highlighted + 1) }}
             title="Accord suivant"
           >

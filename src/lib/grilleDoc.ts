@@ -42,6 +42,8 @@ export interface GrilleTrackDoc {
 }
 
 /** Document de projet complet et sérialisable (format v3). */
+import type { AutomationByChannel } from './automation';
+
 export interface GrilleDoc {
   type: 'chordJAVA-grille';
   version: 3;
@@ -72,6 +74,17 @@ export interface GrilleDoc {
   locL?: number;
   locR?: number;
   pianoNotes?: Record<number, PianoNote[]>;
+  /** COURBES DE CONTRÔLE par canal MIDI (pitch-glissando, volume) — champ
+   *  OPTIONNEL : absent = aucun contrôle (comportement historique). */
+  automation?: AutomationByChannel;
+  /** MESURES « propriété utilisateur » par canal (indices de mesure) : celles
+   *  qu'il a écrites ou VOLONTAIREMENT vidées. Persistées pour qu'un
+   *  rafraîchissement ne les regarnisse pas de notes seed (bug « une
+   *  actualisation défait mes éditions », 22/11/2026). */
+  editedBars?: Record<string, number[]>;
+  /** Pistes entièrement possédées par l'utilisateur (vidées, dupliquées) —
+   *  jamais régénérées par le pré-remplissage. */
+  editedChannels?: number[];
   /** BLOCS MIDI par canal (régions éditables de la timeline, Option A du
    *  30/10/2026) — champ OPTIONNEL : absent = blocs dérivés du contenu au
    *  chargement (`deriveBlocks`), donc aucun projet antérieur ne casse. */
@@ -163,6 +176,8 @@ export interface GrilleState {
   pianoNotes: Record<number, PianoNote[]>;
   /** BLOCS MIDI par canal (régions éditables, Option A du 30/10/2026). */
   midiBlocks?: Record<string, Array<{ id: string; startBeat: number; endBeat: number }>>;
+  /** COURBES DE CONTRÔLE (pitch/volume) par canal — cf. lib/automation. */
+  automation?: AutomationByChannel;
   /** Pistes audio (doc sérialisable — buffers/peaks restent hors du state
    * sérialisé, reconstruits au chargement). */
   audioTracks: AudioTrackDoc[];
@@ -271,6 +286,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
     ...(state.audioTracks.length > 0 ? { audioTracks: state.audioTracks } : {}),
     ...(state.markers && state.markers.length > 0 ? { markers: state.markers } : {}),
     ...(state.midiBlocks && Object.keys(state.midiBlocks).length > 0 ? { midiBlocks: state.midiBlocks } : {}),
+    ...(state.automation && Object.keys(state.automation).length > 0 ? { automation: state.automation } : {}),
     ...extra,
   };
 }

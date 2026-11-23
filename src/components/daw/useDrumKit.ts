@@ -91,7 +91,7 @@ export function useDrumKit(deps: DrumKitDeps) {
       }
     })();
     return () => { cancelled = true; };
-  }, [kitMap, drumKitRev, engine]);
+  }, [kitMap, drumKitRev, engine, hitSubsRef, kitPlayerRef, kitSamplersRef]);
   // Crée le planificateur UNE fois : il route chaque coup vers le sampler du
   // kit de SA piste (multi-kit).
   useEffect(() => {
@@ -105,7 +105,7 @@ export function useDrumKit(deps: DrumKitDeps) {
       // Volume MASTER appliqué aussi (le sampler reflète toute la chaîne).
       entry.sampler.noteOn(n.pitch, pad, n.velocity / 127, when, masterVolRef.current / 127);
     }, 0.4);
-  }, []);
+  }, [kitMapRef, kitPlayerRef, kitSamplersRef, masterVolRef]);
   /** Diagnostic à l'écran du kit (notes / prêt / contexte audio) — visible
    *  à côté du bouton 🥁 pendant la lecture. */
   const [kitDiag, setKitDiag] = useState('');
@@ -120,9 +120,9 @@ export function useDrumKit(deps: DrumKitDeps) {
     upd();
     const id = window.setInterval(upd, 1000);
     return () => clearInterval(id);
-  }, [drumKit, kitBrowserReady, kitNotes]);
+  }, [drumKit, kitBrowserReady, kitNotes, kitSamplersRef]);
   // Fournit les notes au planificateur (le ticker du playhead les programme).
-  useEffect(() => { kitPlayerRef.current?.setNotes(kitNotes); }, [kitNotes]);
+  useEffect(() => { kitPlayerRef.current?.setNotes(kitNotes); }, [kitNotes, kitPlayerRef]);
   // 🛡️ FILE DE SÉCURITÉ — le navigateur ne prend la batterie QUE s'il a
   // réellement des coups à jouer (kit chargé ET notes présentes). Sinon le
   // RENDU SERVEUR garde la batterie (kit mixé côté serveur) → **jamais de

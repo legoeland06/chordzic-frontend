@@ -27,13 +27,31 @@ import { LaneResizeHandle } from './daw/LaneResizeHandle';
 import {
   blockAtBeat, deriveBlocks, growBlocksToInclude, insertBlock, moveBlock, moveNotesInRange, normalizeBlocks,
   notesInRange, pasteNotes, removeBlockAt, removeNotesInRange, repeatNotesInRange,
-  resizeBlockEdge, splitBlockAt, splitNotesAt,
+  resizeBlockEdge, splitBlockAt, splitNotesAt, cutBeatForBlock,
 } from '../lib/midiBlocks';
 import type { MidiBlockDoc, MidiBlocksByChannel } from '../lib/midiBlocks';
-import { LocatorField, LocatorHandle, LocatorRuler } from './daw/Locators';
+import {
+  canGroup, clampGroupDelta, clickSelection, expandSelectionWithGroups,
+  groupSelection, hasGrouped, ungroupSelection,
+} from '../lib/blockGroups';
 import { useLaneZoom } from './daw/useLaneZoom';
 import { useLevels } from './daw/useLevels';
 import type { PlayState } from './daw/dawTypes';
+import AutomationLane from './daw/AutomationLane';
+import DrumPatternModal from './DrumPatternModal';
+import { midiStart } from '../lib/midiStart';
+import { recWavEnabled, playAccompaniment } from '../lib/recAccompaniment';
+import type { AutomationByChannel, AutomationCurve } from '../lib/automation';
+import ControlZone from './daw/ControlZone';
+import TransportZone from './daw/TransportZone';
+import TimelineLocatorBar from './daw/TimelineLocatorBar';
+import TimelineMarkerLane from './daw/TimelineMarkerLane';
+import LearningTab from './daw/tabs/LearningTab';
+import CapsulesTab from './daw/tabs/CapsulesTab';
+import PianoTab from './daw/tabs/PianoTab';
+import VarsTab from './daw/tabs/VarsTab';
+import StructureTab from './daw/tabs/StructureTab';
+import MixerTab from './daw/tabs/MixerTab';
 import { useMidiTransport } from './daw/useMidiTransport';
 import { useAudioRecording } from './daw/useAudioRecording';
 import { useKitPlayers } from './daw/useKitPlayers';
@@ -45,43 +63,33 @@ import { useLocators } from './daw/useLocators';
 import { useWorkMinHeight } from './daw/useWorkMinHeight';
 import { useTimelineSplit } from './daw/useTimelineSplit';
 import { useZoneOrder } from './daw/useZoneOrder';
-import { Play, Pause, Square, SkipBack, Download, Upload, Save, FolderOpen, Repeat, HelpCircle, ChevronUp, ChevronDown, Settings, Cable, Piano, Scissors, RotateCcw } from 'lucide-react';
+import { Play, Square, SkipBack, ChevronUp, ChevronDown, Settings, Piano, Scissors, RotateCcw } from 'lucide-react';
 import { useLayoutPref, resetLayoutPrefs, resetPanelLayouts, LAYOUT_DEFAULTS, panelPctFromPx, normalizePanelTab } from '../lib/layoutPrefs';
 import { modeAtCursor } from '../lib/modes';
 import { clampLanePpb, minLanePpb } from '../lib/laneScale';
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels';
 import MidiLinkButton from './MidiLinkButton';
-import MpeMenu from './mpe/MpeMenu';
 import InstrumentPicker from './InstrumentPicker';
 import DrumKitEditor from './DrumKitEditor';
 import { DrumSampler } from '../lib/drumSampler';
 import { KitTrackPlayer, drumChannelsOf, kitNotesFromPianoRolls } from '../lib/kitPlayback';
 import { kitFileUrl, listKits, loadKit } from '../lib/drumKitApi';
 import type { DrumSample } from '../lib/drumKit';
-import ClickControl from './ClickControl';
-import MetroButton from './MetroButton';
-import LoopControl from './LoopControl';
 import PianoRoll from './PianoRoll';
 import PianoLivePanel from './PianoLivePanel';
 import AudioClipEditor from './AudioClipEditor';
 import { sendPianoNote } from '../lib/pianoNote';
 import { fetchDrumMap } from '../lib/drumNames';
-import LiveSettingsBar from './LiveSettingsBar';
 import CollapsiblePanel from './CollapsiblePanel';
-import ProgressBar from './ProgressBar';
 import ReggaeVarsPanel from './ReggaeVarsPanel';
-import LearningPanel from './LearningPanel';
 import HarmonyAssistant from './HarmonyAssistant';
-import ChordGrid from './ChordGrid';
 import ChordInput from './ChordInput';
 import AnnotationsPanel from './AnnotationsPanel';
 import { chordIndexAtBeat } from '../lib/chordUtils';
 import { ALL_MIDI_CHANNELS, channelLabel, isChannelTaken, isPercussion } from '../lib/trackChannels';import { reorganizeStructure } from '../lib/structureFormat';
 import type { ReggaeVarsCatalog, ReggaeVarsVals } from '../lib/reggaeVars';
 import PlayheadLine from './PlayheadLine';
-import TransportReadout from './TransportReadout';
 import { onSync, sendSync, applyRemote, setClientInfo } from '../lib/stateSync';
-import SyncBadge from './SyncBadge';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard, subscribeProjectClipboard } from '../lib/projectClipboard';
 import { getPlayheadPosition, playheadScrollLeft, setPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 import { AudioEngine, TrackConfig, FX_ZERO } from '../lib/audioEngine';
@@ -104,7 +112,7 @@ import {
 import { tempoMicrosPerBeat } from '../lib/sampleLoop';
 import { anySolo, effectiveMute } from '../lib/solo';
 import { addMarkerAt, type MarkerDoc } from '../lib/markers';
-import MarkerTrack, { MarkerEditor, MARKER_LANE_H } from './MarkerTrack';
+import { MarkerEditor, MARKER_LANE_H } from './MarkerTrack';
 import { applyCarriedBuffers, AUDIO_CLIP_MIN_SEC, importedAudioTrack, importedTrackName, makeAudioTrackId, normalizePan, pasteAudioClips, rebindClipBuffers, snapBeatToGrid, stillUnbuffered, takeClip, withClipBuffer, type AudioTrackDoc, type AudioTrackState } from '../lib/audioClip';
 import {
   ChunkAccumulator,
@@ -173,6 +181,11 @@ interface DawViewProps {
   onSetMode?: (v: string) => void;
   groove: 'ternaire' | 'binaire';
   onSetGroove: (v: 'ternaire' | 'binaire') => void;
+  /** Prépare l'accompagnement WAV d'une prise (mêmes instruments que la lecture). */
+  onRecAccompaniment?: (channel: number) => Promise<{ buffer: AudioBuffer; offsetSec: number } | null>;
+  /** Courbes de contrôle (pitch/volume) par canal MIDI. */
+  automation?: AutomationByChannel;
+  onAutomationChange?: (ch: number, kind: 'pitch' | 'volume', curve: AutomationCurve) => void;
   /** VARIABILITÉ du style reggae (panneau UI). */
   reggaeVars: ReggaeVarsVals;
   onReggaeVarsChange: (v: ReggaeVarsVals) => void;
@@ -360,7 +373,7 @@ export default function DawView({
   status = '', statusColor = 'text-gray-400', lastAutosaveAt = null,
   markers, onMarkersChange,
   onInsertAnnotation, inputCaretRef,
-  diatonicExt = false, onSetDiatonicExt,
+  diatonicExt = false, onSetDiatonicExt, automation, onAutomationChange, onRecAccompaniment,
   onPrepare,
 }: DawViewProps) {
   // ── Transport local (Play/Pause/Stop/Begin + tête de lecture) ──
@@ -423,6 +436,35 @@ export default function DawView({
   const [lastReorg, setLastReorg] = useState<string | null>(null);
   /** Menu ⚙ Transport (contrôles rares). */
   const [transportMenuOpen, setTransportMenuOpen] = useState(false);
+  // Panneau d'automatisation : état mémorisé (sinon, après un rechargement,
+  // le panneau se referme et le sélecteur revient sur Pitch — la courbe de
+  // volume paraît alors « non enregistrée »).
+  const [drumLabOpen, setDrumLabOpen] = useState(false);
+  const [autoOpen, setAutoOpen] = useState(() => {
+    try { return localStorage.getItem('chordzic_auto_open') === '1'; } catch { return false; }
+  });
+  const [autoKind, setAutoKind] = useState<'pitch' | 'volume'>(() => {
+    try { return localStorage.getItem('chordzic_auto_kind') === 'volume' ? 'volume' : 'pitch'; } catch { return 'pitch'; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('chordzic_auto_open', autoOpen ? '1' : '0'); } catch { /* stockage indisponible */ }
+  }, [autoOpen]);
+  useEffect(() => {
+    try { localStorage.setItem('chordzic_auto_kind', autoKind); } catch { /* stockage indisponible */ }
+  }, [autoKind]);
+  // Hauteur PROPRE À CHAQUE PISTE (une piste agrandie ne doit pas agrandir
+  // les autres) — mémorisée par canal.
+  const [autoHeights, setAutoHeights] = useState<Record<number, number>>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('chordzic_auto_h_by_track') || '{}');
+      return raw && typeof raw === 'object' ? raw : {};
+    } catch { return {}; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('chordzic_auto_h_by_track', JSON.stringify(autoHeights)); } catch { /* stockage indisponible */ }
+  }, [autoHeights]);
+  const autoHFor = (ch: number) => Math.max(28, Math.min(200, autoHeights[ch] ?? 44));
+  const setAutoHFor = (ch: number, h: number) => setAutoHeights(prev => ({ ...prev, [ch]: Math.max(28, Math.min(200, h)) }));
   const [cursorPos, setCursorPos] = useState(0);
 
   useEffect(() => {
@@ -440,6 +482,16 @@ export default function DawView({
   }, [transportMenuOpen]);
   /** Ouverture du panneau « 🎓 Apprentissage » (panneau autonome local). */
   const [learningOpen, setLearningOpen] = useState(false);
+  /** BUS MASTER (piste master du mixeur) — mémorisé localement. */
+  const [masterComp, setMasterComp] = useState(() => { try { return localStorage.getItem('chordzic_master_comp') === '1'; } catch { return false; } });
+  const [masterLim, setMasterLim] = useState(() => { try { return localStorage.getItem('chordzic_master_lim') === '1'; } catch { return false; } });
+  useEffect(() => {
+    try {
+      localStorage.setItem('chordzic_master_comp', masterComp ? '1' : '0');
+      localStorage.setItem('chordzic_master_lim', masterLim ? '1' : '0');
+    } catch { /* stockage indisponible */ }
+    engine.setMasterFx(masterComp, masterLim);
+  }, [masterComp, masterLim, engine]);
   /** Sous-onglet de VARIABILITÉS (salsa / reggae / jazz). */
   const [varsTab, setVarsTab] = useState<'salsa' | 'reggae' | 'jazz'>('salsa');
   /** Accord en cours pendant la lecture — calculé depuis
@@ -545,14 +597,14 @@ export default function DawView({
    * La position vient du store playhead (aucun re-render nécessaire), et le
    * `scrollTo` déclenche `onScroll` → locators et piste Repères restent
    * synchronisés. */
-  const scrollToPlayhead = () => {
+  const scrollToPlayhead = useCallback(() => {
     const el = lanesScrollRef.current;
     if (!el) return;
     const left = playheadScrollLeft(
       getPlayheadPosition(), totalBeats, el.scrollWidth, el.clientWidth,
     );
     el.scrollTo({ left, behavior: 'smooth' });
-  };
+  }, [totalBeats, lanesScrollRef]);
   // Recentrer demandé depuis un autre poste.
   useEffect(() => {
     const h = () => scrollToPlayhead();
@@ -713,7 +765,7 @@ export default function DawView({
    *  le prochain temps 1 de la mesure. À l'arrêt : null (clic immédiat). */
   const positionMetro = useCallback(
     () => (playState === 'playing' ? { beats: getPlayheadPosition(), epochMs: Date.now() } : null),
-    [playState, getPlayheadPosition],
+    [playState],
   );
 
 
@@ -844,12 +896,13 @@ export default function DawView({
     if (before) onMidiUndoPush?.(before);
   }, [onMidiUndoPush]);
 
-  /** Bloc sélectionné (clic droit) et position du menu contextuel. */
-  const [blockSel, setBlockSel] = useState<{ ch: number; id: string } | null>(null);
+  /** Sélection MULTIPLE de blocs (un seul canal à la fois) + ancre Maj. */
+  const [blockSel, setBlockSel] = useState<{ ch: number; ids: Set<string> } | null>(null);
+  const [blockAnchor, setBlockAnchor] = useState<string | null>(null);
   /** Piste survolée (`m:<canal>` / `a:<id>`) — allume ENSEMBLE la colonne des
    *  noms et la lane, sur toute la largeur (demande Eric 30/10/2026). */
   const [hoverLane, setHoverLane] = useState<string | null>(null);
-  const [blockMenu, setBlockMenu] = useState<{ ch: number; beat: number; x: number; y: number } | null>(null);
+  const [blockMenu, setBlockMenu] = useState<{ ch: number; beat: number; rawBeat: number; x: number; y: number } | null>(null);
   /** Presse-papier MIDI interne (durée + notes relatives au début du bloc). */
   const midiClipRef = useRef<{ len: number; notes: PianoNote[] } | null>(null);
 
@@ -857,7 +910,9 @@ export default function DawView({
    *  du contenu (projet antérieur au 30/10/2026 — aucune migration). */
   const blocksOf = useCallback((ch: number): MidiBlockDoc[] => {
     const explicit = midiBlocks[ch];
-    if (explicit && explicit.length > 0) return normalizeBlocks(explicit, totalBeats);
+    // Liste PRÉSENTE (même VIDE) = choix explicite : ne pas re-dériver,
+    // sinon le dernier bloc supprimé réapparaît.
+    if (explicit) return normalizeBlocks(explicit, totalBeats);
     return deriveBlocks(pianoNotes[ch] ?? [], totalBeats, beatsPerBar, `c${ch}-`);
   }, [midiBlocks, pianoNotes, totalBeats, beatsPerBar]);
 
@@ -865,7 +920,8 @@ export default function DawView({
     // ⚠️ Mise à jour FONCTIONNELLE : un `{ ...midiBlocks }` capturé dans une
     // closure périmée écrasait les blocs modifiés sur les AUTRES pistes
     // (bug « dupliquer/étirer une piste casse les autres »).
-    onMidiBlocksChange?.(prev => ({ ...prev, [ch]: normalizeBlocks(next, totalBeats) }));
+    const span = next.reduce((m, b) => Math.max(m, b.endBeat), totalBeats);
+    onMidiBlocksChange?.(prev => ({ ...prev, [ch]: normalizeBlocks(next, span) }));
   }, [onMidiBlocksChange, totalBeats]);
 
   /** Applique une édition de bloc : notes + blocs dans UN SEUL geste undo. */
@@ -897,24 +953,54 @@ export default function DawView({
     // AIMANTAGE : une coupure/un collage doit tomber sur la grille (sinon un
     // beat à 8.0244 arrive dans le document — mesuré le 30/10).
     const snapped = locSnapEnabled && locSnapUnit > 0 ? snapToGrid(beat, locSnapUnit) : beat;
-    const b = blockAtBeat(blocksOf(ch), snapped);
-    setBlockSel(b ? { ch, id: b.id } : null);
-    setBlockMenu({ ch, beat: snapped, x, y });
-  }, [blocksOf, locSnapEnabled, locSnapUnit]);
+    const list = blocksOf(ch);
+    const b = blockAtBeat(list, snapped);
+    if (b) {
+      const already = blockSel?.ch === ch && blockSel.ids.has(b.id);
+      if (!already) {
+        const r = clickSelection(list.map(x => x.id), new Set(), b.id, {});
+        setBlockSel({ ch, ids: expandSelectionWithGroups(list, r.selected) });
+        setBlockAnchor(r.anchor);
+      }
+    } else {
+      setBlockSel(null);
+    }
+    // `rawBeat` = clic non aimanté : sert au repli de la COUPE (cf.
+    // `cutBeatForBlock`) quand l'aimant tombe sur la borne du bloc.
+    setBlockMenu({ ch, beat: snapped, rawBeat: beat, x, y });
+  }, [blocksOf, locSnapEnabled, locSnapUnit, blockSel]);
+
+  /** Clic (simple / Ctrl / Maj) sur la bande d'un bloc. */
+  const selectBlock = useCallback((ch: number, id: string, mods: { ctrl: boolean; shift: boolean }) => {
+    const list = blocksOf(ch);
+    const current = blockSel?.ch === ch ? blockSel.ids : new Set<string>();
+    const r = clickSelection(list.map(b => b.id), current, id, mods, blockAnchor);
+    setBlockSel({ ch, ids: expandSelectionWithGroups(list, r.selected) });
+    setBlockAnchor(r.anchor);
+  }, [blocksOf, blockSel, blockAnchor]);
 
   /** Actions du menu des blocs MIDI (mêmes gestes que les blocs audio). */
-  const blockAction = useCallback((action: 'split' | 'copy' | 'cut' | 'paste' | 'dup2' | 'dup4' | 'del') => {
+  const blockAction = useCallback((action: 'split' | 'copy' | 'cut' | 'paste' | 'dup2' | 'dup4' | 'del' | 'mute' | 'group' | 'ungroup') => {
     const m = blockMenu;
     if (!m) return;
     const ch = m.ch;
     const notes = pianoNotes[ch] ?? [];
     const blocks = blocksOf(ch);
     const b = blockAtBeat(blocks, m.beat);
+    const selIds = blockSel?.ch === ch && blockSel.ids.size > 0
+      ? blockSel.ids
+      : (b ? new Set([b.id]) : new Set<string>());
+    const selBlocks = blocks.filter(x => selIds.has(x.id));
     if (action === 'copy' || action === 'cut') {
-      if (!b) { setBlockMenu(null); return; }
-      midiClipRef.current = { len: b.endBeat - b.startBeat, notes: notesInRange(notes, b.startBeat, b.endBeat) };
+      if (selBlocks.length === 0) { setBlockMenu(null); return; }
+      const from = Math.min(...selBlocks.map(x => x.startBeat));
+      const to = Math.max(...selBlocks.map(x => x.endBeat));
+      midiClipRef.current = { len: to - from, notes: notesInRange(notes, from, to) };
       if (action === 'copy') { setBlockMenu(null); return; }
-      midiApply(ch, removeNotesInRange(notes, b.startBeat, b.endBeat), removeBlockAt(blocks, m.beat));
+      let nextNotes = notes;
+      for (const x of selBlocks) nextNotes = removeNotesInRange(nextNotes, x.startBeat, x.endBeat);
+      midiApply(ch, nextNotes, blocks.filter(x => !selIds.has(x.id)));
+      setBlockSel(null);
       setBlockMenu(null);
       return;
     }
@@ -926,9 +1012,29 @@ export default function DawView({
       setBlockMenu(null);
       return;
     }
+    if (action === 'group' || action === 'ungroup') {
+      midiEditStart();
+      commitBlocks(ch, action === 'group'
+        ? groupSelection(blocks, selIds)
+        : ungroupSelection(blocks, selIds));
+      midiEditEnd();
+      setBlockMenu(null);
+      return;
+    }
     if (!b) { setBlockMenu(null); return; }
+    if (action === 'mute') {
+      midiEditStart();
+      commitBlocks(ch, blocks.map(x => (selIds.has(x.id) ? { ...x, muted: !x.muted } : x)));
+      midiEditEnd();
+      setBlockMenu(null);
+      return;
+    }
     if (action === 'split') {
-      midiApply(ch, splitNotesAt(notes, m.beat), splitBlockAt(blocks, m.beat));
+      // ⚠️ Point de coupe : la grille seulement si elle tombe DANS le bloc,
+      // sinon le clic brut borné — sinon « Scinder ici » était un no-op muet
+      // sur les blocs alignés sur la mesure (mesuré le 22/11/2026).
+      const cut = cutBeatForBlock(b, m.rawBeat ?? m.beat, locSnapEnabled ? locSnapUnit : 0);
+      midiApply(ch, splitNotesAt(notes, cut), splitBlockAt(blocks, cut));
     } else if (action === 'dup2' || action === 'dup4') {
       const times = action === 'dup2' ? 2 : 4;
       const len = b.endBeat - b.startBeat;
@@ -938,10 +1044,13 @@ export default function DawView({
       // normalisation fusionnait les deux et « rien ne changeait ».
       midiApply(ch, r.notes, insertBlock(blocks, b.endBeat, b.startBeat + len * times));
     } else if (action === 'del') {
-      midiApply(ch, removeNotesInRange(notes, b.startBeat, b.endBeat), removeBlockAt(blocks, m.beat));
+      let nextNotes = notes;
+      for (const x of selBlocks) nextNotes = removeNotesInRange(nextNotes, x.startBeat, x.endBeat);
+      midiApply(ch, nextNotes, blocks.filter(x => !selIds.has(x.id)));
+      setBlockSel(null);
     }
     setBlockMenu(null);
-  }, [blockMenu, pianoNotes, blocksOf, midiApply]);
+  }, [blockMenu, blockSel, pianoNotes, blocksOf, midiApply, commitBlocks, midiEditStart, midiEditEnd, locSnapEnabled, locSnapUnit]);
 
   /** Pitchs ACTIFS de la piste sélectionnée à la position de lecture —
    * même tête pour la lecture WAV et MIDI → illumination fidèle au contenu
@@ -1242,7 +1351,7 @@ export default function DawView({
       });
     }, 120);
     return () => clearInterval(id);
-  }, [engine]);
+  }, [engine, setAudioLevels]);
 
   /** Sécurité au démontage : coupe tout (stream, worklet, timers). */
   useEffect(() => () => {
@@ -1250,7 +1359,7 @@ export default function DawView({
     if (audioTimerRef.current) clearInterval(audioTimerRef.current);
     if (audioStreamRef.current) audioStreamRef.current.getTracks().forEach(t => t.stop());
     if (audioCtxRef.current) { try { audioCtxRef.current.close(); } catch { /* ignore */ } }
-  }, []);
+  }, [audioCountdownRef, audioCtxRef, audioStreamRef, audioTimerRef]);
 
   // ── Enregistrement MIDI (Rec) — mode Navig ───────────────────────────
   /** État : off / décompte de 4 temps / enregistrement en cours. */
@@ -1270,6 +1379,9 @@ export default function DawView({
   const [recStartPos, setRecStartPos] = useState(0);
   /** Notes en cours (affichage direct, cyan). */
   const [recNotes, setRecNotes] = useState<PianoNote[]>([]);
+  /** Événements accumulés (incrémental) + index de reprise du polling. */
+  const recEventsRef = useRef<RecMidiEvent[]>([]);
+  const recSinceRef = useRef(0);
   const recTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recAudioRef = useRef<AudioContext | null>(null);
   const recMetronomeRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -1354,13 +1466,13 @@ export default function DawView({
   }, [tempo, playClick]);
 
   /** Métronome de pré-roll : 4 clics (1er accentué) au tempo courant. */
-  const playCountdown = useCallback((bpm: number) => {
+  const playCountdown = useCallback((bpm: number, startDelaySec = 0) => {
     try {
       const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new Ctx();
       recAudioRef.current = ctx;
       countdownClicks(bpm, 4).forEach((ms, i) => {
-        const t = ctx.currentTime + ms / 1000;
+        const t = ctx.currentTime + startDelaySec + ms / 1000;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.frequency.value = i === 0 ? 1200 : 800;
@@ -1378,44 +1490,102 @@ export default function DawView({
   /** Décompte REC en beats (voie serveur : clic + activation intégrés). */
 
 /** Bascule Rec : off → décompte (4 temps) puis enregistrement ; sinon arrêt. */
-  const toggleRec = useCallback((channel: number) => {
+  const toggleRec = useCallback(async (channel: number) => {
     if (recState === 'off') {
       setRecTarget(channel);
       setRecState('countdown');
-      recServerModeRef.current = false;
-      // VOIE SERVEUR (par défaut) : le play-along démarre immédiatement avec
-      // le DÉCOMPTE intégré (rec_after_beats = 4) — le serveur joue le clic
-      // puis active l'enregistrement sur la MÊME horloge (aucun décalage
-      // entre le décompte et les notes d'accompagnement).
-      void startMidi(getPlayheadPosition(), channel, REC_COUNTDOWN_BEATS).then(ok => {
-        if (!ok) {
-          // SECOURS : rien à jouer (pas d'accompagnement possible) → décompte
-          // Web Audio classique + enregistrement simple.
-          stopMidi();
+      // ── OPTION 2 (flag `chordzic_rec_wav`) : accompagnement WAV rendu avec
+      //    les MÊMES instruments que la lecture. Cache chaud si possible ;
+      //    sinon « ⏳ Préparation… » (le bouton REC affiche ⏳) le temps du
+      //    rendu, puis décompte et démarrage du WAV sur la même horloge.
+      if (recWavEnabled() && onRecAccompaniment) {
+        const prep = await onRecAccompaniment(channel).catch(() => null);
+        if (prep) {
           playCountdown(tempo);
-        } else {
-          recServerModeRef.current = true;
+          const clicks = countdownClicks(tempo, 4);
+          const lastClickMs = clicks[clicks.length - 1];
+          recTimerRef.current = setTimeout(() => {
+            playAccompaniment(prep.buffer, prep.offsetSec, 0);
+            fetch(`${API_BASE}/rec-midi`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ enabled: true }),
+            }).catch(() => { /* serveur indisponible */ });
+            setRecState('on');
+          }, lastClickMs);
+          return;
         }
+        // Rendu impossible → repli sur le chemin MIDI historique ci-dessous.
+      }
+      recServerModeRef.current = false;
+      // DÉCOMPTE TOUJOURS LOCAL (Web Audio, échantillon-exact) : le clic est
+      // audible même si le serveur n'a rien à jouer ou si son clic est
+      // désactivé (c'était la cause du « pas de décompte »). Le play-along
+      // et l'enregistrement démarrent à la FIN du décompte, sur la même
+      // position de tête.
+      // DÉCOMPTE CALÉ SUR L'HORLOGE SERVEUR : on attend la réponse de
+      // `startMidi` (qui renvoie `started_at_ms`), puis on programme les 4
+      // clics à `started_at_ms + k·temps`. Le dernier clic tombe donc
+      // EXACTEMENT quand le serveur commence à enregistrer et à jouer
+      // l'accompagnement — plus de retard, plus de décalage.
+      // COUNT-IN DE 4 CLICS DONT LE DERNIER EST LE « 1 » DU MORCEAU :
+      // le serveur démarre l'accompagnement après `countIn` temps ; on lui
+      // passe donc countIn = 3 pour que le 4e clic tombe EXACTEMENT sur la
+      // première note (plus de blanc d'un temps après les clics).
+      const countIn = REC_COUNTDOWN_BEATS; // décompte COMPLET (4 temps)
+      void startMidi(getPlayheadPosition(), channel, countIn).then(ok => {
+        recServerModeRef.current = !!ok;
+        const at = ok ? (midiStart.musicAtMs || midiStart.atMs) : 0;
         const clicks = countdownClicks(tempo, 4);
-        const afterLast = clicks[clicks.length - 1] + 60000 / tempo;
-        recTimerRef.current = setTimeout(() => startRecSession(), afterLast);
+        const lastClickMs = clicks[clicks.length - 1];
+        if (at > 0) {
+          // La musique démarre à `at` (pré-roll métronome + rec_after_beats
+          // inclus). Le DERNIER clic doit tomber sur cette première note :
+          // base = at − durée des 3 intervalles précédents.
+          // 4 clics = 4 temps PLEINS avant la musique : le dernier clic est
+          // un temps AVANT la première note (décompte standard, pas 3 temps).
+          const beatMs = 60000 / Math.max(40, tempo);
+          const baseMs = at - countIn * beatMs;
+          const delaySec = Math.max(0, (baseMs - Date.now()) / 1000);
+          playCountdown(tempo, delaySec);
+          recTimerRef.current = setTimeout(() => setRecState('on'), Math.max(0, at - Date.now()));
+        } else {
+          playCountdown(tempo);
+          recTimerRef.current = setTimeout(() => startRecSession(), lastClickMs);
+        }
       });
     } else {
       void stopRecSession();
     }
-  }, [recState, tempo, playCountdown, startRecSession, stopRecSession, startMidi, stopMidi]);
+  }, [recState, tempo, playCountdown, startRecSession, stopRecSession, startMidi, onRecAccompaniment]);
 
   /** Polling : notes jouées en direct → affichage temps réel (cyan). */
   useEffect(() => {
     if (recState !== 'on') return;
+    // POLLING ÉCONOME : 8 Hz au lieu de 25 Hz, et on ne déclenche un rendu
+    // que si le contenu a réellement changé (sinon React re-rendait toutes
+    // les lanes 25 fois par seconde → lenteurs et blocages d'affichage).
+    // ÉVÉNEMENTS INCRÉMENTAUX : /rec-midi-state?since=n ne renvoie que les
+    // nouveaux events. Avant, chaque poll clonait TOUT le tableau sous verrou
+    // (8 Hz) : le thread d'entrée MIDI attendait ce verrou pour écrire les
+    // note-off → notes qui ne s'arrêtaient plus (« brouaah ») et ralentissements.
+    recEventsRef.current = [];
+    recSinceRef.current = 0;
+    let lastPaint = 0;
     const id = setInterval(async () => {
       try {
-        const resp = await fetch(`${API_BASE}/rec-midi-state`);
+        const resp = await fetch(`${API_BASE}/rec-midi-state?since=${recSinceRef.current}`);
         const j = await resp.json();
-        const events = Array.isArray(j.notes) ? (j.notes as RecMidiEvent[]) : [];
-        setRecNotes(recEventsToNotes(events, recStartPos, tempo));
+        const fresh = Array.isArray(j.notes) ? (j.notes as RecMidiEvent[]) : [];
+        if (fresh.length > 0) recEventsRef.current.push(...fresh);
+        const total = Number(j.total);
+        if (Number.isFinite(total)) recSinceRef.current = total;
+        const now = performance.now();
+        if (fresh.length > 0 && now - lastPaint >= 300) {
+          lastPaint = now;
+          setRecNotes(recEventsToNotes(recEventsRef.current, recStartPos, tempo));
+        }
       } catch { /* ignore */ }
-    }, 40);
+    }, 120);
     return () => clearInterval(id);
   }, [recState, recStartPos, tempo]);
 
@@ -1443,7 +1613,12 @@ export default function DawView({
    * renvoyées sur son canal → il sonne avec l'instrument de la piste.
    * Désactivé dès qu'on quitte Navig / la piste / ✨ (cleanup). */
   useEffect(() => {
-    const active = illumOn && expandedCh !== null;
+    // PENDANT UNE PRISE, l'écho ✨ est COUPÉ : il renvoie les notes du
+    // pianiste sur le canal de la piste en même temps que l'accompagnement,
+    // et un note-off manqué y laisse des notes qui ne s'arrêtent plus
+    // (« brouaah »). Le clavier s'entend déjà (Local Control) ou via
+    // l'accompagnement ; l'écho n'est utile qu'en dehors de la prise.
+    const active = illumOn && expandedCh !== null && recState === 'off';
     const body = JSON.stringify({ enabled: active, channel: active ? expandedCh : null });
     fetch(`${API_BASE}/live-echo`, {
       method: 'POST',
@@ -1457,7 +1632,7 @@ export default function DawView({
         body: JSON.stringify({ enabled: false, channel: null }),
       }).catch(() => { /* serveur indisponible */ });
     };
-  }, [illumOn, expandedCh, selTrack?.program, selTrack?.bankMsb, selTrack?.bankLsb]);
+  }, [illumOn, expandedCh, selTrack?.program, selTrack?.bankMsb, selTrack?.bankLsb, recState]);
 
   // ── Ports MIDI / Audio (réglages) ───────────────────────────────────
   const [showPorts, setShowPorts] = useState(false);
@@ -1542,343 +1717,52 @@ export default function DawView({
   // sélections) sont préservés.
   const zoneNodes: Record<string, React.ReactNode> = {
     transport: (
-      <>
-      {/* ── Barre de transport STICKY — rangée 1 seule : transport
-          (play/stop/pause), lecture MIDI, LED, compteurs, locators L/R,
-          tempo, retour Live. Reste visible en haut de l'écran au scroll ;
-          les rangées 2-3 (clic, boucles, réglages, fichiers) défilent dans
-          le panneau dédié ci-dessous (demande Eric 08/09). ── */}
-      <div data-testid="zone-transport" className="w-full flex flex-col gap-1.5 py-1.5 px-2 bg-[var(--c-bg-2)] border border-[var(--c-line-2)] rounded-lg sticky top-0 z-30">
-        {/* Rangée 1 — transport & position */}
-        <div className="flex flex-wrap items-center gap-1.5">
-        {/* Transport : begin / play / stop / pause */}
-        <button
-          onClick={() => doPlay()}
-          disabled={playState === 'playing'}
-          className={playState === 'paused' ? `${tBtn} bg-amber-800/70 border-amber-700 text-amber-100 hover:bg-amber-700` : tBtnPlay}
-          title={playState === 'paused' ? 'Reprendre la lecture' : 'Lire depuis la tête de lecture (Play)'}
-        >
-          <Play className="w-5 h-5" />
-        </button>
-        <button onClick={doStop} title="Arrêter (Stop)" className={`${tBtn} px-2.5 py-1.5 hover:bg-[#8f3b3b] hover:border-[#a84a4a] hover:text-white`}><Square className="w-4 h-4" /></button>
-        <button onClick={doPause} disabled={playState !== 'playing'} title="Pause (la tête se fige)" className={tBtn}><Pause className="w-4 h-4" /></button>
-
-        {/* Lecture MIDI : toutes les pistes sur le port choisi (ex. Roland) */}
-        <button
-          onClick={toggleMidiPlay}
-          className={`h-7 px-2 flex items-center gap-1 rounded-md border transition-colors shrink-0 text-[9px] font-bold ${
-            midiPlaying
-              ? 'bg-[#8f3b3b] text-white border-[#a84a4a] hover:bg-[#a84a4a]'
-              : 'bg-[#2a4a2f] text-[#8fd8a8] border-[#2f5a3a] hover:bg-[#335a3a] hover:text-white'
-          }`}
-          title={midiPlaying
-            ? 'Arrêter la lecture MIDI'
-            : 'Lecture MIDI — toutes les pistes sur le port MIDI choisi (ex. Roland), comme le mode Live (réglage : ⚙)'}
-        >
-          {midiPlaying ? <Square className="w-3.5 h-3.5" /> : <Cable className="w-3.5 h-3.5" />} {midiPlaying ? 'STOP' : 'MIDI'}
-        </button>
-
-        {/* Nombre de postes connectés (discret, ≥ 2 seulement). */}
-        <SyncBadge />
-
-        {/* Accord en cours — OUVERT À LA DEMANDE (fermé par défaut). */}
-        <button
-          onClick={onShowNow}
-          title="Afficher l'accord en cours (à la demande)"
-          data-tel="transport:accord-now"
-          className={tBtn}
-        >
-          🎼
-        </button>
-
-        {/* ⚙ TRANSPORT — regroupe les contrôles RARES (télémétrie). */}
-        <div className="relative shrink-0" data-transport-menu>
-          <button
-            onClick={() => setTransportMenuOpen(v => !v)}
-            title="⚙ Transport — contrôles rares (Begin, lien MIDI, MPE, extraction WAV, export de section)"
-            data-tel="transport:menu"
-            className={tBtn}
-          >
-            ⚙
-          </button>
-          {transportMenuOpen && (
-            <div className="absolute left-0 top-full mt-1 z-50 w-72 rounded-lg border border-[#2a3342] bg-[var(--c-bg-2)] p-1 shadow-[0_12px_30px_rgba(0,0,0,0.8)]">
-              <div className="px-2 py-1 text-[9px] uppercase tracking-wider text-gray-500">Transport</div>
-              <label className="flex items-center gap-2 px-2 py-1 text-[11px] text-gray-300 cursor-pointer hover:bg-gray-800/50 rounded">
-                <input type="checkbox" checked={serverAudio} onChange={e => onServerAudioChange(e.target.checked)} />
-                🔊 Son sur le serveur (multi-poste)
-              </label>
-              <button
-                onClick={() => { doBegin(); setTransportMenuOpen(false); }}
-                data-tel="transport:begin"
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[var(--c-raise)]"
-              >⏮ Revenir au début</button>
-              <div className="my-1 h-px bg-[var(--c-line)]" />
-              <div className="px-2 py-1 text-[9px] uppercase tracking-wider text-gray-500">Outils rares</div>
-              <div className="px-1 py-1"><MidiLinkButton /></div>
-              <div className="px-1 py-1"><MpeMenu onSelect={onSelectMpe} active={mpeActive} /></div>
-              <button
-                onClick={() => { onExtractWav(); setTransportMenuOpen(false); }}
-                disabled={!hasWav}
-                data-tel="transport:extract-wav"
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[var(--c-raise)] disabled:opacity-40"
-              >⬇ Extraire le dernier WAV</button>
-              <button
-                onClick={() => { onExportSection(); setTransportMenuOpen(false); }}
-                disabled={!(locR > locL)}
-                data-tel="transport:export-section"
-                className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-[#c9a45c] hover:bg-[#2a2a1e] disabled:opacity-40"
-              >✂ Exporter la section [L, R[</button>
-            </div>
-          )}
-        </div>
-
-        <div className={tSep} />
-
-        {/* LED de statut */}
-        <span
-          className={`w-2 h-2 rounded-full shrink-0 ${playState === 'playing' ? 'bg-red-500 animate-pulse' : playState === 'paused' ? 'bg-amber-400' : 'bg-gray-700'}`}
-          title={playState === 'playing' ? 'Lecture en cours' : playState === 'paused' ? 'En pause' : 'Arrêté'}
-        />
-
-        {/* Compteurs (afficheurs LCD) — s'abonnent au store playhead (~10 fps),
-            sans re-render du transport/DAW pendant la lecture */}
-        <TransportReadout
-          beatsPerBar={beatsPerBar}
-          tempo={tempo}
-          durSec={engine.getPianoRollDuration() || (totalBeats * 60) / Math.max(40, tempo)}
-        />
-        {/* Locators [L, R[ — au format mesure.temps (comme le compteur MES),
-            flèches ▲▼ = ±1 temps, édition directe au format MMM.T */}
-        <LocatorField
-          label="L" color="#7dd3fc" value={locL} beatsPerBar={beatsPerBar}
-          min={0} max={Math.max(0, locR - 1)}
-          onChange={(v) => onLocatorsChange(v, locR)}
-        />
-        <LocatorField
-          label="R" color="#fbbf24" value={locR} beatsPerBar={beatsPerBar}
-          min={locL + 1} max={Math.max(locL + 1, Math.ceil(totalBeats))}
-          onChange={(v) => onLocatorsChange(locL, v)}
-        />
-        <div className={tLcd} title="Tempo (BPM)">
-          <span className={tLcdLabel}>BPM</span>
-          <span className={tLcdVal}>{tempo}</span>
-        </div>
-        <div className={tLcd} title="Signature rythmique">
-          <span className={tLcdLabel}>Sig.</span>
-          <span className={tLcdVal}>{sig}</span>
-        </div>
-
-        {/* Tempo (réglage) — slider + champ NUMÉRIQUE ÉDITABLE (comme le
-            mode Live), fourchette d'acceptation 40-260 BPM. */}
-        <div className="flex items-center gap-1 shrink-0">
-          <input
-            type="range" min={40} max={260} value={tempo}
-            onChange={(e) => onTempoChange(parseInt(e.target.value))}
-            className="w-16 accent-[#6ea8d8] shrink-0"
-            title="Tempo (40-260 BPM)"
-          />
-          <input
-            type="number" min={40} max={260} value={tempo}
-            onChange={(e) => {
-              const v = parseInt(e.target.value, 10);
-              if (!Number.isNaN(v)) {
-                onTempoChange(Math.max(40, Math.min(260, v)));
-              }
-            }}
-            className="w-10 bg-transparent text-[10px] font-bold text-[#6ea8d8] outline-none shrink-0"
-            title="Tempo en BPM (40-260)"
-          />
-        </div>
-
-        {/* Informations utilisateur (ancien « Top » à droite) FIGÉES ici :
-            statut du dernier geste + horodatage de l'auto-sauvegarde locale
-            — visibles même après un long scroll (demande Eric 18/09). */}
-        <div className="ml-auto flex items-center gap-2 shrink-0 pl-2">
-          <span
-            className={`text-xs font-mono truncate max-w-[46vw] ${statusColor}`}
-            title={status}
-          >
-            {status}
-          </span>
-          {lastAutosaveAt !== null && (
-            <span
-              className="text-[10px] text-emerald-500/90 font-mono shrink-0"
-              title="Auto-sauvegarde locale active : la session est restaurée automatiquement en cas d'actualisation ou de fermeture (localStorage)."
-            >
-              💾 {new Date(lastAutosaveAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
-            </span>
-          )}
-        </div>
-
-        </div>
-        {/* Barre de progression — position réelle / durée totale (playhead). */}
-        <ProgressBar
-          chords={chords}
-          playing={playState === 'playing'}
-          totalBeats={totalBeats}
-          beatsPerBar={beatsPerBar}
-          tempo={tempo}
-        />
-
-        {/* ── 📁 Fichiers & vues — MÊME PANNEAU que le contrôle général
-            (play/stop), demande Eric 18/10/2026 : une seule zone d'outils. ── */}
-        <div className="pt-1.5 mt-0.5 border-t border-[var(--c-line-2)]/80">
-        <CollapsiblePanel
-          title="📁 Fichiers & vues"
-          open={filesPanelOpen}
-          onToggle={() => setFilesPanelOpen(v => !v)}
-        >
-        <div className="flex flex-wrap items-center gap-1.5 pl-1">
-        {/* Fichiers */}
-        <button onClick={onSave} title="Sauvegarder la grille (Save)" data-tel="files:save" className={tBtn}><Save className="w-3.5 h-3.5" /></button>
-        <button onClick={onLoad} title="Charger une grille (Load)" data-tel="files:load" className={tBtn}><FolderOpen className="w-3.5 h-3.5" /></button>
-        <button
-          onClick={onPresets}
-          data-tel="files:presets"
-          title="Presets de session — mémorise kit de batterie, instruments, pattern, groove, variabilité reggae et FX (Reggae Cool, Jazz Trio…), et les réapplique au projet courant"
-          className={tBtn}
-        >
-          🎛
-        </button>
-        <button onClick={onExport} title="Exporter en JSON" data-tel="files:export-json" className={tBtn}><Upload className="w-3.5 h-3.5" /></button>
-        <button onClick={onExportPdf} title="Générer le PDF du morceau (lyrics + accords + structure)" data-tel="files:export-pdf" className={tBtn}>📄</button>
-        <button
-          onClick={onMidiExport}
-          data-tel="files:export-midi"
-          title="Exporter l'arrangement en MIDI — un fichier multi-pistes (format 1, une piste nommée par piste) ou une piste à part"
-          className={tBtn}
-        >
-          🎼
-        </button>
-        <button
-          onClick={onExport4Musicians}
-          data-tel="files:export4musicians"
-          title="Export4Musicians — exporter le morceau en MP3 SANS une ou plusieurs pistes (ex. sans la basse, pour que le bassiste travaille sa partie). Chaque piste cochée donne un fichier <morceau>_<tempo>_<piste>_LESS.mp3 ; l'export tourne en arrière-plan."
-          className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[var(--c-panel-2)] border border-[var(--c-line)] text-[#7fb6d8] hover:text-white hover:border-cyan-500/50 text-[10.5px] font-semibold transition-colors shrink-0"
-        >
-          🎧 Export4Musicians
-        </button>
-        <button onClick={onImport} title="Importer un fichier JSON" data-tel="files:import-json" className={tBtn}><Download className="w-3.5 h-3.5" /></button>
-        <button
-          onClick={onImportPdf}
-          data-tel="files:import-pdf"
-          title="Importer une grille depuis un PDF (chart texte, ou PDF exporté par chordZIC = restitution exacte ; un scan, lui, demande la lecture visuelle)"
-          className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[var(--c-panel-2)] border border-[var(--c-line)] text-[var(--c-muted-2)] hover:text-white hover:border-[#3a7ab8]/60 text-[10.5px] font-semibold transition-colors shrink-0"
-        >
-          📄 Grille PDF
-        </button>
-
-        <div className="ml-auto flex items-center gap-1.5">
-          <button
-            onClick={onPostProd}
-            data-tel="files:postprod"
-            disabled={bouncing}
-            className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#1d2118] text-[#c9a45c] border border-[#c9a45c]/40 hover:bg-[#2a2a1e] text-[10.5px] font-semibold transition-colors shrink-0 disabled:opacity-50"
-            title="Bouncer les pistes MIDI en audio (WAV, avec leurs effets) et ouvrir le mode PostProd"
-          >
-            {bouncing ? '⏳ Bounce…' : '🎚 PostProd'}
-          </button>
-          <button onClick={() => setShowPorts(true)} title="Ports MIDI & Audio — choisir vers quoi brancher l'application" className={tBtn}><Settings className="w-3.5 h-3.5" /></button>
-          <button
-            onClick={() => {
-              const perc = tracks.filter(t => t.channel === 9 || t.drums);
-              if (!perc.some(t => t.channel === kitTarget) && perc[0]) onKitTargetChange?.(perc[0].channel);
-              setShowDrumKit(true);
-            }}
-            title="Kit de batterie perso (🥁) — importer tes échantillons (wav/mp3/flac…), les mapper sur les pads MIDI et les écouter (piste ciblée dans le Mixer)"
-            className={`${tBtn} ${drumKit ? 'text-amber-300 border-amber-500/50' : ''}`}
-          >
-            🥁
-          </button>
-          {drumKit && (
-            <span
-              className={`text-[9px] font-mono whitespace-nowrap ${kitNotes.length === 0 ? 'text-amber-400' : 'text-gray-500'}`}
-              title="Diagnostic du kit : notes de batterie jouées au navigateur · état du sampler · état du contexte audio. Si les notes sont 0 ou l'audio non running, c'est le SERVEUR qui joue la batterie (aucun silence)."
-            >
-              {kitDiag}
-            </span>
-          )}
-          <button
-            onClick={() => setShowInstruments(true)}
-            title="Instruments — moteur live (Surge/FluidSynth) + rendu par piste"
-            className={`${tBtn} ${Object.keys(renderInstruments).length > 0 || live.source !== 'thru' ? 'text-cyan-300 border-cyan-500/50' : ''}`}
-          >
-            🎛️
-          </button>
-          <button onClick={onHelp} title="Aide" className={tBtn}><HelpCircle className="w-3.5 h-3.5" /></button>
-        </div>
-        </div>
-        </CollapsiblePanel>
-        </div>
-      </div>
-
-      </>
+      <TransportZone
+        playState={playState} midiPlaying={midiPlaying}
+        doPlay={doPlay} doPause={doPause} doStop={doStop} doBegin={doBegin}
+        toggleMidiPlay={toggleMidiPlay}
+        tempo={tempo} onTempoChange={onTempoChange} sig={sig}
+        beatsPerBar={beatsPerBar} totalBeats={totalBeats}
+        locL={locL} locR={locR} onLocatorsChange={onLocatorsChange} playing={playing}
+        tracks={tracks} chords={chords} engine={engine} hasWav={hasWav} bouncing={bouncing}
+        live={live} renderInstruments={renderInstruments}
+        drumKit={drumKit} kitTarget={kitTarget} onKitTargetChange={onKitTargetChange}
+        kitNotes={kitNotes} kitDiag={kitDiag}
+        mpeActive={mpeActive} onSelectMpe={onSelectMpe}
+        filesPanelOpen={filesPanelOpen} setFilesPanelOpen={setFilesPanelOpen}
+        transportMenuOpen={transportMenuOpen} setTransportMenuOpen={setTransportMenuOpen}
+        setShowDrumKit={setShowDrumKit} setShowInstruments={setShowInstruments} setShowPorts={setShowPorts}
+        lastAutosaveAt={lastAutosaveAt} status={status} statusColor={statusColor}
+        onSave={onSave} onLoad={onLoad} onImport={onImport} onImportPdf={onImportPdf}
+        onExport={onExport} onExportPdf={onExportPdf} onExportSection={onExportSection}
+        onExtractWav={onExtractWav} onMidiExport={onMidiExport}
+        onExport4Musicians={onExport4Musicians} onPresets={onPresets}
+        onPostProd={onPostProd} onShowNow={onShowNow} onHelp={onHelp}
+        serverAudio={serverAudio} onServerAudioChange={onServerAudioChange}
+        tBtn={tBtn} tBtnPlay={tBtnPlay} tSep={tSep}
+        tLcd={tLcd} tLcdLabel={tLcdLabel} tLcdVal={tLcdVal}
+      />
     ),
     controle: (
-      <>
-      {/* ── Panneau de contrôle (rangées 2-3) : clic & boucles, réglages
-          musicaux, fichiers & vues — défile normalement sous la barre
-          sticky de transport ── */}
-      <div className="w-full flex flex-col gap-1.5 py-1.5 px-2 bg-[var(--c-bg-2)] border border-[var(--c-line-2)] rounded-lg">
-        {/* Rangée 2 — clic & boucles */}
-        <div className="flex flex-wrap items-center gap-1.5">
-        {/* Piste de clic (métronome + sortie dédiée + rendu) */}
-        <ClickControl />
-
-        {/* Métronome EXTERNE (script metro1.2.py d'Eric) — tempo + signature du
-            morceau, lancé/arrêté d'un clic (voir MetroButton). */}
-        <MetroButton tempo={tempo} sig={sig} position={positionMetro} />
-
-        {/* Boucle sample (répétée pendant la lecture, offset en direct) */}
-        <LoopControl tempo={tempo} sig={sig} cfg={sampleLoop} onChange={onSampleLoopChange} />
-
-        <div className={tSep} />
-
-        {/* Boucle + extraction WAV */}
-        <button
-          onClick={() => {
-            onSetLoop(!loopOn);
-            // La lecture MIDI tourne déjà avec l'ancien réglage → relance à
-            // la position courante pour appliquer le repeat immédiatement
-            // (le serveur n'applique loop_enabled qu'au démarrage).
-            if (midiPlaying) startMidi(getPlayheadPosition());
-          }}
-          disabled={playState === 'playing'}
-          className={loopOn ? `${tBtn} bg-purple-900/40 border-purple-500 text-purple-400` : tBtn}
-          title="Lecture en boucle"
-        >
-          <Repeat className="w-3.5 h-3.5" />
-        </button>
-        </div>
-        {/* Rangée 2b — réglages musicaux (volume master, 432Hz, WB, pattern,
-            mesure) — partagés avec le mode Live, style affiné */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 mt-1 border-t border-[var(--c-line-2)]/80">
-          <LiveSettingsBar
-            volume={volume} onSetVolume={onSetVolume}
-            use432={use432} onSet432={onSet432}
-            loopOn={loopOn} onSetLoop={onSetLoop}
-            walkingBass={walkingBass} onSetWalkingBass={onSetWalkingBass}
-            diatonicExt={diatonicExt} onSetDiatonicExt={onSetDiatonicExt}
-            drumPattern={drumPattern} onSetDrumPattern={onSetDrumPattern}
-            mode={mode} onSetMode={onSetMode}
-            groove={groove} onSetGroove={onSetGroove}
-            sig={sig} onSetSig={onSetSig}
-            playing={playState === 'playing'}
-            showLoop={false}
-          />
-        </div>
-        
-        
-        
-        
-        
-        
-        {/* Accord en cours pendant la lecture : rendu UNE SEULE FOIS dans
-            ChordApp (highlight du moteur) — plus ici (doublon). */}
-      </div>
-
-      </>
+      <ControlZone
+        tempo={tempo} sig={sig} positionMetro={positionMetro}
+        midiPlaying={midiPlaying} startMidi={startMidi}
+        getPlayheadPosition={getPlayheadPosition} playState={playState}
+        loopOn={loopOn} onSetLoop={onSetLoop}
+        sampleLoop={sampleLoop} onSampleLoopChange={onSampleLoopChange}
+        volume={volume} onSetVolume={onSetVolume}
+        use432={use432} onSet432={onSet432}
+        walkingBass={walkingBass} onSetWalkingBass={onSetWalkingBass}
+        diatonicExt={diatonicExt} onSetDiatonicExt={onSetDiatonicExt}
+        drumPattern={drumPattern} onSetDrumPattern={onSetDrumPattern}
+        mode={mode} onSetMode={onSetMode}
+        groove={groove} onSetGroove={onSetGroove}
+        onSetSig={onSetSig}
+        tBtn={tBtn} tSep={tSep}
+        autoOpen={autoOpen} onToggleAuto={() => setAutoOpen(v => !v)}
+        onOpenDrumLab={() => setDrumLabOpen(true)}
+        autoKind={autoKind} onSetAutoKind={setAutoKind}
+      />
     ),
     superieur: (
       <>
@@ -1955,592 +1839,82 @@ export default function DawView({
           </div>
         </div>
         {panelOpen && panelTab === 'piano' && (
-          <PianoLivePanel
-            onInsert={handlePianoInsert}
-            onInsertGrid={onGridInsert}
+          <PianoTab
+            handlePianoInsert={handlePianoInsert}
+            onGridInsert={onGridInsert}
             targetTrackLabel={targetTrackLabel}
             trackNotes={trackNotes}
-            trackSources={pianoTrackSources}
-            illuminationEnabled={illumOn}
-            onToggleIllumination={toggleIllum}
-            onPlayNote={navigPlayNote}
+            pianoTrackSources={pianoTrackSources}
+            illumOn={illumOn}
+            toggleIllum={toggleIllum}
+            navigPlayNote={navigPlayNote}
             onPreviewChord={onPreviewChord}
             onPreviewStopChord={onPreviewStopChord}
             live={live}
-            onOpenInstruments={() => setShowInstruments(true)}
+            setShowInstruments={setShowInstruments}
             liveBusy={liveBusy}
             liveError={liveError}
-            playing={playState === 'playing'}
+            playState={playState}
           />
         )}
         {panelOpen && panelTab === 'structure' && (
-        <div className="p-1"><>
-{/* 📝 Éditeur d'accords & structure (champ texte) — aussi en Navig. */}
-        <CollapsiblePanel
-          title="📝 Accords & structure"
-          open={true}
-          onToggle={() => setChordInputOpen(v => !v)}
-        >
-          {/* UN SEUL PANNEAU, DEUX COLONNES (Eric 15/10/2026) : annotations à
-              GAUCHE, édition à DROITE, hauteurs ÉGALES (la liste des annotations
-              défile dans sa colonne) ; la TONALITÉ du morceau est le PIED du
-              panneau, sur TOUTE sa largeur. Sous ~lg les colonnes s'empilent. */}
-          <div className="rounded-lg border border-[var(--c-line)] bg-[var(--c-panel)]/40">
-            <div className="flex flex-col lg:flex-row items-stretch">
-              {/* Colonne GAUCHE — annotations du générateur (catalogue serveur,
-                  insertion au curseur sous forme de paire de balises). */}
-              <div className="lg:w-[36%] lg:min-w-[220px] shrink-0 min-w-0 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r border-[var(--c-line)]">
-                <AnnotationsPanel
-                  open={annotationsOpen}
-                  onToggle={() => setAnnotationsOpen(v => !v)}
-                  onInsert={(label) => onInsertAnnotation?.(label)}
-                />
-              </div>
-              {/* Colonne DROITE — la fenêtre d'édition des accords. */}
-              <div className="flex-1 min-w-0 flex flex-col min-h-0">
-                <div className="flex items-center justify-end gap-2 px-2 pt-1.5">
-                  {reorgMsg && <span className="text-[10px] text-blue-300">{reorgMsg}</span>}
-                  {lastReorg !== null && (
-                    <button
-                      onClick={() => {
-                        onInputChange(lastReorg);
-                        setLastReorg(null);
-                        setReorgMsg('↶ Annulé');
-                        window.setTimeout(() => setReorgMsg(''), 2000);
-                      }}
-                      data-tel="structure:undo"
-                      className="px-2 py-0.5 rounded text-[11px] border border-amber-700/60 bg-amber-900/20 text-amber-200 hover:border-amber-500"
-                      title="Annuler la dernière réorganisation de structure"
-                    >
-                      ↶ Annuler
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      const out = reorganizeStructure(input);
-                      if (out === input) setReorgMsg('Déjà bien formée');
-                      else {
-                        setLastReorg(input);
-                        onInputChange(out);
-                        setReorgMsg('✓ Réorganisée');
-                      }
-                      window.setTimeout(() => setReorgMsg(''), 2500);
-                    }}
-                    data-tel="structure:reorg"
-                    className="px-2 py-0.5 rounded text-[11px] border border-gray-700 bg-gray-800/60 text-gray-300 hover:border-gray-500 hover:text-white transition-colors"
-                    title="Reformater pour la lisibilité : indentation des imbrications, fermeture explicite des annotations encadrantes et au plus 8 accords par ligne"
-                  >
-                    🪄 Réorganiser la structure
-                  </button>
-                </div>
-                <div className="px-2 pb-1">
-                  <ChordInput
-                    input={input}
-                    onChange={(v) => { setLastReorg(null); onInputChange(v); }}
-                    cursorRef={inputCursorRef}
-                    caretRequestRef={inputCaretRef}
-                    onCursorChange={setCursorPos}
-                  />
-                </div>
-              </div>
-            </div>
-            {/* PIED du panneau — tonalité du morceau + suites probables
-                (Eric 15/09), sur TOUTE la largeur. */}
-            <div className="border-t border-[var(--c-line)] px-2 py-1">
-              <HarmonyAssistant chords={chords} onInsert={(label) => onGridInsert?.({ label })} onInsertCadence={onInsertCadence} mode={modeAtCursor(input, cursorPos, mode)} />
-            </div>
-          </div>
-        </CollapsiblePanel>
-        </></div>
-      )}
-      {panelOpen && panelTab === 'capsules' && (
-        <div className="p-1"><>
-{/* 🧱 Grille d'accords en capsules — accessible aussi en mode Navig. */}
-        <CollapsiblePanel
-          title="🧱 Accords (capsules)"
-          open={true}
-          onToggle={() => setChordGridOpen(v => !v)}
-        >
-          <ChordGrid
-            chords={chords} input={input} highlighted={navChordIdx} playing={playState === 'playing'}
-            dragIdx={dragIdx} tempo={tempo}
-            onClickChord={onClickChord} onDragStart={onDragStart} onDragOver={onDragOver}
-            onDrop={onDrop} onDragEnd={onDragEnd} onDeleteRun={onDeleteRun}
+          <StructureTab
+            input={input} onInputChange={onInputChange} chords={chords}
+            cursorPos={cursorPos} setCursorPos={setCursorPos}
+            inputCaretRef={inputCaretRef} inputCursorRef={inputCursorRef}
+            mode={mode}
+            annotationsOpen={annotationsOpen} setAnnotationsOpen={setAnnotationsOpen}
+            setChordInputOpen={setChordInputOpen}
+            lastReorg={lastReorg} setLastReorg={setLastReorg}
+            reorgMsg={reorgMsg} setReorgMsg={setReorgMsg}
+            onGridInsert={onGridInsert}
+            onInsertAnnotation={onInsertAnnotation}
+            onInsertCadence={onInsertCadence}
           />
-        </CollapsiblePanel>
-        </></div>
-      )}
-      {panelOpen && panelTab === 'learn' && (
-        <div className="p-1"><>
-{/* 🎓 Apprentissage — corpus d'exemples → règles affinées (le moteur
-            suit le corpus quand le profil est ACTIF). Panneau autonome :
-            il interroge directement les routes /corpus, /learn, /rules. */}
-        <CollapsiblePanel
-          title="🎓 Apprentissage"
-          open={true}
-          onToggle={() => setLearningOpen(v => !v)}
-        >
-          <LearningPanel />
-        </CollapsiblePanel>
-        </></div>
-      )}
-      {panelOpen && panelTab === 'vars' && (
-        <div className="flex flex-col gap-1.5 p-1">
-          <div className="flex gap-1">
-            {(['salsa','reggae','jazz'] as const).map(t => (
-              <button key={t} onClick={() => setVarsTab(t)}
-                className={`text-[10px] px-2 py-1 rounded font-bold uppercase tracking-wider transition-colors ${varsTab === t ? 'bg-violet-900/50 text-violet-200 border border-violet-700/50' : 'text-gray-500 hover:text-gray-300 border border-transparent'}`}
-                title={`Variabilité ${t}`}
-              >{t === 'salsa' ? '🎺 Salsa' : t === 'reggae' ? '🥁 Reggae' : '🎷 Jazz'}</button>
-            ))}
-          </div>
-          {varsTab === 'salsa' && (<>
-{/* Variabilité SALSA (18/10/2026) — même panneau générique, catalogue
-            servi par GET /salsa-vars. */}
-        <CollapsiblePanel
-          title="🎺 Variabilité salsa"
-          open={true}
-          onToggle={() => setSalsaVarsOpen(v => !v)}
-        >
-          {salsaCatalog
-            ? <ReggaeVarsPanel
-                vars={salsaVars} onChange={onSalsaVarsChange} catalog={salsaCatalog}
-                title="Variabilité salsa" icon="🎺" zone="salsa"
-                footer={<>La clave, le tumbao et le montuno restent les repères : ces réglages changent la <b className="text-gray-400">densité</b> et la <b className="text-gray-400">couleur</b> du jeu. Modifier relance la génération.</>}
-              />
-            : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
-        </CollapsiblePanel>
-        </>)}
-          {varsTab === 'reggae' && (<>
-{/* Variabilité du style reggae — catalogue servi par le moteur. */}
-        <CollapsiblePanel
-          title="🥁 Variabilité reggae"
-          open={true}
-          onToggle={() => setReggaeVarsOpen(v => !v)}
-        >
-          {reggaeCatalog
-            ? <ReggaeVarsPanel vars={reggaeVars} onChange={onReggaeVarsChange} catalog={reggaeCatalog} />
-            : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
-        </CollapsiblePanel>
-        </>)}
-          {varsTab === 'jazz' && (<>
-{/* Variabilité JAZZ (18/10/2026) — catalogue GET /jazz-vars. */}
-        <CollapsiblePanel
-          title="🎷 Variabilité jazz"
-          open={true}
-          onToggle={() => setJazzVarsOpen(v => !v)}
-        >
-          {jazzCatalog
-            ? <ReggaeVarsPanel
-                vars={jazzVars} onChange={onJazzVarsChange} catalog={jazzCatalog}
-                title="Variabilité jazz" icon="🎷" zone="jazz"
-                footer={<>Le socle ride + charley pédale et les repères de phrase restent invariants : ces réglages changent la <b className="text-gray-400">densité du comping</b>, les <b className="text-gray-400">ornements</b> et les <b className="text-gray-400">fills</b>. Modifier relance la génération.</>}
-              />
-            : <p className="text-[11px] text-gray-500 px-2 py-1">Catalogue indisponible (serveur ?)…</p>}
-        </CollapsiblePanel>
-        </>)}
-        </div>
-      )}
-      {panelOpen && panelTab === 'mixer' && (
-        <div className="flex gap-2 overflow-x-auto pb-1 items-stretch">
-          {tracks.map(t => (
-            <div
-              key={t.channel}
-              className={`shrink-0 ${mixerWideOf(`midi-${t.channel}`) ? 'w-40' : 'w-[72px]'} h-[320px] rounded-xl border flex flex-col overflow-hidden ${effectiveMute(t, soloOn) ? 'border-gray-800 bg-gray-900/40 opacity-60' : 'border-gray-700/80 bg-gradient-to-b from-gray-800/70 to-gray-900/80'}`}
-            >
-              {/* En-tête : nom + instrument */}
-              {mixerWideOf(`midi-${t.channel}`) && (
-              <div className="px-2 pt-2 pb-1.5 border-b border-gray-800/80 flex flex-col gap-1.5 bg-black/20">
-                <div className="flex items-center gap-1">
-                  {/* 🎹 Piano Roll intégré — ICÔNE SEULE, à gauche du titre
-                      (l'espace symétrique à droite est un cale invisible :
-                      le titre reste centré). */}
-                  <button
-                    onClick={() => toggleExpanded(t.channel)}
-                    className={`shrink-0 w-[18px] h-[18px] flex items-center justify-center text-[11px] leading-none rounded ${expandedCh === t.channel ? 'bg-yellow-900/40 text-yellow-300' : 'bg-gray-700/70 text-gray-300 hover:bg-gray-600'}`}
-                    title={expandedCh === t.channel ? 'Réduire la piste (fermer le Piano Roll intégré)' : 'Ouvrir le Piano Roll intégré de cette piste'}
-                    aria-label="Piano Roll intégré"
-                  >
-                    🎹
-                  </button>
-                  <input
-                    value={t.label}
-                    onChange={(e) => onUpdateTrack(t.channel, { label: e.target.value })}
-                    className="flex-1 min-w-0 bg-transparent text-center text-xs font-bold outline-none border-b border-transparent focus:border-gray-500 truncate track-color-label"
-                    style={{ color: trackColor(t.channel) }}
-                    title="Renommer la piste"
-                    spellCheck={false}
-                  />
-                  {/* BOUTON « … » : replie la piste (forme condensée : nom + volume).
-                      Même largeur que l'icône 🎹 à gauche → le titre reste centré. */}
-                  <button
-                    onClick={() => toggleMixerWide(`midi-${t.channel}`)}
-                    className="shrink-0 w-[18px] h-[18px] flex items-center justify-center text-[11px] leading-none rounded bg-gray-700/70 text-gray-200 hover:bg-gray-600"
-                    title="Replier la piste (forme condensée : nom + volume)"
-                    aria-label="Réduire la piste"
-                  >
-                    …
-                  </button>
-                </div>
-                {/* 🎛️ CANAL MIDI de la piste (16 canaux) — les canaux déjà
-                    pris par une autre piste sont désactivés. Une piste de
-                    PERCUSSION (drums) n'a pas de canal de son : ses notes
-                    partent TOUJOURS sur le canal 10 (9, kit GM) — on affiche
-                    donc le ROUTAGE, pas le canal porteur. */}
-                {isPercussion(t) ? (
-                  <div
-                    className="w-full text-[10px] rounded border border-gray-700/60 bg-gray-900/60 px-1 py-0.5 text-amber-300/90 text-center truncate"
-                    title={`Piste de percussion : son porteur est le canal ${t.channel + 1}, mais ses notes sortent sur le canal 10 (percussion GM — le kit). Le canal porteur sert uniquement à garder cette piste indépendante (volume, mute, kit).`}
-                  >
-                    🥁 Percussion → canal 10 (kit)
-                  </div>
-                ) : (
-                  <select
-                    value={t.channel}
-                    onChange={(e) => {
-                      const to = parseInt(e.target.value, 10);
-                      if (to !== t.channel) onTrackChannelChange?.(t.channel, to);
-                    }}
-                    disabled={!onTrackChannelChange}
-                    className="w-full bg-gray-900 text-[10px] rounded border border-gray-700 outline-none px-1 py-0.5 text-gray-400 disabled:opacity-50"
-                    title="Canal MIDI de la piste (0-15) — les canaux déjà occupés sont indisponibles"
-                  >
-                    {ALL_MIDI_CHANNELS.map(c => (
-                      <option
-                        key={c}
-                        value={c}
-                        disabled={c !== t.channel && isChannelTaken(tracks, c, t.channel)}
-                      >
-                        {channelLabel(c)}{c !== t.channel && isChannelTaken(tracks, c, t.channel) ? ' — occupé' : ''}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {(t.channel === 9 || !!t.drums) && (
-                  <>
-                    <button
-                      onClick={() => { onKitTargetChange?.(t.channel); setShowDrumKit(true); }}
-                      className="mx-auto text-[9px] text-amber-300 truncate max-w-full hover:underline"
-                      title="Kit de batterie perso de CETTE piste — cliquer pour l'éditer"
-                    >
-                      🥁 {t.kit ? t.kit : 'Aucun kit perso'}
-                    </button>
-                    <select
-                      value={t.kit ?? ''}
-                      onChange={(e) => onTrackKitChange?.(t.channel, e.target.value || null)}
-                      className="w-full bg-gray-900 text-[10px] rounded border border-gray-700 outline-none px-1 py-0.5 text-gray-300"
-                      title="Kit de batterie perso de cette piste (parmi tes kits sauvegardés)"
-                    >
-                      <option value="">— Kit GM (FluidSynth) —</option>
-                      {drumKitNames.map(n => (
-                        <option key={n} value={n}>{n}</option>
-                      ))}
-                    </select>
-                  </>
-                )}
-                {t.channel === 9 || !!t.drums ? (
-                  <select
-                    value={(() => {
-                      const m = t.bankMsb ?? 0, l = t.bankLsb ?? 0, p = t.program;
-                      const k = JUNO_DRUM_KITS.find(x => x.msb === m && x.lsb === l && x.program === p);
-                      return k ? k.key : 'default';
-                    })()}
-                    onChange={(e) => {
-                      if (e.target.value === 'default') {
-                        onUpdateTrack(t.channel, { bankMsb: 0, bankLsb: 0, program: 1 });
-                        return;
-                      }
-                      const k = JUNO_DRUM_KITS.find(x => x.key === e.target.value);
-                      if (k) onUpdateTrack(t.channel, { bankMsb: k.msb, bankLsb: k.lsb, program: k.program });
-                    }}
-                    className="w-full bg-gray-900 text-[10px] rounded border border-gray-700 outline-none px-1 py-0.5 text-gray-300"
-                    title="Kit de percussion — banque (MSB/LSB) + program envoyés au synthé MIDI (ex. JUNO-D)"
-                  >
-                    <option value="default">🥁 Kit standard</option>
-                    {JUNO_DRUM_KITS.map(k => (
-                      <option key={k.key} value={k.key}>{k.label}</option>
-                    ))}
-                  </select>
-                ) : (
-                <select
-                  value={t.program}
-                  onChange={(e) => onUpdateTrack(t.channel, { program: parseInt(e.target.value) })}
-                  className="w-full bg-gray-900 text-[10px] rounded border border-gray-700 outline-none px-1 py-0.5 text-gray-300"
-                  title="Instrument GM"
-                >
-                  {AudioEngine.INSTRUMENTS.map((name, i) => (
-                    <option key={i} value={i}>{name}</option>
-                  ))}
-                </select>
-                )}
-              </div>
-              )}
-
-              {/* 🎼 TRANSPOSITION GLOBALE de la piste (12/10/2026) — potentiomètre
-                  cranté −36..+36 demi-tons, sur les pistes MÉLODIQUES uniquement
-                  (jamais la percussion : la hauteur d'un kit GM n'a pas de sens).
-                  Visible en forme ÉLARGIE. */}
-              {mixerWideOf(`midi-${t.channel}`) && !isPercussion(t) && (
-              <div className="flex items-center justify-center px-2 py-1 border-b border-gray-800/60 bg-black/10">
-                <Knob
-                  label="Transpo"
-                  value={t.transpose ?? 0}
-                  min={-36}
-                  max={36}
-                  step={1}
-                  onChange={(v) => onUpdateTrack(t.channel, { transpose: v })}
-                  fmt={(v) => (v > 0 ? `+${v}` : `${v}`)}
-                  title="Transposition globale de la piste (−36..+36 demi-tons) — décale toutes les notes au rendu et à la lecture. Double-clic : remettre à 0."
-                />
-              </div>
-              )}
-
-              {/* Forme RÉDUITE (par défaut) : nom + bouton « … » + volume */}
-              {!mixerWideOf(`midi-${t.channel}`) && (
-                <div className="px-1 pt-1.5 pb-1 border-b border-gray-800/80 flex flex-col items-center gap-1 bg-black/20">
-                  <span
-                    className="text-[9px] font-bold truncate max-w-full leading-tight track-color-label"
-                    style={{ color: trackColor(t.channel) }}
-                    title={t.label}
-                  >
-                    {t.label}
-                  </span>
-                  <button
-                    onClick={() => toggleMixerWide(`midi-${t.channel}`)}
-                    className="text-[11px] leading-none px-1.5 py-0.5 rounded bg-gray-700/70 text-gray-200 hover:bg-gray-600"
-                    title="Afficher la piste en grand (instrument, kit, canal MIDI, FX, mute, solo, duplication…)"
-                    aria-label="Élargir la piste"
-                  >
-                    …
-                  </button>
-                </div>
-              )}
-
-              {/* Fader-vumètre pleine hauteur, entouré des potards FX */}
-              <div className="flex-1 min-h-0 flex items-stretch justify-center gap-1 py-2 bg-black/10">
-                {mixerWideOf(`midi-${t.channel}`) && (
-                <div className="flex flex-col items-center justify-center gap-1">
-                  <Knob label="Rv" value={t.fx?.reverb ?? 0} onChange={(v) => onUpdateTrack(t.channel, { fx: { ...(t.fx ?? FX_ZERO), reverb: v } })} />
-                  <Knob label="Ch" value={t.fx?.chorus ?? 0} onChange={(v) => onUpdateTrack(t.channel, { fx: { ...(t.fx ?? FX_ZERO), chorus: v } })} />
-                </div>
-                )}
-                <FaderVU
-                  volume={t.volume}
-                  level={levels[t.channel] ?? 0}
-                  onVolume={(v) => onUpdateTrack(t.channel, { volume: v })}
-                />
-                {mixerWideOf(`midi-${t.channel}`) && (
-                <div className="flex flex-col items-center justify-center gap-1">
-                  <Knob label="Dl" value={t.fx?.delay ?? 0} onChange={(v) => onUpdateTrack(t.channel, { fx: { ...(t.fx ?? FX_ZERO), delay: v } })} />
-                  <Knob label="Dr" value={t.fx?.drive ?? 0} onChange={(v) => onUpdateTrack(t.channel, { fx: { ...(t.fx ?? FX_ZERO), drive: v } })} />
-                </div>
-                )}
-              </div>
-
-              {/* Bas : mute / supprimer */}
-              {mixerWideOf(`midi-${t.channel}`) && (
-              <div className="px-2 pb-2 pt-1.5 border-t border-gray-800/80 bg-black/20 flex flex-col gap-1.5">
-                <div className="flex items-center justify-center gap-1">
-                  <button
-                    onClick={() => onUpdateTrack(t.channel, { mute: !t.mute })}
-                    className={`text-[10px] px-2 py-0.5 rounded font-bold ${t.mute ? 'bg-red-900/40 text-red-400' : 'bg-gray-700 text-gray-400'}`}
-                  >
-                    {t.mute ? 'MUTE' : 'On'}
-                  </button>
-                  {/* SOLO — coupe toutes les autres pistes (MIDI ET audio) */}
-                  <button
-                    onClick={() => onUpdateTrack(t.channel, { solo: !t.solo })}
-                    className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${t.solo ? 'bg-amber-400 text-black' : 'bg-gray-700 text-gray-400 hover:bg-gray-600'}`}
-                    title={t.solo
-                      ? 'Couper le solo de cette piste MIDI'
-                      : 'Solo : n’écouter que cette piste MIDI — coupe TOUTES les autres pistes (MIDI et audio)'}
-                  >
-                    S
-                  </button>
-                  <button
-                    onClick={() => onDuplicateTrack(t.channel)}
-                    className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-gray-800 text-gray-500 hover:bg-blue-900/30 hover:text-blue-300"
-                    title="Dupliquer cette piste (instrument, effets et notes) sur un canal libre"
-                  >
-                    ⧉
-                  </button>
-                  <button
-                    onClick={() => onRemoveTrack(t.channel)}
-                    className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-gray-800 text-gray-500 hover:bg-red-900/30 hover:text-red-400"
-                    title="Supprimer cette piste"
-                  >
-                    🗑
-                  </button>
-                </div>
-              </div>
-              )}
-            </div>
-          ))}
-          {/* Pistes AUDIO — colonnes du mixeur (fader, mute, suppression) */}
-          {audioTracks.map(t => {
-            const clips = t.clips ?? [];
-            const totalSec = clips.reduce((a, c) => a + Math.max(0, c.srcEndSec - c.srcStartSec), 0);
-            const vol127 = Math.round((t.volume ?? 80) * 127 / 100);
-            const isRec = audioRecTarget === t.id && audioRecState === 'on';
-            return (
-              <div
-                key={t.id}
-                className={`shrink-0 ${mixerWideOf(`audio-${t.id}`) ? 'w-40' : 'w-[72px]'} h-[320px] rounded-xl border flex flex-col overflow-hidden ${effectiveMute(t, soloOn) ? 'border-gray-800 bg-gray-900/40 opacity-60' : 'border-cyan-900/60 bg-gradient-to-b from-gray-800/70 to-gray-900/80'}`}
-              >
-                {/* En-tête : nom + résumé */}
-                {mixerWideOf(`audio-${t.id}`) && (
-                <div className="px-2 pt-2 pb-1.5 border-b border-gray-800/80 flex flex-col gap-1 bg-black/20">
-                  <div className="flex items-center gap-1">
-                    <span className="shrink-0 w-[18px]" aria-hidden="true" />
-                    <input
-                      value={t.name}
-                      onChange={(e) => onUpdateAudioTrack(t.id, { name: e.target.value })}
-                      className="flex-1 min-w-0 bg-transparent text-center text-xs font-bold outline-none border-b border-transparent focus:border-gray-500 truncate"
-                      style={{ color: t.mute ? '#375061' : '#26d3ff' }}
-                      title="Renommer la piste audio"
-                      spellCheck={false}
-                    />
-                    {/* BOUTON « … » : replie la piste audio (nom + volume) */}
-                    <button
-                      onClick={() => toggleMixerWide(`audio-${t.id}`)}
-                      className="shrink-0 w-[18px] h-[18px] flex items-center justify-center text-[11px] leading-none rounded bg-gray-700/70 text-gray-200 hover:bg-gray-600"
-                      title="Replier la piste audio (forme condensée : nom + volume)"
-                      aria-label="Réduire la piste"
-                    >
-                      …
-                    </button>
-                  </div>
-                  <span className="text-center text-[9px] text-gray-500">
-                    {clips.length > 0
-                      ? `🎙️ ${clips.length} prise${clips.length > 1 ? 's' : ''} · ${totalSec.toFixed(1)} s${clips.some(c => !c.file) ? ' ⚠️' : ''}`
-                      : clips.some(c => c.file && !c.buffer) ? '🎙️ chargement…' : '🎙️ vierge — ● REC'}
-                  </span>
-                </div>
-                )}
-
-                {/* Forme RÉDUITE (par défaut) : nom + bouton « … » + volume */}
-                {!mixerWideOf(`audio-${t.id}`) && (
-                  <div className="px-1 pt-1.5 pb-1 border-b border-cyan-950/60 flex flex-col items-center gap-1 bg-black/20">
-                    <span
-                      className="text-[9px] font-bold truncate max-w-full leading-tight"
-                      style={{ color: t.mute ? '#375061' : '#26d3ff' }}
-                      title={t.name}
-                    >
-                      {t.name}
-                    </span>
-                    <button
-                      onClick={() => toggleMixerWide(`audio-${t.id}`)}
-                      className="text-[11px] leading-none px-1.5 py-0.5 rounded bg-gray-700/70 text-gray-200 hover:bg-gray-600"
-                      title="Afficher la piste audio en grand (pan, compresseur, mute, solo, suppression…)"
-                      aria-label="Élargir la piste audio"
-                    >
-                      …
-                    </button>
-                  </div>
-                )}
-
-                {/* Fader (volume 0-100) + panoramique + compresseur/limiteur */}
-                <div className="flex-1 min-h-0 flex items-center justify-center gap-1 py-2 bg-black/10">
-                  {/* Pan potentiomètre — visible en forme ÉLARGIE */}
-                  {mixerWideOf(`audio-${t.id}`) && (
-                  <div className="flex flex-col items-center gap-0.5 shrink-0">
-                    <Knob
-                      label="Pan"
-                      value={Math.round(((normalizePan(t.pan) + 1) / 2) * 100)}
-                      onChange={(v) => onUpdateAudioTrack(t.id, { pan: Math.round(((v / 100) * 2 - 1) * 100) / 100 })}
-                      fmt={(v) => (v === 50 ? 'C' : v > 50 ? `R${v - 50}` : `L${50 - v}`)}
-                    />
-                  </div>
-                  )}
-                  {mixerWideOf(`audio-${t.id}`) && t.compressor?.enabled && (
-                    <div className="flex flex-col items-center gap-0.5 shrink-0">
-                      <Knob
-                        label="Seuil"
-                        value={Math.round(((t.compressor?.threshold ?? -24) + 60) * (100 / 60))}
-                        onChange={(v) => onUpdateAudioTrack(t.id, {
-                          compressor: {
-                            enabled: true,
-                            threshold: Math.round((-60 + v * 0.6) * 10) / 10,
-                            ratio: t.compressor?.ratio ?? 4,
-                          },
-                        })}
-                      />
-                    </div>
-                  )}
-                  <FaderVU
-                    volume={vol127}
-                    level={isRec ? (audioRecLevel || 0) / 100 : (audioLevels[t.id] ?? 0)}
-                    onVolume={(v) => onUpdateAudioTrack(t.id, { volume: Math.max(0, Math.min(100, Math.round(v * 100 / 127))) })}
-                  />
-                  {mixerWideOf(`audio-${t.id}`) && t.compressor?.enabled && (
-                    <div className="flex flex-col items-center gap-0.5 shrink-0">
-                      <Knob
-                        label="Ratio"
-                        value={Math.round((((t.compressor?.ratio ?? 4) - 1) / 19) * 100)}
-                        onChange={(v) => onUpdateAudioTrack(t.id, {
-                          compressor: {
-                            enabled: true,
-                            threshold: t.compressor?.threshold ?? -24,
-                            ratio: Math.round((1 + (v / 100) * 19) * 10) / 10,
-                          },
-                        })}
-                      />
-                    </div>
-                  )}
-                </div>
-                {/* Bas : mute / supprimer */}
-                {mixerWideOf(`audio-${t.id}`) && (
-                <div className="px-2 pb-2 pt-1.5 border-t border-gray-800/80 bg-black/20 flex flex-col gap-1.5">
-                  <div className="flex items-center justify-center gap-1">
-                    <button
-                      onClick={() => {
-                        const cur = t.compressor ?? { enabled: false, threshold: -24, ratio: 4 };
-                        onUpdateAudioTrack(t.id, { compressor: { ...cur, enabled: !cur.enabled } });
-                      }}
-                      className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${t.compressor?.enabled ? 'bg-cyan-900/50 text-cyan-300 border border-cyan-700/60' : 'bg-gray-800 text-gray-500 hover:bg-gray-700'}`}
-                      title={t.compressor?.enabled ? 'Compresseur/limiteur ACTIF — cliquer pour couper' : 'Activer le compresseur/limiteur de la piste (seuil −24 dB, ratio 4)'}
-                    >
-                      🧴
-                    </button>
-                    <button
-                      onClick={() => onUpdateAudioTrack(t.id, { mute: !t.mute })}
-                      className={`text-[10px] px-2 py-0.5 rounded font-bold ${t.mute ? 'bg-red-900/40 text-red-400' : 'bg-gray-700 text-gray-400'}`}
-                    >
-                      {t.mute ? 'MUTE' : 'On'}
-                    </button>
-                    {/* SOLO — coupe toutes les autres pistes (MIDI ET audio) */}
-                    <button
-                      onClick={() => onUpdateAudioTrack(t.id, { solo: !t.solo })}
-                      className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${t.solo ? 'bg-amber-400 text-black' : 'bg-gray-700 text-gray-400 hover:bg-gray-600'}`}
-                      title={t.solo
-                        ? 'Couper le solo de cette piste audio'
-                        : 'Solo : n’écouter que cette piste audio — coupe TOUTES les autres pistes (MIDI et audio)'}
-                    >
-                      S
-                    </button>
-                    <button
-                      onClick={() => onRemoveAudioTrack(t.id)}
-                      className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-gray-800 text-gray-500 hover:bg-red-900/30 hover:text-red-400"
-                      title="Supprimer cette piste audio"
-                    >
-                      🗑
-                    </button>
-                  </div>
-                </div>
-                )}
-              </div>
-            );
-          })}
-          {/* Ajouter une piste */}
-          <button
-            onClick={onAddTrack}
-            className="shrink-0 w-24 h-[320px] rounded-xl border border-dashed border-gray-700 hover:border-gray-500 hover:bg-gray-800/40 text-gray-500 hover:text-gray-300 text-xs font-bold flex flex-col items-center justify-center gap-1"
-            title="Ajouter une piste instrument (canal MIDI libre)"
-          >
-            <span className="text-lg">➕</span>
-            Piste
-          </button>
-        </div>
+        )}
+        {panelOpen && panelTab === 'capsules' && (
+          <CapsulesTab
+            chords={chords} input={input} navChordIdx={navChordIdx}
+            playState={playState} dragIdx={dragIdx} tempo={tempo}
+            onClickChord={onClickChord} onDragStart={onDragStart}
+            onDragOver={onDragOver} onDrop={onDrop} onDragEnd={onDragEnd}
+            onDeleteRun={onDeleteRun} setChordGridOpen={setChordGridOpen}
+          />
+        )}
+        {panelOpen && panelTab === 'learn' && (
+          <LearningTab setLearningOpen={setLearningOpen} />
+        )}
+        {panelOpen && panelTab === 'vars' && (
+          <VarsTab
+            varsTab={varsTab} setVarsTab={setVarsTab}
+            salsaVars={salsaVars} salsaCatalog={salsaCatalog}
+            onSalsaVarsChange={onSalsaVarsChange} setSalsaVarsOpen={setSalsaVarsOpen}
+            reggaeVars={reggaeVars} reggaeCatalog={reggaeCatalog}
+            onReggaeVarsChange={onReggaeVarsChange} setReggaeVarsOpen={setReggaeVarsOpen}
+            jazzVars={jazzVars} jazzCatalog={jazzCatalog}
+            onJazzVarsChange={onJazzVarsChange} setJazzVarsOpen={setJazzVarsOpen}
+          />
+        )}
+        {panelOpen && panelTab === 'mixer' && (
+          <MixerTab
+            tracks={tracks} soloOn={soloOn} effectiveMute={effectiveMute}
+            mixerWideOf={mixerWideOf} toggleMixerWide={toggleMixerWide}
+            levels={levels} audioLevels={audioLevels}
+            audioRecState={audioRecState} audioRecTarget={audioRecTarget}
+            audioRecLevel={audioRecLevel} audioTracks={audioTracks}
+            expandedCh={expandedCh} toggleExpanded={toggleExpanded}
+            drumKitNames={drumKitNames} trackColor={trackColor}
+            setShowDrumKit={setShowDrumKit}
+            onAddTrack={onAddTrack} onDuplicateTrack={onDuplicateTrack}
+            onRemoveTrack={onRemoveTrack} onUpdateTrack={onUpdateTrack}
+            onTrackChannelChange={onTrackChannelChange} onTrackKitChange={onTrackKitChange}
+            onKitTargetChange={onKitTargetChange}
+            onAddAudioTrack={onAddAudioTrack} onRemoveAudioTrack={onRemoveAudioTrack}
+            onUpdateAudioTrack={onUpdateAudioTrack}
+            masterComp={masterComp} masterLim={masterLim}
+            onToggleMasterComp={() => setMasterComp(v => !v)}
+            onToggleMasterLim={() => setMasterLim(v => !v)}
+          />
         )}
       </div>
 
@@ -2801,7 +2175,7 @@ export default function DawView({
                 <div
                   key={t.channel}
                   className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-gray-800/40 select-none group transition-colors ${isDragging ? 'opacity-40' : ''} ${hoverLane === `m:${t.channel}` ? 'bg-sky-400/10 ring-1 ring-inset ring-sky-400/30' : ''}`}
-                  style={{ height: h + 4 }}
+                  style={{ height: h + 4 + (autoOpen ? autoHFor(t.channel) : 0) }}
                   onMouseEnter={() => setHoverLane(`m:${t.channel}`)}
                   onMouseLeave={() => setHoverLane(null)}
                   data-testid={`lane-name-m-${t.channel}`}
@@ -3053,49 +2427,30 @@ export default function DawView({
             {/* Barre des LOCATORS [L, R[ — au-dessus de la zone de contenu :
                 intervalle de boucle du repeat, draggable avec snap-to-grid,
                 synchronisée au scroll horizontal des lanes. */}
-            <div ref={locBarRef} className="relative z-30 overflow-hidden border-b border-gray-800/60 select-none" style={{ height: LOC_BAR_H }}>
-              <div
-                ref={locContentRef}
-                className="absolute inset-y-0 left-0"
-                style={{ width: locContentW, transform: `translateX(${-lanesScrollLeft}px)` }}
-              >
-                {locR > locL && (
-                  <div
-                    className="absolute inset-y-0 bg-sky-500/15 border-x border-sky-400/40"
-                    style={{ left: (locL * locContentW) / Math.max(1, totalBeats), width: ((locR - locL) * locContentW) / Math.max(1, totalBeats) }}
-                  />
-                )}
-                {/* Règle graduée des mesures — traits + numéros alignés sur
-                    l'échelle réelle (derrière les poignées, sans interaction) */}
-                <LocatorRuler totalBeats={totalBeats} contentW={locContentW} beatsPerBar={beatsPerBar} />
-                <LocatorHandle side="L" beat={locL} contentW={locContentW} totalBeats={totalBeats} color="#7dd3fc" onMove={(x) => moveLocator('L', x)} />
-                <LocatorHandle side="R" beat={locR} contentW={locContentW} totalBeats={totalBeats} color="#fbbf24" onMove={(x) => moveLocator('R', x)} />
-              </div>
-            </div>
+            <TimelineLocatorBar
+              locBarRef={locBarRef}
+              locContentRef={locContentRef}
+              locContentW={locContentW}
+              lanesScrollLeft={lanesScrollLeft}
+              locL={locL} locR={locR}
+              totalBeats={totalBeats} beatsPerBar={beatsPerBar}
+              moveLocator={moveLocator}
+            />
             {/* 🚩 PISTE REPÈRES — en amont de toutes les pistes : bandes
                 colorées d'intervalles, mêmes échelle/zoom/scroll que les
                 lanes (double-clic dans une zone libre = nouveau repère). */}
-            <div
-              className="relative overflow-hidden border-b border-gray-800/60 select-none"
-              style={{ height: MARKER_LANE_H }}
-            >
-              <div
-                className="absolute inset-y-0 left-0"
-                style={{ width: locContentW, transform: `translateX(${-lanesScrollLeft}px)` }}
-              >
-                <MarkerTrack
-                  markers={markerList}
-                  totalBeats={totalBeats}
-                  contentWidthPx={locContentW}
-                  beatsPerBar={beatsPerBar}
-                  snapUnit={locSnapUnit}
-                  snapEnabled={locSnapEnabled}
-                  onChange={(m) => onMarkersChange?.(m)}
-                  selectedId={selectedMarkerId}
-                  onSelect={setSelectedMarkerId}
-                />
-              </div>
-            </div>
+            <TimelineMarkerLane
+              markerList={markerList}
+              totalBeats={totalBeats}
+              beatsPerBar={beatsPerBar}
+              locContentW={locContentW}
+              lanesScrollLeft={lanesScrollLeft}
+              locSnapEnabled={locSnapEnabled}
+              locSnapUnit={locSnapUnit}
+              selectedMarkerId={selectedMarkerId}
+              setSelectedMarkerId={setSelectedMarkerId}
+              onMarkersChange={onMarkersChange}
+            />
             {/* Bandeau d'édition du repère sélectionné — flottant (ne décale
                 PAS les lanes : l'alignement gauche/droite reste parfait). */}
             {selectedMarker && (
@@ -3130,7 +2485,7 @@ export default function DawView({
                     <div
                       key={t.channel}
                       className="relative border-b border-gray-800/40"
-                      style={{ height: h + 4 }}
+                      style={{ height: h + 4 + (autoOpen ? autoHFor(t.channel) : 0) }}
                       onMouseEnter={() => setHoverLane(`m:${t.channel}`)}
                       onMouseLeave={() => setHoverLane(null)}
                       data-testid={`lane-m-${t.channel}`}
@@ -3173,7 +2528,8 @@ export default function DawView({
                           compact
                           height={h}
                           blocks={blocksOf(t.channel)}
-                          selectedBlockId={blockSel?.ch === t.channel ? blockSel.id : null}
+                          selectedBlockIds={blockSel?.ch === t.channel ? [...blockSel.ids] : []}
+                          onBlockSelect={(id, mods) => selectBlock(t.channel, id, mods)}
                           onBlockMenu={(beat, x, y) => openBlockMenu(t.channel, beat, x, y)}
                           onBlockTrim={(id, edge, beat) => {
                             // TRIM NON DESTRUCTIF : seule la fenêtre change,
@@ -3187,13 +2543,29 @@ export default function DawView({
                           }}
                           onBlockMove={(id, delta) => {
                             const list = blocksOf(t.channel);
-                            const b = list.find(x => x.id === id);
-                            if (!b) return;
-                            midiApply(
-                              t.channel,
-                              moveNotesInRange(pianoNotes[t.channel] ?? [], b.startBeat, b.endBeat, delta),
-                              moveBlock(list, id, delta, totalBeats),
+                            // Sélection effective : la sélection courante si le
+                            // bloc en fait partie, sinon ce bloc + son groupe.
+                            const sel = blockSel?.ch === t.channel && blockSel.ids.has(id)
+                              ? blockSel.ids
+                              : expandSelectionWithGroups(list, new Set([id]));
+                            const selBlocks = list.filter(x => sel.has(x.id));
+                            if (selBlocks.length === 0) return;
+                            // BUTÉE GLOBALE : un seul delta pour tous, borné par
+                            // le premier bloc (≥ 0) et le dernier (≤ totalBeats).
+                            const real = clampGroupDelta(
+                              selBlocks.map(x => ({ start: x.startBeat, end: x.endBeat })),
+                              delta,
+                              totalBeats,
                             );
+                            if (!real) return;
+                            let nextNotes = pianoNotes[t.channel] ?? [];
+                            for (const x of selBlocks) {
+                              nextNotes = moveNotesInRange(nextNotes, x.startBeat, x.endBeat, real);
+                            }
+                            const nextBlocks = list.map(x => sel.has(x.id)
+                              ? { ...x, startBeat: x.startBeat + real, endBeat: x.endBeat + real }
+                              : x);
+                            midiApply(t.channel, nextNotes, nextBlocks);
                           }}
                           onScrub={doScrub}
                           scrollLeft={lanesScrollLeft}
@@ -3208,6 +2580,39 @@ export default function DawView({
                           deux voiles se superposaient (mesuré : 2). */}
                       {isExpanded && hoverLane === `m:${t.channel}` && (
                         <div className="absolute inset-0 pointer-events-none border-y border-sky-400/35 bg-sky-400/10" data-testid="lane-hover-tint" />
+                      )}
+                      {autoOpen && (
+                        <div className="absolute left-0 right-0" style={{ top: h + 4, height: autoHFor(t.channel) }}>
+                          <AutomationLane
+                            kind={autoKind}
+                            curve={automation?.[String(t.channel)]?.[autoKind]}
+                            totalBeats={totalBeats}
+                            sx={laneEffectivePpb}
+                            scrollLeft={lanesScrollLeft}
+                            viewportW={lanesViewportW}
+                            height={autoHFor(t.channel)}
+                            color={trackColor(t.channel)}
+                            onChange={(c) => onAutomationChange?.(t.channel, autoKind, c)}
+                          />
+                          <div
+                            className="absolute left-0 right-0 bottom-0 h-1.5 cursor-ns-resize bg-transparent hover:bg-sky-500/30"
+                            title="Glisser pour agrandir/réduire la lane (hauteur mémorisée)"
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              const y0 = e.clientY;
+                              const h0 = autoHFor(t.channel);
+                              const move = (ev: PointerEvent) => {
+                                setAutoHFor(t.channel, h0 + ev.clientY - y0);
+                              };
+                              const up = () => {
+                                window.removeEventListener('pointermove', move);
+                                window.removeEventListener('pointerup', up);
+                              };
+                              window.addEventListener('pointermove', move);
+                              window.addEventListener('pointerup', up);
+                            }}
+                          />
+                        </div>
                       )}
                     </div>
                   );
@@ -3279,7 +2684,8 @@ export default function DawView({
                   // hauteurs sont désormais réglables piste par piste, donc
                   // `laneTop` (index × hauteur compacte) ne peut plus servir.
                   top: LOC_BAR_H + MARKER_LANE_H
-                    + tracks.slice(0, Math.max(0, expandedIndex)).reduce((a, tr) => a + midiHeight(tr.channel) + 4, 0),
+                    + tracks.slice(0, Math.max(0, expandedIndex)).reduce(
+                      (a, tr) => a + midiHeight(tr.channel) + 4 + (autoOpen ? autoHFor(tr.channel) : 0), 0),
                   width: keysVisible ? PIANO_KEYBOARD_WIDTH : 20,
                   height: (expandedCh !== null ? midiHeight(expandedCh) : LANE_PIANOROLL_H) + 4,
                 }}
@@ -3417,6 +2823,9 @@ export default function DawView({
       {blockMenu && (() => {
         const blocks = blocksOf(blockMenu.ch);
         const b = blockAtBeat(blocks, blockMenu.beat);
+        const selIds = blockSel?.ch === blockMenu.ch && blockSel.ids.size > 0
+          ? blockSel.ids
+          : (b ? new Set([b.id]) : new Set<string>());
         const Item = ({ onClick, disabled, children, title }: {
           onClick: () => void; disabled?: boolean; children: React.ReactNode; title?: string;
         }) => (
@@ -3449,6 +2858,10 @@ export default function DawView({
               <div className="px-3 py-1 text-[9px] uppercase tracking-wider text-gray-500">
                 {b ? `Bloc ${Math.round(b.startBeat)} → ${Math.round(b.endBeat)} temps` : 'Aucun bloc ici'}
               </div>
+              <Item onClick={() => blockAction('group')} disabled={!canGroup(selIds)}
+                title="Lier les blocs sélectionnés : ils se déplacent ensemble">⛓ Grouper la sélection</Item>
+              <Item onClick={() => blockAction('ungroup')} disabled={!hasGrouped(blocks, selIds)}
+                title="Délier le groupe des blocs sélectionnés">⛓ Dégrouper</Item>
               <Item onClick={() => blockAction('split')} disabled={!b}
                 title="Scinder le bloc à l'endroit cliqué (les notes à cheval sont coupées)">
                 ✂️ Scinder ici
@@ -3463,6 +2876,10 @@ export default function DawView({
                 title="Dupliquer le bloc 2 fois à la suite">⧉ Dupliquer ×2</Item>
               <Item onClick={() => blockAction('dup4')} disabled={!b}
                 title="Dupliquer le bloc 4 fois à la suite">⧉ Dupliquer ×4</Item>
+              <Item onClick={() => blockAction('mute')} disabled={!b}
+                title="Le bloc reste visible et éditable mais ses notes ne sont ni jouées ni exportées">
+                {b?.muted ? '🔊 Rétablir le son du bloc' : '🔇 Rendre muet le bloc'}
+              </Item>
               <Item onClick={() => blockAction('del')} disabled={!b}
                 title="EFFACE définitivement les notes du bloc (le document est modifié — Ctrl+Z pour revenir)">🗑 Supprimer le bloc et ses notes</Item>
             </div>
@@ -3554,6 +2971,25 @@ export default function DawView({
           onKitChange={onDrumKitChange}
           subscribeHits={subscribeHits}
           onClose={() => setShowDrumKit(false)}
+        />
+      )}
+      {drumLabOpen && (
+        <DrumPatternModal
+          onClose={() => setDrumLabOpen(false)}
+          onInsert={(notes) => {
+            // Insertion dans la piste Drums (canal 9), à la tête de lecture.
+            // `onNotesChange` déclenche l'auto-sauvegarde du projet.
+            const at = getPlayheadPosition();
+            const stamp = Date.now().toString(36);
+            const added = notes.map((n, i) => ({
+              ...n,
+              id: `dp-${stamp}-${i}`,
+              startTime: n.startTime + at,
+              edited: true,
+            }));
+            const existing = pianoNotes[9] ?? [];
+            onNotesChange(9, [...existing, ...added]);
+          }}
         />
       )}
     </div>
