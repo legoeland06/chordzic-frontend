@@ -39,6 +39,8 @@ export interface MixerTabProps {
   onRemoveAudioTrack: (id: string) => void;
   onUpdateAudioTrack: (id: string, patch: Partial<AudioTrackDoc>) => void;
   /** BUS MASTER : compresseur + limiteur sur le WAV/MP3 final. */
+  masterVolume: number;
+  onMasterVolume: (v: number) => void;
   masterComp: boolean;
   masterLim: boolean;
   onToggleMasterComp: () => void;
@@ -52,6 +54,7 @@ export default function MixerTab({
   onAddTrack, onDuplicateTrack, onRemoveTrack, onUpdateTrack,
   onTrackChannelChange, onTrackKitChange, onKitTargetChange,
   onAddAudioTrack, onRemoveAudioTrack, onUpdateAudioTrack,
+  masterVolume, onMasterVolume,
   masterComp, masterLim, onToggleMasterComp, onToggleMasterLim,
 }: MixerTabProps) {
   return (
@@ -449,7 +452,9 @@ export default function MixerTab({
             <div className="px-1.5 pt-2 pb-1.5 border-b border-[#c9a45c33] text-center bg-black/25">
               <div className="text-[9px] font-bold uppercase tracking-wider text-[#c9a45c]">Master</div>
             </div>
-            <div className="flex-1 flex flex-col items-center justify-center gap-2 px-1.5">
+            <div className="flex-1 min-h-0 flex flex-col items-center gap-1.5 px-1.5 py-1">
+              {/* Potentiomètre de volume master (comme les autres pistes) */}
+              <FaderVU volume={masterVolume} level={0} onVolume={onMasterVolume} />
               <button
                 onClick={onToggleMasterComp}
                 title="Compresseur master (seuil -12 dB, ratio 2:1, makeup +4 dB) — resserre la dynamique"

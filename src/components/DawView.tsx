@@ -185,7 +185,7 @@ interface DawViewProps {
   onRecAccompaniment?: (channel: number) => Promise<{ buffer: AudioBuffer; offsetSec: number } | null>;
   /** Courbes de contrôle (pitch/volume) par canal MIDI. */
   automation?: AutomationByChannel;
-  onAutomationChange?: (ch: number, kind: 'pitch' | 'volume', curve: AutomationCurve) => void;
+  onAutomationChange?: (ch: number | 'master', kind: 'pitch' | 'volume', curve: AutomationCurve) => void;
   /** VARIABILITÉ du style reggae (panneau UI). */
   reggaeVars: ReggaeVarsVals;
   onReggaeVarsChange: (v: ReggaeVarsVals) => void;
@@ -485,6 +485,8 @@ export default function DawView({
   /** BUS MASTER (piste master du mixeur) — mémorisé localement. */
   const [masterComp, setMasterComp] = useState(() => { try { return localStorage.getItem('chordzic_master_comp') === '1'; } catch { return false; } });
   const [masterLim, setMasterLim] = useState(() => { try { return localStorage.getItem('chordzic_master_lim') === '1'; } catch { return false; } });
+  /** Courbe de volume de la piste MASTER (automation, sous les pistes). */
+  const [masterAutoOpen, setMasterAutoOpen] = useState(true);
   useEffect(() => {
     try {
       localStorage.setItem('chordzic_master_comp', masterComp ? '1' : '0');
@@ -1911,6 +1913,7 @@ export default function DawView({
             onKitTargetChange={onKitTargetChange}
             onAddAudioTrack={onAddAudioTrack} onRemoveAudioTrack={onRemoveAudioTrack}
             onUpdateAudioTrack={onUpdateAudioTrack}
+            masterVolume={volume} onMasterVolume={onSetVolume}
             masterComp={masterComp} masterLim={masterLim}
             onToggleMasterComp={() => setMasterComp(v => !v)}
             onToggleMasterLim={() => setMasterLim(v => !v)}
@@ -2704,6 +2707,36 @@ export default function DawView({
         </Panel>
         </PanelGroup>
         </div>
+      </div>
+
+      {/* ═══ PISTE MASTER — courbe de volume (sous les pistes) ═══
+          Permet les automatisations de volume avec courbes sur le bus master :
+          la courbe est appliquée au WAV final (gain par échantillon). */}
+      <div className="mt-1 shrink-0 border-t border-[#c9a45c55]">
+        <div className="flex items-center gap-2 px-1 py-1">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#c9a45c]">Master</span>
+          <button
+            onClick={() => setMasterAutoOpen(v => !v)}
+            className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition-colors ${masterAutoOpen ? 'bg-[#2a2a1e] text-[#c9a45c] border-[#c9a45c66]' : 'bg-gray-800 text-gray-500 border-gray-700'}`}
+            title="Afficher/masquer la courbe de volume du bus master"
+          >🎚 volume</button>
+          <span className="text-[9px] text-gray-500">automation du bus master — appliquée au WAV final</span>
+        </div>
+        {masterAutoOpen && (
+          <div className="relative" style={{ height: 90 }}>
+            <AutomationLane
+              kind="volume"
+              curve={automation?.['master']?.volume}
+              totalBeats={totalBeats}
+              sx={laneEffectivePpb}
+              scrollLeft={lanesScrollLeft}
+              viewportW={lanesViewportW}
+              height={90}
+              color="#c9a45c"
+              onChange={(c) => onAutomationChange?.('master', 'volume', c)}
+            />
+          </div>
+        )}
       </div>
 
       {/* Statut du dernier enregistrement audio (diagnostic visible) */}
