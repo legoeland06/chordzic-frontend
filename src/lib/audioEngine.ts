@@ -16,6 +16,7 @@ import { GM_PROGRAMS } from './gmPrograms';
 import { BrowserSynth, RenderOptions, SampleLoopCfg, deriveRenderEngine } from './browserSynth';
 import type { Renderer } from './renderMode';
 import { backendUrl, chordToNoteNames } from './chordUtils';
+import { loadSavedLiveInstrument } from './liveInstrument';
 import { EMPTY_REGGAE_VARS, type ReggaeVarsVals } from './reggaeVars';import { hasPlayableContent } from './playGuard';
 import { PianoNote } from './pianoRollTypes';
 import { effectiveMute } from './solo';
@@ -238,6 +239,16 @@ export class AudioEngine {
       this.soundfont = typeof sf === 'string' && sf.trim() ? sf : null;
     } catch { /* serveur absent : on garde la banque actuelle */ }
   }
+  /** Banque à utiliser : état live si connu, sinon la PRÉFÉRENCE enregistrée
+   *  (lecture synchrone — évite toute course avec le GET /live-instrument). */
+  private currentSoundfont(): string | undefined {
+    if (this.soundfont) return this.soundfont;
+    try {
+      const sf = loadSavedLiveInstrument()?.soundfont;
+      if (sf) return sf;
+    } catch { /* stockage indisponible */ }
+    return undefined;
+  }
   setMasterFx(comp: boolean, lim: boolean) { this.masterComp = comp; this.masterLim = lim; }
   private masterFx() { return (this.masterComp || this.masterLim) ? { comp: this.masterComp, limiter: this.masterLim } : undefined; }
   /** Carte des tempi effective (pour la tête de lecture, entre autres). */
@@ -322,6 +333,8 @@ export class AudioEngine {
     } catch {
       console.warn('⚠️ Backend MIDI indisponible');
     }
+    // BANQUE DE SON : connue dès l'init (les rendus de préparation en ont besoin).
+    void this.refreshSoundfont();
   }
 
   setProgram(index: number)     { this.setTrack(0, { program: index }); }
@@ -354,7 +367,7 @@ export class AudioEngine {
       // Mode navigateur : aperçu du synthétiseur local en boucle (jusqu'au stop).
       await this.stop();
       await this.browserSynth.playChordPreview(chord, this.tempo, {
-        tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), soundfont: this.soundfont ?? undefined,
+        tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), soundfont: this.currentSoundfont(),
         pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt,
         sig: this.sig,
         master_vol: this.masterVol,
@@ -379,7 +392,7 @@ export class AudioEngine {
           // temps), bouclées — le générateur-hôte varie sur la boucle.
           // GraphChord = 4 mesures ; Tonnetz = 2 mesures (demande Eric).
           seq: Array.from({ length: bars }, () => ({ notes: noteNames, beats: 4.0 })),
-          tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), soundfont: this.soundfont ?? undefined, sig: this.sig,
+          tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), soundfont: this.currentSoundfont(), sig: this.sig,
           pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432,
           loop_enabled: true,
           master_vol: this.masterVol,
@@ -415,7 +428,7 @@ export class AudioEngine {
   ): RenderOptions {
     return {
       ...(automation && Object.keys(automation).length > 0 ? { automation } : {}),
-      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), soundfont: this.soundfont ?? undefined, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
+      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), soundfont: this.currentSoundfont(), pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
       master_vol: this.masterVol,
       // 🥁 Kit perso assigné : les pistes de PERCUSSION sont jouées par le
       // sampler NAVIGATEUR (voir kitPlayback.ts) → on les MUTE côté rendu
@@ -463,6 +476,8 @@ export class AudioEngine {
   ): Promise<void> {
     if (!hasPlayableContent(grille.chords.length, customNotes?.length ?? 0)) return;
     if (!this._browserAudio) return;
+    // Le rendu de PRÉPARATION doit utiliser la même banque que la lecture.
+    await this.refreshSoundfont();
     await this.browserSynth.prepareGrille(
       grille, this.tempo, loop,
       this._navRenderOpts(grille, loop, customNotes, customChannels, loopInterval, startAtBeats, renderer, automation),
@@ -495,7 +510,7 @@ export class AudioEngine {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            sequence, tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), soundfont: this.soundfont ?? undefined, sig: this.sig,
+            sequence, tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), soundfont: this.currentSoundfont(), sig: this.sig,
             pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, loop_enabled: loop || false,
             // RÈGLE GLOBALE (Eric) : le repeat se réfère UNIQUEMENT aux
             // locators [L, R[ — sans eux, le serveur boucle le morceau complet.
@@ -574,7 +589,7 @@ export class AudioEngine {
       notes: chordToNoteNames(c), beats: 4.0 / c.time,
     }));
     return this.browserSynth.getPianoNotes(sequence, this.tempo, {
-      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), soundfont: this.soundfont ?? undefined, pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
+      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), soundfont: this.currentSoundfont(), pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
       // Structure (balises + annotations) → le générateur place ses
       // transitions aux changements de section et aux annotations.
       structure: grille.structure,
@@ -606,7 +621,7 @@ export class AudioEngine {
     // Tous les canaux en mode custom (les autres vides) → seul `channel` est rendu
     const customChannels = [0, 2, 3, 4, 9];
     await this.browserSynth.playPianoRollChannel(customNotes, customChannels, tempo, {
-      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), soundfont: this.soundfont ?? undefined,
+      tempo: this.tempo, tempo_map: this.effectiveTempoMap(), master: this.masterFx(), soundfont: this.currentSoundfont(),
       pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(), walking: this.walking, diatonic_ext: this.diatonicExt, use432: this.use432, sig: this.sig,
       master_vol: this.masterVol,
       tracks: this.tracks.map(t => ({
