@@ -1221,6 +1221,8 @@ export default function ChordApp() {
     setInput(doc.input ?? ''); setTempo(doc.tempo ?? 120); setSig(doc.sig ?? '4/4');
     setChords(parsedChords);
     setPianoNotes(doc.pianoNotes ?? {});
+    // Banques par piste du fichier (A) — absentes = aucune (FluidSynth GM).
+    setRenderInstruments((doc as { renderInstruments?: Record<number, import('../lib/browserSynth').RenderInstrument> }).renderInstruments ?? {});
     // Blocs MIDI : champ optionnel — absent = blocs dérivés du contenu à
     // l'affichage (aucune migration pour les projets antérieurs).
     setMidiBlocks(midiBlocksFromDoc((doc as GrilleDoc).midiBlocks, 100000));
@@ -2154,7 +2156,13 @@ export default function ChordApp() {
       midiBlocks: midiBlocksToDoc(midiBlocks),
       automation: automationToDoc(automation),
     },
-    { ...editedMarksDoc(), ...extra },
+    {
+      ...editedMarksDoc(),
+      // A (23/11) : banques par piste exportées AVEC le projet (elles ne
+      // vivaient que dans le preset de session → le player ne les voyait pas).
+      ...(Object.keys(renderInstruments).length > 0 ? { renderInstruments } : {}),
+      ...extra,
+    },
   );
 
   const handleSave = async (saveName: string) => {
