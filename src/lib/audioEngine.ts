@@ -717,6 +717,12 @@ export class AudioEngine {
   /** Mixe les clips des pistes AUDIO dans un WAV de SECTION [w0, w1[ (le
    * WAV serveur de la section est rejoué tel quel, les clips sont calés dans
    * la fenêtre) → Blob mixé, null si aucun clip n'y tombe. */
+  /** Courbe master appliquée au buffer FINAL (après mixage des clips). */
+  applyMasterCurve(wavBlob: Blob, points: { beat: number; value: number }[], tempo: number,
+                   map: { beat: number; bpm: number }[], offsetSec: number): Promise<Blob> {
+    return this.browserSynth.applyMasterCurve(wavBlob, points, tempo, map, offsetSec);
+  }
+
   mixAudioClipsOnWindow(wavBlob: Blob, w0: number, w1: number): Promise<Blob | null> {
     return this.browserSynth.mixAudioClipsOnWindow(wavBlob, w0, w1);
   }

@@ -1345,6 +1345,51 @@ export class BrowserSynth {
    * section [L, R[) : le WAV (rendu serveur de la section) est rejoué tel
    * quel, les clips sont calés dans la fenêtre. null si aucun clip ne tombe
    * dans la fenêtre (ou WAV illisible). */
+  /** Applique une COURBE DE VOLUME (points {beat,value 0..127}) au buffer
+   *  final (après mixage des clips audio) — offset = début de fenêtre. */
+  async applyMasterCurve(
+    wavBlob: Blob,
+    points: { beat: number; value: number }[],
+    tempo: number,
+    map: { beat: number; bpm: number }[],
+    offsetSec: number,
+  ): Promise<Blob> {
+    if (!points || points.length === 0) return wavBlob;
+    const buf = await this._decodeWav(wavBlob);
+    if (!buf) return wavBlob;
+    const secToBeat = (sec: number) => {
+      let b = 0, bpm = tempo || 120, t = 0;
+      for (const e of [...(map || [])].sort((x, y) => x.beat - y.beat)) {
+        if (e.beat <= 0) { bpm = e.bpm || bpm; continue; }
+        const span = ((e.beat - b) * 60) / bpm;
+        if (t + span > sec) break;
+        t += span; b = e.beat; bpm = e.bpm || bpm;
+      }
+      return b + ((sec - t) * bpm) / 60;
+    };
+    const xs = points.map(p => p.beat);
+    const ys = points.map(p => Math.max(0, Math.min(1, p.value / 127)));
+    const interp = (beat: number) => {
+      if (beat <= xs[0]) return ys[0];
+      if (beat >= xs[xs.length - 1]) return ys[ys.length - 1];
+      for (let i = 0; i < xs.length - 1; i++) {
+        if (beat <= xs[i + 1]) {
+          const k = (beat - xs[i]) / Math.max(1e-9, xs[i + 1] - xs[i]);
+          return ys[i] + (ys[i + 1] - ys[i]) * k;
+        }
+      }
+      return ys[ys.length - 1];
+    };
+    const sr = buf.sampleRate;
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = 0; i < d.length; i++) {
+        d[i] *= interp(secToBeat(offsetSec + i / sr));
+      }
+    }
+    return encodeWav(buf);
+  }
+
   async mixAudioClipsOnWindow(wavBlob: Blob, w0: number, w1: number): Promise<Blob | null> {
     if (this._audioClips.length === 0) return null;
     const main = await this._decodeWav(wavBlob);

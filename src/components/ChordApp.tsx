@@ -2801,6 +2801,15 @@ export default function ChordApp() {
     // si les deux types sont mélangés — chaque canal porte son propre moteur).
     const renderEngine = deriveRenderEngine(renderInstruments);
     const structure = structureOfInput();
+    // COURBE MASTER : si des clips audio seront mixés APRÈS le rendu serveur,
+    // la courbe est retirée du payload (le serveur ne l'applique qu'aux
+    // instruments) et appliquée au BUFFER FINAL après le mixage.
+    const masterCurve = automation['master']?.volume;
+    const willMixAudio = audioTracks.some(t => !t.mute && (t.clips ?? []).length > 0);
+    const serverAuto = automationToDoc(automation);
+    if (willMixAudio && masterCurve?.enabled) {
+      delete (serverAuto as Record<string, unknown>).master;
+    }
     const body = {
       sequence: chordsToExport.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time })),
       tempo, sig,
@@ -2816,8 +2825,9 @@ export default function ChordApp() {
       section_end: locR,
       ...(renderEngine ? { engine: renderEngine } : {}),
       ...(Object.keys(renderInstruments).length > 0 ? { instruments: renderInstruments } : {}),
-      automation: automationToDoc(automation),
+      automation: serverAuto,
     };
+
     setStatus(`⏳ Rendu de la section [${locL} – ${locR}[ (beats)...`); setStatusColor('text-yellow-400');
     let blob: Blob;
     // Pistes audio mixées dans la section (retour visuel dans le statut)
@@ -2841,6 +2851,13 @@ export default function ChordApp() {
         const spb = 60 / Math.max(1, tempo);
         const mixed = await engineRef.current?.mixAudioClipsOnWindow(blob, locL * spb, locR * spb) ?? null;
         if (mixed) { blob = mixed; audioIncluded = true; }
+      if (audioIncluded && masterCurve?.enabled && (masterCurve.points?.length ?? 0) > 0) {
+        try {
+          blob = (await engineRef.current?.applyMasterCurve(
+            blob, masterCurve.points, tempo, tempoMapOfInput(), startSecFromBeats(locL, tempo),
+          )) ?? blob;
+        } catch { /* la courbe reste non appliquée à l'audio */ }
+      }
       } catch { /* silencieux : aucun clip dans la fenêtre */ }
     } catch {
       setStatus('❌ Rendu de section échoué (serveur injoignable)'); setStatusColor('text-red-400');
