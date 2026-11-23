@@ -482,18 +482,8 @@ export default function DawView({
   }, [transportMenuOpen]);
   /** Ouverture du panneau « 🎓 Apprentissage » (panneau autonome local). */
   const [learningOpen, setLearningOpen] = useState(false);
-  /** BUS MASTER (piste master du mixeur) — mémorisé localement. */
-  const [masterComp, setMasterComp] = useState(() => { try { return localStorage.getItem('chordzic_master_comp') === '1'; } catch { return false; } });
-  const [masterLim, setMasterLim] = useState(() => { try { return localStorage.getItem('chordzic_master_lim') === '1'; } catch { return false; } });
   /** Courbe de volume de la piste MASTER (automation, sous les pistes). */
   const [masterAutoOpen, setMasterAutoOpen] = useState(true);
-  useEffect(() => {
-    try {
-      localStorage.setItem('chordzic_master_comp', masterComp ? '1' : '0');
-      localStorage.setItem('chordzic_master_lim', masterLim ? '1' : '0');
-    } catch { /* stockage indisponible */ }
-    engine.setMasterFx(masterComp, masterLim);
-  }, [masterComp, masterLim, engine]);
   /** Sous-onglet de VARIABILITÉS (salsa / reggae / jazz). */
   const [varsTab, setVarsTab] = useState<'salsa' | 'reggae' | 'jazz'>('salsa');
   /** Accord en cours pendant la lecture — calculé depuis
@@ -1914,9 +1904,6 @@ export default function DawView({
             onAddAudioTrack={onAddAudioTrack} onRemoveAudioTrack={onRemoveAudioTrack}
             onUpdateAudioTrack={onUpdateAudioTrack}
             masterVolume={volume} onMasterVolume={onSetVolume}
-            masterComp={masterComp} masterLim={masterLim}
-            onToggleMasterComp={() => setMasterComp(v => !v)}
-            onToggleMasterLim={() => setMasterLim(v => !v)}
           />
         )}
       </div>
@@ -2407,6 +2394,19 @@ export default function DawView({
                 </div>
               );
             })}
+            {/* PISTE MASTER — nom aligné avec la courbe (colonne des noms) */}
+            <div
+              className="relative flex items-center gap-1 pl-1 pr-1 border-b border-[#c9a45c55] bg-[#141a12] select-none"
+              style={{ height: 96 }}
+              data-testid="lane-name-master"
+            >
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#c9a45c]">Master</span>
+              <button
+                onClick={() => setMasterAutoOpen(v => !v)}
+                className={`px-1 py-0.5 rounded text-[9px] font-bold border transition-colors ${masterAutoOpen ? 'bg-[#2a2a1e] text-[#c9a45c] border-[#c9a45c66]' : 'bg-gray-800 text-gray-500 border-gray-700'}`}
+                title="Afficher/masquer la courbe de volume du bus master"
+              >🎚</button>
+            </div>
             {audioTracks.length === 0 && (
               <button
                 onClick={onAddAudioTrack}
@@ -2663,6 +2663,23 @@ export default function DawView({
                     />
                   </div>
                 ))}
+                {/* PISTE MASTER — courbe de volume, MÊME échelle/zoom que les pistes */}
+                <div className="relative border-b border-[#c9a45c55]" style={{ height: 96 }} data-testid="lane-master">
+                  {masterAutoOpen && (
+                    <AutomationLane
+                      kind="volume"
+                      curve={automation?.['master']?.volume}
+                      totalBeats={totalBeats}
+                      sx={laneEffectivePpb}
+                      scrollLeft={lanesScrollLeft}
+                      viewportW={lanesViewportW}
+                      height={96}
+                      color="#c9a45c"
+                      snapBeats={1}
+                      onChange={(c) => onAutomationChange?.('master', 'volume', c)}
+                    />
+                  )}
+                </div>
                 {audioTracks.length === 0 && (
                   <div
                     className="flex items-center justify-center border-b border-dashed border-cyan-900/50 text-cyan-800 text-[9px]"
@@ -2707,39 +2724,6 @@ export default function DawView({
         </Panel>
         </PanelGroup>
         </div>
-      </div>
-
-      {/* ═══ PISTE MASTER — courbe de volume (sous les pistes) ═══
-          Permet les automatisations de volume avec courbes sur le bus master :
-          la courbe est appliquée au WAV final (gain par échantillon). */}
-      {/* Même ORIGINE que les lanes (décalage = colonne des noms + séparateur) :
-          les points de la courbe tombent donc sur la grille du morceau. */}
-      <div className="mt-1 shrink-0 border-t border-[#c9a45c55]" style={{ paddingLeft: Math.round((timelineGroupW * namesPct()) / 100) + 6, paddingRight: 6 }}>
-        <div className="flex items-center gap-2 px-1 py-1">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#c9a45c]">Master</span>
-          <button
-            onClick={() => setMasterAutoOpen(v => !v)}
-            className={`px-1.5 py-0.5 rounded text-[9px] font-bold border transition-colors ${masterAutoOpen ? 'bg-[#2a2a1e] text-[#c9a45c] border-[#c9a45c66]' : 'bg-gray-800 text-gray-500 border-gray-700'}`}
-            title="Afficher/masquer la courbe de volume du bus master"
-          >🎚 volume</button>
-          <span className="text-[9px] text-gray-500">automation du bus master — appliquée au WAV final</span>
-        </div>
-        {masterAutoOpen && (
-          <div className="relative" style={{ height: 90 }}>
-            <AutomationLane
-              kind="volume"
-              curve={automation?.['master']?.volume}
-              totalBeats={totalBeats}
-              sx={laneEffectivePpb}
-              scrollLeft={lanesScrollLeft}
-              viewportW={lanesViewportW}
-              height={90}
-              color="#c9a45c"
-              snapBeats={1}
-              onChange={(c) => onAutomationChange?.('master', 'volume', c)}
-            />
-          </div>
-        )}
       </div>
 
       {/* Statut du dernier enregistrement audio (diagnostic visible) */}

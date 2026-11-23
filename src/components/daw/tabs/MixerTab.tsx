@@ -41,10 +41,6 @@ export interface MixerTabProps {
   /** BUS MASTER : compresseur + limiteur sur le WAV/MP3 final. */
   masterVolume: number;
   onMasterVolume: (v: number) => void;
-  masterComp: boolean;
-  masterLim: boolean;
-  onToggleMasterComp: () => void;
-  onToggleMasterLim: () => void;
 }
 
 export default function MixerTab({
@@ -55,7 +51,6 @@ export default function MixerTab({
   onTrackChannelChange, onTrackKitChange, onKitTargetChange,
   onAddAudioTrack, onRemoveAudioTrack, onUpdateAudioTrack,
   masterVolume, onMasterVolume,
-  masterComp, masterLim, onToggleMasterComp, onToggleMasterLim,
 }: MixerTabProps) {
   return (
         <div className="flex gap-2 overflow-x-auto pb-1 items-stretch">
@@ -453,18 +448,8 @@ export default function MixerTab({
               <div className="text-[9px] font-bold uppercase tracking-wider text-[#c9a45c]">Master</div>
             </div>
             <div className="flex-1 min-h-0 flex flex-col items-center gap-1.5 px-1.5 py-1">
-              {/* Potentiomètre de volume master (comme les autres pistes) */}
+              {/* Potentiomètre de volume master — gère UNIQUEMENT le mixage final */}
               <FaderVU volume={masterVolume} level={0} onVolume={onMasterVolume} />
-              <button
-                onClick={onToggleMasterComp}
-                title="Compresseur master (seuil -12 dB, ratio 2:1, makeup +4 dB) — resserre la dynamique"
-                className={`w-full py-1 rounded text-[10px] font-bold border transition-colors ${masterComp ? 'bg-emerald-900/60 text-emerald-200 border-emerald-700' : 'bg-gray-800 text-gray-500 border-gray-700 hover:text-gray-300'}`}
-              >Comp</button>
-              <button
-                onClick={onToggleMasterLim}
-                title="Limiteur master (plafond -1 dBFS, lookahead 2 ms) — évite tout écrêtage"
-                className={`w-full py-1 rounded text-[10px] font-bold border transition-colors ${masterLim ? 'bg-amber-900/60 text-amber-200 border-amber-700' : 'bg-gray-800 text-gray-500 border-gray-700 hover:text-gray-300'}`}
-              >Lim</button>
               <div className="text-[8px] text-gray-500 text-center leading-tight">WAV / MP3</div>
             </div>
           </div>
