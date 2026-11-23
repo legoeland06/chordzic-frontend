@@ -1956,6 +1956,8 @@ export default function ChordApp() {
         kits: kitsFromTracks(),
         master_vol: volume,
         tracks: tracksToApi(tracks, { banks: false }),
+        ...(deriveRenderEngine(renderInstruments) ? { engine: deriveRenderEngine(renderInstruments) } : {}),
+        ...(Object.keys(renderInstruments).length > 0 ? { instruments: renderInstruments } : {}),
         // Pistes audio (prises navigateur) → mixées par le serveur.
         audio_clips: audioTracks.flatMap(t => t.mute ? [] : (t.clips ?? [])
           .filter(c => !!c.file)
@@ -2506,8 +2508,9 @@ export default function ChordApp() {
       tracks: tracksToApi(tracks, { banks: false, solo: soloOn }),
       ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
       ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
-      // B (23/11) : comme le ▶, l'export ne doit PAS envoyer les banques par
-      // piste (identité de son Play/export). A rétablira les deux ensemble.
+      // A (23/11) : banques par piste rétablies (identité Play/export).
+      ...(renderEngine ? { engine: renderEngine } : {}),
+      ...(Object.keys(renderInstruments).length > 0 ? { instruments: renderInstruments } : {}),
       automation: automationToDoc(automation),
     };
   };

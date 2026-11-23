@@ -158,7 +158,7 @@ export class AudioEngine {
   /** B (23/11) : le ▶ rend avec la BANQUE UNIQUE (celle du moteur live), pour
    *  une identité parfaite avec le player :8090. Passer à true rétablira les
    *  instruments par piste (voie A, après export dans le JSON). */
-  private static readonly USE_PER_TRACK_BANKS = false;
+  private static readonly USE_PER_TRACK_BANKS = true;
   /** Config instruments libres pour le rendu WAV : {canal: {engine, path}}.
    * Vide → rendu FluidSynth (GM) classique. */
   private renderInstruments: Record<number, import('./browserSynth').RenderInstrument> = {};
