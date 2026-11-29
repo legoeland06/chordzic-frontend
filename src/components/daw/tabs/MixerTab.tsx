@@ -10,6 +10,7 @@ import { AudioEngine, FX_ZERO, type TrackConfig } from '../../../lib/audioEngine
 import type { AudioTrackDoc, AudioTrackState } from '../../../lib/audioClip';
 import { JUNO_DRUM_KITS } from '../dawLayout';
 import { normalizePan } from '../../../lib/audioClip';
+import AudioPurgeButton from '../AudioPurgeButton';
 
 export interface MixerTabProps {
   tracks: TrackConfig[];
@@ -23,6 +24,8 @@ export interface MixerTabProps {
   audioRecTarget: string | null;
   audioRecLevel: number;
   audioTracks: AudioTrackState[];
+  /** Manifeste des prises du projet (purge par projet). */
+  audioTakes: string[];
   expandedCh: number | null;
   toggleExpanded: (ch: number) => void;
   drumKitNames: string[];
@@ -46,6 +49,7 @@ export interface MixerTabProps {
 export default function MixerTab({
   tracks, soloOn, effectiveMute, mixerWideOf, toggleMixerWide,
   levels, audioLevels, audioRecState, audioRecTarget, audioRecLevel, audioTracks,
+  audioTakes,
   expandedCh, toggleExpanded, drumKitNames, trackColor, setShowDrumKit,
   onAddTrack, onDuplicateTrack, onRemoveTrack, onUpdateTrack,
   onTrackChannelChange, onTrackKitChange, onKitTargetChange,
@@ -442,6 +446,10 @@ export default function MixerTab({
               </div>
             );
           })}
+          <AudioPurgeButton
+            takes={audioTakes}
+            keep={audioTracks.flatMap(t => (t.clips ?? []).map(c => c.file)).filter((f): f is string => !!f)}
+          />
           {/* ═══ PISTE MASTER — compresseur + limiteur (WAV/MP3 final) ═══ */}
           <div data-mixer-master="1" className="shrink-0 w-[92px] h-[320px] rounded-xl border border-[#c9a45c66] bg-gradient-to-b from-[#1b2116] to-[#12160f] flex flex-col overflow-hidden">
             <div className="px-1.5 pt-2 pb-1.5 border-b border-[#c9a45c33] text-center bg-black/25">

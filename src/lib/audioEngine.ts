@@ -18,6 +18,7 @@ import type { Renderer } from './renderMode';
 import { backendUrl, chordToNoteNames } from './chordUtils';
 import { loadSavedLiveInstrument } from './liveInstrument';
 import { EMPTY_REGGAE_VARS, type ReggaeVarsVals } from './reggaeVars';import { hasPlayableContent } from './playGuard';
+import { normalizeBankValue } from './bankValue';
 import { PianoNote } from './pianoRollTypes';
 import { effectiveMute } from './solo';
 
@@ -318,7 +319,7 @@ export class AudioEngine {
             drums: t.drums ?? false,
           effects: t.fx ?? FX_ZERO,
           transpose: t.transpose ?? 0,
-        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
+        bank_msb: normalizeBankValue(t.bankMsb), bank_lsb: normalizeBankValue(t.bankLsb), kit: t.kit ?? null,
         })),
         pattern: this.drumPattern, groove: this.groove, reggae: this.reggaeVars, salsa: this.salsaVars, jazz: this.jazzVars, ...(this.tonality ? { tonality: this.tonality } : {}), kit: this.drumKit ?? undefined, kits: this.kitsMap(),
         walking: this.walking, diatonic_ext: this.diatonicExt,
@@ -379,7 +380,7 @@ export class AudioEngine {
           channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
           drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
           transpose: t.transpose ?? 0,
-        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
+        bank_msb: normalizeBankValue(t.bankMsb), bank_lsb: normalizeBankValue(t.bankLsb), kit: t.kit ?? null,
         })),
       }, bars);
       return;
@@ -404,7 +405,7 @@ export class AudioEngine {
             channel: t.channel, program: t.program, volume: t.volume, mute: this.effMute(t),
             drums: t.drums ?? false, effects: t.fx ?? FX_ZERO,
             transpose: t.transpose ?? 0,
-        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
+        bank_msb: normalizeBankValue(t.bankMsb), bank_lsb: normalizeBankValue(t.bankLsb), kit: t.kit ?? null,
           })),
         }),
       });
@@ -444,7 +445,7 @@ export class AudioEngine {
         drums: t.drums ?? false,
         effects: t.fx ?? FX_ZERO,
         transpose: t.transpose ?? 0,
-        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
+        bank_msb: normalizeBankValue(t.bankMsb), bank_lsb: normalizeBankValue(t.bankLsb), kit: t.kit ?? null,
       })),
       // Structure (balises + annotations `**`) → transitions du générateur
       // (fill, crash de section, break, shot…) appliquées à la lecture.
@@ -526,7 +527,7 @@ export class AudioEngine {
             drums: t.drums ?? false,
               effects: t.fx ?? FX_ZERO,
               transpose: t.transpose ?? 0,
-        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
+        bank_msb: normalizeBankValue(t.bankMsb), bank_lsb: normalizeBankValue(t.bankLsb), kit: t.kit ?? null,
             })),
             custom_notes: customNotes || [],
             ...(automation && Object.keys(automation).length > 0 ? { automation } : {}),
@@ -605,7 +606,7 @@ export class AudioEngine {
         drums: t.drums ?? false,
         effects: t.fx ?? FX_ZERO,
         transpose: t.transpose ?? 0,
-        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
+        bank_msb: normalizeBankValue(t.bankMsb), bank_lsb: normalizeBankValue(t.bankLsb), kit: t.kit ?? null,
       })),
     });
   }
@@ -635,7 +636,7 @@ export class AudioEngine {
             drums: t.drums ?? false,
         effects: t.fx ?? FX_ZERO,
         transpose: t.transpose ?? 0,
-        bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0, kit: t.kit ?? null,
+        bank_msb: normalizeBankValue(t.bankMsb), bank_lsb: normalizeBankValue(t.bankLsb), kit: t.kit ?? null,
       })),
     });
   }

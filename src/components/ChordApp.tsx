@@ -886,6 +886,9 @@ export default function ChordApp() {
 
   // ── Pistes AUDIO (enregistrements d'instrument, mode Navig) ──────────
   const [audioTracks, setAudioTracks] = useState<AudioTrackState[]>([]);
+  /** Manifeste des prises uploadées POUR ce projet (même si le clip a été
+   *  supprimé) — sert à la purge par projet. */
+  const [audioTakes, setAudioTakes] = useState<string[]>([]);
   /** Génération du chargement des buffers audio : seul le DERNIER Load gagne
    * (un fetch lent ne doit pas écraser un chargement plus récent). */
   const audioLoadGenRef = useRef(0);
@@ -1255,6 +1258,7 @@ export default function ChordApp() {
     if (audioTracksOnLoadAction(Array.isArray((doc as GrilleDoc).audioTracks), mode) === 'replace') {
       hydrateAudioTracks(audioTracksFromDoc(doc as GrilleDoc));
     }
+    setAudioTakes((doc as GrilleDoc).audioTakes ?? []);
     // Les pistes de la grille REMPLACENT celles du projet courant (les
     // pistes orphelines de la session précédente sont retirées).
     // 🥁 MULTI-KIT — MIGRATION : l'ancien kit global (`drumKit`) du document
@@ -1345,6 +1349,7 @@ export default function ChordApp() {
         walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
       diatonicExt,
         audioTracks: audioTracks.map(audioTrackToDoc),
+        ...(audioTakes.length > 0 ? { audioTakes } : {}),
         reggaeVars,
         salsaVars,
         jazzVars,
@@ -1364,7 +1369,7 @@ export default function ChordApp() {
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [input, tempo, sig, tracks, pianoNotes, audioTracks, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR, markers, midiBlocks, automation]);
+  }, [input, tempo, sig, tracks, pianoNotes, audioTracks, audioTakes, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR, markers, midiBlocks, automation]);
 
   // ── FLUSH SYNCHRONE à la fermeture/actualisation : même si le debounce
   // n'a pas encore écrit, le dernier état connu est sauvegardé d'un coup. ──
@@ -1955,7 +1960,7 @@ export default function ChordApp() {
         ...(tonality ? { tonality } : {}),
         kits: kitsFromTracks(),
         master_vol: volume,
-        tracks: tracksToApi(tracks, { banks: false }),
+        tracks: tracksToApi(tracks, { banks: true }),
         ...(deriveRenderEngine(renderInstruments) ? { engine: deriveRenderEngine(renderInstruments) } : {}),
         ...(Object.keys(renderInstruments).length > 0 ? { instruments: renderInstruments } : {}),
         // Pistes audio (prises navigateur) → mixées par le serveur.
@@ -2153,6 +2158,7 @@ export default function ChordApp() {
       walkingBass, sampleLoop, projectName, volume, locL, locR, pianoNotes,
       diatonicExt,
       audioTracks: audioTracks.map(audioTrackToDoc),
+      ...(audioTakes.length > 0 ? { audioTakes } : {}),
       reggaeVars,
       markers: markersToDoc(markers),
       midiBlocks: midiBlocksToDoc(midiBlocks),
@@ -2505,7 +2511,7 @@ export default function ChordApp() {
       reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, ...(tonality ? { tonality } : {}),
       kits: kitsFromTracks(),
       master_vol: volume,
-      tracks: tracksToApi(tracks, { banks: false, solo: soloOn }),
+      tracks: tracksToApi(tracks, { banks: true, solo: soloOn }),
       ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
       ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
       // A (23/11) : banques par piste rétablies (identité Play/export).
@@ -2706,6 +2712,7 @@ export default function ChordApp() {
     setMidiBlocks({});   // blocs MIDI : contenu du projet → purgés
     setAutomation({});   // courbes pitch/volume : contenu du projet → purgées
     setAudioTracks([]); // pistes audio : tout est purgé avec le projet
+    setAudioTakes([]);  // manifeste des prises du projet : purgé aussi
     setMarkers([]);     // piste Repères : purgée aussi
     setDragIdx(null);
     // Options musicales + variabilité reggae (preset « sobre » du catalogue moteur)
@@ -2818,7 +2825,7 @@ export default function ChordApp() {
       reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, ...(tonality ? { tonality } : {}),
       kits: kitsFromTracks(),
       master_vol: volume,
-      tracks: tracksToApi(tracks, { banks: false, solo: soloOn }),
+      tracks: tracksToApi(tracks, { banks: true, solo: soloOn }),
       ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
       ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
       section_start: locL,
@@ -3460,7 +3467,9 @@ export default function ChordApp() {
             onMidiBlocksChange={setMidiBlocks}
             onMidiUndoPush={pushMidiUndo}
             audioTracks={audioTracks}
+            audioTakes={audioTakes}
             onAudioTracksChange={setAudioTracks}
+            onAudioTakeStored={(name) => setAudioTakes(prev => prev.includes(name) ? prev : [...prev, name])}
             onAudioUndoPush={pushAudioUndo}
             onAudioUndo={audioUndo}
             onAudioRedo={audioRedo}

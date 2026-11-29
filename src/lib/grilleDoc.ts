@@ -93,6 +93,10 @@ export interface GrilleDoc {
    * piste (v1) ; le fichier WAV vit dans ~/ChordZIC/audio/. Champ optionnel
    * (v3, rétro-compatible : les grilles sans piste audio restent valides). */
   audioTracks?: AudioTrackDoc[];
+  /** MANIFESTE des prises audio uploadées POUR ce projet, y compris celles
+   * dont le clip a été supprimé. Sert à la purge par projet : on ne supprime
+   * jamais un WAV utilisé par un autre projet. Optionnel/rétrocompatible. */
+  audioTakes?: string[];
   /** 🚩 PISTE REPÈRES (marqueurs d'intervalle colorés) — absente = aucun
    * repère enregistré (les repères de STRUCTURE sont régénérés au chargement). */
   markers?: MarkerDoc[];
@@ -181,6 +185,9 @@ export interface GrilleState {
   /** Pistes audio (doc sérialisable — buffers/peaks restent hors du state
    * sérialisé, reconstruits au chargement). */
   audioTracks: AudioTrackDoc[];
+  /** Manifeste des prises uploadées POUR ce projet (même si le clip a été
+   *  supprimé) — purge par projet. Optionnel/rétrocompatible. */
+  audioTakes?: string[];
   /** 🚩 Piste Repères (marqueurs d'intervalle) — absente = aucun. */
   markers?: MarkerDoc[];
 }
@@ -284,6 +291,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
     ...(state.drumKit ? { drumKit: state.drumKit } : {}),
     ...(hasPianoNotes ? { pianoNotes: state.pianoNotes } : {}),
     ...(state.audioTracks.length > 0 ? { audioTracks: state.audioTracks } : {}),
+    ...(state.audioTakes && state.audioTakes.length > 0 ? { audioTakes: state.audioTakes } : {}),
     ...(state.markers && state.markers.length > 0 ? { markers: state.markers } : {}),
     ...(state.midiBlocks && Object.keys(state.midiBlocks).length > 0 ? { midiBlocks: state.midiBlocks } : {}),
     ...(state.automation && Object.keys(state.automation).length > 0 ? { automation: state.automation } : {}),

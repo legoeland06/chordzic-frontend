@@ -42,6 +42,8 @@ export interface AudioRecordingDeps {
   doStop: () => void;
   engine: AudioEngine;
   onPrepare?: () => Promise<void>;
+  /** Une prise vient d'être uploadée (nom du WAV) — manifeste du projet. */
+  onTakeStored?: (name: string) => void;
   playState: PlayState;
   renderClickSigRef: React.MutableRefObject<string>;
   renderSigRef: React.MutableRefObject<string>;
@@ -58,6 +60,7 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
     doStop,
     engine,
     onPrepare,
+    onTakeStored,
     playState,
     renderClickSigRef,
     renderSigRef,
@@ -384,6 +387,7 @@ export function useAudioRecording(deps: AudioRecordingDeps) {
                   if (!resp2.ok) throw new Error(`Upload refusé (${resp2.status})`);
                   const j2 = await resp2.json();
                   const name2 = typeof j2.name === 'string' ? j2.name : fname;
+                  onTakeStored?.(name2);
                   commitAudioTracks(audioTracksRef.current.map(t =>
                     t.id === targetId
                       ? { ...t, clips: t.clips.map(c => (c.id === clipId ? { ...c, file: name2 } : c)) }

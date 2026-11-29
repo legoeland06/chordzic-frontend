@@ -163,6 +163,30 @@ describe('<LoadModal />', () => {
     act(() => root.unmount());
   });
 
+  it('recherche : filtre par nom, sans casse ni accents, et affiche « aucun résultat »', () => {
+    const grilles2: GrilleEntry[] = [
+      ...grilles,
+      { file: 'Demo2.json', name: 'Démo spéciale', input: '1:C', tempo: 100, sig: '4/4' },
+    ];
+    const root = render(<LoadModal show onClose={() => {}} grilles={grilles2} onLoad={() => {}} onDelete={() => {}} />);
+    const search = document.querySelector('input[aria-label="Rechercher un projet"]') as HTMLInputElement;
+    expect(search).toBeTruthy();
+    // « demo » doit trouver « Demo » ET « Démo spéciale » (accents ignorés)
+    act(() => { setInputValue(search, 'demo'); });
+    expect(elementWithText('Demo')).toBeTruthy();
+    expect(elementWithText('Démo spéciale')).toBeTruthy();
+    expect(elementWithText('Navig')).toBeFalsy();
+    // Aucun résultat
+    act(() => { setInputValue(search, 'zzz'); });
+    expect(document.body.textContent).toContain('Aucun projet ne correspond');
+    // Effacer restaure la liste complète
+    act(() => {
+      (document.querySelector('button[aria-label="Effacer la recherche"]') as HTMLButtonElement)?.click();
+    });
+    expect(elementWithText('Navig')).toBeTruthy();
+    act(() => root.unmount());
+  });
+
   it('suppression : JAMAIS directe — confirmation avant onDelete', () => {
     const onDelete = vi.fn();
     const root = render(<LoadModal show onClose={() => {}} grilles={grilles} onLoad={() => {}} onDelete={onDelete} />);

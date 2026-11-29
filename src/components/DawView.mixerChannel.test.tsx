@@ -229,7 +229,8 @@ describe('DawView — mixeur : changement de canal MIDI', () => {
     return [...c.querySelectorAll('div')].filter(d =>
       typeof d.className === 'string' && d.className.includes('shrink-0')
       && d.className.includes('h-[320px]')
-      && !d.hasAttribute('data-mixer-master')); // la bande MASTER n'est pas une piste
+      && !d.hasAttribute('data-mixer-master')
+      && !d.hasAttribute('data-mixer-purge')); // ni le bouton Purger
   }
 
   /** Déplie la colonne d'une piste du mixeur (bouton « … ») — la forme

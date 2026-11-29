@@ -139,9 +139,13 @@ interface DawViewProps {
   onMidiUndoPush?: (before: { notes: Record<number, PianoNote[]>; blocks: MidiBlocksByChannel }) => void;
   /** Pistes AUDIO (enregistrements d'instrument) — v1 : un clip par piste. */
   audioTracks: AudioTrackState[];
+  /** Manifeste des prises du projet (purge par projet). */
+  audioTakes?: string[];
   onAudioTracksChange: (tracks: AudioTrackState[]) => void;
   /** Pousse l'état AVANT un geste d'édition audio terminé (historique). */
   onAudioUndoPush: (before: AudioTrackState[]) => void;
+  /** Une prise vient d'être uploadée (nom du WAV) — manifeste `audioTakes`. */
+  onAudioTakeStored?: (name: string) => void;
   onAudioUndo: () => void;
   onAudioRedo: () => void;
   audioCanUndo: boolean;
@@ -339,8 +343,8 @@ interface DawViewProps {
 
 export default function DawView({
   tracks, pianoNotes, midiBlocks = {}, onMidiBlocksChange, onMidiUndoPush,
-  audioTracks, onAudioTracksChange,
-  onAudioUndoPush, onAudioUndo, onAudioRedo, audioCanUndo, audioCanRedo,
+  audioTracks, onAudioTracksChange, audioTakes = [],
+  onAudioUndoPush, onAudioTakeStored, onAudioUndo, onAudioRedo, audioCanUndo, audioCanRedo,
   onUpdateAudioTrack, onRemoveAudioTrack,
   onAddAudioTrack, onAttachAudioBuffers, playing, hasWav, tempo, loopOn, locL, locR, onLocatorsChange, sig, input, engine,
   onExportPdf,
@@ -1136,6 +1140,7 @@ export default function DawView({
   doStop,
   engine,
   onPrepare,
+  onTakeStored: onAudioTakeStored,
   playState,
   renderClickSigRef,
   renderSigRef,
@@ -1896,6 +1901,7 @@ export default function DawView({
             levels={levels} audioLevels={audioLevels}
             audioRecState={audioRecState} audioRecTarget={audioRecTarget}
             audioRecLevel={audioRecLevel} audioTracks={audioTracks}
+            audioTakes={audioTakes}
             expandedCh={expandedCh} toggleExpanded={toggleExpanded}
             drumKitNames={drumKitNames} trackColor={trackColor}
             setShowDrumKit={setShowDrumKit}

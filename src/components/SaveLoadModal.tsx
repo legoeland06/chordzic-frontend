@@ -43,6 +43,12 @@ interface LoadModalProps {
   onDelete: (id: string) => void;
 }
 
+/** Normalise une chaîne pour la RECHERCHE : minuscules, sans accents, sans
+ *  espaces de bord. « Démo » et « demo » se retrouvent donc identiques. */
+function normalizeSearch(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
 // ─── SaveModal ──────────────────────────────────────────────────────────
 
 export function SaveModal({ show, onClose, onSave, title, placeholder, buttonLabel, initialName = '', existingFiles = [], currentFile }: SaveModalProps) {
@@ -147,12 +153,19 @@ export function SaveModal({ show, onClose, onSave, title, placeholder, buttonLab
 export function LoadModal({ show, onClose, grilles, onLoad, onDelete }: LoadModalProps) {
   /** Grille en attente de confirmation de suppression (null = aucune). */
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
+  /** Recherche dans la liste des projets (nom ou fichier). */
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
-    if (show) setPendingDelete(null);
+    if (show) { setPendingDelete(null); setQuery(''); }
   }, [show]);
 
   if (!show) return null;
+
+  const q = normalizeSearch(query);
+  const filtered = q
+    ? grilles.filter(g => normalizeSearch(g.name).includes(q) || normalizeSearch(g.file ?? '').includes(q))
+    : grilles;
 
   return (
     <div
@@ -164,6 +177,32 @@ export function LoadModal({ show, onClose, grilles, onLoad, onDelete }: LoadModa
         onClick={e => e.stopPropagation()}
       >
         <h3 className="text-sm font-bold text-white mb-3">📂 Grilles sauvegardées</h3>
+
+        {!pendingDelete && grilles.length > 0 && (
+          <div className="relative mb-3">
+            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500 text-xs">🔍</span>
+            <input
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              onKeyDown={e => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (e.key === 'Escape') onClose();
+              }}
+              autoFocus
+              aria-label="Rechercher un projet"
+              placeholder="Rechercher un projet…"
+              className="w-full bg-gray-800 text-white text-xs pl-8 pr-8 py-1.5 rounded-lg border border-gray-700 focus:border-blue-500 outline-none"
+            />
+            {query && (
+              <button
+                onClick={() => setQuery('')}
+                aria-label="Effacer la recherche"
+                title="Effacer la recherche"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white text-xs"
+              >✕</button>
+            )}
+          </div>
+        )}
 
         {pendingDelete ? (
           // Suppression : confirmation obligatoire (jamais de suppression
@@ -191,9 +230,13 @@ export function LoadModal({ show, onClose, grilles, onLoad, onDelete }: LoadModa
           </div>
         ) : grilles.length === 0 ? (
           <p className="text-gray-500 text-xs py-6 text-center">Aucune grille sauvegardée</p>
+        ) : filtered.length === 0 ? (
+          <p className="text-gray-500 text-xs py-6 text-center">
+            Aucun projet ne correspond à « {query} »
+          </p>
         ) : (
           <div className="flex-1 overflow-y-auto space-y-1">
-            {grilles.map((g) => (
+            {filtered.map((g) => (
               <div
                 key={g.file ?? g.name}
                 className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-800 cursor-pointer group"

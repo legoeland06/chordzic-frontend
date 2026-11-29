@@ -127,6 +127,7 @@ export const CLASSIFICATION_ETAT: Record<keyof GrilleState, 'neuf' | 'conserve' 
   pianoNotes: 'contenu',
   midiBlocks: 'contenu',   // blocs MIDI (régions) : contenu du projet, vidés
   audioTracks: 'contenu',
+  audioTakes: 'contenu',
   markers: 'contenu',
   automation: 'contenu',    // courbes pitch/volume du projet (vidées)
 };

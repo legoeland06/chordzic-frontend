@@ -21,7 +21,7 @@ describe('tracksToApi', () => {
     ]);
     expect(api[0]).toEqual({
       channel: 0, program: 51, volume: 60, mute: true, drums: true,
-      bank_msb: 1, bank_lsb: 2,
+      bank_msb: 0, bank_lsb: 1,
       effects: { reverb: 0, chorus: 0, delay: 0, drive: 0 },
       transpose: 0,
       label: 'P0',
@@ -42,6 +42,12 @@ describe('tracksToApi', () => {
     const api = tracksToApi([track({ channel: 2 })]);
     expect(api[0].drums).toBe(false);
     expect(api[0].bank_msb).toBe(0);
+    expect(api[0].bank_lsb).toBe(0);
+  });
+
+  it('banques 1-based du sélecteur : décrémentées à l’envoi (128 → 127)', () => {
+    const api = tracksToApi([track({ channel: 9, drums: true, bankMsb: 128, bankLsb: 1 })]);
+    expect(api[0].bank_msb).toBe(127);
     expect(api[0].bank_lsb).toBe(0);
   });
 

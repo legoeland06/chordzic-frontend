@@ -7,6 +7,7 @@
 import type { TrackConfig } from './audioEngine';
 import { FX_ZERO } from './audioEngine';
 import { effectiveMute } from './solo';
+import { normalizeBankValue } from './bankValue';
 
 /** Piste au format API (snake_case, comme attendu par le backend Rust). */
 export interface ApiTrack {
@@ -43,7 +44,7 @@ export function tracksToApi(
     volume: t.volume,
     mute: soloOn ? effectiveMute(t, true) : t.mute,
     drums: t.drums ?? false,
-    ...(withBanks ? { bank_msb: t.bankMsb ?? 0, bank_lsb: t.bankLsb ?? 0 } : {}),
+    ...(withBanks ? { bank_msb: normalizeBankValue(t.bankMsb), bank_lsb: normalizeBankValue(t.bankLsb) } : {}),
     effects: t.fx ?? FX_ZERO,
     transpose: t.transpose ?? 0,
     ...(t.label ? { label: t.label } : {}),
