@@ -147,8 +147,12 @@ export class BrowserSynth {
   private _audioAuto: Record<string, any> = {};
   private _audioAutoTempo = 120;
   private _audioAutoMap: { beat: number; bpm: number }[] = [];
-  /** Annulation des RENDUS en attente (STOP = arrêt complet, Eric 23/11). */
-  private _genCtrl: AbortController | null = null;
+  /** Annulation des RENDUS en attente (STOP = arrêt complet, Eric 23/11).
+   *  SÉPARÉS : `stop()` ne doit PAS annuler le pré-remplissage des notes,
+   *  sinon le play-along (et l'enregistrement) ne démarre plus (régression
+   *  constatée 03/12 : « chordzic n'enregistre plus les pistes audio »). */
+  private _playCtrl: AbortController | null = null;
+  private _notesCtrl: AbortController | null = null;
   /** Résout la promesse de fin de lecture du mode séparé (au Stop). */
   private _navPlayResolver: (() => void) | null = null;
   private _buffer: AudioBuffer | null = null;
@@ -952,13 +956,13 @@ export class BrowserSynth {
 
     const endpoint = renderEndpoint(body.renderer === 'external' ? 'external' : 'internal');
     // Nouveau rendu = on annule le précédent s'il était encore en vol.
-    this._genCtrl?.abort();
-    this._genCtrl = new AbortController();
+    this._playCtrl?.abort();
+    this._playCtrl = new AbortController();
     const resp = await fetch(`${backendUrl()}${endpoint}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal: this._genCtrl.signal,
+      signal: this._playCtrl.signal,
     });
     if (!resp.ok) {
       const msg = await resp.text();
@@ -1019,14 +1023,20 @@ export class BrowserSynth {
       if (opts.tracks) body.tracks = opts.tracks;
       if (opts.structure && opts.structure.length > 0) body.structure = opts.structure;
     }
-    this._genCtrl?.abort();
-    this._genCtrl = new AbortController();
-    const resp = await fetch(`${backendUrl()}/render-notes`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: this._genCtrl.signal,
-    });
+    this._notesCtrl?.abort();
+    this._notesCtrl = new AbortController();
+    let resp: Response;
+    try {
+      resp = await fetch(`${backendUrl()}/render-notes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: this._notesCtrl.signal,
+      });
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError') return []; // remplacé par un prefill plus récent
+      throw e;
+    }
     if (!resp.ok) throw new Error(`render-notes failed: ${resp.status}`);
     const data = await resp.json();
     return data.notes ?? [];
@@ -1637,10 +1647,11 @@ export class BrowserSynth {
     return v;
   }
   stop() {
-    // STOP COMPLET : coupe aussi toute GÉNÉRATION en attente (rendu WAV /
-    // pré-remplissage des notes) — plus de réponse qui arrive après le stop.
-    this._genCtrl?.abort();
-    this._genCtrl = null;
+    // STOP : coupe la LECTURE et annule le rendu WAV en attente. Le
+    // pré-remplissage des NOTES n'est PAS annulé (sinon le play-along et
+    // l'enregistrement ne démarrent plus).
+    this._playCtrl?.abort();
+    this._playCtrl = null;
     this._playing = false;
     this._stopSampleLoop();
     this._stopAudioClips();
