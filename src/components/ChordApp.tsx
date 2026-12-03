@@ -1258,7 +1258,17 @@ export default function ChordApp() {
     if (audioTracksOnLoadAction(Array.isArray((doc as GrilleDoc).audioTracks), mode) === 'replace') {
       hydrateAudioTracks(audioTracksFromDoc(doc as GrilleDoc));
     }
-    setAudioTakes((doc as GrilleDoc).audioTakes ?? []);
+    // MANIFESTE DES PRISES : les projets antérieurs au champ `audioTakes`
+    // n'en ont pas → le bouton « Purger » restait désactivé (« la purge ne
+    // fonctionne pas »). On l'amorce avec les WAV encore RÉFÉRENCÉS par les
+    // clips (l'union, sans doublon).
+    {
+      const docTakes = (doc as GrilleDoc).audioTakes ?? [];
+      const clipFiles = ((doc as GrilleDoc).audioTracks ?? [])
+        .flatMap(t => (t.clips ?? []).map(c => c.file))
+        .filter((f): f is string => typeof f === 'string' && f.length > 0);
+      setAudioTakes(Array.from(new Set([...docTakes, ...clipFiles])));
+    }
     // Les pistes de la grille REMPLACENT celles du projet courant (les
     // pistes orphelines de la session précédente sont retirées).
     // 🥁 MULTI-KIT — MIGRATION : l'ancien kit global (`drumKit`) du document
