@@ -78,6 +78,7 @@ import type { DrumSample } from '../lib/drumKit';
 import PianoRoll from './PianoRoll';
 import PianoLivePanel from './PianoLivePanel';
 import AudioClipEditor from './AudioClipEditor';
+import IsolateAudioModal from './IsolateAudioModal';
 import { sendPianoNote } from '../lib/pianoNote';
 import { fetchDrumMap } from '../lib/drumNames';
 import CollapsiblePanel from './CollapsiblePanel';
@@ -1254,6 +1255,11 @@ export default function DawView({
   const audioImportRef = useRef<HTMLInputElement | null>(null);
   /** true pendant un import (bouton désactivé + libellé ⏳). */
   const [audioImporting, setAudioImporting] = useState(false);
+  /** Piste audio SÉLECTIONNÉE (clic sur son nom/lane) — cible du bouton 🪄 Isoler. */
+  const [selectedAudioId, setSelectedAudioId] = useState<string | null>(null);
+  /** Modale 🪄 Isoler les éléments audio (Demucs Studio) ouverte. */
+  const [isolateOpen, setIsolateOpen] = useState(false);
+  const selectedAudioTrack = audioTracks.find(t => t.id === selectedAudioId) ?? null;
 
   /** Importe un fichier audio local (.wav/.mp3) dans une NOUVELLE piste
    * audio : décodage navigateur (wav OU mp3) → ré-encodage WAV PCM 24 bits
@@ -1966,6 +1972,26 @@ export default function DawView({
               if (f) void importAudioFile(f);
             }}
           />
+          <button
+            type="button"
+            onClick={() => {
+              if (!selectedAudioTrack) {
+                setAudioLastStop('🎙️ Sélectionnez une piste audio (cliquez sur son nom) avant de l’isoler');
+                return;
+              }
+              if ((selectedAudioTrack.clips ?? []).every(c => !c.file)) {
+                setAudioLastStop('🎙️ La piste audio sélectionnée n’a aucun bloc enregistré à isoler');
+                return;
+              }
+              setIsolateOpen(true);
+            }}
+            disabled={!selectedAudioTrack || (selectedAudioTrack.clips ?? []).every(c => !c.file) || audioRecState !== 'off'}
+            className="px-2 py-0.5 rounded text-[10px] font-bold bg-fuchsia-950/70 text-fuchsia-300 border border-fuchsia-800/60 hover:bg-fuchsia-900/70 disabled:opacity-50 disabled:hover:bg-fuchsia-950/70"
+            title="Isoler les éléments audio de la piste audio sélectionnée avec Demucs (voix, batterie, basse, autres, guitare, piano…)"
+            data-testid="isolate-audio-btn"
+          >
+            🪄 Isoler la piste sélectionnée
+          </button>
           {/* UNDO/REDO de l'édition des blocs audio (déplacer, trims,
               scinder, coller, couper, supprimer) — Ctrl+Z / Ctrl+Maj+Z
               quand aucune piste MIDI n'est agrandie (sinon c'est le Piano
@@ -2307,12 +2333,13 @@ export default function DawView({
                     setDragAudioIdx(null);
                   }}
                   onDragEnd={() => setDragAudioIdx(null)}
-                  className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[var(--c-panel-3)] select-none group transition-colors ${isDragging ? 'opacity-40' : ''} ${hoverLane === `a:${t.id}` ? 'ring-1 ring-inset ring-sky-400/30' : ''}`}
+                  className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[var(--c-panel-3)] select-none group transition-colors cursor-pointer ${isDragging ? 'opacity-40' : ''} ${selectedAudioId === t.id ? 'ring-1 ring-inset ring-fuchsia-400/70' : hoverLane === `a:${t.id}` ? 'ring-1 ring-inset ring-sky-400/30' : ''}`}
+                  onClick={() => setSelectedAudioId(t.id)}
                   style={{ height: audioHeight(t.id) + (audioAutoOpen ? 64 : 0) }}
                   onMouseEnter={() => setHoverLane(`a:${t.id}`)}
                   onMouseLeave={() => setHoverLane(null)}
                   data-testid={`lane-name-a-${t.id}`}
-                  title="Glisser pour réordonner la piste audio (mixeur et lanes synchronisés)"
+                  title="Glisser pour réordonner la piste audio — clic : sélectionner la piste pour 🪄 Isoler (mixeur et lanes synchronisés)"
                 >
                   {/* REC ↔ STOP alterné (ergonomie : le même bouton) */}
                   <button
@@ -2638,7 +2665,7 @@ export default function DawView({
                 {audioTracks.map(t => (
                   <div
                     key={t.id}
-                    className="relative border-b border-cyan-950/60 bg-[var(--c-panel-3)]"
+                    className={`relative border-b border-cyan-950/60 bg-[var(--c-panel-3)] ${selectedAudioId === t.id ? 'ring-1 ring-inset ring-fuchsia-400/50' : ''}`}
                     style={{ height: audioHeight(t.id) + (audioAutoOpen ? 64 : 0) }}
                     onMouseEnter={() => setHoverLane(`a:${t.id}`)}
                     onMouseLeave={() => setHoverLane(null)}
@@ -2997,6 +3024,28 @@ export default function DawView({
           </div>
         );
       })()}
+
+      {/* Modale 🪄 Isoler les éléments audio (Demucs Studio) */}
+      {isolateOpen && selectedAudioTrack && (
+        <IsolateAudioModal
+          open={isolateOpen}
+          track={selectedAudioTrack}
+          tempo={tempo}
+          onClose={() => setIsolateOpen(false)}
+          onTakeStored={(name) => onAudioTakeStored?.(name)}
+          onApply={(r) => {
+            const srcName = selectedAudioTrack.name;
+            audioEditStart();
+            let next = audioTracksRef.current;
+            if (r.muteSource) next = next.map(t => (t.id === r.sourceTrackId ? { ...t, mute: true } : t));
+            next = [...next, ...r.newTracks];
+            commitAudioTracks(next);
+            audioEditEnd();
+            setSelectedAudioId(r.newTracks[r.newTracks.length - 1]?.id ?? r.sourceTrackId);
+            setAudioLastStop(`🪄 ${r.newTracks.length} piste(s) isolée(s) depuis « ${srcName} » (Demucs) — pensez à 💾`);
+          }}
+        />
+      )}
 
       {/* Modal 🎛️ Instruments (moteur live + rendu par piste) */}
       {showInstruments && (
