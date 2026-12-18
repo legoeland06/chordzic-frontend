@@ -736,6 +736,12 @@ export class AudioEngine {
     return this.browserSynth.mixForExport(wavBlob, clips, auto);
   }
 
+  /** Bounce HORS-LIGNE d'une piste AUDIO sur [w0, w1[ → AudioBuffer (ou null
+   * si aucun clip audible dans la fenêtre). Sert au bounce PostProd. */
+  bounceAudioTrackWindow(clips: import('./audioClip').EngineAudioClip[], w0: number, w1: number, auto?: AudioAutoContext): Promise<AudioBuffer | null> {
+    return this.browserSynth.bounceAudioTrackWindow(clips, w0, w1, auto);
+  }
+
   /** EXPORT4MUSICIANS : ajoute `bars` mesures de DÉCOMPTE (métronome ou
    *  charley) devant un WAV rendu. */
   prependCountIn(

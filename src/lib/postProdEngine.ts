@@ -48,7 +48,15 @@ export class PostProdEngine {
   private async getCtx(): Promise<AudioContext> {
     if (!this.ctx) this.ctx = new AudioContext();
     if (this.ctx.state === 'suspended') {
-      try { await this.ctx.resume(); } catch { /* silencieux */ }
+      // ⚠️ resume() reste PENDING sans geste utilisateur (ex. décodage d'un
+      // bounce avant toute lecture) → borner l'attente : decodeAudioData
+      // fonctionne aussi sur un contexte suspendu.
+      try {
+        await Promise.race([
+          this.ctx.resume().catch(() => undefined),
+          new Promise<void>((r) => setTimeout(r, 250)),
+        ]);
+      } catch { /* silencieux */ }
     }
     return this.ctx;
   }

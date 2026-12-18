@@ -3068,47 +3068,83 @@ export default function ChordApp() {
   }, [chords, pianoNotes, tempo, drumPattern, walkingBass, sig, tracks, volume, loopOn, locL, locR, structureOfInput, soloOn, tempoMapOfInput, automation, audioTracks, diatonicExt, groove, jazzVars, midiBlocks, reggaeVars, renderInstruments, salsaVars, tonality, use432]);
 
   /** Bounce multitrack → mode PostProd.
-   * Rend chaque piste en WAV (avec ses effets MIDI) via /render-tracks, décode
-   * les buffers et construit la session d'édition audio (1 clip plein par piste). */
+   * - Uniquement la SECTION [locL, locR[ si les locators sont posés (sinon
+   *   tout le morceau) ;
+   * - MIDI : /render-tracks (pistes non vides seulement ; automatisations
+   *   pitch/volume + courbe master appliquées côté serveur) ;
+   * - AUDIO : chaque piste audible avec des clips dans la fenêtre est bouncée
+   *   hors-ligne (courbes a:<id> + master) → un buffer PostProd ;
+   * - les pistes vides (MIDI ou audio) ne sont PAS ajoutées ;
+   * - les pistes importées d'une session PostProd précédente sont conservées. */
   const bounceToPostProd = async () => {
-    if (chords.length === 0) {
-      setStatus('❌ Rien à bouncer — grille vide'); setStatusColor('text-red-400');
+    stop();
+    const autoForBounce = audioAutoCtx();
+    // Grille à jour (même règle que les autres exports : re-parse si la frappe
+    // n'a pas encore déclenché le debounce).
+    let chordsToBounce = chords;
+    if (input !== lastParsedInput.current) {
+      lastParsedInput.current = input;
+      try { chordsToBounce = parseGrille(input, tempo).chords; } catch { /* grille conservée */ }
+    }
+    const customNotes = pianoNotesToCustom(notesWithMutes(pianoNotes, midiBlocks));
+    const customChannels = customChannelsOf(pianoNotes);
+    const hasMidiContent = chordsToBounce.length > 0 || customNotes.length > 0;
+    const allClips = clipsForEngine(audioTracks, tempo, { solo: soloOn });
+    const hasAudioContent = allClips.length > 0;
+    if (!hasMidiContent && !hasAudioContent) {
+      setStatus('❌ Rien à bouncer — aucune piste avec des éléments'); setStatusColor('text-red-400');
       return;
     }
-    stop();
     setBouncing(true);
     setStatus('⏳ Bounce multitrack…'); setStatusColor('text-blue-400');
     try {
-      const sequence = chords.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time }));
-      const customNotes = pianoNotesToCustom(notesWithMutes(pianoNotes, midiBlocks));
-      const customChannels = customChannelsOf(pianoNotes);
-      const structure = structureOfInput();
-      const body: Record<string, unknown> = {
-        sequence, tempo, pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, use432, sig, groove,
-        ...(structure.length > 0 ? { structure } : {}),
-        reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, ...(tonality ? { tonality } : {}),
-        kits: kitsFromTracks(),
-        tracks: tracksToApi(tracks, { solo: soloOn }),
-        master_vol: volume,
-        custom_notes: customNotes.length > 0 ? customNotes : undefined,
-      automation: automationToDoc(automation),
-        custom_channels: customChannels.length > 0 ? customChannels : undefined,
-      };
-      const resp = await fetch(`${API_BASE}/render-tracks`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      if (!resp.ok) throw new Error(`render-tracks ${resp.status}`);
-      const data = await resp.json();
+      // SECTION [L, R[ si les locators sont posés ; sinon tout le morceau.
+      const hasSection = locR > locL;
+      const sectionW0 = hasSection ? startSecFromBeats(locL, tempo) : 0;
+      const sectionW1 = hasSection ? startSecFromBeats(locR, tempo) : 0;
 
-      // Construire la session dans l'ORDRE des pistes du projet (non mutées)
+      // ── 1) MIDI : bounce serveur par piste (non vides uniquement) ──
+      let bouncedMidi: Array<{ channel: number; program: number; url: string }> = [];
+      let midiDurationSec = 0;
+      let midiTempo = tempo;
+      let midiSig = sig;
+      let midiMasterGain = 1;
+      if (hasMidiContent) {
+        const sequence = chordsToBounce.map(c => ({ notes: chordToNoteNames(c), beats: 4.0 / c.time }));
+        const structure = structureOfInput();
+        const body: Record<string, unknown> = {
+          sequence, tempo, pattern: drumPattern, walking: walkingBass, diatonic_ext: diatonicExt, use432, sig, groove,
+          ...(structure.length > 0 ? { structure } : {}),
+          reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, ...(tonality ? { tonality } : {}),
+          kits: kitsFromTracks(),
+          tracks: tracksToApi(tracks, { banks: true, solo: soloOn }),
+          master_vol: volume,
+          ...(customNotes.length > 0 ? { custom_notes: customNotes } : {}),
+          ...(customChannels.length > 0 ? { custom_channels: customChannels } : {}),
+          automation: automationToDoc(automation),
+          ...(hasSection ? { section_start: locL, section_end: locR } : {}),
+        };
+        const resp = await fetch(API_BASE + '/render-tracks', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!resp.ok) throw new Error('render-tracks ' + resp.status);
+        const data = await resp.json();
+        bouncedMidi = (data.tracks ?? []) as Array<{ channel: number; program: number; url: string }>;
+        midiDurationSec = Number(data.duration_sec) || 0;
+        midiTempo = Number(data.tempo) || tempo;
+        midiSig = data.sig ?? sig;
+        midiMasterGain = Number(data.master_gain) || 1;
+      }
+
+      // Construire les pistes MIDI dans l'ORDRE du projet (non mutées/non vides)
       const sessionTracks: PostProdTrack[] = [];
-      const bounced = (data.tracks ?? []) as Array<{ channel: number; program: number; url: string }>;
       for (const t of tracks) {
-        const ft = bounced.find(x => x.channel === t.channel);
-        if (!ft) continue; // piste mutée → absente du bounce
+        const ft = bouncedMidi.find(x => x.channel === t.channel);
+        if (!ft) continue; // piste mutée ou sans note dans la section → absente du bounce
         const buffer = await ppEngineRef.current.decodeWav(ft.url);
-        const duration = Math.min(buffer.duration, data.duration_sec);
+        const duration = Math.min(buffer.duration, midiDurationSec > 0 ? midiDurationSec : buffer.duration);
+        if (!(duration > 0.01)) continue;
         sessionTracks.push({
           channel: ft.channel,
           label: t.label,
@@ -3119,31 +3155,71 @@ export default function ChordApp() {
           pan: 0,
           mute: false,
           solo: false,
+          source: 'bounce',
           clips: [createFullClip(ft.channel, duration)],
         });
       }
-      // Les pistes AUDIO importées de la session précédente sont conservées
-      // (le re-bounce ne remplace que les pistes MIDI) — même comportement
-      // que les DAW : le re-render des instruments ne touche pas à l'audio.
+
+      // ── 2) AUDIO : un buffer PostProd par piste audible avec clips ──
+      const maxAudioEndSec = allClips.reduce((m, c) => Math.max(m, (c.startSec ?? 0) + (c.durationSec ?? 0)), 0);
+      const w0 = hasSection ? sectionW0 : 0;
+      const w1 = hasSection ? sectionW1 : Math.max(midiDurationSec, maxAudioEndSec);
+      const audioTracksOut: PostProdTrack[] = [];
+      let nextNegChannel = -1000;
+      const usedChannels = new Set<number>([
+        ...sessionTracks.map(t => t.channel),
+        ...(postProdSession?.tracks ?? []).map(t => t.channel),
+      ]);
+      const allocNegChannel = () => {
+        while (usedChannels.has(nextNegChannel)) nextNegChannel -= 1;
+        const ch = nextNegChannel;
+        usedChannels.add(ch);
+        return ch;
+      };
+      if (allClips.length > 0 && w1 > w0 + 0.01) {
+        for (const at of audioTracks) {
+          const tClips = allClips.filter(c => c.trackId === at.id);
+          if (tClips.length === 0) continue; // piste muette/sans clip → pas ajoutée
+          const buf = (await engineRef.current?.bounceAudioTrackWindow(tClips, w0, w1, autoForBounce)) ?? null;
+          if (!buf || !(buf.duration > 0.01)) continue; // rien à bouncer dans la fenêtre
+          const ch = allocNegChannel();
+          audioTracksOut.push({
+            channel: ch,
+            label: at.name || 'Audio',
+            program: 0,
+            color: trackColorForChannel(ch),
+            buffer: buf,
+            volume: 1,
+            pan: 0,
+            mute: false,
+            solo: false,
+            source: 'bounce',
+            clips: [createFullClip(ch, buf.duration)],
+          });
+        }
+      }
+
+      // Les pistes AUDIO importées d'une session précédente sont conservées
+      // (le re-bounce remplace pistes MIDI + pistes audio du Navig).
       const imported = postProdSession?.tracks.filter(t => t.source === 'import') ?? [];
-      // La durée de la timeline couvre aussi les clips importés (jamais tronqués)
-      let totalDur = data.duration_sec;
+      let totalDur = Math.max(midiDurationSec, w1 - w0);
+      for (const t of audioTracksOut) for (const c of t.clips) totalDur = Math.max(totalDur, c.start + c.duration);
       for (const t of imported) for (const c of t.clips) totalDur = Math.max(totalDur, c.start + c.duration);
       const session: PostProdSession = {
         projectName: projectName ?? 'projet',
-        tempo: data.tempo,
-        sig: data.sig,
+        tempo: midiTempo,
+        sig: midiSig,
         durationSec: totalDur,
-        masterGain: data.master_gain,
-        tracks: [...sessionTracks, ...imported],
+        masterGain: midiMasterGain,
+        tracks: [...sessionTracks, ...audioTracksOut, ...imported],
       };
       ppEngineRef.current.loadSession(session);
       setPostProdSession(session);
       setShowPostProd(true);
-      setStatus(`✅ Bounce → PostProd : ${sessionTracks.length} piste${sessionTracks.length > 1 ? 's' : ''} audio`);
+      setStatus('✅ Bounce → PostProd : ' + sessionTracks.length + ' piste(s) MIDI + ' + audioTracksOut.length + ' piste(s) audio' + (hasSection ? ' · section [' + locL + ' – ' + locR + '[:' : ' · morceau entier'));
       setStatusColor('text-green-400');
     } catch (e) {
-      setStatus(`❌ Bounce impossible : ${(e as Error).message}`); setStatusColor('text-red-400');
+      setStatus('❌ Bounce impossible : ' + (e as Error).message); setStatusColor('text-red-400');
     } finally {
       setBouncing(false);
     }

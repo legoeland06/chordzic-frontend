@@ -1412,6 +1412,19 @@ export class BrowserSynth {
     if (!points || points.length === 0) return wavBlob;
     const buf = await this._decodeWav(wavBlob);
     if (!buf) return wavBlob;
+    this._applyVolumeCurveBuffer(buf, points, tempo, map, offsetSec);
+    return encodeWav(buf);
+  }
+
+  /** Applique une courbe de volume 0..127 à un AudioBuffer EN PLACE
+   * (interpolation linéaire ; offsetSec = temps du morceau au début du buffer). */
+  private _applyVolumeCurveBuffer(
+    buf: AudioBuffer,
+    points: { beat: number; value: number }[],
+    tempo: number,
+    map: { beat: number; bpm: number }[],
+    offsetSec: number,
+  ): AudioBuffer {
     const secToBeat = (sec: number) => {
       let b = 0, bpm = tempo || 120, t = 0;
       for (const e of [...(map || [])].sort((x, y) => x.beat - y.beat)) {
@@ -1442,7 +1455,39 @@ export class BrowserSynth {
         d[i] *= interp(secToBeat(offsetSec + i / sr));
       }
     }
-    return encodeWav(buf);
+    return buf;
+  }
+
+  /** Bounce HORS-LIGNE d'UNE piste audio sur [w0, w1[ (secondes dans le
+   * morceau) → AudioBuffer, ou null si aucun clip audible dans la fenêtre.
+   * Applique les courbes a:<id> (volume de piste, via _mixAudioClipsOn) puis
+   * la courbe master si elle est active. Sert au bounce PostProd. */
+  async bounceAudioTrackWindow(clips: EngineAudioClip[], w0: number, w1: number, auto?: AudioAutoContext): Promise<AudioBuffer | null> {
+    const dur = w1 - w0;
+    if (!(dur > 0.01) || clips.length === 0) return null;
+    const plays = planWindowClips(
+      clips.map(c => ({
+        id: c.id, trackId: c.trackId, volume: c.volume, compressor: c.compressor,
+        buffer: c.buffer, startSec: c.startSec, srcStartSec: c.srcStartSec, durationSec: c.durationSec,
+      })),
+      w0, w1,
+    );
+    if (plays.length === 0) return null;
+    const sr = clips.find(c => c.buffer)?.buffer.sampleRate ?? 44100;
+    const scratch = new OfflineAudioContext(2, Math.ceil(dur * sr), sr);
+    const silent = scratch.createBuffer(2, scratch.length, sr);
+    const mixed = await this._mixAudioClipsOn(silent, w0, w1, clips, auto);
+    const autoMap = auto?.automation ?? this._audioAuto;
+    const master = autoMap?.master?.volume;
+    if (master?.enabled && Array.isArray(master.points) && master.points.length > 0) {
+      this._applyVolumeCurveBuffer(
+        mixed, master.points,
+        auto?.tempo ?? this._audioAutoTempo,
+        auto?.map ?? this._audioAutoMap,
+        w0,
+      );
+    }
+    return mixed;
   }
 
   async mixAudioClipsOnWindow(wavBlob: Blob, w0: number, w1: number, auto?: AudioAutoContext): Promise<Blob | null> {

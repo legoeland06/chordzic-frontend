@@ -336,7 +336,7 @@ export default function TransportZone({
         data-tel="files:postprod"
         disabled={bouncing}
         className="px-2.5 h-7 flex items-center gap-1.5 rounded-md bg-[#1d2118] text-[#c9a45c] border border-[#c9a45c]/40 hover:bg-[#2a2a1e] text-[10.5px] font-semibold transition-colors shrink-0 disabled:opacity-50"
-        title="Bouncer les pistes MIDI en audio (WAV, avec leurs effets) et ouvrir le mode PostProd"
+        title="Bouncer les pistes MIDI et audio entre les locators [L, R[ (effets + courbes volume/pitch) → mode PostProd — les pistes vides sont ignorées"
       >
         {bouncing ? '⏳ Bounce…' : '🎚 PostProd'}
       </button>
