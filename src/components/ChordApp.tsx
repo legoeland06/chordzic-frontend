@@ -1684,6 +1684,15 @@ export default function ChordApp() {
     try { return parseGrille(input, tempo).tempoMap ?? []; } catch { return []; }
   }, [input, tempo]);
 
+  /** Contexte des courbes de VOLUME pour les mixages HORS-LIGNE (exports
+   *  WAV/MP3) : document d'automation complet + tempo + carte de tempo.
+   *  Passé explicitement car `_audioAuto` n'est à jour qu'après une lecture. */
+  const audioAutoCtx = useCallback(() => ({
+    automation: automationToDoc(automation) as Record<string, unknown>,
+    tempo,
+    map: tempoMapOfInput(),
+  }), [automation, tempo, tempoMapOfInput]);
+
   const prefillKeyFor = useCallback((chordsFor: ChordData[]) => prefillFreshnessKey({
     chords: chordsFor, tempo, walkingBass, drumPattern, groove, sig,
     channelsKey, structure: structureOfInput(), reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars, tonality,
@@ -2622,6 +2631,10 @@ export default function ChordApp() {
     setExport4Msg(null);
     // Corps de rendu commun (hors mutes) — réutilisé pour chaque piste.
     const body = midiBody();
+    const autoForExport = audioAutoCtx();
+    const masterCurve = automation['master']?.volume;
+    const masterActive = !!(masterCurve?.enabled && (masterCurve.points?.length ?? 0) > 0);
+    const sampleActive = sampleLoop.enabled && !!sampleLoop.sample;
     // Clips audio du mix courant : on en exclura la piste audio cochée.
     const baseClips = clipsForEngine(audioTracks, tempo, { solo: soloOn });
     const songStem = projectName ?? (sanitizeFileName(input.slice(0, 24)) || 'grille');
@@ -2633,15 +2646,29 @@ export default function ChordApp() {
         setExport4Msg(`⏳ ${i + 1}/${selected.length} — « ${item.label} » : rendu…`);
         // 1) Rendu WAV complet SANS cette piste (mute forcé sur son canal).
         const tracksApi = withMutedChannels(body.tracks, mutedMidiChannels([item]));
+        const clips = excludeAudioClips(baseClips, mutedAudioTrackIds([item]));
+        // Si des clips audio/sample sont mixés APRÈS le rendu serveur, la courbe
+        // master ne doit pas être appliquée par le serveur (elle ne couvrirait
+        // pas les clips) : retirée du payload, puis appliquée au buffer FINAL.
+        const stripMaster = masterActive && (clips.length > 0 || sampleActive);
+        let bodyItem: typeof body = body;
+        if (stripMaster) {
+          const auto = { ...(body.automation as Record<string, unknown>) };
+          delete (auto as Record<string, unknown>).master;
+          bodyItem = { ...body, automation: auto as typeof body.automation };
+        }
         const resp = await fetch(`${API_BASE}/render-wav`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...body, tracks: tracksApi }),
+          body: JSON.stringify({ ...bodyItem, tracks: tracksApi }),
         });
         if (!resp.ok) throw new Error(`rendu échoué (${resp.status}) — piste « ${item.label} »`);
         let wav: Blob = await resp.blob();
-        // 2) Boucle sample + pistes audio mixées (sans la piste audio cochée).
-        const clips = excludeAudioClips(baseClips, mutedAudioTrackIds([item]));
-        wav = (await engineRef.current?.mixForExport(wav, clips)) ?? wav;
+        // 2) Boucle sample + pistes audio mixées (sans la piste audio cochée),
+        //    courbes de volume des pistes audio (a:<id>) comprises.
+        wav = (await engineRef.current?.mixForExport(wav, clips, autoForExport)) ?? wav;
+        if (stripMaster && masterCurve?.points?.length) {
+          wav = (await engineRef.current?.applyMasterCurve(wav, masterCurve.points, tempo, tempoMapOfInput(), 0)) ?? wav;
+        }
         // 2bis) DÉCOMPTE de tête (2 mesures, métronome ou charley) — le morceau
         //     ne démarre pas pile sur le premier temps à l'écoute.
         wav = (await engineRef.current?.prependCountIn(wav, {
@@ -2775,7 +2802,38 @@ export default function ChordApp() {
    * l'encodage (mêmes volume/offset que la lecture) — l'extraction reflète
    * exactement ce qu'on entend. */
   const handleExtractWav = async () => {
-    const blob = await engineRef.current?.getExtractWavBlob();
+    const clips = clipsForEngine(audioTracks, tempo, { solo: soloOn });
+    const sampleActive = sampleLoop.enabled && !!sampleLoop.sample;
+    const masterCurve = automation['master']?.volume;
+    const masterActive = !!(masterCurve?.enabled && (masterCurve.points?.length ?? 0) > 0);
+    let blob: Blob | null = null;
+    if ((clips.length > 0 || sampleActive) && masterActive) {
+      // Le WAV du dernier rendu porte déjà la courbe master sur la partie MIDI
+      // (appliquée par le serveur) : pour que les clips/sample mixés reçoivent
+      // AUSSI la courbe master, on re-rend sans elle, on mixe (courbes de piste
+      // a:<id> comprises), puis on applique master au buffer FINAL.
+      setStatus('⏳ Rendu du WAV avec les courbes de volume…'); setStatusColor('text-yellow-400');
+      try {
+        const base = midiBody();
+        const auto = { ...(base.automation as Record<string, unknown>) };
+        delete (auto as Record<string, unknown>).master;
+        const resp = await fetch(`${API_BASE}/render-wav`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...base, automation: auto }),
+        });
+        if (!resp.ok) throw new Error(`rendu ${resp.status}`);
+        blob = await resp.blob();
+        blob = (await engineRef.current?.mixForExport(blob, clips, audioAutoCtx())) ?? blob;
+        if (masterCurve) {
+          blob = (await engineRef.current?.applyMasterCurve(blob, masterCurve.points, tempo, tempoMapOfInput(), 0)) ?? blob;
+        }
+      } catch (e) {
+        setStatus(`❌ Rendu WAV échoué : ${e instanceof Error ? e.message : String(e)}`); setStatusColor('text-red-400');
+        return;
+      }
+    } else {
+      blob = (await engineRef.current?.getExtractWavBlob(audioAutoCtx())) ?? null;
+    }
     if (!blob) {
       setStatus('❌ Aucun WAV à extraire — lance une lecture d\'abord'); setStatusColor('text-red-400');
       return;
@@ -2822,7 +2880,7 @@ export default function ChordApp() {
     // la courbe est retirée du payload (le serveur ne l'applique qu'aux
     // instruments) et appliquée au BUFFER FINAL après le mixage.
     const masterCurve = automation['master']?.volume;
-    const willMixAudio = audioTracks.some(t => !t.mute && (t.clips ?? []).length > 0);
+    const willMixAudio = clipsForEngine(audioTracks, tempo, { solo: soloOn }).length > 0;
     const serverAuto = automationToDoc(automation);
     if (willMixAudio && masterCurve?.enabled) {
       delete (serverAuto as Record<string, unknown>).master;
@@ -2866,7 +2924,7 @@ export default function ChordApp() {
       // volume/compresseurs que la lecture).
       try {
         const spb = 60 / Math.max(1, tempo);
-        const mixed = await engineRef.current?.mixAudioClipsOnWindow(blob, locL * spb, locR * spb) ?? null;
+        const mixed = await engineRef.current?.mixAudioClipsOnWindow(blob, locL * spb, locR * spb, audioAutoCtx()) ?? null;
         if (mixed) { blob = mixed; audioIncluded = true; }
       if (audioIncluded && masterCurve?.enabled && (masterCurve.points?.length ?? 0) > 0) {
         try {
@@ -2898,7 +2956,7 @@ export default function ChordApp() {
       setStatus(`❌ Conversion MP3 échouée : ${e instanceof Error ? e.message : String(e)}`);
       setStatusColor('text-red-400');
     }
-  }, [locL, locR, chords, input, tempo, sig, drumPattern, walkingBass, volume, tracks, pianoNotes, renderInstruments, projectName, structureOfInput, soloOn, automation, diatonicExt, groove, jazzVars, kitsFromTracks, midiBlocks, reggaeVars, salsaVars, tonality, use432]);
+  }, [locL, locR, chords, input, tempo, sig, drumPattern, walkingBass, volume, tracks, pianoNotes, renderInstruments, projectName, structureOfInput, soloOn, automation, diatonicExt, groove, jazzVars, kitsFromTracks, midiBlocks, reggaeVars, salsaVars, tonality, use432, audioTracks, sampleLoop, audioAutoCtx]);
 
   /** Lecture MIDI (mode Navig) : joue TOUTES les pistes (grille + notes
    * personnalisées) sur le port MIDI choisi (ex. Roland) — comme le mode Live.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   automationFromDoc, automationToDoc, clampPitch, clampVolume, emptyCurve, interpolate,
-  normalizeAutomation, normalizeCurve, sampleCurve, valueAt,
+  normalizeAutomation, normalizeCurve, sampleCurve, valueAt, volumeGainAt, volumeGainEvents,
 } from './automation';
 
 describe('automation — interpolation', () => {
@@ -76,5 +76,39 @@ describe('automation — document', () => {
   it('ignore un document malformé', () => {
     expect(automationFromDoc(null, 100)).toEqual({});
     expect(automationFromDoc({ '1': { pitch: { points: 'nope' } } }, 100)).toEqual({});
+  });
+});
+
+describe('automation — courbes de gain hors-ligne (exports)', () => {
+  // Tempo 120 : 1 beat = 0,5 s.
+  const b2s = (b: number) => b * 0.5;
+  const s2b = (s: number) => s * 2;
+
+  it('volumeGainAt borne le gain dans [0, 1] et tient les extrêmes', () => {
+    expect(volumeGainAt([{ beat: 0, value: 0 }, { beat: 4, value: 127 }], 0)).toBe(0);
+    expect(volumeGainAt([{ beat: 0, value: 0 }, { beat: 4, value: 127 }], 4)).toBe(1);
+    expect(volumeGainAt([{ beat: 0, value: 63.5 }, { beat: 4, value: 127 }], 2)).toBeCloseTo(0.75, 3);
+    expect(volumeGainAt([], 3)).toBe(1);
+  });
+
+  it('volumeGainEvents : valeur initiale à t=0 puis rampes aux points', () => {
+    const pts = [{ beat: 0, value: 127 }, { beat: 4, value: 10 }, { beat: 8, value: 127 }];
+    const evs = volumeGainEvents(pts, b2s, s2b, 0, 10);
+    expect(evs.map(e => +e.sec.toFixed(3))).toEqual([0, 2, 4]);
+    expect(evs[0].gain).toBeCloseTo(1);
+    expect(evs[1].gain).toBeCloseTo(10 / 127, 4);
+    expect(evs[2].gain).toBeCloseTo(1);
+  });
+
+  it('volumeGainEvents décale par la fenêtre et ignore les points hors fenêtre', () => {
+    const pts = [{ beat: 0, value: 127 }, { beat: 4, value: 10 }, { beat: 8, value: 127 }, { beat: 20, value: 0 }];
+    // Fenêtre de 2 s (= beat 4) à 4 s (= beat 8) : départ à 10/127, rampe à 1 à t=2 s.
+    const evs = volumeGainEvents(pts, b2s, s2b, 2, 2);
+    expect(evs.map(e => +e.sec.toFixed(3))).toEqual([0, 2]);
+    expect(evs[0].gain).toBeCloseTo(10 / 127, 4);
+    expect(evs[1].gain).toBeCloseTo(1);
+    // Fenêtre hors des points : valeur tenue constante (pas d'extrapolation).
+    const far = volumeGainEvents(pts, b2s, s2b, 100, 2);
+    expect(far).toEqual([{ sec: 0, gain: 0 }]);
   });
 });

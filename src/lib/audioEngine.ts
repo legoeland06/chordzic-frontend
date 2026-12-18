@@ -13,7 +13,7 @@
  */
 import { ChordData, GrilleData, parseGrille } from '../types/chord';
 import { GM_PROGRAMS } from './gmPrograms';
-import { BrowserSynth, RenderOptions, SampleLoopCfg, deriveRenderEngine } from './browserSynth';
+import { BrowserSynth, RenderOptions, SampleLoopCfg, deriveRenderEngine, type AudioAutoContext } from './browserSynth';
 import type { Renderer } from './renderMode';
 import { backendUrl, chordToNoteNames } from './chordUtils';
 import { loadSavedLiveInstrument } from './liveInstrument';
@@ -713,7 +713,7 @@ export class AudioEngine {
 
   /** WAV à extraire — avec le sample bouclé MIXÉ si la boucle est active
    * et/ou les pistes AUDIO présentes. */
-  getExtractWavBlob(): Promise<Blob | null> { return this.browserSynth.getExtractWavBlob(); }
+  getExtractWavBlob(auto?: AudioAutoContext): Promise<Blob | null> { return this.browserSynth.getExtractWavBlob(auto); }
 
   /** Mixe les clips des pistes AUDIO dans un WAV de SECTION [w0, w1[ (le
    * WAV serveur de la section est rejoué tel quel, les clips sont calés dans
@@ -724,16 +724,16 @@ export class AudioEngine {
     return this.browserSynth.applyMasterCurve(wavBlob, points, tempo, map, offsetSec);
   }
 
-  mixAudioClipsOnWindow(wavBlob: Blob, w0: number, w1: number): Promise<Blob | null> {
-    return this.browserSynth.mixAudioClipsOnWindow(wavBlob, w0, w1);
+  mixAudioClipsOnWindow(wavBlob: Blob, w0: number, w1: number, auto?: AudioAutoContext): Promise<Blob | null> {
+    return this.browserSynth.mixAudioClipsOnWindow(wavBlob, w0, w1, auto);
   }
 
   /** EXPORT4MUSICIANS : mixe la boucle sample (si active) + les clips audio
    * FOURNIS dans un WAV rendu et renvoie le WAV (ou l'entrée telle quelle si
    * rien à mixer). Le parent passe les clips en EXCLUANT la piste audio
    * cochée — l'export est le mix sans cette piste. */
-  mixForExport(wavBlob: Blob, clips: import('./audioClip').EngineAudioClip[]): Promise<Blob> {
-    return this.browserSynth.mixForExport(wavBlob, clips);
+  mixForExport(wavBlob: Blob, clips: import('./audioClip').EngineAudioClip[], auto?: AudioAutoContext): Promise<Blob> {
+    return this.browserSynth.mixForExport(wavBlob, clips, auto);
   }
 
   /** EXPORT4MUSICIANS : ajoute `bars` mesures de DÉCOMPTE (métronome ou

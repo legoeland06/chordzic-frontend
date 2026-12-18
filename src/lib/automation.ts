@@ -88,6 +88,38 @@ export function interpolate(points: AutomationPoint[], beat: number): number | n
   return last.value;
 }
 
+/** Valeur de gain (0…1) à un beat donné pour une courbe de VOLUME. */
+export function volumeGainAt(points: AutomationPoint[], beat: number): number {
+  const v = interpolate(points, beat);
+  return v === null ? 1 : Math.max(0, Math.min(1, v / 127));
+}
+
+/** Événements de gain (0…1) pour une courbe de volume dans un contexte
+ * HORS-LIGNE (mixage des exports WAV/MP3) : origine temporelle =
+ * `windowStartSec` (secondes dans le morceau). Le 1er événement est la valeur
+ * au début de la fenêtre (t=0), les suivants sont des rampes linéaires aux
+ * points de la courbe (bornées à la durée de la fenêtre). */
+export function volumeGainEvents(
+  points: AutomationPoint[],
+  beatToSec: (beat: number) => number,
+  secToBeat: (sec: number) => number,
+  windowStartSec: number,
+  durationSec: number,
+): Array<{ sec: number; gain: number }> {
+  if (!points || points.length === 0 || !(durationSec > 0)) return [];
+  const pts = [...points].sort((a, b) => a.beat - b.beat);
+  const out: Array<{ sec: number; gain: number }> = [
+    { sec: 0, gain: volumeGainAt(pts, secToBeat(windowStartSec)) },
+  ];
+  for (const p of pts) {
+    const sec = beatToSec(p.beat) - windowStartSec;
+    if (sec > 1e-3 && sec <= durationSec + 1e-3) {
+      out.push({ sec, gain: Math.max(0, Math.min(1, p.value / 127)) });
+    }
+  }
+  return out;
+}
+
 /** Échantillonne la courbe entre deux beats (pour la génération MIDI). */
 export function sampleCurve(
   curve: AutomationCurve | undefined,

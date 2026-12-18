@@ -15,6 +15,7 @@ import { estimatePositionSec, navStartAtBeats, wrapLoopPositionSec } from './nav
 import { clickModeForRenderer, renderEndpoint, type Renderer } from './renderMode';
 import { planClips, planWindowClips, type EngineAudioClip } from './audioClip';
 import { countInDurationSec, countInHits, type CountInKind } from './countIn';
+import { volumeGainEvents } from './automation';
 
 export interface TrackCfg {
   channel: number;
@@ -27,6 +28,15 @@ export interface TrackCfg {
 export interface RenderInstrument {
   engine: 'sfz' | 'vst3' | 'fluidsynth' | 'sf2';
   path: string;
+}
+
+/** Contexte des courbes de VOLUME pour un mixage HORS-LIGNE (exports WAV/MP3) :
+ * document d'automation (clés canal MIDI, `a:<id>` piste audio, `master`),
+ * tempo et carte de tempo pour convertir les beats en secondes. */
+export interface AudioAutoContext {
+  automation?: Record<string, any>;
+  tempo?: number;
+  map?: { beat: number; bpm: number }[];
 }
 
 /** Moteur global dérivé de la sélection : "sfz", "vst3" ou "sf2" si au
@@ -1101,7 +1111,7 @@ export class BrowserSynth {
    * buffer) : le dernier WAV du serveur est récupéré (GET /navig-last-wav)
    * — l'extraction marche aussi après la lecture (bug « Aucun WAV à
    * extraire » corrigé). */
-  async getExtractWavBlob(): Promise<Blob | null> {
+  async getExtractWavBlob(auto?: AudioAutoContext): Promise<Blob | null> {
     const cfg = this._sampleLoop;
     const sampleActive = !!(cfg && cfg.enabled && cfg.sample);
     const clipsActive = this._audioClips.length > 0;
@@ -1118,7 +1128,7 @@ export class BrowserSynth {
           const wav = new Blob([buf], { type: 'audio/wav' });
           const main = await this._decodeWav(wav);
           if (main) {
-            const mixed = await this._extractMixed(main);
+            const mixed = await this._extractMixed(main, this._audioClips, auto);
             if (mixed) { this._lastWavBlob = mixed; return mixed; }
           }
           this._lastWavBlob = wav;
@@ -1129,7 +1139,7 @@ export class BrowserSynth {
     }
 
     if (!this._buffer) return this._lastWavBlob;
-    const mixed = await this._extractMixed(this._buffer);
+    const mixed = await this._extractMixed(this._buffer, this._audioClips, auto);
     if (mixed) { this._lastWavBlob = mixed; return mixed; }
     return this._lastWavBlob; // sample/clips illisibles → brut
   }
@@ -1138,7 +1148,7 @@ export class BrowserSynth {
    * morceau `main`, et encode le résultat. null si aucun mix possible.
    * `clips` : source des clips audio — par défaut les clips courants ; les
    * exports passent une liste filtrée (piste audio muette exclue). */
-  private async _extractMixed(main: AudioBuffer, clips = this._audioClips): Promise<Blob | null> {
+  private async _extractMixed(main: AudioBuffer, clips = this._audioClips, auto?: AudioAutoContext): Promise<Blob | null> {
     const cfg = this._sampleLoop;
     const sampleActive = !!(cfg && cfg.enabled && cfg.sample);
     let out: AudioBuffer = main;
@@ -1150,7 +1160,7 @@ export class BrowserSynth {
     if (clips.length > 0) {
       // Fenêtre = morceau entier : les clips au-delà de la fin sont ignorés
       // (comme à la lecture — la passe s arrête à la fin du morceau).
-      out = await this._mixAudioClipsOn(out, 0, out.duration, clips);
+      out = await this._mixAudioClipsOn(out, 0, out.duration, clips, auto);
       mixed = true;
     }
     return mixed ? encodeWav(out) : null;
@@ -1161,13 +1171,13 @@ export class BrowserSynth {
    * d'origine tel quel s'il n'y a rien à mixer). Utilisé par
    * « Export4Musicians » : le parent fournit les clips en EXCLUANT la piste
    * audio cochée (l'export est le mix sans cette piste). */
-  async mixForExport(wavBlob: Blob, clips: EngineAudioClip[]): Promise<Blob> {
+  async mixForExport(wavBlob: Blob, clips: EngineAudioClip[], auto?: AudioAutoContext): Promise<Blob> {
     const cfg = this._sampleLoop;
     const sampleActive = !!(cfg && cfg.enabled && cfg.sample);
     if (!sampleActive && clips.length === 0) return wavBlob;
     const main = await this._decodeWav(wavBlob);
     if (!main) return wavBlob;
-    const out = await this._extractMixed(main, clips);
+    const out = await this._extractMixed(main, clips, auto);
     return out ?? wavBlob;
   }
 
@@ -1299,6 +1309,7 @@ export class BrowserSynth {
    * la section, déjà fenêtré par le serveur). */
   private async _mixAudioClipsOn(
     main: AudioBuffer, w0: number, w1: number, clips = this._audioClips,
+    auto?: AudioAutoContext,
   ): Promise<AudioBuffer> {
     const plays = planWindowClips(
       clips.map(c => ({
@@ -1319,11 +1330,46 @@ export class BrowserSynth {
     srcMain.start(0);
     // Groupes par PISTE : gain (volume) → compresseur (insert du mixeur) →
     // PAN → destination — le premier clip de la piste porte la config.
+    // COURBES DE VOLUME des pistes audio (a:<id>) : même convention que la
+    // lecture live (gain = valeur/127, la courbe prime sur le volume statique).
+    const autoMap = auto?.automation ?? this._audioAuto;
+    const autoTempo = auto?.tempo ?? this._audioAutoTempo;
+    const autoTmap = auto?.map ?? this._audioAutoMap;
+    const beatToSec = (b: number): number => {
+      let t = 0, b0 = 0, bpm = autoTempo || 120;
+      for (const e of [...autoTmap].sort((x, y) => x.beat - y.beat)) {
+        if (e.beat <= 0) { bpm = e.bpm || bpm; continue; }
+        if (e.beat >= b) break;
+        t += ((e.beat - b0) * 60) / bpm; b0 = e.beat; bpm = e.bpm || bpm;
+      }
+      return t + ((b - b0) * 60) / bpm;
+    };
+    const secToBeat = (sec: number): number => {
+      let b = 0, bpm = autoTempo || 120, t = 0;
+      for (const e of [...autoTmap].sort((x, y) => x.beat - y.beat)) {
+        if (e.beat <= 0) { bpm = e.bpm || bpm; continue; }
+        const span = ((e.beat - b) * 60) / bpm;
+        if (t + span > sec) break;
+        t += span; b = e.beat; bpm = e.bpm || bpm;
+      }
+      return b + ((sec - t) * bpm) / 60;
+    };
     const groups = new Map<string, GainNode>();
     for (const p of plays) {
       let gain = groups.get(p.trackId);
       if (!gain) {
         gain = ctx.createGain();
+        const cv = autoMap?.[`a:${p.trackId}`]?.volume;
+        let autoApplied = false;
+        if (cv && cv.enabled && Array.isArray(cv.points) && cv.points.length > 0) {
+          const evs = volumeGainEvents(cv.points, beatToSec, secToBeat, w0, main.duration);
+          if (evs.length > 0) {
+            gain.gain.setValueAtTime(evs[0].gain, 0);
+            for (let i = 1; i < evs.length; i++) gain.gain.linearRampToValueAtTime(evs[i].gain, evs[i].sec);
+            autoApplied = true;
+          }
+        }
+        if (!autoApplied) gain.gain.value = Math.max(0, Math.min(100, p.volume)) / 100;
         const panNode = ctx.createStereoPanner();
         panNode.pan.value = p.pan ?? 0;
         const comp = p.compressor;
@@ -1342,7 +1388,6 @@ export class BrowserSynth {
         panNode.connect(ctx.destination);
         groups.set(p.trackId, gain);
       }
-      gain.gain.value = Math.max(0, Math.min(100, p.volume)) / 100;
       const src = ctx.createBufferSource();
       src.buffer = p.buffer;
       src.connect(gain);
@@ -1400,13 +1445,13 @@ export class BrowserSynth {
     return encodeWav(buf);
   }
 
-  async mixAudioClipsOnWindow(wavBlob: Blob, w0: number, w1: number): Promise<Blob | null> {
+  async mixAudioClipsOnWindow(wavBlob: Blob, w0: number, w1: number, auto?: AudioAutoContext): Promise<Blob | null> {
     if (this._audioClips.length === 0) return null;
     const main = await this._decodeWav(wavBlob);
     if (!main) return null;
     // Fenêtre réelle = durée du WAV de section (le serveur coupe pile à R)
     const w1b = w0 + main.duration;
-    const rendered = await this._mixAudioClipsOn(main, w0, w1b);
+    const rendered = await this._mixAudioClipsOn(main, w0, w1b, this._audioClips, auto);
     return encodeWav(rendered);
   }
 
