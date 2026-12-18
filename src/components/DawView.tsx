@@ -41,7 +41,7 @@ import AutomationLane from './daw/AutomationLane';
 import DrumPatternModal from './DrumPatternModal';
 import { midiStart } from '../lib/midiStart';
 import { recWavEnabled, playAccompaniment } from '../lib/recAccompaniment';
-import type { AutomationByChannel, AutomationCurve } from '../lib/automation';
+import { automationToDoc, type AutomationByChannel, type AutomationCurve } from '../lib/automation';
 import ControlZone from './daw/ControlZone';
 import TransportZone from './daw/TransportZone';
 import TimelineLocatorBar from './daw/TimelineLocatorBar';
@@ -736,7 +736,27 @@ export default function DawView({
     () => JSON.stringify({
       input, tempo,
       notes: pianoNotes,
-      tracks: tracks.map(t => `${t.channel}:${t.program}:${t.volume}:${t.mute}:${t.label}:${JSON.stringify(t.fx ?? FX_ZERO)}`),
+      tracks: tracks.map(t => `${t.channel}:${t.program}:${t.volume}:${t.mute}:${t.label}:${JSON.stringify(t.fx ?? FX_ZERO)}:${t.solo ?? false}:${t.transpose ?? 0}:${t.bankMsb ?? ''}:${t.bankLsb ?? ''}:${t.kit ?? ''}`),
+      // ⚠️ COURBES D'AUTOMATION (MIDI, audio a:<id>, master) : sans elles dans
+      // la signature, ▶ Play prenait la branche CACHE (playNavigFrom) et
+      // rejouait le buffer rendu AVANT l'édition → courbe ignorée jusqu'à un
+      // rechargement. Toute édition de courbe doit forcer un nouveau rendu.
+      automation: automationToDoc(automation ?? {}),
+      // Pistes AUDIO (clips, volumes, mutes, solo, pan, compresseur) : un
+      // changement de mixage/clip doit aussi re-rendre/rafraîchir la lecture.
+      audioTracks: audioTracks.map(t => ({
+        id: t.id, v: t.volume, m: t.mute, s: t.solo ?? null, p: t.pan ?? 0,
+        c: t.compressor ?? null,
+        clips: t.clips.map(c => [
+          c.id, c.file, Math.round(c.startBeat * 1000),
+          Math.round(c.srcStartSec * 1000), Math.round(c.srcEndSec * 1000),
+          c.muted ? 1 : 0, c.buffer ? 1 : 0,
+        ]),
+      })),
+      master: volume, use432, sig, drumPattern, groove,
+      walkingBass, diatonicExt,
+      reggae: reggaeVars, salsa: salsaVars, jazz: jazzVars,
+      sampleLoop, renderInstruments: renderInstruments ?? {},
       // ⚠️ LE KIT DOIT ÊTRE DANS LA SIGNATURE : sinon le buffer déjà rendu (avec
       // les drums GM) est RÉUTILISÉ au ▶ Play alors que le sampler navigateur
       // joue aussi le kit → DOUBLE batterie (charley décalé de quelques ms).
@@ -744,7 +764,7 @@ export default function DawView({
       kitRev: drumKitRev,
       kitAudio: kitBrowserReady,
     }),
-    [input, tempo, pianoNotes, tracks, drumKit, drumKitRev, kitBrowserReady],
+    [input, tempo, pianoNotes, tracks, automation, audioTracks, volume, use432, sig, drumPattern, groove, walkingBass, diatonicExt, reggaeVars, salsaVars, jazzVars, sampleLoop, renderInstruments, drumKit, drumKitRev, kitBrowserReady],
   );
 
   // ── Transport local : Play/Pause/Stop/Begin + scrub + ticker : voir

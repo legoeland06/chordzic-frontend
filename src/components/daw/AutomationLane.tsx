@@ -36,11 +36,15 @@ export default function AutomationLane({
 }: AutomationLaneProps) {
   const ref = useRef<SVGSVGElement>(null);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
+  /** Dernier tableau de points COMMIS (mis à jour même avant le re-rendu
+   *  React) : un glisser immédiat après le clic d'ajout ne perd plus le point. */
+  const ptsRef = useRef<AutomationPoint[]>([]);
 
   const lo = kind === 'pitch' ? PITCH_MIN : VOLUME_MIN;
   const hi = kind === 'pitch' ? PITCH_MAX : VOLUME_MAX;
   const enabled = !!curve?.enabled;
   const points: AutomationPoint[] = curve?.points ?? [];
+  ptsRef.current = points;
 
   const contentW = Math.max(1, totalBeats * sx);
   const yOf = (v: number) => height - 3 - ((clamp(v, lo, hi) - lo) / (hi - lo)) * (height - 6);
@@ -57,17 +61,20 @@ export default function AutomationLane({
     return { beat, value: kind === 'volume' ? Math.round(value) : +value.toFixed(2) };
   };
 
-  const commit = (next: AutomationPoint[], nextEnabled = true) => {
-    onChange({ enabled: nextEnabled, points: [...next].sort((a, b) => a.beat - b.beat) });
+  const commit = (next: AutomationPoint[], nextEnabled = true): AutomationPoint[] => {
+    const sorted = [...next].sort((a, b) => a.beat - b.beat);
+    ptsRef.current = sorted;
+    onChange({ enabled: nextEnabled, points: sorted });
+    return sorted;
   };
 
   const onBackgroundDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.button !== 0) return;
     const { beat, value } = coords(e.clientX, e.clientY);
-    const next = [...points, { beat, value }];
-    commit(next);
+    const newPt = { beat, value };
+    const sorted = commit([...ptsRef.current, newPt]);
     // le point ajouté devient celui qu'on peut glisser immédiatement
-    setDragIdx(next.length - 1);
+    setDragIdx(Math.max(0, sorted.indexOf(newPt)));
     ref.current?.setPointerCapture(e.pointerId);
   };
 
@@ -81,7 +88,7 @@ export default function AutomationLane({
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (dragIdx === null) return;
     const { beat, value } = coords(e.clientX, e.clientY);
-    const next = points.map((p, i) => (i === dragIdx ? { beat, value } : p));
+    const next = ptsRef.current.map((p, i) => (i === dragIdx ? { beat, value } : p));
     commit(next);
   };
 
@@ -93,7 +100,7 @@ export default function AutomationLane({
   };
 
   const removePoint = (idx: number) => {
-    const next = points.filter((_, i) => i !== idx);
+    const next = ptsRef.current.filter((_, i) => i !== idx);
     commit(next, next.length > 0 ? enabled : false);
   };
 
@@ -104,7 +111,7 @@ export default function AutomationLane({
   const label = kind === 'pitch' ? 'Pitch (demi-tons)' : 'Volume (0-127)';
 
   return (
-    <div className="relative w-full select-none" style={{ height }}>
+    <div className="relative z-10 w-full select-none" style={{ height }}>
       <svg
         ref={ref}
         data-testid={`automation-${kind}`}
