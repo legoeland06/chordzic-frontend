@@ -79,6 +79,7 @@ import PianoRoll from './PianoRoll';
 import PianoLivePanel from './PianoLivePanel';
 import AudioClipEditor from './AudioClipEditor';
 import IsolateAudioModal from './IsolateAudioModal';
+import { detectTempoForFile } from '../lib/detectTempo';
 import { sendPianoNote } from '../lib/pianoNote';
 import { fetchDrumMap } from '../lib/drumNames';
 import CollapsiblePanel from './CollapsiblePanel';
@@ -1280,6 +1281,43 @@ export default function DawView({
   /** Modale 🪄 Isoler les éléments audio (Demucs Studio) ouverte. */
   const [isolateOpen, setIsolateOpen] = useState(false);
   const selectedAudioTrack = audioTracks.find(t => t.id === selectedAudioId) ?? null;
+  /** Piste audio dont la détection de tempo (beat_this) est en cours (id) — bouton ⏱. */
+  const [tempoDetecting, setTempoDetecting] = useState<string | null>(null);
+  /** Détecte le tempo d'un fichier audio stocké côté serveur (beat_this) et
+   *  préremplit le tempo du projet. Utilisé par le bouton ⏱ d'une piste audio
+   *  et automatiquement à l'import d'un fichier. */
+  const runTempoDetection = async (file: string, label: string, opts: { fromTrackId?: string; silent?: boolean } = {}) => {
+    if (opts.fromTrackId) setTempoDetecting(opts.fromTrackId);
+    setAudioLastStop(`⏱ Détection du tempo (beat_this) sur « ${label} »…`);
+    try {
+      const res = await detectTempoForFile(file);
+      if (typeof res.bpmRounded === 'number' && res.bpmRounded > 0) {
+        onTempoChange(res.bpmRounded);
+        setAudioLastStop(`⏱ Tempo détecté : ${res.bpmRounded} BPM (beat_this · « ${label} ») — tempo du projet mis à jour`);
+      } else if (!opts.silent) {
+        setAudioLastStop('⚠️ Tempo introuvable dans cette piste');
+      }
+    } catch (e) {
+      if (!opts.silent) {
+        setAudioLastStop('⚠️ Détection du tempo impossible : ' + (e instanceof Error ? e.message : String(e)));
+      }
+    } finally {
+      if (opts.fromTrackId) setTempoDetecting((cur) => (cur === opts.fromTrackId ? null : cur));
+    }
+  };
+
+  /** Bouton ⏱ d'une piste audio : détecte le tempo depuis son premier fichier. */
+  const detectTempoFromTrack = (t: AudioTrackState) => {
+    const clip = (t.clips ?? []).find(c => c && c.file);
+    if (!clip || !clip.file) {
+      setAudioLastStop('⏱ Aucun fichier audio à analyser sur cette piste');
+      return;
+    }
+    if (tempoDetecting) return;
+    void runTempoDetection(clip.file, t.name || 'Audio', { fromTrackId: t.id });
+  };
+
+
 
   /** Importe un fichier audio local (.wav/.mp3) dans une NOUVELLE piste
    * audio : décodage navigateur (wav OU mp3) → ré-encodage WAV PCM 24 bits
@@ -1347,6 +1385,8 @@ export default function DawView({
       const mes = Math.floor(Math.max(0, anchor) / 4) + 1;
       setAudioLastStop(`✅ « ${label} » importé → piste « ${track.name} » (${durSec.toFixed(1)} s @ mesure ${mes})`);
       window.__audioDbg?.(`✅ import OK → ${name}`);
+      // Préremplit le tempo du projet : détection beat_this en arrière-plan.
+      void runTempoDetection(name, label, { silent: true });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       console.error('[📥 import]', e);
@@ -2383,6 +2423,13 @@ export default function DawView({
                     className={`w-4 h-4 shrink-0 rounded text-[9px] font-bold border transition-colors ${audioAutoOpen ? 'bg-cyan-950 text-cyan-300 border-cyan-800' : 'bg-gray-800 text-gray-500 border-gray-700'}`}
                     title="Afficher/masquer la courbe de VOLUME de cette piste audio"
                   >🎚</button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); detectTempoFromTrack(t); }}
+                    disabled={tempoDetecting !== null || !(t.clips ?? []).some(c => c?.file)}
+                    className="w-4 h-4 shrink-0 rounded text-[9px] font-bold bg-gray-800 text-gray-400 hover:bg-amber-900/50 hover:text-amber-300 disabled:opacity-30 disabled:hover:bg-gray-800 disabled:hover:text-gray-400"
+                    title="Détecter le tempo de cette piste audio (beat_this) → préremplit le tempo du projet"
+                    data-testid={`audio-detect-tempo-${t.id}`}
+                  >{tempoDetecting === t.id ? '…' : '⏱'}</button>
                   <div
                     className="flex-1 min-w-0 cursor-default flex flex-col justify-center"
                     title={`${t.name}${(t.clips ?? []).length > 0 ? ` — ${t.clips.length} prise(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' (non sauvegardé)' : ''}` : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper · chaque REC ajoute une prise`}
