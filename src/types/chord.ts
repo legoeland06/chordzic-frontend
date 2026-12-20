@@ -11,6 +11,7 @@
  */
 
 import { citationTagOn, expandSectionCitations } from '../lib/sectionRefs';
+import { normalizeTempo } from '../lib/tempo';
 import type { PianoNote } from '../lib/pianoRollTypes';
 
 // ─── Types ──────────────────────────────────────────────────────────────
@@ -511,11 +512,12 @@ export function parseGrille(input: string, tempo: number = 120): GrilleData {
           const name = m[2].trim().replace(/\/$/, '').trim();
           if (!name) continue;
           // ── <TEMPO n> : déclaration de tempo dans le texte ──────────────
-          // Accepte `<TEMPO 141>`, `<TEMPO=141>` et `<TEMPO:141>` ; borné à
-          // 20..300 BPM. La balise ne crée ni section ni annotation.
-          const tm = /^TEMPO\s*[:=]?\s*(\d{2,3})$/i.exec(name);
+          // Accepte `<TEMPO 141>`, `<TEMPO 172.65>`, `<TEMPO=141>` et
+          // `<TEMPO:141>` ; borné à 20..300 BPM, 2 décimales max. La balise
+          // ne crée ni section ni annotation.
+          const tm = /^TEMPO\s*[:=]?\s*(\d{2,3}(?:[.,]\d{1,2})?)$/i.exec(name);
           if (tm) {
-            const v = parseInt(tm[1], 10);
+            const v = normalizeTempo(parseFloat(tm[1].replace(',', '.')));
             if (v >= 20 && v <= 300) tempoEvents.push({ beat, bpm: v });
             continue;
           }

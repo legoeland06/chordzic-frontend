@@ -25,6 +25,7 @@ import type { Renderer } from '../lib/renderMode';
 import type { SampleLoopCfg } from '../lib/browserSynth';
 import { deriveRenderEngine } from '../lib/browserSynth';
 import { DEFAULT_SAMPLE_VOLUME } from '../lib/sampleLoop';
+import { normalizeTempo } from '../lib/tempo';
 import { NEW_PROJECT_SETTINGS, newProjectReggaeVars } from '../lib/newProject';
 import { audioTracksOnLoadAction, type AudioTracksLoadMode } from '../lib/audioDocLoad';
 import { useLayoutPref } from '../lib/layoutPrefs';
@@ -1511,9 +1512,9 @@ export default function ChordApp() {
    *  dès que la balise change, le tempo de l'app suit — le tempo affiché, le
    *  métronome et la génération WAV/MIDI utilisent donc celui du TEXTE. */
   useEffect(() => {
-    const m = /<\s*TEMPO\s*[:=]?\s*(\d{2,3})\s*>/i.exec(input);
+    const m = /<\s*TEMPO\s*[:=]?\s*(\d{2,3}(?:[.,]\d{1,2})?)\s*>/i.exec(input);
     if (!m) return;
-    const v = parseInt(m[1], 10);
+    const v = normalizeTempo(parseFloat(m[1].replace(',', '.')));
     if (v >= 20 && v <= 300 && v !== tempo) setTempo(v);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [input]);

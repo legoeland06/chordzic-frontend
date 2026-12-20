@@ -14,6 +14,7 @@ import ProgressBar from '../ProgressBar';
 import SyncBadge from '../SyncBadge';
 import TransportReadout from '../TransportReadout';
 import { LocatorField } from './Locators';
+import TempoNumberInput from '../TempoNumberInput';
 import type { AudioEngine, TrackConfig } from '../../lib/audioEngine';
 import type { ChordData } from '../../types/chord';
 import type { LiveInstrumentState, RenderInstrument } from '../../lib/liveInstrument';
@@ -234,21 +235,15 @@ export default function TransportZone({
         mode Live), fourchette d'acceptation 40-260 BPM. */}
     <div className="flex items-center gap-1 shrink-0">
       <input
-        type="range" min={40} max={260} value={tempo}
-        onChange={(e) => onTempoChange(parseInt(e.target.value))}
+        type="range" min={40} max={260} step={0.5} value={tempo}
+        onChange={(e) => onTempoChange(Number(e.target.value))}
         className="w-16 accent-[#6ea8d8] shrink-0"
         title="Tempo (40-260 BPM)"
       />
-      <input
-        type="number" min={40} max={260} value={tempo}
-        onChange={(e) => {
-          const v = parseInt(e.target.value, 10);
-          if (!Number.isNaN(v)) {
-            onTempoChange(Math.max(40, Math.min(260, v)));
-          }
-        }}
-        className="w-10 bg-transparent text-[10px] font-bold text-[#6ea8d8] outline-none shrink-0"
-        title="Tempo en BPM (40-260)"
+      <TempoNumberInput
+        value={tempo} onChange={onTempoChange}
+        className="w-16 bg-transparent text-[10px] font-bold text-[#6ea8d8] outline-none shrink-0"
+        title="Tempo en BPM (40-260, 2 décimales)"
       />
     </div>
 

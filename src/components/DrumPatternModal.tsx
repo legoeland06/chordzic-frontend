@@ -319,8 +319,8 @@ export default function DrumPatternModal({
               <input type="checkbox" checked={metroOn} onChange={e => setMetroOn(e.target.checked)} /> Métronome
             </label>
             <label className="flex items-center gap-1">Tempo
-              <input type="number" min={40} max={240} value={tempo}
-                onChange={e => setTempo(Math.max(40, Math.min(240, +e.target.value || 120)))}
+              <input type="number" step={0.01} min={40} max={240} value={tempo}
+                onChange={e => { const v = Number(e.target.value.replace(',', '.')); if (Number.isFinite(v)) setTempo(Math.max(40, Math.min(240, Math.round(v * 100) / 100))); }}
                 className="w-16 bg-gray-900 border border-gray-700 rounded px-1" /> BPM
             </label>
             <button onClick={() => (playing ? stopLoop() : startLoop())}

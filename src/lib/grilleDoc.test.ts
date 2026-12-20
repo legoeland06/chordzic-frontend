@@ -288,3 +288,13 @@ describe('audioTracks — champ v3 (pistes audio)', () => {
     expect(doc?.audioTracks).toEqual(state.audioTracks);
   });
 });
+
+
+describe('tempo décimal — document v3', () => {
+  it('tempo 172.65 conservé au round-trip JSON', () => {
+    const json = JSON.stringify(buildGrilleDoc({ ...baseState, tempo: 172.65 }, { savedAt: '2026-12-20T00:00:00Z' }));
+    const doc = parseAutosave(json);
+    expect(doc).not.toBeNull();
+    expect(doc!.tempo).toBe(172.65);
+  });
+});

@@ -596,6 +596,16 @@ describe('<TEMPO> — tempo déclaré DANS le texte (source de vérité)', () =>
     expect(parseGrille('<TEMPO:96>\n1:C', 120).tempo).toBe(96);
   });
 
+  it('accepte un tempo décimal (<TEMPO 172.65> / virgule)', () => {
+    const g = parseGrille('<TEMPO 172.65>\n1:C', 120);
+    expect(g.tempo).toBe(172.65);
+    expect(g.tempoMap).toEqual([{ beat: 0, bpm: 172.65 }]);
+    expect(parseGrille('<TEMPO 172,65>\n1:C', 120).tempo).toBe(172.65);
+    // Plus de 2 décimales : refusé (tempo fourni conservé)
+    expect(parseGrille('<TEMPO 172.655>\n1:C', 120).tempo).toBe(120);
+    expect(parseGrille('<TEMPO 172.65>\n1:C', 120).structure?.some(s => (s.tag || '').startsWith('TEMPO'))).toBe(false);
+  });
+
   it('sans annotation, garde le tempo fourni', () => {
     expect(parseGrille('1:C', 77).tempo).toBe(77);
   });
@@ -643,6 +653,11 @@ describe('<TEMPO> — plusieurs tempi dans le même texte', () => {
     const g = parseGrille('<TEMPO 96>\n1:C', 120);
     expect(g.tempoMap).toEqual([{ beat: 0, bpm: 96 }]);
     expect(g.tempo).toBe(96);
+  });
+
+  it('carte de tempi décimaux', () => {
+    const g = parseGrille('<TEMPO 172.65>\n1:C 1:F\n<TEMPO 160.5>\n1:G 1:C', 120);
+    expect(g.tempoMap).toEqual([{ beat: 0, bpm: 172.65 }, { beat: 8, bpm: 160.5 }]);
   });
 });
 

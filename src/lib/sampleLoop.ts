@@ -8,6 +8,8 @@
  */
 
 /** Borne du décalage de phase (ms) : −200..+200. */
+import { tempoKey } from './tempo';
+
 export const SAMPLE_OFFSET_MIN = -2000;
 export const SAMPLE_OFFSET_MAX = 2000;
 
@@ -24,7 +26,8 @@ export function sampleBelongsToTempo(
   tempo: number,
   bucketKeys: string[],
 ): boolean {
-  return bucketKeys.some((s) => sample === `${s}_${tempo}.wav`);
+  const key = tempoKey(tempo);
+  return bucketKeys.some((s) => sample === `${s}_${key}.wav`);
 }
 
 /** Borne une valeur de décalage dans [MIN, MAX]. */
@@ -78,7 +81,7 @@ export function computeSamplePhase(
  * laquelle la boucle sample peut être alignée SANS dériver à long terme.
  */
 export function tempoMicrosPerBeat(tempo: number): number {
-  const t = Number.isFinite(tempo) && tempo > 0 ? Math.max(1, Math.round(tempo)) : 120;
+  const t = Number.isFinite(tempo) && tempo > 0 ? Math.max(1, tempo) : 120;
   return Math.floor(60_000_000 / t);
 }
 

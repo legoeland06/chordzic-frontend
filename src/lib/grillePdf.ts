@@ -16,6 +16,7 @@ import { jsPDF } from 'jspdf';
 import { parseGrille, sectionContent } from '../types/chord';
 // Couleurs de rubriques partagées avec ChordGrid (module léger, sans jsPDF).
 import { SECTION_COLORS } from './grilleSections';
+import { formatTempo } from './tempo';
 export { SECTION_COLORS };
 
 export interface GrillePdfMeta {
@@ -183,7 +184,7 @@ export function buildGrillePdf(input: string, meta: GrillePdfMeta): jsPDF {
   const stylePart = meta.pattern ? `Style ${meta.pattern}  ·  ` : '';
   doc.setFontSize(10.5);
   doc.setTextColor(...GRAY);
-  doc.text(`Tempo ${meta.tempo} BPM  ·  Signature ${meta.sig}  ·  ${stylePart}Type ${typeLabel}  ·  ${chords.length} accord${chords.length > 1 ? 's' : ''}`, W / 2, y, { align: 'center' });
+  doc.text(`Tempo ${formatTempo(meta.tempo)} BPM  ·  Signature ${meta.sig}  ·  ${stylePart}Type ${typeLabel}  ·  ${chords.length} accord${chords.length > 1 ? 's' : ''}`, W / 2, y, { align: 'center' });
   y += 12;
 
   const newPageIfNeeded = (needed: number) => {

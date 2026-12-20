@@ -22,6 +22,7 @@ import { useEffect, useState } from 'react';
 import { backendUrl } from '../lib/chordUtils';
 import type { SampleLoopCfg } from '../lib/browserSynth';
 import { sampleBelongsToTempo, fitSampleToGrid, measureDurationSec, SAMPLE_OFFSET_MIN, SAMPLE_OFFSET_MAX } from '../lib/sampleLoop';
+import { formatTempo, tempoKey } from '../lib/tempo';
 import { loadSampleOffsets, saveSampleOffsets } from '../lib/sampleOffsets';
 
 interface LoopControlProps {
@@ -77,7 +78,8 @@ export default function LoopControl({ tempo, sig, cfg, onChange }: LoopControlPr
     return () => { cancelled = true; };
   }, [cfg.sample]);
 
-  const bucket = samples[String(tempo)] || [];
+  const key = tempoKey(tempo);
+  const bucket = samples[key] || [];
   const beatsPerMes = parseInt(sig.split('/')[0] || '4', 10) || 4;
   const mesures = duration ? Math.max(1, Math.round((duration * tempo) / 60 / beatsPerMes)) : null;
   // Recadrage automatique du sample sur la grille (badge ✂ / +) : la période
@@ -112,7 +114,7 @@ export default function LoopControl({ tempo, sig, cfg, onChange }: LoopControlPr
     if (!cfg.enabled || !cfg.sample) return;
     if (sampleBelongsToTempo(cfg.sample, tempo, bucket)) return;
     if (bucket.length > 0) {
-      applySamplePreference(`${bucket[0]}_${tempo}.wav`);
+      applySamplePreference(`${bucket[0]}_${key}.wav`);
     } else {
       onChange({ enabled: false });
     }
@@ -154,7 +156,7 @@ export default function LoopControl({ tempo, sig, cfg, onChange }: LoopControlPr
         onClick={() => {
           if (!cfg.enabled && !cfg.sample && bucket.length > 0) {
             // Premier activage : pré-sélectionne le premier sample du tempo
-            applySamplePreference(`${bucket[0]}_${tempo}.wav`);
+            applySamplePreference(`${bucket[0]}_${key}.wav`);
             onChange({ enabled: true });
           } else {
             onChange({ enabled: !cfg.enabled });
@@ -168,7 +170,7 @@ export default function LoopControl({ tempo, sig, cfg, onChange }: LoopControlPr
         } disabled:opacity-30`}
         title={
           bucket.length === 0
-            ? `Aucun sample pour ${tempo} BPM — ajoutez des fichiers <nom>_${tempo}.wav dans ~/samples/drums/`
+            ? `Aucun sample pour ${formatTempo(tempo)} BPM — ajoutez des fichiers <nom>_${key}.wav dans ~/samples/drums/`
             : 'Active / désactive la boucle sample'
         }
       >
@@ -180,13 +182,13 @@ export default function LoopControl({ tempo, sig, cfg, onChange }: LoopControlPr
           le backend attend pour /sample-file. */}
       {bucket.length > 0 && (
         <select
-          value={cfg.sample || `${bucket[0]}_${tempo}.wav`}
+          value={cfg.sample || `${bucket[0]}_${key}.wav`}
           onChange={(e) => applySamplePreference(e.target.value)}
-          title={`Sample à ${tempo} BPM (dossier ~/samples/drums/)`}
+          title={`Sample à ${formatTempo(tempo)} BPM (dossier ~/samples/drums/)`}
           className="bg-gray-800 text-emerald-400 text-[10px] px-1.5 py-1 rounded border border-gray-700 outline-none max-w-[110px]"
         >
           {bucket.map((s) => (
-            <option key={s} value={`${s}_${tempo}.wav`}>{s}</option>
+            <option key={s} value={`${s}_${key}.wav`}>{s}</option>
           ))}
         </select>
       )}
@@ -198,7 +200,7 @@ export default function LoopControl({ tempo, sig, cfg, onChange }: LoopControlPr
       {cfg.enabled && duration !== null && (
         <span
           className="text-[9px] text-gray-500 font-mono shrink-0"
-          title={`Durée réelle du sample : ${duration.toFixed(2)} s — environ ${mesures} mesure(s) à ${tempo} BPM en ${sig}. ${
+          title={`Durée réelle du sample : ${duration.toFixed(2)} s — environ ${mesures} mesure(s) à ${formatTempo(tempo)} BPM en ${sig}. ${
             fit && fit.mode !== 'exact'
               ? `Recadrage auto sur la grille : période ${fit.periodSec.toFixed(2)} s (${fit.bars} mesure${fit.bars > 1 ? 's' : ''}) — ${
                   fit.mode === 'cut' ? `coupé de ${Math.round(fit.deltaSec * 1000)} ms` : `${Math.round(-fit.deltaSec * 1000)} ms de silence ajoutés`

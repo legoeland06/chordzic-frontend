@@ -9,6 +9,7 @@
  */
 import { memo } from 'react';
 import { Gauge, Volume2 } from 'lucide-react';
+import TempoNumberInput from './TempoNumberInput';
 
 interface LiveSettingsBarProps {
   volume: number;
@@ -202,21 +203,15 @@ function LiveSettingsBar({
             <Gauge className="w-3 h-3 text-gray-500" />
             <span className="shrink-0">Tempo:</span>
             <input
-              type="range" min={40} max={260} value={tempo}
-              onChange={(e) => onTempoChange(parseInt(e.target.value))}
+              type="range" min={40} max={260} step={0.5} value={tempo}
+              onChange={(e) => onTempoChange(Number(e.target.value))}
               className="w-16 sm:w-20 accent-blue-500 shrink-0"
               title="Tempo (40-260 BPM)"
             />
-            <input
-              type="number" min={40} max={260} value={tempo}
-              onChange={(e) => {
-                const v = parseInt(e.target.value, 10);
-                if (!Number.isNaN(v)) {
-                  onTempoChange(Math.max(40, Math.min(260, v)));
-                }
-              }}
-              className="w-10 bg-transparent text-[10px] font-bold text-blue-400 outline-none shrink-0"
-              title="Tempo en BPM (40-260)"
+            <TempoNumberInput
+              value={tempo} onChange={onTempoChange}
+              className="w-16 bg-transparent text-[10px] font-bold text-blue-400 outline-none shrink-0"
+              title="Tempo en BPM (40-260, 2 décimales)"
             />
           </div>
         </>

@@ -108,6 +108,11 @@ test('nom de fichier construit à la main = clé + tempo (convention backend)', 
   assert.ok(sampleBelongsToTempo('snap2_175.wav', 175, ['snap2']));
 });
 
+test('sample et bucket décimaux (2 décimales)', () => {
+  assert.ok(sampleBelongsToTempo('snap7_172.65.wav', 172.65, ['snap7']));
+  assert.ok(!sampleBelongsToTempo('snap7_172.65.wav', 172.6, ['snap7']));
+});
+
 // ─── measureDurationSec ────────────────────────────────────────────────
 
 test('mesure 4/4 à 120 BPM = 2 s', () => {
@@ -343,6 +348,7 @@ test('tempoMicrosPerBeat reproduit le meta event 0x51 du serveur (floor)', () =>
   assert.equal(tempoMicrosPerBeat(160), 375_000);
   assert.equal(tempoMicrosPerBeat(133), 451_127); // 451127,82 → tronqué
   assert.equal(tempoMicrosPerBeat(175), 342_857); // 342857,14 → tronqué
+  assert.equal(tempoMicrosPerBeat(172.65), 347_523); // 60e6/172.65 = 347523,89
   assert.equal(tempoMicrosPerBeat(0), 500_000);   // repli 120
   assert.equal(tempoMicrosPerBeat(Number.NaN), 500_000);
 });

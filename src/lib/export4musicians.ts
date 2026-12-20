@@ -14,6 +14,7 @@
  * dans le composant.
  */
 import { midiFileStem } from './midiExport';
+import { formatTempo } from './tempo';
 
 /** Type de piste exportable : piste MIDI générée, ou piste audio enregistrée. */
 export type Export4Kind = 'midi' | 'audio';
@@ -157,5 +158,5 @@ export function excludeAudioClips<T extends { trackId: string }>(
 export function export4FileName(song: string, tempo: number, trackLabel: string): string {
   const base = midiFileStem(song);
   const track = midiFileStem(trackLabel, 'piste');
-  return `${base}_${tempo}_${track}_LESS.mp3`;
+  return `${base}_${formatTempo(tempo)}_${track}_LESS.mp3`;
 }
