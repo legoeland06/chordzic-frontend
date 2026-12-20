@@ -15,7 +15,7 @@ import { estimatePositionSec, navStartAtBeats, wrapLoopPositionSec } from './nav
 import { clickModeForRenderer, renderEndpoint, type Renderer } from './renderMode';
 import { planClips, planWindowClips, type EngineAudioClip } from './audioClip';
 import { countInDurationSec, countInHits, type CountInKind } from './countIn';
-import { volumeGainEvents } from './automation';
+import { interpolate, interpProgress, volumeGainEvents } from './automation';
 
 export interface TrackCfg {
   channel: number;
@@ -460,7 +460,25 @@ export class BrowserSynth {
           const startBeat = this._secToBeat(pos || 0);
           gain.gain.cancelScheduledValues(t0);
           gain.gain.setValueAtTime(Math.max(0, Math.min(1, this._curveVal(curve.points, startBeat) / 127)), t0);
-          for (const pt of curve.points) {
+          // Formes d'interpolation : on ajoute des points intermédiaires pour
+          // les segments non linéaires (S, concave, convexe, palier).
+          const pts = [...curve.points].sort((a, b) => a.beat - b.beat);
+          const sched: Array<{ beat: number; value: number }> = [];
+          for (let i = 0; i < pts.length; i++) {
+            const a = pts[i];
+            sched.push(a);
+            const b = pts[i + 1];
+            const shape = (a as { interp?: string }).interp;
+            if (!b || !shape || shape === 'linear' || !(b.beat > a.beat)) continue;
+            for (let k = 1; k < 24; k++) {
+              const u = k / 24;
+              sched.push({
+                beat: a.beat + (b.beat - a.beat) * u,
+                value: a.value + (b.value - a.value) * interpProgress(u, shape as never),
+              });
+            }
+          }
+          for (const pt of sched) {
             const t = t0 + (this._beatToSec(pt.beat) - (pos || 0));
             if (t > t0 + 0.005) {
               gain.gain.linearRampToValueAtTime(Math.max(0, Math.min(1, pt.value / 127)), t);
@@ -1730,11 +1748,10 @@ export class BrowserSynth {
     }
     return b + ((sec - t) * bpm) / 60;
   }
-  private _curveVal(points: { beat: number; value: number }[], beat: number): number {
+  private _curveVal(points: { beat: number; value: number; interp?: string }[], beat: number): number {
     if (!points.length) return 127;
-    let v = points[0].value;
-    for (const p of points) { if (p.beat <= beat) v = p.value; else break; }
-    return v;
+    const v = interpolate(points as never, beat);
+    return v === null ? 127 : v;
   }
   stop() {
     // STOP : coupe la LECTURE et annule le rendu WAV en attente. Le

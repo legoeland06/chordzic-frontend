@@ -107,6 +107,7 @@ export const CLASSIFICATION_ETAT: Record<keyof GrilleState, 'neuf' | 'conserve' 
   tempo: 'neuf',
   sig: 'neuf',
   tracks: 'contenu',       // repart des pistes par défaut (DEFAULT_TRACKS)
+  folders: 'contenu',      // répertoires de pistes : contenu du projet, vidés
   pattern: 'neuf',
   groove: 'neuf',
   use432: 'neuf',

@@ -49,6 +49,8 @@ export interface AudioTrackDoc {
   pan?: number;
   /** Blocs (prises/fenêtres). Piste vierge = clips vides. */
   clips: AudioClipDoc[];
+  /** Répertoire (dossier) parent — absent = hors répertoire. */
+  folderId?: string | null;
   /** Compresseur/limiteur (insert du mixeur) — absent = désactivé. */
   compressor?: AudioCompressorCfg;
 }
@@ -679,6 +681,7 @@ export function audioTrackToDoc(t: AudioTrackState): AudioTrackDoc {
     volume: t.volume,
     mute: t.mute,
     ...(t.solo ? { solo: true } : {}),
+    ...(t.folderId ? { folderId: t.folderId } : {}),
     ...(pan !== 0 ? { pan: Math.round(pan * 100) / 100 } : {}),
     ...(t.compressor ? { compressor: normalizeCompressor(t.compressor) } : {}),
     clips: t.clips.map(c => ({
@@ -742,6 +745,7 @@ export function audioTracksFromDoc(doc: GrilleDoc): AudioTrackDoc[] {
       mute: !!d.mute,
       solo: !!d.solo,
       pan: normalizePan(d.pan),
+      ...(typeof d.folderId === 'string' && d.folderId ? { folderId: d.folderId } : {}),
       clips,
       ...(rawComp && typeof rawComp === 'object'
         ? { compressor: normalizeCompressor(rawComp as Partial<AudioCompressorCfg>) }

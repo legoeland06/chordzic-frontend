@@ -39,10 +39,13 @@ export interface GrilleTrackDoc {
   kit?: string | null;
   /** TRANSPOSITION GLOBALE de la piste (demi-tons, −36..+36). Absent = 0. */
   transpose?: number;
+  /** Répertoire (dossier UI) parent — absent = hors répertoire. */
+  folderId?: string | null;
 }
 
 /** Document de projet complet et sérialisable (format v3). */
 import type { AutomationByChannel } from './automation';
+import type { ProjectFolder } from './folders';
 
 export interface GrilleDoc {
   type: 'chordJAVA-grille';
@@ -51,6 +54,8 @@ export interface GrilleDoc {
   tempo: number;
   sig: string;
   tracks?: GrilleTrackDoc[];
+  /** RÉPERTOIRES (dossiers de pistes) — champ optionnel, ordre d'affichage. */
+  folders?: ProjectFolder[];
   /** VARIABILITÉ du style reggae (panneau UI) — absente = défauts. */
   reggaeVars?: ReggaeVarsVals;
   /** VARIABILITÉ du style SALSA (18/10/2026) — absente = défauts. */
@@ -158,7 +163,9 @@ export interface GrilleState {
   input: string;
   tempo: number;
   sig: string;
-  tracks: Array<{ channel: number; program: number; volume: number; mute: boolean; solo?: boolean; label: string; drums?: boolean; bankMsb?: number; bankLsb?: number; fx?: TrackFx; kit?: string | null; transpose?: number }>;
+  tracks: Array<{ channel: number; program: number; volume: number; mute: boolean; solo?: boolean; label: string; drums?: boolean; bankMsb?: number; bankLsb?: number; fx?: TrackFx; kit?: string | null; transpose?: number; folderId?: string | null }>;
+  /** Répertoires (dossiers de pistes) — contenu du projet. */
+  folders?: ProjectFolder[];
   pattern: string;
   groove: 'ternaire' | 'binaire';
   use432: boolean;
@@ -273,6 +280,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
       fx: t.fx ?? FX_ZERO,
       transpose: t.transpose ?? 0,
       ...(t.kit ? { kit: t.kit } : {}),
+      ...(t.folderId ? { folderId: t.folderId } : {}),
     })),
     pattern: state.pattern,
     groove: state.groove,
@@ -292,6 +300,7 @@ export function buildGrilleDoc(state: GrilleState, extra: Record<string, unknown
     ...(hasPianoNotes ? { pianoNotes: state.pianoNotes } : {}),
     ...(state.audioTracks.length > 0 ? { audioTracks: state.audioTracks } : {}),
     ...(state.audioTakes && state.audioTakes.length > 0 ? { audioTakes: state.audioTakes } : {}),
+    ...(state.folders && state.folders.length > 0 ? { folders: state.folders } : {}),
     ...(state.markers && state.markers.length > 0 ? { markers: state.markers } : {}),
     ...(state.midiBlocks && Object.keys(state.midiBlocks).length > 0 ? { midiBlocks: state.midiBlocks } : {}),
     ...(state.automation && Object.keys(state.automation).length > 0 ? { automation: state.automation } : {}),

@@ -15,10 +15,32 @@
  * aucune automatisation (comportement historique).
  */
 
+export type AutomationInterp = 'linear' | 's' | 'concave' | 'convex' | 'step';
+
+export const AUTOMATION_INTERPS: AutomationInterp[] = ['linear', 's', 'concave', 'convex', 'step'];
+
 export interface AutomationPoint {
   beat: number;
-  /** Demi-tons pour `pitch`, 0…127 pour `volume`. */
+  /** Demi-tons pour pitch, 0…127 pour volume. */
   value: number;
+  /** Forme d'interpolation VERS le point suivant (absent = linéaire). */
+  interp?: AutomationInterp;
+}
+
+/** Progression normalisée (0→1) selon la forme d'interpolation du segment.
+ *  - s       : smoothstep (départ lent, milieu rapide, fin lente) ;
+ *  - concave : montée rapide puis ralentissement (1 − (1−t)²) ;
+ *  - convex  : montée lente puis accélération (t²) ;
+ *  - step    : palier (valeur de départ jusqu'à la fin, puis saut). */
+export function interpProgress(t: number, interp?: AutomationInterp): number {
+  const u = Math.max(0, Math.min(1, t));
+  switch (interp) {
+    case 's': return u * u * (3 - 2 * u);
+    case 'concave': return 1 - (1 - u) * (1 - u);
+    case 'convex': return u * u;
+    case 'step': return u >= 1 ? 1 : 0;
+    default: return u;
+  }
 }
 
 export interface AutomationCurve {
@@ -49,16 +71,19 @@ export const emptyCurve = (): AutomationCurve => ({ enabled: false, points: [] }
 
 /** Tri, bornage, dédoublonnage des points (même beat = dernier gagne). */
 export function normalizeCurve(curve: AutomationCurve, totalBeats: number, kind: 'pitch' | 'volume'): AutomationCurve {
-  const byBeat = new Map<number, number>();
+  const byBeat = new Map<number, AutomationPoint>();
   for (const p of curve.points) {
     if (!Number.isFinite(p.beat) || !Number.isFinite(p.value)) continue;
     const beat = Math.max(0, Math.min(totalBeats, p.beat));
     const value = kind === 'pitch' ? clampPitch(p.value) : clampVolume(p.value);
-    byBeat.set(beat, value);
+    const interp = p.interp && AUTOMATION_INTERPS.includes(p.interp) ? p.interp : undefined;
+    byBeat.set(beat, {
+      beat,
+      value,
+      ...(interp && interp !== 'linear' ? { interp } : {}),
+    });
   }
-  const points = [...byBeat.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([beat, value]) => ({ beat, value }));
+  const points = [...byBeat.values()].sort((a, b) => a.beat - b.beat);
   return { enabled: !!curve.enabled, points };
 }
 
@@ -82,7 +107,7 @@ export function interpolate(points: AutomationPoint[], beat: number): number | n
       const span = b.beat - a.beat;
       if (span <= 0) return b.value;
       const t = (beat - a.beat) / span;
-      return a.value + (b.value - a.value) * t;
+      return a.value + (b.value - a.value) * interpProgress(t, a.interp);
     }
   }
   return last.value;
@@ -111,13 +136,30 @@ export function volumeGainEvents(
   const out: Array<{ sec: number; gain: number }> = [
     { sec: 0, gain: volumeGainAt(pts, secToBeat(windowStartSec)) },
   ];
-  for (const p of pts) {
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
     const sec = beatToSec(p.beat) - windowStartSec;
     if (sec > 1e-3 && sec <= durationSec + 1e-3) {
       out.push({ sec, gain: Math.max(0, Math.min(1, p.value / 127)) });
     }
+    // Formes non linéaires : interpoler en points intermédiaires (les rampes
+    // Web Audio restent linéaires entre deux événements).
+    const q = pts[i + 1];
+    const shape = p.interp ?? 'linear';
+    if (!q || shape === 'linear' || !(q.beat > p.beat)) continue;
+    const sub = 24;
+    for (let k = 1; k < sub; k++) {
+      const u = k / sub;
+      const beat = p.beat + (q.beat - p.beat) * u;
+      const st = beatToSec(beat) - windowStartSec;
+      if (st > 1e-3 && st <= durationSec + 1e-3) {
+        const v = p.value + (q.value - p.value) * interpProgress(u, shape);
+        out.push({ sec: st, gain: Math.max(0, Math.min(1, v / 127)) });
+      }
+    }
   }
-  return out;
+  out.sort((a, b) => a.sec - b.sec);
+  return out.filter((e, i) => i === 0 || Math.abs(e.sec - out[i - 1].sec) > 1e-6);
 }
 
 /** Échantillonne la courbe entre deux beats (pour la génération MIDI). */

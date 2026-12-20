@@ -298,3 +298,23 @@ describe('tempo décimal — document v3', () => {
     expect(doc!.tempo).toBe(172.65);
   });
 });
+
+
+describe('répertoires (folders) — persistance v3', () => {
+  it('buildGrilleDoc conserve folders et folderId des pistes MIDI', () => {
+    const doc = buildGrilleDoc({
+      ...baseState,
+      folders: [{ id: 'f1', name: 'Répertoire_MIDI' }, { id: 'f2', name: 'Replié', collapsed: true }],
+      tracks: [
+        { ...baseState.tracks[0], folderId: 'f1' },
+        { ...baseState.tracks[1], folderId: null },
+      ],
+    });
+    expect(doc.folders).toEqual([
+      { id: 'f1', name: 'Répertoire_MIDI' },
+      { id: 'f2', name: 'Replié', collapsed: true },
+    ]);
+    expect(doc.tracks?.[0].folderId).toBe('f1');
+    expect(doc.tracks?.[1].folderId).toBeUndefined();
+  });
+});

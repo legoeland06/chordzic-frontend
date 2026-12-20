@@ -112,3 +112,57 @@ describe('automation — courbes de gain hors-ligne (exports)', () => {
     expect(far).toEqual([{ sec: 0, gain: 0 }]);
   });
 });
+
+describe('automation — formes d interpolation', () => {
+  it('progresse selon la forme demandée (S, concave, convexe, palier)', async () => {
+    const { interpProgress } = await import('./automation');
+    expect(interpProgress(0.5, 'linear')).toBeCloseTo(0.5);
+    expect(interpProgress(0.25, 's')).toBeLessThan(0.25);
+    expect(interpProgress(0.5, 's')).toBeCloseTo(0.5);
+    expect(interpProgress(0.75, 's')).toBeGreaterThan(0.75);
+    expect(interpProgress(0.5, 'concave')).toBeGreaterThan(0.5);
+    expect(interpProgress(0.5, 'convex')).toBeLessThan(0.5);
+    expect(interpProgress(0.99, 'step')).toBe(0);
+    expect(interpProgress(1, 'step')).toBe(1);
+  });
+
+  it('interpole les valeurs selon la forme du point de départ', () => {
+    const pts = [
+      { beat: 0, value: 0, interp: 'convex' as const },
+      { beat: 4, value: 100, interp: 'concave' as const },
+      { beat: 8, value: 0 },
+    ];
+    expect(interpolate(pts, 1)).toBeCloseTo(6.25); // 100 × (1/4)²
+    expect(interpolate(pts, 6)).toBeCloseTo(25); // concave à t=0,5 : 75 % du chemin → 25
+    expect(interpolate(pts, 2)).toBeCloseTo(25); // convexe à t=0,5 : 25 % du chemin → 25
+    expect(interpolate(pts, 1)).toBeLessThan(25);
+  });
+
+  it('normalise et conserve la forme (document aller-retour)', () => {
+    const c = normalizeCurve({ enabled: true, points: [
+      { beat: 4, value: 100, interp: 's' },
+      { beat: 0, value: 0, interp: 'convex' },
+      { beat: 8, value: 50, interp: 'nope' as never },
+    ] }, 10, 'volume');
+    expect(c.points[0].interp).toBe('convex');
+    expect(c.points[1].interp).toBe('s');
+    expect(c.points[2].interp).toBeUndefined();
+    const doc = automationToDoc({ '1': { volume: c } });
+    const back = automationFromDoc(doc, 100);
+    expect(back['1'].volume?.points[0].interp).toBe('convex');
+    expect(back['1'].volume?.points[1].interp).toBe('s');
+  });
+
+  it('volumeGainEvents ajoute des points intermédiaires pour une forme non linéaire', () => {
+    const b2s = (b: number) => b * 0.5;
+    const s2b = (s: number) => s * 2;
+    const pts = [{ beat: 0, value: 0, interp: 'convex' as const }, { beat: 4, value: 127 }];
+    const evs = volumeGainEvents(pts, b2s, s2b, 0, 4);
+    // Linéaire : seulement 2 événements (0 s et 2 s) ; convexe : intermédiaires.
+    expect(evs.length).toBeGreaterThan(5);
+    const mid = evs[Math.floor(evs.length / 2)];
+    expect(mid.gain).toBeGreaterThan(0);
+    expect(mid.gain).toBeLessThan(1);
+    expect(evs[evs.length - 1].gain).toBeCloseTo(1, 6);
+  });
+});

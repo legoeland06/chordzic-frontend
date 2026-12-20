@@ -683,3 +683,21 @@ describe('clipsForEngine — blocs muets', () => {
     expect(out.map(c => c.id)).toEqual(['a']);
   });
 });
+
+
+describe('répertoire (folderId) des pistes audio', () => {
+  it('audioTrackToDoc et audioTracksFromDoc conservent folderId', () => {
+    const state: AudioTrackState = {
+      id: 'a1', name: 'Audio', volume: 100, mute: false, folderId: 'f1',
+      clips: [withClipBuffer({ id: 'c1', file: 'f.wav', startBeat: 0, srcStartSec: 0, srcEndSec: 2 }, BUF)],
+    };
+    const doc = audioTrackToDoc(state);
+    expect(doc.folderId).toBe('f1');
+    const back = audioTracksFromDoc({
+      type: 'chordJAVA-grille', version: 3, input: '', tempo: 120, sig: '4/4',
+      audioTracks: [doc],
+    } as never);
+    expect(back[0].folderId).toBe('f1');
+    expect(audioTrackToDoc({ ...state, folderId: null })).not.toHaveProperty('folderId');
+  });
+});

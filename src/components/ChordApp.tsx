@@ -28,6 +28,7 @@ import { DEFAULT_SAMPLE_VOLUME } from '../lib/sampleLoop';
 import { normalizeTempo } from '../lib/tempo';
 import { NEW_PROJECT_SETTINGS, newProjectReggaeVars } from '../lib/newProject';
 import { audioTracksOnLoadAction, type AudioTracksLoadMode } from '../lib/audioDocLoad';
+import { normalizeFolders, type ProjectFolder } from '../lib/folders';
 import { useLayoutPref } from '../lib/layoutPrefs';
 import {
   EMPTY_REGGAE_VARS, clampReggaeVars, loadReggaeCatalog,
@@ -845,6 +846,8 @@ export default function ChordApp() {
   const [midiBlocks, setMidiBlocks] = useState<MidiBlocksByChannel>({});
   /** Courbes de contrôle (pitch/volume) par canal MIDI — cf. lib/automation. */
   const [automation, setAutomation] = useState<AutomationByChannel>({});
+  /** Répertoires (dossiers de pistes MIDI/audio) — contenu du projet. */
+  const [folders, setFolders] = useState<ProjectFolder[]>([]);
   /** Ref MIROIR des blocs : `pianoNotesToCustom` est appelée depuis des
    *  `useCallback` mémoïsés (play, exports) qui capturent une ANCIENNE
    *  version de la fonction — donc un ancien `midiBlocks` (mesuré le 30/10 :
@@ -1249,6 +1252,7 @@ export default function ChordApp() {
       }
     }
     setAutomation(automationFromDoc((doc as GrilleDoc).automation, 100000));
+    setFolders(normalizeFolders((doc as GrilleDoc).folders));
     // Pistes audio : les lanes sont posées immédiatement, les buffers audio
     // sont fetchés + décodés en arrière-plan (hydratation asynchrone).
     // ⚠️ RÈGLE (22/11/2026) : CHARGER un projet REMPLACE les pistes audio,
@@ -1368,6 +1372,7 @@ export default function ChordApp() {
         markers: markersToDoc(markers),
         midiBlocks: midiBlocksToDoc(midiBlocks),
         automation: automationToDoc(automation),
+        folders,
       },
       { savedAt: new Date().toISOString(), autosave: true, ...editedMarksDoc() },
     ));
@@ -1380,7 +1385,7 @@ export default function ChordApp() {
     }, AUTOSAVE_DEBOUNCE_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [input, tempo, sig, tracks, pianoNotes, audioTracks, audioTakes, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR, markers, midiBlocks, automation]);
+  }, [input, tempo, sig, tracks, pianoNotes, audioTracks, audioTakes, drumPattern, groove, use432, loopOn, walkingBass, sampleLoop, projectName, volume, locL, locR, markers, midiBlocks, automation, folders]);
 
   // ── FLUSH SYNCHRONE à la fermeture/actualisation : même si le debounce
   // n'a pas encore écrit, le dernier état connu est sauvegardé d'un coup. ──
@@ -2183,6 +2188,7 @@ export default function ChordApp() {
       markers: markersToDoc(markers),
       midiBlocks: midiBlocksToDoc(midiBlocks),
       automation: automationToDoc(automation),
+      folders,
     },
     {
       ...editedMarksDoc(),
@@ -2749,6 +2755,7 @@ export default function ChordApp() {
     setPianoNotes({});
     setMidiBlocks({});   // blocs MIDI : contenu du projet → purgés
     setAutomation({});   // courbes pitch/volume : contenu du projet → purgées
+    setFolders([]);      // répertoires de pistes : contenu du projet → purgés
     setAudioTracks([]); // pistes audio : tout est purgé avec le projet
     setAudioTakes([]);  // manifeste des prises du projet : purgé aussi
     setMarkers([]);     // piste Repères : purgée aussi
@@ -3658,6 +3665,8 @@ export default function ChordApp() {
             onPlayMidiAll={playMidiAll}
             onHelp={() => setShowHelp(true)}
             automation={automation}
+            folders={folders}
+            onFoldersChange={setFolders}
             onRecAccompaniment={prepareRecAccompaniment}
             onAutomationChange={(ch, kind, curve) => setAutomation(prev => ({
               ...prev,

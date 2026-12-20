@@ -54,6 +54,8 @@ export interface TrackConfig {
    *  affiche, lui, les notes NON transposées). Sans effet sur les pistes de
    *  percussion (hauteur des kits GM). 0/absent = aucun décalage. */
   transpose?: number;
+  /** Répertoire (dossier) parent — purement UI, jamais envoyé au moteur. */
+  folderId?: string | null;
 }
 
 /** Effets d'une piste : reverb / chorus / delay / overdrive (0-100). */

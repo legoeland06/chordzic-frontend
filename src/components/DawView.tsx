@@ -95,6 +95,7 @@ import { onSync, sendSync, applyRemote, setClientInfo } from '../lib/stateSync';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard, subscribeProjectClipboard } from '../lib/projectClipboard';
 import { getPlayheadPosition, playheadScrollLeft, setPlayheadPosition, subscribePlayhead } from '../lib/playhead';
 import { AudioEngine, TrackConfig, FX_ZERO } from '../lib/audioEngine';
+import { buildDawRows, createFolder, FOLDER_ROW_H, type ProjectFolder } from '../lib/folders';
 import type { SampleLoopCfg } from '../lib/browserSynth';
 import { backendUrl } from '../lib/chordUtils';
 import { getClickSig } from '../lib/clickPrefs';
@@ -192,6 +193,9 @@ interface DawViewProps {
   /** Courbes de contrôle (pitch/volume) par canal MIDI. */
   automation?: AutomationByChannel;
   onAutomationChange?: (ch: number | string, kind: 'pitch' | 'volume', curve: AutomationCurve) => void;
+  /** Répertoires (dossiers de pistes MIDI/audio) — persistés dans le projet. */
+  folders?: ProjectFolder[];
+  onFoldersChange?: (folders: ProjectFolder[]) => void;
   /** VARIABILITÉ du style reggae (panneau UI). */
   reggaeVars: ReggaeVarsVals;
   onReggaeVarsChange: (v: ReggaeVarsVals) => void;
@@ -379,7 +383,7 @@ export default function DawView({
   status = '', statusColor = 'text-gray-400', lastAutosaveAt = null,
   markers, onMarkersChange,
   onInsertAnnotation, inputCaretRef,
-  diatonicExt = false, onSetDiatonicExt, automation, onAutomationChange, onRecAccompaniment,
+  diatonicExt = false, onSetDiatonicExt, automation, onAutomationChange, folders = [], onFoldersChange, onRecAccompaniment,
   onPrepare,
 }: DawViewProps) {
   // ── Transport local (Play/Pause/Stop/Begin + tête de lecture) ──
@@ -1763,6 +1767,57 @@ export default function DawView({
   }, [tempo]);
 
 
+  // ── Répertoires (pistes-dossiers) ───────────────────────────────────
+  const [folderEditId, setFolderEditId] = useState<string | null>(null);
+  const [folderDraft, setFolderDraft] = useState('');
+  const folderList = folders ?? [];
+  const dawRows = useMemo(() => buildDawRows(folderList, tracks, audioTracks), [folders, tracks, audioTracks]);
+  const setFolderPatch = (id: string, patch: Partial<ProjectFolder>) => {
+    onFoldersChange?.(folderList.map(f => (f.id === id ? { ...f, ...patch } : f)));
+  };
+  const addFolder = () => {
+    const f = createFolder(folderList);
+    onFoldersChange?.([...folderList, f]);
+    setFolderEditId(f.id);
+    setFolderDraft(f.name);
+  };
+  const commitFolderName = (id: string) => {
+    const name = folderDraft.trim();
+    setFolderEditId(null);
+    if (name) setFolderPatch(id, { name });
+  };
+  const removeFolder = (id: string) => {
+    onFoldersChange?.(folderList.filter(f => f.id !== id));
+    for (const t of tracks) if (t.folderId === id) onUpdateTrack(t.channel, { folderId: null });
+    for (const a of audioTracks) if (a.folderId === id) onUpdateAudioTrack(a.id, { folderId: null });
+  };
+  const dropTrackOnFolder = (folderId: string) => {
+    if (dragTrackIdx !== null) {
+      const t = tracks[dragTrackIdx];
+      if (t) onUpdateTrack(t.channel, { folderId });
+      setDragTrackIdx(null);
+      return;
+    }
+    if (dragAudioIdx !== null) {
+      const a = audioTracks[dragAudioIdx];
+      if (a) onUpdateAudioTrack(a.id, { folderId });
+      setDragAudioIdx(null);
+    }
+  };
+  const clearDraggedFolder = () => {
+    if (dragTrackIdx !== null) {
+      const t = tracks[dragTrackIdx];
+      if (t) onUpdateTrack(t.channel, { folderId: null });
+      setDragTrackIdx(null);
+      return;
+    }
+    if (dragAudioIdx !== null) {
+      const a = audioTracks[dragAudioIdx];
+      if (a) onUpdateAudioTrack(a.id, { folderId: null });
+      setDragAudioIdx(null);
+    }
+  };
+
   // ── Styles transport (style « studio » harmonisé avec la toolbar PianoRoll) ──
   const tBtn = 'w-7 h-7 flex items-center justify-center rounded-md text-[var(--c-muted-2)] hover:text-white hover:bg-[var(--c-raise)] transition-colors disabled:opacity-30 shrink-0';
   const tBtnPlay = 'w-8 h-8 flex items-center justify-center rounded-md bg-[#2f6ba8] text-white border border-[#3a7ab8] hover:bg-[#3a7ab8] transition-colors disabled:opacity-40 shrink-0';
@@ -1774,6 +1829,540 @@ export default function DawView({
   const hSep = 'my-0.5 h-1.5 shrink-0 rounded bg-[var(--c-line-2)] hover:bg-[#2f6ba8] transition-colors cursor-row-resize';
   /** Idem mais VERTICAL (split horizontal : noms de pistes ⇄ lanes). */
   const vSep = 'mx-0.5 w-1.5 shrink-0 rounded bg-[var(--c-line-2)] hover:bg-[#2f6ba8] transition-colors cursor-col-resize';
+
+  // ── Rendu des lignes (répertoires + pistes, ordre unifié) ─────────────
+  const renderFolderNameRow = (folder: ProjectFolder, count: number, collapsed: boolean) => {
+    const editing = folderEditId === folder.id;
+    return (
+      <div
+        key={'folder-name-' + folder.id}
+        data-testid={'lane-name-folder-' + folder.id}
+        className="relative flex items-center gap-1 pl-1 pr-1 border-b border-violet-900/50 bg-violet-950/20 select-none group"
+        style={{ height: FOLDER_ROW_H }}
+        onDragOver={(e) => {
+          if (dragTrackIdx !== null || dragAudioIdx !== null) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
+        }}
+        onDrop={(e) => { e.preventDefault(); dropTrackOnFolder(folder.id); }}
+        title="Répertoire de pistes — glisser une piste ici pour la ranger"
+      >
+        <button
+          onClick={() => setFolderPatch(folder.id, { collapsed: !folder.collapsed })}
+          className="w-4 h-4 shrink-0 rounded text-[10px] text-violet-300 hover:bg-violet-900/50"
+          title={collapsed ? 'Déplier le répertoire' : 'Replier le répertoire'}
+        >{collapsed ? '▶' : '▼'}</button>
+        <span className="text-[11px] shrink-0">📁</span>
+        {editing ? (
+          <input
+            autoFocus
+            value={folderDraft}
+            onChange={(e) => setFolderDraft(e.target.value)}
+            onBlur={() => commitFolderName(folder.id)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              else if (e.key === 'Escape') setFolderEditId(null);
+            }}
+            className="min-w-0 flex-1 bg-[var(--c-bg)] border border-violet-600 rounded px-1 text-[11px] text-violet-100 outline-none"
+          />
+        ) : (
+          <span
+            className="flex-1 min-w-0 truncate text-[11px] font-bold text-violet-200 cursor-text"
+            onDoubleClick={() => { setFolderEditId(folder.id); setFolderDraft(folder.name); }}
+            title="Double-clic pour renommer"
+          >{folder.name}</span>
+        )}
+        <span className="text-[9px] text-violet-400/80 shrink-0" title={count + ' piste(s) dans ce répertoire'}>{count}</span>
+        <button
+          onClick={(e) => { e.stopPropagation(); setFolderEditId(folder.id); setFolderDraft(folder.name); }}
+          className="w-4 h-4 shrink-0 text-[10px] text-gray-500 hover:text-violet-200 rounded opacity-0 group-hover:opacity-100"
+          title="Renommer le répertoire"
+        >✏</button>
+        <button
+          onClick={(e) => { e.stopPropagation(); removeFolder(folder.id); }}
+          className="w-4 h-4 shrink-0 text-[10px] text-gray-500 hover:text-red-300 rounded opacity-0 group-hover:opacity-100"
+          title="Supprimer le répertoire (les pistes sont conservées, hors répertoire)"
+        >✕</button>
+      </div>
+    );
+  };
+
+  const renderFolderLaneRow = (folder: ProjectFolder, count: number, collapsed: boolean) => (
+    <div
+      key={'folder-lane-' + folder.id}
+      data-testid={'lane-folder-' + folder.id}
+      className="relative border-b border-violet-900/40 bg-violet-950/10"
+      style={{ height: FOLDER_ROW_H }}
+      onDragOver={(e) => {
+        if (dragTrackIdx !== null || dragAudioIdx !== null) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
+      }}
+      onDrop={(e) => { e.preventDefault(); dropTrackOnFolder(folder.id); }}
+      title="Répertoire — glisser une piste ici pour la ranger"
+    >
+      <button
+        onClick={() => setFolderPatch(folder.id, { collapsed: !folder.collapsed })}
+        className="absolute left-2 top-1/2 -translate-y-1/2 text-[9px] font-bold text-violet-300/80 hover:text-violet-100"
+      >{collapsed ? '▶' : '▼'} 📁 {folder.name} ({count})</button>
+    </div>
+  );
+
+  const renderMidiNameRow = (t: TrackConfig, i: number) => {
+              const isExpanded = expandedCh === t.channel;
+              const h = midiHeight(t.channel);
+              const isDragging = dragTrackIdx === i;
+              /* Piste DUPLIQUÉE ? (ses notes portent l'id `dup-…`) — le libellé
+                 « éditée par toi » serait trompeur : régénérer REMPLACE la
+                 copie (revue C1). */
+              const isDuplicate = (pianoNotes[t.channel] ?? []).some(n => n.id.startsWith('dup-'));
+              return (
+                <div
+                  key={t.channel}
+                  className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-gray-800/40 select-none group transition-colors ${isDragging ? 'opacity-40' : ''} ${hoverLane === `m:${t.channel}` ? 'bg-sky-400/10 ring-1 ring-inset ring-sky-400/30' : ''}`}
+                  style={{ height: h + 4 + (autoOpen ? autoHFor(t.channel) : 0) }}
+                  onMouseEnter={() => setHoverLane(`m:${t.channel}`)}
+                  onMouseLeave={() => setHoverLane(null)}
+                  data-testid={`lane-name-m-${t.channel}`}
+                  draggable
+                  onDragStart={(e) => {
+                    setDragTrackIdx(i);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                  onDragEnter={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragTrackIdx !== null && dragTrackIdx !== i) onReorderTracks(dragTrackIdx, i);
+                    setDragTrackIdx(null);
+                  }}
+                  onDragEnd={() => setDragTrackIdx(null)}
+                  title="Glisser pour réordonner la piste (table de mixage et pistes synchronisées)"
+                >
+                  {/* Chevron agrandir/réduire */}
+                  <button
+                    onClick={() => toggleExpanded(t.channel)}
+                    className="w-5 h-5 shrink-0 text-[10px] text-gray-500 hover:text-yellow-300 rounded"
+                    title={isExpanded ? 'Réduire la piste (mode aperçu)' : 'Agrandir la piste (mode détail, hauteur complète)'}
+                  >
+                    {isExpanded ? '▼' : '▶'}
+                  </button>
+                  {/* Nom + mini-vumètre (clic sur le nom = Piano Roll intégré) */}
+                  <div
+                    className="flex-1 min-w-0 overflow-hidden cursor-pointer hover:opacity-80"
+                    onClick={() => toggleExpanded(t.channel)}
+                    title={`${isExpanded ? 'Réduire' : 'Agrandir'} : Piano Roll intégré de ${t.label}`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold truncate flex-1 track-color-label" style={{ color: trackColor(t.channel), opacity: effectiveMute(t, soloOn) ? 0.45 : 1 }}>
+                        {trackIcon(t.channel)} {t.label}
+                      </span>
+                      <MiniVU level={levels[t.channel] ?? 0} />
+                    </div>
+                    {/* Mention notes/état : seulement quand le PianoRoll intégré
+                        de CETTE piste est ouvert (sinon : noms épurés) */}
+                    {isExpanded && (
+                      <span className="text-[9px] text-gray-600">
+                        {(pianoNotes[t.channel] ?? []).length} note{(pianoNotes[t.channel] ?? []).length > 1 ? 's' : ''} · {effectiveMute(t, soloOn) ? (t.mute ? 'MUTE' : 'coupé par un solo') : 'On'}
+                      </span>
+                    )}
+                    {/* Mesures VERROUILLÉES par une édition (règle du 10/09) :
+                        le générateur ne remplit plus ces mesures, la piste peut
+                        paraître presque vide sans explication — on le dit, et on
+                        offre de les rendre au générateur. */}
+                    {isExpanded && (lockedBars?.[t.channel]?.length ?? 0) > 0 && (
+                      /* `flex-wrap` + `overflow-hidden` + `min-w-0` : quand la
+                         colonne des noms est à sa largeur MINIMALE (120 px), le
+                         bouton passe à la ligne au lieu de déborder sur les
+                         boutons S / ⧉ de la lane (revue C4, 15/10/2026). */
+                      <div className="flex flex-wrap items-center gap-1 mt-0.5 min-w-0 max-w-full overflow-hidden">
+                        <span
+                          className="min-w-0 text-[9px] text-amber-500/90 truncate"
+                          title={`Mesures ${lockedBars![t.channel]!.map(b => b + 1).join(', ')} — ${isDuplicate ? 'piste DUPLIQUÉE : la copie est protégée comme une édition' : 'éditée(s) par toi'} : le générateur ne les remplit pas (règle du 10/09).`}
+                        >
+                          🔒 {lockedBars![t.channel]!.length} mesure{lockedBars![t.channel]!.length > 1 ? 's' : ''} verrouillée{lockedBars![t.channel]!.length > 1 ? 's' : ''}
+                        </span>
+                        {onRegenerateBars && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); onRegenerateBars(t.channel); }}
+                            className="shrink-0 max-w-full text-[9px] px-1 py-0.5 rounded bg-gray-800 text-amber-300 hover:bg-gray-700"
+                            title={isDuplicate
+                              ? '⚠️ Piste DUPLIQUÉE : régénérer REMPLACE la copie par la génération — tes modifications de la copie seront perdues'
+                              : 'Régénérer ces mesures : tes notes y seront remplacées par le générateur'}
+                          >
+                            ♻ Régénérer
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  {t.folderId && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); onUpdateTrack(t.channel, { folderId: null }); }}
+                      className="w-4 h-4 shrink-0 rounded text-[9px] bg-violet-950/60 text-violet-300 hover:bg-violet-900"
+                      title="Sortir du répertoire"
+                    >⤴</button>
+                  )}
+                  {/* SOLO — toujours visible (coupe TOUTES les autres pistes,
+                      MIDI comme audio) */}
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onUpdateTrack(t.channel, { solo: !t.solo }); }}
+                    className={`w-4 h-4 shrink-0 rounded text-[8px] font-bold ${t.solo ? 'bg-amber-400 text-black' : 'bg-gray-800 text-gray-500 hover:bg-gray-700'}`}
+                    title={t.solo
+                      ? 'Couper le solo de cette piste MIDI'
+                      : 'Solo : n’écouter que cette piste MIDI — coupe TOUTES les autres pistes (MIDI et audio)'}
+                  >
+                    S
+                  </button>
+                  {/* Dupliquer la piste (visible au survol de la lane) */}
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onDuplicateTrack(t.channel); }}
+                    className="w-5 h-5 shrink-0 text-[11px] text-gray-600 hover:text-blue-300 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                    title="Dupliquer cette piste (instrument, effets et notes) sur un canal libre"
+                  >
+                    ⧉
+                  </button>
+                  {/* Redimensionnement en HAUTEUR de la piste (30/10/2026) */}
+                  <LaneResizeHandle
+                    height={h}
+                    min={LANE_H_MIN}
+                    max={LANE_H_MAX}
+                    onResize={(px) => setLaneHeight(`m:${t.channel}`, px)}
+                    onReset={() => resetLaneHeight(`m:${t.channel}`)}
+                  />
+                </div>
+              );
+  };
+
+  const renderAudioNameRow = (t: AudioTrackState, i: number) => {
+              const armed = audioRecTarget === t.id && audioRecState !== 'off';
+              const busyOther = audioRecState !== 'off' && !armed;
+              const isDragging = dragAudioIdx === i;
+              return (
+                <div
+                  key={t.id}
+                  draggable
+                  onDragStart={(e) => {
+                    setDragAudioIdx(i);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                  onDragEnter={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragAudioIdx !== null && dragAudioIdx !== i) reorderAudioTracks(dragAudioIdx, i);
+                    setDragAudioIdx(null);
+                  }}
+                  onDragEnd={() => setDragAudioIdx(null)}
+                  className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[var(--c-panel-3)] select-none group transition-colors cursor-pointer ${isDragging ? 'opacity-40' : ''} ${selectedAudioId === t.id ? 'ring-1 ring-inset ring-fuchsia-400/70' : hoverLane === `a:${t.id}` ? 'ring-1 ring-inset ring-sky-400/30' : ''}`}
+                  onClick={() => setSelectedAudioId(t.id)}
+                  style={{ height: audioHeight(t.id) + (audioAutoOpen ? 64 : 0) }}
+                  onMouseEnter={() => setHoverLane(`a:${t.id}`)}
+                  onMouseLeave={() => setHoverLane(null)}
+                  data-testid={`lane-name-a-${t.id}`}
+                  title="Glisser pour réordonner la piste audio — clic : sélectionner la piste pour 🪄 Isoler (mixeur et lanes synchronisés)"
+                >
+                  {/* REC ↔ STOP alterné (ergonomie : le même bouton) */}
+                  <button
+                    onClick={() => void toggleAudioRecFor(t.id)}
+                    disabled={busyOther}
+                    className={`w-5 h-5 shrink-0 rounded-full text-[10px] leading-none font-bold transition-colors ${armed
+                      ? 'bg-red-600 text-white animate-pulse'
+                      : busyOther
+                        ? 'bg-gray-800 text-gray-600 cursor-not-allowed'
+                        : 'bg-red-950 text-red-300 hover:bg-red-800'}`}
+                    title={armed
+                      ? 'Arrêter l’enregistrement (STOP)'
+                      : (t.clips ?? []).length > 0
+                        ? 'Ajouter une NOUVELLE prise à cette piste (les blocs précédents restent)'
+                        : 'Enregistrer une prise audio dans cette piste — décompte 4 temps'}
+                  >
+                    {armed ? '■' : '●'}
+                  </button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setAudioAutoOpen(v => !v); }}
+                    className={`w-4 h-4 shrink-0 rounded text-[9px] font-bold border transition-colors ${audioAutoOpen ? 'bg-cyan-950 text-cyan-300 border-cyan-800' : 'bg-gray-800 text-gray-500 border-gray-700'}`}
+                    title="Afficher/masquer la courbe de VOLUME de cette piste audio"
+                  >🎚</button>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); detectTempoFromTrack(t); }}
+                    disabled={tempoDetecting !== null || !(t.clips ?? []).some(c => c?.file)}
+                    className="w-4 h-4 shrink-0 rounded text-[9px] font-bold bg-gray-800 text-gray-400 hover:bg-amber-900/50 hover:text-amber-300 disabled:opacity-30 disabled:hover:bg-gray-800 disabled:hover:text-gray-400"
+                    title="Détecter le tempo de cette piste audio (beat_this) → préremplit le tempo du projet"
+                    data-testid={`audio-detect-tempo-${t.id}`}
+                  >{tempoDetecting === t.id ? '…' : '⏱'}</button>
+                  <div
+                    className="flex-1 min-w-0 cursor-default flex flex-col justify-center"
+                    title={`${t.name}${(t.clips ?? []).length > 0 ? ` — ${t.clips.length} prise(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' (non sauvegardé)' : ''}` : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper · chaque REC ajoute une prise`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold truncate flex-1" style={{ color: t.mute ? '#375061' : '#26d3ff', opacity: soloOn && !t.solo ? 0.45 : 1 }}>
+                        🎙️ {t.name}
+                      </span>
+                    </div>
+                    {/* ⚠️ truncate OBLIGATOIRE : sans lui le statut passe sur
+                        plusieurs lignes dans l'espace étroit (après les boutons
+                        📋📥M✕) et fait DÉBORDER l'en-tête sur la piste du dessus. */}
+                    <span className="text-[8.5px] text-gray-600 truncate">
+                      {(t.clips ?? []).length > 0
+                        ? `${(t.clips ?? []).length} prise${(t.clips ?? []).length > 1 ? 's' : ''} · ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' ⚠️ non sauvegardé' : ''}${effectiveMute(t, soloOn) ? (t.mute ? ' · MUTE' : ' · coupé par un solo') : ''}`
+                        : (t.clips ?? []).some(c => c.file && !c.buffer)
+                          ? 'chargement…'
+                          : 'vierge — ● REC'}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => copyWholeAudioTrack(t)}
+                    disabled={(t.clips ?? []).length === 0}
+                    className="w-4 h-4 shrink-0 rounded text-[9px] bg-gray-800 text-gray-500 hover:bg-cyan-900/50 hover:text-cyan-300 disabled:opacity-30 disabled:hover:bg-gray-800 disabled:hover:text-gray-500"
+                    title={(t.clips ?? []).length > 0 ? 'Copier TOUS les blocs de cette piste (presse-papiers)' : 'Piste vierge — rien à copier'}
+                  >
+                    📋
+                  </button>
+                  <button
+                    onClick={() => pasteAudioTo(t)}
+                    disabled={!hasAudioClipboard}
+                    className="w-4 h-4 shrink-0 rounded text-[9px] bg-gray-800 text-gray-500 hover:bg-cyan-900/50 hover:text-cyan-300 disabled:opacity-30 disabled:hover:bg-gray-800 disabled:hover:text-gray-500"
+                    title={hasAudioClipboard ? 'Coller le presse-papiers audio dans cette piste (même piste : à la tête de lecture · autre piste : mêmes emplacements)' : 'Presse-papiers audio vide — copiez un bloc d’abord'}
+                  >
+                    📥
+                  </button>
+                  <button
+                    onClick={() => onUpdateAudioTrack(t.id, { mute: !t.mute })}
+                    className={`w-4 h-4 shrink-0 rounded text-[8px] font-bold ${t.mute ? 'bg-red-900/60 text-red-300' : 'bg-gray-800 text-gray-500 hover:bg-gray-700'}`}
+                    title={t.mute ? 'Démuter la piste' : 'Muter la piste audio'}
+                  >
+                    M
+                  </button>
+                  {/* SOLO — coupe TOUTES les autres pistes (MIDI comme audio) */}
+                  <button
+                    onClick={() => onUpdateAudioTrack(t.id, { solo: !t.solo })}
+                    className={`w-4 h-4 shrink-0 rounded text-[8px] font-bold ${t.solo ? 'bg-amber-400 text-black' : 'bg-gray-800 text-gray-500 hover:bg-gray-700'}`}
+                    title={t.solo
+                      ? 'Couper le solo de cette piste audio'
+                      : 'Solo : n’écouter que cette piste audio — coupe TOUTES les autres pistes (MIDI et audio)'}
+                  >
+                    S
+                  </button>
+                  <button
+                    onClick={() => onRemoveAudioTrack(t.id)}
+                    className="w-4 h-4 shrink-0 rounded text-[9px] bg-gray-800 text-gray-500 hover:bg-red-900/40 hover:text-red-400"
+                    title="Supprimer cette piste audio"
+                  >
+                    ✕
+                  </button>
+                  {t.folderId && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); onUpdateAudioTrack(t.id, { folderId: null }); }}
+                      className="w-4 h-4 shrink-0 rounded text-[9px] bg-violet-950/60 text-violet-300 hover:bg-violet-900"
+                      title="Sortir du répertoire"
+                    >⤴</button>
+                  )}
+                  {/* Redimensionnement en HAUTEUR de la piste (30/10/2026) */}
+                  <LaneResizeHandle
+                    height={audioHeight(t.id)}
+                    min={LANE_H_MIN}
+                    max={LANE_H_MAX}
+                    onResize={(px) => setLaneHeight(`a:${t.id}`, px)}
+                    onReset={() => resetLaneHeight(`a:${t.id}`)}
+                  />
+                </div>
+              );
+  };
+
+  const renderMidiLaneRow = (t: TrackConfig) => {
+                  const isExpanded = expandedCh === t.channel;
+                  const h = midiHeight(t.channel);
+                  return (
+                    <div
+                      key={t.channel}
+                      className="relative border-b border-gray-800/40"
+                      style={{ height: h + 4 + (autoOpen ? autoHFor(t.channel) : 0) }}
+                      onMouseEnter={() => setHoverLane(`m:${t.channel}`)}
+                      onMouseLeave={() => setHoverLane(null)}
+                      data-testid={`lane-m-${t.channel}`}
+                    >
+                      {isExpanded ? (
+                        <PianoRoll
+                          embedded
+                          notes={pianoNotes[t.channel] ?? []}
+                          onNotesChange={handleRollNotesChange}
+                          blocks={blocksOf(t.channel)}
+                          trackLabel={t.label}
+                          channel={t.channel}
+                          isDrum={t.channel === 9 || !!t.drums}
+                          drumNames={drumMap}
+                          pixelsPerBeat={laneEffectivePpb}
+                          totalBeats={totalBeats}
+                          height={Math.max(120, h - 4)}
+                          tempo={tempo}
+                          engine={engine}
+                          onPreviewNote={(pitch) => engine.playPreviewNote(t.channel, pitch)}
+                          onPlayMidi={(notes) => playMidiViaPort(notes, t.channel)}
+                          onSnapChange={handleLocSnap}
+                          onExpand={() => setModalPianoRoll(t.channel)}
+                          keysVisible={keysVisible}
+                          onToggleKeys={toggleKeys}
+                          recState={recState}
+                          onToggleRec={toggleRec}
+                          recordingNotes={recNotes}
+                          locL={locL}
+                          locR={locR}
+                          onGoToBeats={doScrub}
+                          onPlayAudio={doPlay}
+                          onToggleMidi={toggleMidiPlay}
+                        />
+                      ) : (
+                        <TrackLane
+                          track={t}
+                          notes={pianoNotes[t.channel] ?? []}
+                          totalBeats={totalBeats}
+                          compact
+                          height={h}
+                          blocks={blocksOf(t.channel)}
+                          selectedBlockIds={blockSel?.ch === t.channel ? [...blockSel.ids] : []}
+                          onBlockSelect={(id, mods) => selectBlock(t.channel, id, mods)}
+                          onBlockMenu={(beat, x, y) => openBlockMenu(t.channel, beat, x, y)}
+                          onBlockTrim={(id, edge, beat) => {
+                            // TRIM NON DESTRUCTIF : seule la fenêtre change,
+                            // aucune note n'est touchée (undo = un geste).
+                            const list = blocksOf(t.channel);
+                            const next = resizeBlockEdge(list, id, edge, beat);
+                            if (next === list) return;
+                            midiEditStart();
+                            commitBlocks(t.channel, next);
+                            midiEditEnd();
+                          }}
+                          onBlockMove={(id, delta) => {
+                            const list = blocksOf(t.channel);
+                            // Sélection effective : la sélection courante si le
+                            // bloc en fait partie, sinon ce bloc + son groupe.
+                            const sel = blockSel?.ch === t.channel && blockSel.ids.has(id)
+                              ? blockSel.ids
+                              : expandSelectionWithGroups(list, new Set([id]));
+                            const selBlocks = list.filter(x => sel.has(x.id));
+                            if (selBlocks.length === 0) return;
+                            // BUTÉE GLOBALE : un seul delta pour tous, borné par
+                            // le premier bloc (≥ 0) et le dernier (≤ totalBeats).
+                            const real = clampGroupDelta(
+                              selBlocks.map(x => ({ start: x.startBeat, end: x.endBeat })),
+                              delta,
+                              totalBeats,
+                            );
+                            if (!real) return;
+                            let nextNotes = pianoNotes[t.channel] ?? [];
+                            for (const x of selBlocks) {
+                              nextNotes = moveNotesInRange(nextNotes, x.startBeat, x.endBeat, real);
+                            }
+                            const nextBlocks = list.map(x => sel.has(x.id)
+                              ? { ...x, startBeat: x.startBeat + real, endBeat: x.endBeat + real }
+                              : x);
+                            midiApply(t.channel, nextNotes, nextBlocks);
+                          }}
+                          onScrub={doScrub}
+                          scrollLeft={lanesScrollLeft}
+                          viewportW={lanesViewportW}
+                          hovered={hoverLane === `m:${t.channel}`}
+                          snapUnit={locSnapEnabled ? locSnapUnit : 0}
+                        />
+                      )}
+                      {/* Piano Roll agrandi : voile de survol (le canvas du
+                          roll masquerait un fond sur le conteneur). En vue
+                          compacte, c'est `TrackLane` qui le dessine — sinon
+                          deux voiles se superposaient (mesuré : 2). */}
+                      {isExpanded && hoverLane === `m:${t.channel}` && (
+                        <div className="absolute inset-0 pointer-events-none border-y border-sky-400/35 bg-sky-400/10" data-testid="lane-hover-tint" />
+                      )}
+                      {autoOpen && (
+                        <div className="absolute left-0 right-0" style={{ top: h + 4, height: autoHFor(t.channel) }}>
+                          <AutomationLane
+                            kind={autoKind}
+                            curve={automation?.[String(t.channel)]?.[autoKind]}
+                            totalBeats={totalBeats}
+                            sx={laneEffectivePpb}
+                            scrollLeft={lanesScrollLeft}
+                            viewportW={lanesViewportW}
+                            height={autoHFor(t.channel)}
+                            color={trackColor(t.channel)}
+                            onChange={(c) => onAutomationChange?.(t.channel, autoKind, c)}
+                          />
+                          <div
+                            className="absolute left-0 right-0 bottom-0 h-1.5 cursor-ns-resize bg-transparent hover:bg-sky-500/30"
+                            title="Glisser pour agrandir/réduire la lane (hauteur mémorisée)"
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              const y0 = e.clientY;
+                              const h0 = autoHFor(t.channel);
+                              const move = (ev: PointerEvent) => {
+                                setAutoHFor(t.channel, h0 + ev.clientY - y0);
+                              };
+                              const up = () => {
+                                window.removeEventListener('pointermove', move);
+                                window.removeEventListener('pointerup', up);
+                              };
+                              window.addEventListener('pointermove', move);
+                              window.addEventListener('pointerup', up);
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+  };
+
+  const renderAudioLaneRow = (t: AudioTrackState) => (
+                  <div
+                    key={t.id}
+                    className={`relative border-b border-cyan-950/60 bg-[var(--c-panel-3)] ${selectedAudioId === t.id ? 'ring-1 ring-inset ring-fuchsia-400/50' : ''}`}
+                    style={{ height: audioHeight(t.id) + (audioAutoOpen ? 64 : 0) }}
+                    onMouseEnter={() => setHoverLane(`a:${t.id}`)}
+                    onMouseLeave={() => setHoverLane(null)}
+                    data-testid={`lane-a-${t.id}`}
+                  >
+                    <AudioClipEditor
+                      track={t}
+                      tempo={tempo}
+                      totalBeats={totalBeats}
+                      contentWidthPx={locContentW}
+                      height={audioHeight(t.id)}
+                      onScrub={doScrub}
+                      getPlayheadBeat={getPlayheadPosition}
+                      onClipsChange={(clips) => commitAudioTracks(
+                        audioTracksRef.current.map(x => (x.id === t.id
+                          ? { ...x, clips: rebindClipBuffers(clips ?? [], x.clips) }
+                          : x)),
+                      )}
+                      snapUnit={locSnapEnabled ? locSnapUnit : 0}
+                      scrollLeft={lanesScrollLeft}
+                      viewportW={lanesViewportW}
+                      onGestureStart={audioEditStart}
+                      onGestureEnd={audioEditEnd}
+                      preview={audioRecState === 'on' && audioRecTarget === t.id
+                        ? {
+                            active: true,
+                            version: livePeaksVersion,
+                            startBeat: audioAnchorBeatRef.current,
+                            min: livePeaksMinRef.current,
+                            max: livePeaksMaxRef.current,
+                            cum: livePeaksCumRef.current,
+                            sampleRate: audioRecSrRef.current,
+                          }
+                        : null}
+                    />
+                    {audioAutoOpen && (
+                      <div className="absolute left-0 right-0" style={{ top: audioHeight(t.id), height: 64 }}>
+                        <AutomationLane
+                          kind="volume"
+                          curve={automation?.[`a:${t.id}`]?.volume}
+                          totalBeats={totalBeats}
+                          sx={laneEffectivePpb}
+                          scrollLeft={lanesScrollLeft}
+                          viewportW={lanesViewportW}
+                          height={64}
+                          color="#22d3ee"
+                          snapBeats={1}
+                          onChange={(c) => onAutomationChange?.(`a:${t.id}`, 'volume', c)}
+                        />
+                      </div>
+                    )}
+                  </div>
+  );
 
   // ── Zones du cœur (ORDRE personnalisable, phase 2) ────────────────────
   // Les nœuds sont construits ICI puis insérés dans les <Panel> par leur id :
@@ -1993,9 +2582,23 @@ export default function DawView({
           dernier enregistrement reste visible en bas du panneau. */}
       <div className="h-full flex flex-col min-h-0">
       <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="text-[10px] text-gray-600 uppercase tracking-wider mb-1 flex items-center gap-2">
+        <div
+          className="text-[10px] text-gray-600 uppercase tracking-wider mb-1 flex flex-wrap items-center gap-2"
+          onDragOver={(e) => {
+            if (dragTrackIdx !== null || dragAudioIdx !== null) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
+          }}
+          onDrop={(e) => { e.preventDefault(); clearDraggedFolder(); }}
+        >
           <span>🎹 Pistes</span>
-          <span className="text-gray-700 normal-case">— clic sur la piste : tête de lecture · clic sur le nom : Piano Roll intégré · chevron : hauteur · glisser le nom : réordonner</span>
+          {onFoldersChange && (
+            <button
+              onClick={addFolder}
+              data-tel="timeline:add-folder"
+              className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-violet-950/70 text-violet-300 border border-violet-800/60 hover:bg-violet-900/70 normal-case tracking-normal"
+              title="Créer une piste RÉPERTOIRE (dossier) : glissez ensuite des pistes dedans et repliez-la"
+            >📁 ➕ Répertoire</button>
+          )}
+          <span className="text-gray-700 normal-case">— clic sur la piste : tête de lecture · clic sur le nom : Piano Roll intégré · chevron : hauteur · glisser le nom : réordonner · glisser sur un répertoire : ranger dedans · glisser ici : sortir</span>
         </div>
         {/* Slot de la barre d'outils du PianoRoll (rempli par portal) :
             DANS le panneau des pistes, entre la ligne des repères et la
@@ -2247,260 +2850,16 @@ export default function DawView({
                 ➕
               </button>
             </div>
-            {tracks.map((t, i) => {
-              const isExpanded = expandedCh === t.channel;
-              const h = midiHeight(t.channel);
-              const isDragging = dragTrackIdx === i;
-              /* Piste DUPLIQUÉE ? (ses notes portent l'id `dup-…`) — le libellé
-                 « éditée par toi » serait trompeur : régénérer REMPLACE la
-                 copie (revue C1). */
-              const isDuplicate = (pianoNotes[t.channel] ?? []).some(n => n.id.startsWith('dup-'));
-              return (
-                <div
-                  key={t.channel}
-                  className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-gray-800/40 select-none group transition-colors ${isDragging ? 'opacity-40' : ''} ${hoverLane === `m:${t.channel}` ? 'bg-sky-400/10 ring-1 ring-inset ring-sky-400/30' : ''}`}
-                  style={{ height: h + 4 + (autoOpen ? autoHFor(t.channel) : 0) }}
-                  onMouseEnter={() => setHoverLane(`m:${t.channel}`)}
-                  onMouseLeave={() => setHoverLane(null)}
-                  data-testid={`lane-name-m-${t.channel}`}
-                  draggable
-                  onDragStart={(e) => {
-                    setDragTrackIdx(i);
-                    e.dataTransfer.effectAllowed = 'move';
-                  }}
-                  onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
-                  onDragEnter={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (dragTrackIdx !== null && dragTrackIdx !== i) onReorderTracks(dragTrackIdx, i);
-                    setDragTrackIdx(null);
-                  }}
-                  onDragEnd={() => setDragTrackIdx(null)}
-                  title="Glisser pour réordonner la piste (table de mixage et pistes synchronisées)"
-                >
-                  {/* Chevron agrandir/réduire */}
-                  <button
-                    onClick={() => toggleExpanded(t.channel)}
-                    className="w-5 h-5 shrink-0 text-[10px] text-gray-500 hover:text-yellow-300 rounded"
-                    title={isExpanded ? 'Réduire la piste (mode aperçu)' : 'Agrandir la piste (mode détail, hauteur complète)'}
-                  >
-                    {isExpanded ? '▼' : '▶'}
-                  </button>
-                  {/* Nom + mini-vumètre (clic sur le nom = Piano Roll intégré) */}
-                  <div
-                    className="flex-1 min-w-0 overflow-hidden cursor-pointer hover:opacity-80"
-                    onClick={() => toggleExpanded(t.channel)}
-                    title={`${isExpanded ? 'Réduire' : 'Agrandir'} : Piano Roll intégré de ${t.label}`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold truncate flex-1 track-color-label" style={{ color: trackColor(t.channel), opacity: effectiveMute(t, soloOn) ? 0.45 : 1 }}>
-                        {trackIcon(t.channel)} {t.label}
-                      </span>
-                      <MiniVU level={levels[t.channel] ?? 0} />
-                    </div>
-                    {/* Mention notes/état : seulement quand le PianoRoll intégré
-                        de CETTE piste est ouvert (sinon : noms épurés) */}
-                    {isExpanded && (
-                      <span className="text-[9px] text-gray-600">
-                        {(pianoNotes[t.channel] ?? []).length} note{(pianoNotes[t.channel] ?? []).length > 1 ? 's' : ''} · {effectiveMute(t, soloOn) ? (t.mute ? 'MUTE' : 'coupé par un solo') : 'On'}
-                      </span>
-                    )}
-                    {/* Mesures VERROUILLÉES par une édition (règle du 10/09) :
-                        le générateur ne remplit plus ces mesures, la piste peut
-                        paraître presque vide sans explication — on le dit, et on
-                        offre de les rendre au générateur. */}
-                    {isExpanded && (lockedBars?.[t.channel]?.length ?? 0) > 0 && (
-                      /* `flex-wrap` + `overflow-hidden` + `min-w-0` : quand la
-                         colonne des noms est à sa largeur MINIMALE (120 px), le
-                         bouton passe à la ligne au lieu de déborder sur les
-                         boutons S / ⧉ de la lane (revue C4, 15/10/2026). */
-                      <div className="flex flex-wrap items-center gap-1 mt-0.5 min-w-0 max-w-full overflow-hidden">
-                        <span
-                          className="min-w-0 text-[9px] text-amber-500/90 truncate"
-                          title={`Mesures ${lockedBars![t.channel]!.map(b => b + 1).join(', ')} — ${isDuplicate ? 'piste DUPLIQUÉE : la copie est protégée comme une édition' : 'éditée(s) par toi'} : le générateur ne les remplit pas (règle du 10/09).`}
-                        >
-                          🔒 {lockedBars![t.channel]!.length} mesure{lockedBars![t.channel]!.length > 1 ? 's' : ''} verrouillée{lockedBars![t.channel]!.length > 1 ? 's' : ''}
-                        </span>
-                        {onRegenerateBars && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); onRegenerateBars(t.channel); }}
-                            className="shrink-0 max-w-full text-[9px] px-1 py-0.5 rounded bg-gray-800 text-amber-300 hover:bg-gray-700"
-                            title={isDuplicate
-                              ? '⚠️ Piste DUPLIQUÉE : régénérer REMPLACE la copie par la génération — tes modifications de la copie seront perdues'
-                              : 'Régénérer ces mesures : tes notes y seront remplacées par le générateur'}
-                          >
-                            ♻ Régénérer
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  {/* SOLO — toujours visible (coupe TOUTES les autres pistes,
-                      MIDI comme audio) */}
-                  <button
-                    onClick={(e) => { e.stopPropagation(); onUpdateTrack(t.channel, { solo: !t.solo }); }}
-                    className={`w-4 h-4 shrink-0 rounded text-[8px] font-bold ${t.solo ? 'bg-amber-400 text-black' : 'bg-gray-800 text-gray-500 hover:bg-gray-700'}`}
-                    title={t.solo
-                      ? 'Couper le solo de cette piste MIDI'
-                      : 'Solo : n’écouter que cette piste MIDI — coupe TOUTES les autres pistes (MIDI et audio)'}
-                  >
-                    S
-                  </button>
-                  {/* Dupliquer la piste (visible au survol de la lane) */}
-                  <button
-                    onClick={(e) => { e.stopPropagation(); onDuplicateTrack(t.channel); }}
-                    className="w-5 h-5 shrink-0 text-[11px] text-gray-600 hover:text-blue-300 rounded opacity-0 group-hover:opacity-100 transition-opacity"
-                    title="Dupliquer cette piste (instrument, effets et notes) sur un canal libre"
-                  >
-                    ⧉
-                  </button>
-                  {/* Redimensionnement en HAUTEUR de la piste (30/10/2026) */}
-                  <LaneResizeHandle
-                    height={h}
-                    min={LANE_H_MIN}
-                    max={LANE_H_MAX}
-                    onResize={(px) => setLaneHeight(`m:${t.channel}`, px)}
-                    onReset={() => resetLaneHeight(`m:${t.channel}`)}
-                  />
-                </div>
-              );
+            {dawRows.map((row) => {
+              if (row.kind === 'folder') return renderFolderNameRow(row.folder, row.count, row.collapsed);
+              if (row.kind === 'midi') return renderMidiNameRow(row.track, tracks.findIndex(x => x.channel === row.track.channel));
+              return renderAudioNameRow(row.track, audioTracks.findIndex(x => x.id === row.track.id));
             })}
-            {tracks.length === 0 && (
+            {tracks.length === 0 && audioTracks.length === 0 && (
               <div className="text-center text-gray-600 text-xs py-8">
                 Aucune piste — utilisez « ➕ Piste » pour en créer une.
               </div>
             )}
-            {/* Pistes AUDIO — à la suite des pistes MIDI (mêmes lanes).
-                Drag & drop de réordonnancement comme les pistes MIDI
-                (demande Eric 08/09). */}
-            {audioTracks.map((t, i) => {
-              const armed = audioRecTarget === t.id && audioRecState !== 'off';
-              const busyOther = audioRecState !== 'off' && !armed;
-              const isDragging = dragAudioIdx === i;
-              return (
-                <div
-                  key={t.id}
-                  draggable
-                  onDragStart={(e) => {
-                    setDragAudioIdx(i);
-                    e.dataTransfer.effectAllowed = 'move';
-                  }}
-                  onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
-                  onDragEnter={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (dragAudioIdx !== null && dragAudioIdx !== i) reorderAudioTracks(dragAudioIdx, i);
-                    setDragAudioIdx(null);
-                  }}
-                  onDragEnd={() => setDragAudioIdx(null)}
-                  className={`relative flex items-center gap-1 pl-1 pr-1 border-b border-cyan-950/60 bg-[var(--c-panel-3)] select-none group transition-colors cursor-pointer ${isDragging ? 'opacity-40' : ''} ${selectedAudioId === t.id ? 'ring-1 ring-inset ring-fuchsia-400/70' : hoverLane === `a:${t.id}` ? 'ring-1 ring-inset ring-sky-400/30' : ''}`}
-                  onClick={() => setSelectedAudioId(t.id)}
-                  style={{ height: audioHeight(t.id) + (audioAutoOpen ? 64 : 0) }}
-                  onMouseEnter={() => setHoverLane(`a:${t.id}`)}
-                  onMouseLeave={() => setHoverLane(null)}
-                  data-testid={`lane-name-a-${t.id}`}
-                  title="Glisser pour réordonner la piste audio — clic : sélectionner la piste pour 🪄 Isoler (mixeur et lanes synchronisés)"
-                >
-                  {/* REC ↔ STOP alterné (ergonomie : le même bouton) */}
-                  <button
-                    onClick={() => void toggleAudioRecFor(t.id)}
-                    disabled={busyOther}
-                    className={`w-5 h-5 shrink-0 rounded-full text-[10px] leading-none font-bold transition-colors ${armed
-                      ? 'bg-red-600 text-white animate-pulse'
-                      : busyOther
-                        ? 'bg-gray-800 text-gray-600 cursor-not-allowed'
-                        : 'bg-red-950 text-red-300 hover:bg-red-800'}`}
-                    title={armed
-                      ? 'Arrêter l’enregistrement (STOP)'
-                      : (t.clips ?? []).length > 0
-                        ? 'Ajouter une NOUVELLE prise à cette piste (les blocs précédents restent)'
-                        : 'Enregistrer une prise audio dans cette piste — décompte 4 temps'}
-                  >
-                    {armed ? '■' : '●'}
-                  </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); setAudioAutoOpen(v => !v); }}
-                    className={`w-4 h-4 shrink-0 rounded text-[9px] font-bold border transition-colors ${audioAutoOpen ? 'bg-cyan-950 text-cyan-300 border-cyan-800' : 'bg-gray-800 text-gray-500 border-gray-700'}`}
-                    title="Afficher/masquer la courbe de VOLUME de cette piste audio"
-                  >🎚</button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); detectTempoFromTrack(t); }}
-                    disabled={tempoDetecting !== null || !(t.clips ?? []).some(c => c?.file)}
-                    className="w-4 h-4 shrink-0 rounded text-[9px] font-bold bg-gray-800 text-gray-400 hover:bg-amber-900/50 hover:text-amber-300 disabled:opacity-30 disabled:hover:bg-gray-800 disabled:hover:text-gray-400"
-                    title="Détecter le tempo de cette piste audio (beat_this) → préremplit le tempo du projet"
-                    data-testid={`audio-detect-tempo-${t.id}`}
-                  >{tempoDetecting === t.id ? '…' : '⏱'}</button>
-                  <div
-                    className="flex-1 min-w-0 cursor-default flex flex-col justify-center"
-                    title={`${t.name}${(t.clips ?? []).length > 0 ? ` — ${t.clips.length} prise(s), ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' (non sauvegardé)' : ''}` : ' — vierge : ● REC pour enregistrer'} — glisser un bloc = déplacer · bords = réduire/élargir · ✂️ = couper · chaque REC ajoute une prise`}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold truncate flex-1" style={{ color: t.mute ? '#375061' : '#26d3ff', opacity: soloOn && !t.solo ? 0.45 : 1 }}>
-                        🎙️ {t.name}
-                      </span>
-                    </div>
-                    {/* ⚠️ truncate OBLIGATOIRE : sans lui le statut passe sur
-                        plusieurs lignes dans l'espace étroit (après les boutons
-                        📋📥M✕) et fait DÉBORDER l'en-tête sur la piste du dessus. */}
-                    <span className="text-[8.5px] text-gray-600 truncate">
-                      {(t.clips ?? []).length > 0
-                        ? `${(t.clips ?? []).length} prise${(t.clips ?? []).length > 1 ? 's' : ''} · ${t.clips.reduce((a, c) => a + (c.srcEndSec - c.srcStartSec), 0).toFixed(1)} s${t.clips.some(c => !c.file) ? ' ⚠️ non sauvegardé' : ''}${effectiveMute(t, soloOn) ? (t.mute ? ' · MUTE' : ' · coupé par un solo') : ''}`
-                        : (t.clips ?? []).some(c => c.file && !c.buffer)
-                          ? 'chargement…'
-                          : 'vierge — ● REC'}
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => copyWholeAudioTrack(t)}
-                    disabled={(t.clips ?? []).length === 0}
-                    className="w-4 h-4 shrink-0 rounded text-[9px] bg-gray-800 text-gray-500 hover:bg-cyan-900/50 hover:text-cyan-300 disabled:opacity-30 disabled:hover:bg-gray-800 disabled:hover:text-gray-500"
-                    title={(t.clips ?? []).length > 0 ? 'Copier TOUS les blocs de cette piste (presse-papiers)' : 'Piste vierge — rien à copier'}
-                  >
-                    📋
-                  </button>
-                  <button
-                    onClick={() => pasteAudioTo(t)}
-                    disabled={!hasAudioClipboard}
-                    className="w-4 h-4 shrink-0 rounded text-[9px] bg-gray-800 text-gray-500 hover:bg-cyan-900/50 hover:text-cyan-300 disabled:opacity-30 disabled:hover:bg-gray-800 disabled:hover:text-gray-500"
-                    title={hasAudioClipboard ? 'Coller le presse-papiers audio dans cette piste (même piste : à la tête de lecture · autre piste : mêmes emplacements)' : 'Presse-papiers audio vide — copiez un bloc d’abord'}
-                  >
-                    📥
-                  </button>
-                  <button
-                    onClick={() => onUpdateAudioTrack(t.id, { mute: !t.mute })}
-                    className={`w-4 h-4 shrink-0 rounded text-[8px] font-bold ${t.mute ? 'bg-red-900/60 text-red-300' : 'bg-gray-800 text-gray-500 hover:bg-gray-700'}`}
-                    title={t.mute ? 'Démuter la piste' : 'Muter la piste audio'}
-                  >
-                    M
-                  </button>
-                  {/* SOLO — coupe TOUTES les autres pistes (MIDI comme audio) */}
-                  <button
-                    onClick={() => onUpdateAudioTrack(t.id, { solo: !t.solo })}
-                    className={`w-4 h-4 shrink-0 rounded text-[8px] font-bold ${t.solo ? 'bg-amber-400 text-black' : 'bg-gray-800 text-gray-500 hover:bg-gray-700'}`}
-                    title={t.solo
-                      ? 'Couper le solo de cette piste audio'
-                      : 'Solo : n’écouter que cette piste audio — coupe TOUTES les autres pistes (MIDI et audio)'}
-                  >
-                    S
-                  </button>
-                  <button
-                    onClick={() => onRemoveAudioTrack(t.id)}
-                    className="w-4 h-4 shrink-0 rounded text-[9px] bg-gray-800 text-gray-500 hover:bg-red-900/40 hover:text-red-400"
-                    title="Supprimer cette piste audio"
-                  >
-                    ✕
-                  </button>
-                  {/* Redimensionnement en HAUTEUR de la piste (30/10/2026) */}
-                  <LaneResizeHandle
-                    height={audioHeight(t.id)}
-                    min={LANE_H_MIN}
-                    max={LANE_H_MAX}
-                    onResize={(px) => setLaneHeight(`a:${t.id}`, px)}
-                    onReset={() => resetLaneHeight(`a:${t.id}`)}
-                  />
-                </div>
-              );
-            })}
             {/* PISTE MASTER — nom aligné avec la courbe (colonne des noms) */}
             <div
               className="relative flex items-center gap-1 pl-1 pr-1 border-b border-[#c9a45c55] bg-[#141a12] select-none"
@@ -2588,204 +2947,11 @@ export default function DawView({
               onPointerCancel={panMode ? onPanUp : undefined}
               onScroll={(e) => setLanesScrollLeft(e.currentTarget.scrollLeft)}>
               <div ref={lanesContentRef} style={{ width: Math.max(totalBeats * lanePpb, 1), minWidth: '100%' }}>
-                {tracks.map(t => {
-                  const isExpanded = expandedCh === t.channel;
-                  const h = midiHeight(t.channel);
-                  return (
-                    <div
-                      key={t.channel}
-                      className="relative border-b border-gray-800/40"
-                      style={{ height: h + 4 + (autoOpen ? autoHFor(t.channel) : 0) }}
-                      onMouseEnter={() => setHoverLane(`m:${t.channel}`)}
-                      onMouseLeave={() => setHoverLane(null)}
-                      data-testid={`lane-m-${t.channel}`}
-                    >
-                      {isExpanded ? (
-                        <PianoRoll
-                          embedded
-                          notes={pianoNotes[t.channel] ?? []}
-                          onNotesChange={handleRollNotesChange}
-                          blocks={blocksOf(t.channel)}
-                          trackLabel={t.label}
-                          channel={t.channel}
-                          isDrum={t.channel === 9 || !!t.drums}
-                          drumNames={drumMap}
-                          pixelsPerBeat={laneEffectivePpb}
-                          totalBeats={totalBeats}
-                          height={Math.max(120, h - 4)}
-                          tempo={tempo}
-                          engine={engine}
-                          onPreviewNote={(pitch) => engine.playPreviewNote(t.channel, pitch)}
-                          onPlayMidi={(notes) => playMidiViaPort(notes, t.channel)}
-                          onSnapChange={handleLocSnap}
-                          onExpand={() => setModalPianoRoll(t.channel)}
-                          keysVisible={keysVisible}
-                          onToggleKeys={toggleKeys}
-                          recState={recState}
-                          onToggleRec={toggleRec}
-                          recordingNotes={recNotes}
-                          locL={locL}
-                          locR={locR}
-                          onGoToBeats={doScrub}
-                          onPlayAudio={doPlay}
-                          onToggleMidi={toggleMidiPlay}
-                        />
-                      ) : (
-                        <TrackLane
-                          track={t}
-                          notes={pianoNotes[t.channel] ?? []}
-                          totalBeats={totalBeats}
-                          compact
-                          height={h}
-                          blocks={blocksOf(t.channel)}
-                          selectedBlockIds={blockSel?.ch === t.channel ? [...blockSel.ids] : []}
-                          onBlockSelect={(id, mods) => selectBlock(t.channel, id, mods)}
-                          onBlockMenu={(beat, x, y) => openBlockMenu(t.channel, beat, x, y)}
-                          onBlockTrim={(id, edge, beat) => {
-                            // TRIM NON DESTRUCTIF : seule la fenêtre change,
-                            // aucune note n'est touchée (undo = un geste).
-                            const list = blocksOf(t.channel);
-                            const next = resizeBlockEdge(list, id, edge, beat);
-                            if (next === list) return;
-                            midiEditStart();
-                            commitBlocks(t.channel, next);
-                            midiEditEnd();
-                          }}
-                          onBlockMove={(id, delta) => {
-                            const list = blocksOf(t.channel);
-                            // Sélection effective : la sélection courante si le
-                            // bloc en fait partie, sinon ce bloc + son groupe.
-                            const sel = blockSel?.ch === t.channel && blockSel.ids.has(id)
-                              ? blockSel.ids
-                              : expandSelectionWithGroups(list, new Set([id]));
-                            const selBlocks = list.filter(x => sel.has(x.id));
-                            if (selBlocks.length === 0) return;
-                            // BUTÉE GLOBALE : un seul delta pour tous, borné par
-                            // le premier bloc (≥ 0) et le dernier (≤ totalBeats).
-                            const real = clampGroupDelta(
-                              selBlocks.map(x => ({ start: x.startBeat, end: x.endBeat })),
-                              delta,
-                              totalBeats,
-                            );
-                            if (!real) return;
-                            let nextNotes = pianoNotes[t.channel] ?? [];
-                            for (const x of selBlocks) {
-                              nextNotes = moveNotesInRange(nextNotes, x.startBeat, x.endBeat, real);
-                            }
-                            const nextBlocks = list.map(x => sel.has(x.id)
-                              ? { ...x, startBeat: x.startBeat + real, endBeat: x.endBeat + real }
-                              : x);
-                            midiApply(t.channel, nextNotes, nextBlocks);
-                          }}
-                          onScrub={doScrub}
-                          scrollLeft={lanesScrollLeft}
-                          viewportW={lanesViewportW}
-                          hovered={hoverLane === `m:${t.channel}`}
-                          snapUnit={locSnapEnabled ? locSnapUnit : 0}
-                        />
-                      )}
-                      {/* Piano Roll agrandi : voile de survol (le canvas du
-                          roll masquerait un fond sur le conteneur). En vue
-                          compacte, c'est `TrackLane` qui le dessine — sinon
-                          deux voiles se superposaient (mesuré : 2). */}
-                      {isExpanded && hoverLane === `m:${t.channel}` && (
-                        <div className="absolute inset-0 pointer-events-none border-y border-sky-400/35 bg-sky-400/10" data-testid="lane-hover-tint" />
-                      )}
-                      {autoOpen && (
-                        <div className="absolute left-0 right-0" style={{ top: h + 4, height: autoHFor(t.channel) }}>
-                          <AutomationLane
-                            kind={autoKind}
-                            curve={automation?.[String(t.channel)]?.[autoKind]}
-                            totalBeats={totalBeats}
-                            sx={laneEffectivePpb}
-                            scrollLeft={lanesScrollLeft}
-                            viewportW={lanesViewportW}
-                            height={autoHFor(t.channel)}
-                            color={trackColor(t.channel)}
-                            onChange={(c) => onAutomationChange?.(t.channel, autoKind, c)}
-                          />
-                          <div
-                            className="absolute left-0 right-0 bottom-0 h-1.5 cursor-ns-resize bg-transparent hover:bg-sky-500/30"
-                            title="Glisser pour agrandir/réduire la lane (hauteur mémorisée)"
-                            onPointerDown={(e) => {
-                              e.preventDefault();
-                              const y0 = e.clientY;
-                              const h0 = autoHFor(t.channel);
-                              const move = (ev: PointerEvent) => {
-                                setAutoHFor(t.channel, h0 + ev.clientY - y0);
-                              };
-                              const up = () => {
-                                window.removeEventListener('pointermove', move);
-                                window.removeEventListener('pointerup', up);
-                              };
-                              window.addEventListener('pointermove', move);
-                              window.addEventListener('pointerup', up);
-                            }}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  );
+                {dawRows.map((row) => {
+                  if (row.kind === 'folder') return renderFolderLaneRow(row.folder, row.count, row.collapsed);
+                  if (row.kind === 'midi') return renderMidiLaneRow(row.track);
+                  return renderAudioLaneRow(row.track);
                 })}
-                {/* Pistes AUDIO — lanes à la suite des pistes MIDI (même
-                    échelle/zoom/scroll que les notes) */}
-                {audioTracks.map(t => (
-                  <div
-                    key={t.id}
-                    className={`relative border-b border-cyan-950/60 bg-[var(--c-panel-3)] ${selectedAudioId === t.id ? 'ring-1 ring-inset ring-fuchsia-400/50' : ''}`}
-                    style={{ height: audioHeight(t.id) + (audioAutoOpen ? 64 : 0) }}
-                    onMouseEnter={() => setHoverLane(`a:${t.id}`)}
-                    onMouseLeave={() => setHoverLane(null)}
-                    data-testid={`lane-a-${t.id}`}
-                  >
-                    <AudioClipEditor
-                      track={t}
-                      tempo={tempo}
-                      totalBeats={totalBeats}
-                      contentWidthPx={locContentW}
-                      height={audioHeight(t.id)}
-                      onScrub={doScrub}
-                      getPlayheadBeat={getPlayheadPosition}
-                      onClipsChange={(clips) => commitAudioTracks(
-                        audioTracksRef.current.map(x => (x.id === t.id
-                          ? { ...x, clips: rebindClipBuffers(clips ?? [], x.clips) }
-                          : x)),
-                      )}
-                      snapUnit={locSnapEnabled ? locSnapUnit : 0}
-                      scrollLeft={lanesScrollLeft}
-                      viewportW={lanesViewportW}
-                      onGestureStart={audioEditStart}
-                      onGestureEnd={audioEditEnd}
-                      preview={audioRecState === 'on' && audioRecTarget === t.id
-                        ? {
-                            active: true,
-                            version: livePeaksVersion,
-                            startBeat: audioAnchorBeatRef.current,
-                            min: livePeaksMinRef.current,
-                            max: livePeaksMaxRef.current,
-                            cum: livePeaksCumRef.current,
-                            sampleRate: audioRecSrRef.current,
-                          }
-                        : null}
-                    />
-                    {audioAutoOpen && (
-                      <div className="absolute left-0 right-0" style={{ top: audioHeight(t.id), height: 64 }}>
-                        <AutomationLane
-                          kind="volume"
-                          curve={automation?.[`a:${t.id}`]?.volume}
-                          totalBeats={totalBeats}
-                          sx={laneEffectivePpb}
-                          scrollLeft={lanesScrollLeft}
-                          viewportW={lanesViewportW}
-                          height={64}
-                          color="#22d3ee"
-                          snapBeats={1}
-                          onChange={(c) => onAutomationChange?.(`a:${t.id}`, 'volume', c)}
-                        />
-                      </div>
-                    )}
-                  </div>
-                ))}
                 {/* PISTE MASTER — courbe de volume, MÊME échelle/zoom que les pistes */}
                 <div className="relative border-b border-[#c9a45c55]" style={{ height: 96 }} data-testid="lane-master">
                   {masterAutoOpen && (

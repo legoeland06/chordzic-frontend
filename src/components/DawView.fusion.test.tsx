@@ -13,12 +13,13 @@
  */
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import DawView from './DawView';
 import { AudioEngine } from '../lib/audioEngine';
 import { EMPTY_REGGAE_VARS } from '../lib/reggaeVars';
 import type { LiveInstrumentState } from '../lib/liveInstrument';
+import type { ProjectFolder } from '../lib/folders';
 
 class MockResizeObserver {
   observe() {}
@@ -533,5 +534,71 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     await settle();
     const big = parseFloat(document.documentElement.style.getPropertyValue('--chordzic-work-min-h'));
     expect(big).toBeGreaterThan(small + 20 * 30 - 5);
+  });
+});
+
+
+describe('DawView — pistes RÉPERTOIRE (dossiers)', () => {
+  let root: Root;
+  let container: HTMLElement;
+
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(makeCtxMock() as never);
+    globalThis.fetch = vi.fn(async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch;
+  });
+  afterEach(() => {
+    act(() => { root?.unmount(); });
+    container?.remove();
+    vi.restoreAllMocks();
+  });
+
+  function Harness() {
+    const [folders, setFolders] = useState<ProjectFolder[]>([{ id: 'f1', name: 'Répertoire_MIDI', collapsed: false }]);
+    const [tracks, setTracks] = useState([
+      { channel: 0, label: 'Lead', program: 51, volume: 60, mute: false, folderId: 'f1' as string | null },
+      { channel: 9, label: 'Drums', program: 1, volume: 90, mute: false, folderId: null as string | null },
+    ]);
+    return (
+      <DawView
+        {...baseProps({
+          folders,
+          onFoldersChange: setFolders,
+          tracks,
+          onUpdateTrack: (ch, cfg) => setTracks(prev => prev.map(t => t.channel === ch ? { ...t, ...cfg, folderId: cfg.folderId ?? t.folderId } : t)),
+        })}
+      />
+    );
+  }
+
+  function mount() {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => { root.render(<Harness />); });
+    return container;
+  }
+
+  it('replie/déplie les enfants et crée un nouveau répertoire', async () => {
+    const c = mount();
+    await settle();
+    const folderName = () => c.querySelector('[data-testid="lane-name-folder-f1"]') as HTMLElement | null;
+    expect(folderName()).toBeTruthy();
+    expect(c.textContent).toContain('Répertoire_MIDI');
+    expect(c.querySelector('[data-testid="lane-name-m-0"]')).toBeTruthy();
+    expect(c.querySelector('[data-testid="lane-folder-f1"]')).toBeTruthy();
+    // Replier : la piste enfant disparaît des noms ET des lanes
+    const collapse = [...folderName()!.querySelectorAll('button')].find(b => b.title === 'Replier le répertoire') as HTMLButtonElement;
+    act(() => { collapse.click(); });
+    expect(c.querySelector('[data-testid="lane-name-m-0"]')).toBeNull();
+    expect(c.querySelector('[data-testid="lane-m-0"]')).toBeNull();
+    // Déplier : elle revient
+    const expand = [...folderName()!.querySelectorAll('button')].find(b => b.title === 'Déplier le répertoire') as HTMLButtonElement;
+    act(() => { expand.click(); });
+    expect(c.querySelector('[data-testid="lane-name-m-0"]')).toBeTruthy();
+    // Créer un répertoire
+    const addBtn = [...c.querySelectorAll('button')].find(b => b.textContent?.includes('Répertoire')) as HTMLButtonElement;
+    expect(addBtn).toBeTruthy();
+    act(() => { addBtn.click(); });
+    expect(c.querySelectorAll('[data-testid^="lane-name-folder-"]').length).toBe(2);
   });
 });
