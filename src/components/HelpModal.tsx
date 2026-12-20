@@ -125,7 +125,7 @@ export default function HelpModal({ show, onClose }: HelpModalProps) {
     { id: 'harmony', icon: '🎼', title: 'Assistant d’harmonie', keys: 'harmonie tonalite tonalité analyse accord suivant suite probable degre degré majeur mineur cadence dominante sous-dominante relatif emprunt bVII suggestion proposer composer assistant grille' },
     { id: 'copiercoller', icon: '📋', title: 'Copier / coller entre pistes', keys: 'copier coller piste presse-papiers miroir emplacements valeurs' },
     { id: 'boucles', icon: '🎵', title: 'Boucle sample (DAW)', keys: 'boucle échantillon sample offset drums navig' },
-    { id: 'pistesaudio', icon: '🎙️', title: 'Pistes audio (enregistrement)', keys: 'audio enregistrer rec stop prise bloc waveform wave déplacer réduire élargir couper supprimer roland micro gain normalisation latence vumètre play-along volée entrée source wav 24' },
+    { id: 'pistesaudio', icon: '🎙️', title: 'Pistes audio (enregistrement)', keys: 'audio enregistrer rec stop prise bloc waveform wave déplacer réduire élargir couper supprimer étirer stretch pitch tempo roland micro gain normalisation latence vumètre play-along volée entrée source wav 24' },
     { id: 'depannage', icon: '🛠️', title: 'Dépannage', keys: 'pas de son fluidsynth midi muet erreur' },
   ];
 

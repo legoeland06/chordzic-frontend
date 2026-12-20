@@ -48,6 +48,7 @@ import {
   type AudioTrackState,
 } from '../lib/audioClip';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard } from '../lib/projectClipboard';
+import { stretchAudioWindow, decodeServerAudioFile } from '../lib/audioStretch';
 import PlayheadLine from './PlayheadLine';
 import { couleursPisteAudio, paletteCanvas } from '../lib/palette';
 import { useTheme } from '../lib/theme';
@@ -119,6 +120,9 @@ export default memo(function AudioClipEditor({
    *  couper, coller, supprimer — avec undo. */
   const [dupMenu, setDupMenu] = useState<{ clipId: string; x: number; y: number } | null>(null);
   const [dupFactor, setDupFactor] = useState(2);
+  const [stretchFactor, setStretchFactor] = useState(1);
+  const [stretchBusy, setStretchBusy] = useState(false);
+  const [stretchError, setStretchError] = useState<string | null>(null);
   /** Ancre de coupe : dernier clic sur le corps d'un bloc (beat BRUT). */
   const [cutAnchor, setCutAnchor] = useState<{ clipId: string; beatRaw: number } | null>(null);
   const cutAnchorRef = useRef(cutAnchor);
@@ -301,6 +305,39 @@ export default memo(function AudioClipEditor({
     setDupMenu(null);
   };
 
+  /** ⏱ Étire le bloc (WSOLA côté serveur) : durée × facteur sans changer le
+   *  pitch. Le serveur crée un nouveau WAV ; le bloc pointe dessus (l'original
+   *  reste intact dans ~/ChordZIC/audio/). */
+  const stretchClipById = async (clipId: string) => {
+    const clip = track.clips.find(c => c.id === clipId);
+    if (!clip || !clip.file) { setStretchError('bloc audio sans fichier sauvegardé'); return; }
+    const ratio = Math.max(0.25, Math.min(4, Math.round((Number.isFinite(stretchFactor) ? stretchFactor : 1) * 100) / 100));
+    if (Math.abs(ratio - 1) < 0.005) {
+      setStretchError('Choisis un facteur différent de 1');
+      return;
+    }
+    setStretchBusy(true);
+    setStretchError(null);
+    onGestureStart?.();
+    try {
+      const res = await stretchAudioWindow(clip.file, clip.srcStartSec, clip.srcEndSec, ratio);
+      const buffer = await decodeServerAudioFile(res.file);
+      if (!buffer) throw new Error('WAV étiré illisible');
+      const next = track.clips.map(c => {
+        if (c.id !== clip.id) return c;
+        const updated = { ...c, file: res.file, srcStartSec: 0, srcEndSec: res.durationSec };
+        return { ...updated, buffer } as AudioClipDoc;
+      });
+      onClipsChange(next);
+      setDupMenu(null);
+    } catch (e) {
+      setStretchError(e instanceof Error ? e.message : 'étirement impossible');
+    } finally {
+      setStretchBusy(false);
+      onGestureEnd?.();
+    }
+  };
+
   /** Clic droit sur un bloc → menu contextuel complet. */
   const openClipMenu = (e: React.MouseEvent, clip: AudioClipDoc) => {
     e.preventDefault();
@@ -311,6 +348,8 @@ export default memo(function AudioClipEditor({
     setAnchorId(clip.id);
     const rect = wrapRef.current?.getBoundingClientRect();
     setDupFactor(2);
+    setStretchFactor(1);
+    setStretchError(null);
     setDupMenu({
       clipId: clip.id,
       x: Math.max(0, (e.clientX - (rect?.left ?? 0))) - 60,
@@ -535,7 +574,7 @@ export default memo(function AudioClipEditor({
         <div
           data-contextmenu
           className="absolute z-40 flex w-52 flex-col gap-0.5 rounded-md border border-cyan-700/60 bg-[var(--c-bg-2)] p-1 shadow-[0_8px_20px_rgba(0,0,0,0.7)]"
-          style={{ left: Math.max(0, dupMenu.x), top: Math.min(dupMenu.y, Math.max(0, height - 150)) }}
+          style={{ left: Math.max(0, dupMenu.x), top: Math.min(dupMenu.y, Math.max(0, height - 230)) }}
           onPointerDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
         >
@@ -569,6 +608,22 @@ export default memo(function AudioClipEditor({
               className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-900/60 text-cyan-100 hover:bg-cyan-800"
               title="Concaténer les copies à la suite du bloc">Dupliquer</button>
           </div>
+          <div className="flex items-center gap-1 px-2 py-1">
+            <span className="text-[10px] text-violet-200" title="Étirement temporel sans changer le pitch (0.25–4.00)">⏱ ×</span>
+            <input
+              type="number" min={0.25} max={4} step={0.01} value={stretchFactor}
+              onChange={(e) => {
+                const v = Number(e.target.value.replace(',', '.'));
+                setStretchFactor(Number.isFinite(v) ? Math.max(0.25, Math.min(4, Math.round(v * 100) / 100)) : 1);
+              }}
+              className="w-14 bg-[var(--c-bg)] border border-[var(--c-line-2)] rounded px-1 py-0.5 text-[10px] font-mono text-violet-200 outline-none"
+              title="Facteur d'étirement (durée ×) — 1 = original, 1.25 = 25 % plus long"
+            />
+            <button onClick={() => void stretchClipById(dupMenu.clipId)} disabled={stretchBusy} data-tel="audio:stretch"
+              className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-900/60 text-violet-100 hover:bg-violet-800 disabled:opacity-40"
+              title="Étirer sans changer le pitch (WSOLA)">{stretchBusy ? '…' : '⏱ Étirer'}</button>
+          </div>
+          {stretchError && <div className="px-2 pb-1 text-[9px] text-red-300">{stretchError}</div>}
           <button onClick={() => copyClipById(dupMenu.clipId)} data-tel="audio:copy"
             className="flex items-center gap-2 rounded px-2 py-1 text-left text-[11px] text-gray-200 hover:bg-[var(--c-raise)]">📋 Copier</button>
           <button onClick={() => cutClipById(dupMenu.clipId)} data-tel="audio:cut"
