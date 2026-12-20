@@ -4,7 +4,7 @@ Séquenceur de **grilles d'accords** qui génère un arrangement complet —
 lead, basse, nappes, batterie, accents, percussions — dans le style choisi
 (reggae, jazz, salsa, pop/rock). Vous écrivez une grille, chordZIC l'interprète.
 
-**Version 2.26.0** · 1409 tests Vitest · tsc strict 0 erreur · CI GitHub Actions
+**Version 2.27.0** · 1514 tests Vitest · tsc strict 0 erreur · CI GitHub Actions
 
 ![Vue d'ensemble de chordZIC — vue DAW](screenshots/hero-daw.png)
 *La vue DAW : panneau supérieur à onglets, grille en capsules, pistes, transport.*
@@ -120,6 +120,7 @@ tonalité est transmise au moteur (RIFF diatonique, approche de BREAK).
 - **▶ MIDI** : toutes les pistes sur le port MIDI choisi (Roland, etc.).
 - **Espace** : lecture / stop.
 - **Tempo, signature, boucle** : locators `[L, R[` sur la règle des mesures.
+- **Tempo décimal** : BPM réel à 2 décimales (ex. 172.65 ou 172,65) dans le champ numérique, ou balise <TEMPO 172.65> dans la grille — appliqué au rendu, aux exports MIDI/WAV et au métronome externe.
 - **Métronome** : clic paramétrable, sortie dédiée, décompte avant REC.
 
 ### 2.3 Enregistrer
@@ -137,7 +138,7 @@ ajoutées à la suite des pistes MIDI.
 *Piste audio : bloc, poignées de bord, barre d'entrée et vu-mètre.*
 
 - **REC** (● ↔ ■) : à la volée en lecture ; à l'arrêt, 4 clics puis play-along.
-- **Blocs éditables** : glisser, étirer, ✂️ couper, supprimer ; réordonner les
+- **Blocs éditables** : glisser, ✂️ couper, supprimer, time-stretching WSOLA par le bas des bords ; réordonner les
   pistes audio comme les pistes MIDI (Ctrl+Z).
 - **Barre « 🎙️ Entrée »** : source persistée, vu-mètre (−18/−6 dBFS), latence
   ±5 ms, gain + normalisation −1 dBFS.
@@ -285,6 +286,19 @@ Les pistes MIDI ont les **mêmes blocs que l'audio** (clic droit) :
 ### Copier / coller entre pistes
 
 Collage **miroir** aux mêmes emplacements et valeurs ; fusion annulable.
+### Pistes répertoire
+
+- Bouton **📁 ➕ Répertoire** au-dessus des pistes : crée un dossier de pistes repliable (autant que voulu).
+- **Glisser une piste MIDI ou audio sur la ligne du répertoire** la range dedans ; glisser sur l'en-tête « 🎹 Pistes » ou cliquer ⤴ l'en sort.
+- Double-clic sur le nom (ou ✏) pour renommer, ✕ pour supprimer (les pistes sont conservées hors répertoire).
+- Le repli masque les enfants dans les colonnes noms ET lanes ; l'état et l'appartenance sont sauvegardés avec le projet.
+
+### Automations (pitch / volume)
+
+- Lanes éditables sous les pistes MIDI, les pistes audio (volume) et le bus Master : clic dans le vide = point, glisser = déplacer, clic droit = supprimer. L'axe suit exactement le zoom et le défilement horizontal.
+- **Double-clic sur une transition entre deux points** ouvre la modale de forme d'interpolation : **Linéaire**, **S**, **Concave** (départ rapide), **Convexe** (accélération) ou **Palier** (maintien puis saut).
+- Bouton **🎬 Visualiser les automations** (barre de contrôle) : les faders des pistes concernées et du Master suivent la courbe de volume à la tête de lecture pendant la lecture.
+
 
 ---
 
@@ -311,7 +325,7 @@ Collage **miroir** aux mêmes emplacements et valeurs ; fusion annulable.
 - **Moteur live** (ce que vous entendez en jouant) : 🔌 **Roland GM** (thru),
   🎸 **Surge XT** (VST3 → audio USB), 🎹 **FluidSynth** (SoundFont GM).
 - **Rendu par piste** : SFZ / VST3 / SoundFont, assignable dans le Mixer.
-- **Mixer** : faders, MUTE/SOLO, reverb/chorus/delay/drive, colonnes audio.
+- **Mixer** : faders, MUTE/SOLO, reverb/chorus/delay/drive, colonnes audio. Bouton 🎬 Visualiser les automations : les faders suivent les courbes de volume (pistes + Master).
 
 ![Table de mixage](screenshots/mixer.png)
 *Mixer : faders, instruments, effets, colonnes audio.*
@@ -356,7 +370,7 @@ vocale** des rubriques (Piper local). Elle est mise à jour à chaque release.
 
 ## 10. Technique
 
-**Stack** : React + TypeScript + Vite + Tailwind. Tests **Vitest** (1409),
+**Stack** : React + TypeScript + Vite + Tailwind. Tests **Vitest** (1514),
 `tsc --noEmit` strict, build Vite.
 
 **Structure**
@@ -380,7 +394,7 @@ binaire est recompilé avec `--features standalone` (rust-embed).
 **Vérification**
 
 ```bash
-npm test          # 1409 tests
+npm test          # 1514 tests
 npx tsc --noEmit  # 0 erreur
 npm run build     # tsc + vite build
 ```

@@ -28,7 +28,8 @@ export default function HelpDaw({ onSpeak, speakingId }: HelpProps) {
             <Row k="📤 / 📥" v="Exporte la grille en fichier JSON / importe un fichier JSON." />
             <Row k="📄 PDF" v="Génère le PDF de présentation du morceau (lyrics + accords + structure) — voir la rubrique PDF." />
             <Row k="📄 Grille PDF" v="Importe une grille DEPUIS un PDF. PDF exporté par chordZIC = restitution EXACTE (la grille et les réglages voyagent dans le fichier : structure, citations, tempo, signature, style). Chart avec couche texte = accords récupérés dans l'ordre (une mesure par accord, à ajuster). Scan (Real Book) = signalé honnêtement : les accords sont des pixels, la lecture demande la vision." />
-            <Row k="Tempo" v="Slider 40–260 BPM + champ numérique éditable (rangée de réglages sous la barre de contrôle, à droite de la Mesure)." />
+            <Row k="Tempo" v="Slider 40–260 BPM + champ numérique éditable à 2 décimales (ex. 172.65 ou 172,65) ; la balise <TEMPO 172.65> dans la grille fixe le tempo. Rangée de réglages sous la barre de contrôle, à droite de la Mesure." />
+            <Row k="🎬 Visualiser les automations" v="Active le suivi des courbes de volume sur les faders du mixeur : pistes MIDI, pistes audio et Master bougent à la tête de lecture (valeur automatisée en violet, volume manuel conservé). État mémorisé." />
           </Section>
 
           <Section id="disposition" icon="🧱" title="Disposition (zones)" onSpeak={onSpeak} speaking={speakingId === 'disposition'}>
@@ -230,6 +231,8 @@ export default function HelpDaw({ onSpeak, speakingId }: HelpProps) {
               <b>exports WAV / MP3 / MIDI</b> et le bounce PostProd — on exporte exactement ce qu'on entend.
               Les pistes coupées par un solo sont estompées dans les lanes et le mixeur.
             </p>
+            <Row k="📁 Répertoire de pistes" v="Bouton 📁 ➕ Répertoire au-dessus des pistes : autant de dossiers repliables que voulu. Glisser une piste MIDI/audio sur la ligne du répertoire la range dedans ; glisser sur l'en-tête 🎹 Pistes ou cliquer ⤴ l'en sort. Double-clic pour renommer, ✏ renommer, ✕ supprimer (les pistes restent). Le repli masque les enfants dans les noms et les lanes ; folders + folderId sont sauvegardés dans le projet." />
+            <Row k="Automations" v="Lanes sous les pistes (bouton 🎚) : clic dans le vide = point, glisser = déplacer, clic droit = supprimer. Double-clic sur une transition ouvre la modale de forme : Linéaire, S, Concave, Convexe, Palier. L'axe suit le zoom et le scroll horizontal. Le bouton 🎬 Visualiser les automations fait bouger les faders (pistes + Master) à la tête de lecture." />
             <Row k="Vol:" v="Volume master (10–127)." />
             <Row k="Groove:" v={<><b>♪/♫ Type rythmique</b> : <b className="text-white">Binaire</b> (croches — skank sur le contretemps) ou <b className="text-white">Ternaire</b> (triolets de croches — le reggae classique, défaut). Toujours respecté, quel que soit le tempo.</>} />
             <Row k="🔌 Clavier" v={<>Bouton de liaison MIDI (barre de transport : 🔌/⛔) : coupe la communication MIDI avec le Roland comme un <b className="text-white">débranchement physique</b> — le pianiste s'entraîne avec ses propres sons (local control on) sans envoyer de données au PC ; le rebranchement relance la reconnaissance d'accords et l'écho.</>} />
