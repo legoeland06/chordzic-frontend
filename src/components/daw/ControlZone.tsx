@@ -43,6 +43,9 @@ export interface ControlZoneProps {
   onToggleAuto: () => void;
   autoKind: 'pitch' | 'volume';
   onSetAutoKind: (k: 'pitch' | 'volume') => void;
+  /** Visualisation des automations de volume sur les faders du mixeur. */
+  visualizeAutomations?: boolean;
+  onToggleVisualizeAutomations?: () => void;
   /** Ouvre le laboratoire de patterns batterie. */
   onOpenDrumLab?: () => void;
   /* styles partagés du panneau */
@@ -59,6 +62,7 @@ export default function ControlZone({
   drumPattern, onSetDrumPattern, mode, onSetMode,
   groove, onSetGroove, onSetSig,
   tBtn, tSep, autoOpen, onToggleAuto, autoKind, onSetAutoKind, onOpenDrumLab,
+  visualizeAutomations = false, onToggleVisualizeAutomations,
 }: ControlZoneProps) {
   return (
   <>
@@ -100,6 +104,18 @@ export default function ControlZone({
         <option value="pitch">Pitch</option>
         <option value="volume">Volume</option>
       </select>
+    )}
+
+    {onToggleVisualizeAutomations && (
+      <button
+        onClick={onToggleVisualizeAutomations}
+        aria-pressed={visualizeAutomations}
+        data-tel="automation:visualize"
+        className={'px-2 h-7 flex items-center gap-1 rounded-md text-[10px] font-bold border transition-colors shrink-0 ' + (visualizeAutomations
+          ? 'bg-violet-900/50 border-violet-500 text-violet-200'
+          : 'bg-transparent border-[var(--c-line-2)] text-[var(--c-muted-2)] hover:text-white hover:bg-[var(--c-raise)]')}
+        title="Visualiser les automations de volume sur les faders des pistes MIDI, audio et Master : leur position suit la courbe à la tête de lecture"
+      >🎬 Visualiser les automations {visualizeAutomations ? '●' : '○'}</button>
     )}
 
     {/* Boucle + extraction WAV */}

@@ -453,6 +453,12 @@ export default function DawView({
   const [autoOpen, setAutoOpen] = useState(() => {
     try { return localStorage.getItem('chordzic_auto_open') === '1'; } catch { return false; }
   });
+  const [visualizeAutomations, setVisualizeAutomations] = useState(() => {
+    try { return localStorage.getItem('chordzic_auto_visualize') === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('chordzic_auto_visualize', visualizeAutomations ? '1' : '0'); } catch { /* stockage indisponible */ }
+  }, [visualizeAutomations]);
   const [autoKind, setAutoKind] = useState<'pitch' | 'volume'>(() => {
     try { return localStorage.getItem('chordzic_auto_kind') === 'volume' ? 'volume' : 'pitch'; } catch { return 'pitch'; }
   });
@@ -2416,6 +2422,8 @@ export default function DawView({
         autoOpen={autoOpen} onToggleAuto={() => setAutoOpen(v => !v)}
         onOpenDrumLab={() => setDrumLabOpen(true)}
         autoKind={autoKind} onSetAutoKind={setAutoKind}
+        visualizeAutomations={visualizeAutomations}
+        onToggleVisualizeAutomations={() => setVisualizeAutomations(v => !v)}
       />
     ),
     superieur: (
@@ -2567,6 +2575,8 @@ export default function DawView({
             onAddAudioTrack={onAddAudioTrack} onRemoveAudioTrack={onRemoveAudioTrack}
             onUpdateAudioTrack={onUpdateAudioTrack}
             masterVolume={volume} onMasterVolume={onSetVolume}
+            automation={automation}
+            visualizeAutomation={visualizeAutomations}
           />
         )}
       </div>

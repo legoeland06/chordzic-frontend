@@ -3,7 +3,8 @@
  * Extrait le 15/11/2026, sans changement de comportement.
  */
 import React from 'react';
-import { FaderVU } from '../FaderVU';
+import { AutomationFader } from '../AutomationFader';
+import type { AutomationByChannel } from '../../../lib/automation';
 import { Knob } from '../Knob';
 import { ALL_MIDI_CHANNELS, channelLabel, isChannelTaken, isPercussion } from '../../../lib/trackChannels';
 import { AudioEngine, FX_ZERO, type TrackConfig } from '../../../lib/audioEngine';
@@ -44,6 +45,10 @@ export interface MixerTabProps {
   /** BUS MASTER : compresseur + limiteur sur le WAV/MP3 final. */
   masterVolume: number;
   onMasterVolume: (v: number) => void;
+  /** Courbes de contrôle (volume) — visualisation sur les faders. */
+  automation?: AutomationByChannel;
+  /** Bouton « Visualiser les automations » : les faders suivent les courbes. */
+  visualizeAutomation: boolean;
 }
 
 export default function MixerTab({
@@ -55,6 +60,7 @@ export default function MixerTab({
   onTrackChannelChange, onTrackKitChange, onKitTargetChange,
   onAddAudioTrack, onRemoveAudioTrack, onUpdateAudioTrack,
   masterVolume, onMasterVolume,
+  automation, visualizeAutomation,
 }: MixerTabProps) {
   return (
         <div className="flex gap-2 overflow-x-auto pb-1 items-stretch">
@@ -239,10 +245,12 @@ export default function MixerTab({
                   <Knob label="Ch" value={t.fx?.chorus ?? 0} onChange={(v) => onUpdateTrack(t.channel, { fx: { ...(t.fx ?? FX_ZERO), chorus: v } })} />
                 </div>
                 )}
-                <FaderVU
+                <AutomationFader
                   volume={t.volume}
                   level={levels[t.channel] ?? 0}
                   onVolume={(v) => onUpdateTrack(t.channel, { volume: v })}
+                  curve={automation?.[String(t.channel)]?.volume}
+                  visualize={visualizeAutomation}
                 />
                 {mixerWideOf(`midi-${t.channel}`) && (
                 <div className="flex flex-col items-center justify-center gap-1">
@@ -382,10 +390,12 @@ export default function MixerTab({
                       />
                     </div>
                   )}
-                  <FaderVU
+                  <AutomationFader
                     volume={vol127}
                     level={isRec ? (audioRecLevel || 0) / 100 : (audioLevels[t.id] ?? 0)}
                     onVolume={(v) => onUpdateAudioTrack(t.id, { volume: Math.max(0, Math.min(100, Math.round(v * 100 / 127))) })}
+                    curve={automation?.['a:' + t.id]?.volume}
+                    visualize={visualizeAutomation}
                   />
                   {mixerWideOf(`audio-${t.id}`) && t.compressor?.enabled && (
                     <div className="flex flex-col items-center gap-0.5 shrink-0">
@@ -457,7 +467,7 @@ export default function MixerTab({
             </div>
             <div className="flex-1 min-h-0 flex flex-col items-center gap-1.5 px-1.5 py-1">
               {/* Potentiomètre de volume master — gère UNIQUEMENT le mixage final */}
-              <FaderVU volume={masterVolume} level={0} onVolume={onMasterVolume} />
+              <AutomationFader volume={masterVolume} level={0} onVolume={onMasterVolume} curve={automation?.['master']?.volume} visualize={visualizeAutomation} />
               <div className="text-[8px] text-gray-500 text-center leading-tight">WAV / MP3</div>
             </div>
           </div>
