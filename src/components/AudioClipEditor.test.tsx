@@ -378,3 +378,90 @@ describe('<AudioClipEditor /> — étirement souris (zone BASSE des bords)', () 
     act(() => root.unmount());
   });
 });
+
+describe('<AudioClipEditor /> — étirement souris : application finale et snap exact', () => {
+  it('envoie le ratio précis et conserve la taille graphique exactement snapée', async () => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+      if (url.includes('/audio-stretch')) {
+        return {
+          ok: true, status: 200,
+          // durée volontairement décalée de quelques ms (arrondi sample serveur)
+          json: async () => ({ ok: true, file: 'audio_stretch.wav', duration_sec: 5.01234 }),
+        };
+      }
+      return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(0) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const oldAC = (window as unknown as { AudioContext?: unknown }).AudioContext;
+    (window as unknown as { AudioContext: unknown }).AudioContext = class {
+      decodeAudioData = async () => ({} as AudioBuffer);
+      close = async () => {};
+    };
+    try {
+      // Bloc [8, 15[ = 7 beats = 70 px (srcEndSec 3.5 s à 120 BPM).
+      const c1 = clip({ id: 'c1', startBeat: 8, srcEndSec: 3.5, file: 't.wav' });
+      const root = renderEditor([c1]);
+      const el = blocks()[0];
+      const bas = Array.from(el.querySelectorAll('div[title*="BAS du bord"]'));
+      const right = bas[bas.length - 1];
+      act(() => dispatchPointer(right!, 'pointerdown', 150)); // coin droit beat 15
+      act(() => windowPointer('pointermove', 180)); // +3 beats → droit 18 (snap) → largeur 10 beats
+      expect(parseFloat(blocks()[0].style.width)).toBe(100);
+      await act(async () => {
+        windowPointer('pointerup', 180);
+        await new Promise(r => setTimeout(r, 10));
+      });
+      // Le serveur a reçu le ratio exact 10/7 (pas 1.43 arrondi à 2 décimales).
+      const call = fetchMock.mock.calls.find(c => String(c[0]).includes('/audio-stretch'));
+      expect(call).toBeDefined();
+      const body = JSON.parse(String(call![1]?.body));
+      expect(body.ratio).toBeCloseTo(10 / 7, 6);
+      // Taille FINALE exactement sur le snap : 10 beats = 100 px (pas 5.01234 s).
+      expect(parseFloat(blocks()[0].style.left)).toBe(80);
+      expect(parseFloat(blocks()[0].style.width)).toBe(100);
+      act(() => root.unmount());
+    } finally {
+      vi.unstubAllGlobals();
+      if (oldAC === undefined) delete (window as unknown as { AudioContext?: unknown }).AudioContext;
+      else (window as unknown as { AudioContext?: unknown }).AudioContext = oldAC;
+    }
+  });
+
+  it('bord bas gauche : le début final reste exactement sur le snap', async () => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+      if (url.includes('/audio-stretch')) {
+        return { ok: true, status: 200, json: async () => ({ ok: true, file: 'audio_stretch.wav', duration_sec: 5.0201 }) };
+      }
+      return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(0) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const oldAC = (window as unknown as { AudioContext?: unknown }).AudioContext;
+    (window as unknown as { AudioContext: unknown }).AudioContext = class {
+      decodeAudioData = async () => ({} as AudioBuffer);
+      close = async () => {};
+    };
+    try {
+      // Bloc [8, 15[ : fin fixe 15 ; drag gauche vers 5,7 → snap 6 → largeur 9 beats.
+      const c1 = clip({ id: 'c1', startBeat: 8, srcEndSec: 3.5, file: 't.wav' });
+      const root = renderEditor([c1]);
+      const el = blocks()[0];
+      const bas = Array.from(el.querySelectorAll('div[title*="BAS du bord"]'));
+      const left = bas[0];
+      act(() => dispatchPointer(left!, 'pointerdown', 80)); // coin gauche beat 8
+      act(() => windowPointer('pointermove', 57)); // −2,3 beats → gauche 5,7 → snap 6
+      expect(parseFloat(blocks()[0].style.left)).toBe(60);
+      expect(parseFloat(blocks()[0].style.width)).toBe(90);
+      await act(async () => {
+        windowPointer('pointerup', 57);
+        await new Promise(r => setTimeout(r, 10));
+      });
+      expect(parseFloat(blocks()[0].style.left)).toBe(60);
+      expect(parseFloat(blocks()[0].style.width)).toBe(90);
+      act(() => root.unmount());
+    } finally {
+      vi.unstubAllGlobals();
+      if (oldAC === undefined) delete (window as unknown as { AudioContext?: unknown }).AudioContext;
+      else (window as unknown as { AudioContext?: unknown }).AudioContext = oldAC;
+    }
+  });
+});

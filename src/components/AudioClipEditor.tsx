@@ -156,6 +156,9 @@ export default memo(function AudioClipEditor({
     origClips: AudioClipDoc[];
     /** Dernier ratio calculé pendant un étirement souris. */
     stretchRatio?: number;
+    /** Géométrie finale exacte (snap) à réappliquer après le serveur. */
+    stretchStartBeat?: number;
+    stretchDurationSec?: number;
     move: (ev: PointerEvent) => void;
     up: () => void;
   } | null>(null);
@@ -219,6 +222,8 @@ export default memo(function AudioClipEditor({
       moveIds: Set<string>;
       origClips: AudioClipDoc[];
       stretchRatio?: number;
+      stretchStartBeat?: number;
+      stretchDurationSec?: number;
       move: (ev: PointerEvent) => void;
       up: () => void;
     } = {
@@ -282,6 +287,8 @@ export default memo(function AudioClipEditor({
         }
         const ratio = width / oldDur;
         d.stretchRatio = ratio;
+        d.stretchStartBeat = startBeat;
+        d.stretchDurationSec = width * 60 / Math.max(1, tempo);
         setStretchPreview({
           clipId: d.clipId,
           startBeat,
@@ -301,7 +308,13 @@ export default memo(function AudioClipEditor({
         const ratio = d.stretchRatio ?? 1;
         if (Math.abs(ratio - 1) >= 0.005) {
           // Laisse l'aperçu visible pendant l'étirement serveur (WSOLA).
-          void applyStretchClip(d.clipId, ratio).finally(() => setStretchPreview(null));
+          // On transmet la géométrie EXACTE du snap (début + durée cible) :
+          // le serveur arrondit au sample près, mais le bloc doit rester
+          // exactement sur la grille.
+          void applyStretchClip(d.clipId, ratio, {
+            startBeat: d.mode === 'stretchL' ? d.stretchStartBeat : undefined,
+            durationSec: d.stretchDurationSec,
+          }).finally(() => setStretchPreview(null));
         } else {
           setStretchPreview(null);
         }
@@ -377,10 +390,16 @@ export default memo(function AudioClipEditor({
    *  pitch. Le serveur crée un nouveau WAV ; le bloc pointe dessus (l'original
    *  reste intact dans ~/ChordZIC/audio/). Appelé par le menu contextuel ET
    *  par le drag du BORD BAS. */
-  const applyStretchClip = async (clipId: string, factor: number) => {
+  const applyStretchClip = async (
+    clipId: string,
+    factor: number,
+    opts?: { startBeat?: number; durationSec?: number },
+  ) => {
     const clip = track.clips.find(c => c.id === clipId);
     if (!clip || !clip.file) { setStretchError('bloc audio sans fichier sauvegardé'); return; }
-    const ratio = Math.max(STRETCH_MIN, Math.min(STRETCH_MAX, Math.round((Number.isFinite(factor) ? factor : 1) * 100) / 100));
+    // Pas d'arrondi à 2 décimales ici : un drag souris transmet un ratio
+    // précis (ex. 10/7) pour que la durée finale reste exactement sur le snap.
+    const ratio = Math.max(STRETCH_MIN, Math.min(STRETCH_MAX, Number.isFinite(factor) ? factor : 1));
     if (Math.abs(ratio - 1) < 0.005) {
       setStretchError('Choisis un facteur différent de 1');
       return;
@@ -392,9 +411,16 @@ export default memo(function AudioClipEditor({
       const res = await stretchAudioWindow(clip.file, clip.srcStartSec, clip.srcEndSec, ratio);
       const buffer = await decodeServerAudioFile(res.file);
       if (!buffer) throw new Error('WAV étiré illisible');
+      const finalDurationSec = opts?.durationSec && opts.durationSec > 0 ? opts.durationSec : res.durationSec;
       const next = track.clips.map(c => {
         if (c.id !== clip.id) return c;
-        const updated = { ...c, file: res.file, srcStartSec: 0, srcEndSec: res.durationSec };
+        const updated = {
+          ...c,
+          file: res.file,
+          srcStartSec: 0,
+          srcEndSec: finalDurationSec,
+          ...(opts?.startBeat !== undefined ? { startBeat: Math.max(0, opts.startBeat) } : {}),
+        };
         return { ...updated, buffer } as AudioClipDoc;
       });
       onClipsChange(next);
