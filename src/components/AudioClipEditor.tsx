@@ -34,6 +34,7 @@ import {
 import {
   AUDIO_CLIP_MIN_SEC,
   applyCarriedBuffers,
+  beatsFromSec,
   clipDurationBeats,
   clipDurationSec,
   cutClipAtSnap,
@@ -48,7 +49,7 @@ import {
   type AudioTrackState,
 } from '../lib/audioClip';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard } from '../lib/projectClipboard';
-import { stretchAudioWindow, decodeServerAudioFile } from '../lib/audioStretch';
+import { stretchAudioWindow, decodeServerAudioFile, STRETCH_MIN, STRETCH_MAX } from '../lib/audioStretch';
 import PlayheadLine from './PlayheadLine';
 import { couleursPisteAudio, paletteCanvas } from '../lib/palette';
 import { useTheme } from '../lib/theme';
@@ -105,6 +106,10 @@ export default memo(function AudioClipEditor({
   const sx = totalBeats > 0 ? contentWidthPx / totalBeats : 1;
   const muted = track.mute;
   const unit = snapUnit && snapUnit > 0 ? snapUnit : 0;
+  /** Hauteur de la zone BASSE des bords = étirement (WSOLA) ; le haut reste
+   *  la fenêtre d'audition (trim). */
+  const stretchZoneH = Math.max(10, Math.min(20, Math.floor(height * 0.35)));
+  const trimZoneH = Math.max(2, height - stretchZoneH);
 
   /** Durée du buffer d'un clip (pour borner les trims) — sans buffer chargé,
    * on borne à la fenêtre actuelle (on peut réduire, pas étendre). */
@@ -123,12 +128,22 @@ export default memo(function AudioClipEditor({
   const [stretchFactor, setStretchFactor] = useState(1);
   const [stretchBusy, setStretchBusy] = useState(false);
   const [stretchError, setStretchError] = useState<string | null>(null);
+  /** Aperçu pendant un étirement À LA SOURIS (bord BAS d'un bloc) :
+   *  aucune requête serveur avant le relâchement — on ne fait que dessiner. */
+  const [stretchPreview, setStretchPreview] = useState<{
+    clipId: string;
+    startBeat: number;
+    durationBeats: number;
+    ratio: number;
+    edge: 'L' | 'R';
+  } | null>(null);
   /** Ancre de coupe : dernier clic sur le corps d'un bloc (beat BRUT). */
   const [cutAnchor, setCutAnchor] = useState<{ clipId: string; beatRaw: number } | null>(null);
   const cutAnchorRef = useRef(cutAnchor);
   cutAnchorRef.current = cutAnchor;
+  type DragMode = 'move' | 'trimL' | 'trimR' | 'stretchL' | 'stretchR';
   const dragRef = useRef<{
-    mode: 'move' | 'trimL' | 'trimR';
+    mode: DragMode;
     clipId: string;
     startX: number;
     origStartBeat: number;
@@ -139,6 +154,8 @@ export default memo(function AudioClipEditor({
     moveIds: Set<string>;
     /** Liste au moment du pointerdown (base du déplacement groupé). */
     origClips: AudioClipDoc[];
+    /** Dernier ratio calculé pendant un étirement souris. */
+    stretchRatio?: number;
     move: (ev: PointerEvent) => void;
     up: () => void;
   } | null>(null);
@@ -150,13 +167,20 @@ export default memo(function AudioClipEditor({
     return (clientX - left) / Math.max(1, sx);
   };
 
-  /** Démarre un drag (corps du bloc, bord L ou R). Les écouteurs sont posés
-   * sur WINDOW : chaque pointermove n'est appliqué QU'UNE FOIS (pas de
-   * remontée d'événement → trim linéaire, déplacement 1:1). */
-  const startDrag = (e: React.PointerEvent, clip: AudioClipDoc, edge: 'L' | 'R' | null) => {
+  /** Démarre un drag (corps du bloc, bord HAUT = trim, bord BAS = stretch).
+   *  Les écouteurs sont posés sur WINDOW : chaque pointermove n'est appliqué
+   *  QU'UNE FOIS (pas de remontée d'événement). Pendant un étirement, on ne
+   *  touche PAS aux clips : on dessine un aperçu, puis on appelle le serveur
+   *  (WSOLA) une seule fois au relâchement. */
+  const startDrag = (
+    e: React.PointerEvent,
+    clip: AudioClipDoc,
+    edge: 'L' | 'R' | 'stretchL' | 'stretchR' | null,
+  ) => {
     if (dragRef.current) return;
     e.stopPropagation();
     e.preventDefault();
+    const isStretch = edge === 'stretchL' || edge === 'stretchR';
     const mods = { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey };
     if (edge === null && (mods.ctrl || mods.shift)) {
       // Ctrl/Cmd = bascule, Maj = plage : on ne démarre PAS de drag.
@@ -172,15 +196,20 @@ export default memo(function AudioClipEditor({
       : expandSelectionWithGroups(track.clips, new Set([clip.id]));
     setSelectedIds(selection);
     setAnchorId(clip.id);
-    onGestureStart?.();
+    if (!isStretch) onGestureStart?.();
     setDragging(true);
     // Clic sur le CORPS du bloc : ancre de coupe (position brute, aimantée
     // au moment de scinder — la grille peut changer entre-temps).
     if (edge === null) {
       setCutAnchor({ clipId: clip.id, beatRaw: beatAtX(e.clientX) });
     }
+    const mode: DragMode = edge === 'L' ? 'trimL'
+      : edge === 'R' ? 'trimR'
+      : edge === 'stretchL' ? 'stretchL'
+      : edge === 'stretchR' ? 'stretchR'
+      : 'move';
     const d: {
-      mode: 'move' | 'trimL' | 'trimR';
+      mode: DragMode;
       clipId: string;
       startX: number;
       origStartBeat: number;
@@ -189,10 +218,11 @@ export default memo(function AudioClipEditor({
       unit: number;
       moveIds: Set<string>;
       origClips: AudioClipDoc[];
+      stretchRatio?: number;
       move: (ev: PointerEvent) => void;
       up: () => void;
     } = {
-      mode: edge === 'L' ? 'trimL' : edge === 'R' ? 'trimR' : 'move',
+      mode,
       clipId: clip.id,
       startX: e.clientX,
       origStartBeat: clip.startBeat,
@@ -224,13 +254,41 @@ export default memo(function AudioClipEditor({
           ? { ...c, startBeat: Math.max(0, c.startBeat + real) }
           : c));
       } else if (d.mode === 'trimR') {
-        // Réduire/élargir la fin : le beat de FIN est aimanté
+        // Réduire/élargir la fin (fenêtre d'audition) : beat de FIN aimanté
         const endRaw = d.origEndBeat + deltaBeats;
         onClipsChange(trimClipRightSnap(track.clips, d.clipId, endRaw, d.unit, tempo, bd));
-      } else {
-        // Réduire/élargir le début : le beat de DÉBUT est aimanté (contenu calé)
+      } else if (d.mode === 'trimL') {
+        // Réduire/élargir le début (fenêtre) : beat de DÉBUT aimanté
         const startRaw = d.origStartBeat + deltaBeats;
         onClipsChange(trimClipLeftSnap(track.clips, d.clipId, startRaw, d.unit, tempo, bd));
+      } else {
+        // ÉTIREMENT (WSOLA) : bord DROIT = début fixe ; bord GAUCHE = fin fixe.
+        const oldDur = Math.max(1e-6, d.origEndBeat - d.origStartBeat);
+        const minDur = Math.max(beatsFromSec(AUDIO_CLIP_MIN_SEC, tempo), oldDur * STRETCH_MIN);
+        const maxDur = oldDur * STRETCH_MAX;
+        let startBeat = d.origStartBeat;
+        let width = oldDur;
+        if (d.mode === 'stretchR') {
+          const rawRight = d.origEndBeat + deltaBeats;
+          const right = d.unit > 0 ? snapBeatToGrid(rawRight, d.unit) : rawRight;
+          width = Math.max(minDur, Math.min(maxDur, right - d.origStartBeat));
+          startBeat = d.origStartBeat;
+        } else {
+          const rawLeft = d.origStartBeat + deltaBeats;
+          let left = d.unit > 0 ? snapBeatToGrid(rawLeft, d.unit) : rawLeft;
+          left = Math.max(0, left);
+          width = Math.max(minDur, Math.min(maxDur, d.origEndBeat - left));
+          startBeat = d.origEndBeat - width;
+        }
+        const ratio = width / oldDur;
+        d.stretchRatio = ratio;
+        setStretchPreview({
+          clipId: d.clipId,
+          startBeat,
+          durationBeats: width,
+          ratio,
+          edge: d.mode === 'stretchR' ? 'R' : 'L',
+        });
       }
     };
     d.up = () => {
@@ -239,7 +297,17 @@ export default memo(function AudioClipEditor({
       window.removeEventListener('pointercancel', d.up);
       if (dragRef.current === d) dragRef.current = null;
       setDragging(false);
-      onGestureEnd?.();
+      if (d.mode === 'stretchL' || d.mode === 'stretchR') {
+        const ratio = d.stretchRatio ?? 1;
+        if (Math.abs(ratio - 1) >= 0.005) {
+          // Laisse l'aperçu visible pendant l'étirement serveur (WSOLA).
+          void applyStretchClip(d.clipId, ratio).finally(() => setStretchPreview(null));
+        } else {
+          setStretchPreview(null);
+        }
+      } else {
+        onGestureEnd?.();
+      }
     };
     dragRef.current = d;
     window.addEventListener('pointermove', d.move);
@@ -307,11 +375,12 @@ export default memo(function AudioClipEditor({
 
   /** ⏱ Étire le bloc (WSOLA côté serveur) : durée × facteur sans changer le
    *  pitch. Le serveur crée un nouveau WAV ; le bloc pointe dessus (l'original
-   *  reste intact dans ~/ChordZIC/audio/). */
-  const stretchClipById = async (clipId: string) => {
+   *  reste intact dans ~/ChordZIC/audio/). Appelé par le menu contextuel ET
+   *  par le drag du BORD BAS. */
+  const applyStretchClip = async (clipId: string, factor: number) => {
     const clip = track.clips.find(c => c.id === clipId);
     if (!clip || !clip.file) { setStretchError('bloc audio sans fichier sauvegardé'); return; }
-    const ratio = Math.max(0.25, Math.min(4, Math.round((Number.isFinite(stretchFactor) ? stretchFactor : 1) * 100) / 100));
+    const ratio = Math.max(STRETCH_MIN, Math.min(STRETCH_MAX, Math.round((Number.isFinite(factor) ? factor : 1) * 100) / 100));
     if (Math.abs(ratio - 1) < 0.005) {
       setStretchError('Choisis un facteur différent de 1');
       return;
@@ -442,9 +511,11 @@ export default memo(function AudioClipEditor({
       <LaneBackground sx={sx} totalBeats={totalBeats} contentWidthPx={contentWidthPx} height={height} muted={muted} scrollLeft={scrollLeft} viewportW={viewportW} />
 
       {track.clips.map(clip => {
+        const preview = stretchPreview?.clipId === clip.id ? stretchPreview : null;
         const durSec = clipDurationSec(clip);
-        const durBeats = (durSec * tempo) / 60;
-        const x = Math.max(0, clip.startBeat) * sx;
+        const durBeats = preview ? preview.durationBeats : (durSec * tempo) / 60;
+        const viewStartBeat = preview ? preview.startBeat : clip.startBeat;
+        const x = Math.max(0, viewStartBeat) * sx;
         const w = Math.max(2, durBeats * sx);
         const selected = selectedIds.has(clip.id);
         const marker = anchorId === clip.id ? cutMarkerOf(clip) : null;
@@ -457,7 +528,7 @@ export default memo(function AudioClipEditor({
             onPointerDown={(e) => startDrag(e, clip, null)}
             onContextMenu={(e) => openClipMenu(e, clip)}
             onDoubleClick={() => { setSelectedIds(new Set([clip.id])); setAnchorId(clip.id); }}
-            title="Glisser : déplacer · bords : réduire/élargir · clic : sélectionner + point de coupe (✂️ Scinder) · CLIC DROIT : multiduplication (facteur)"
+            title="Glisser : déplacer · bord HAUT : réduire/élargir la fenêtre · bord BAS : étirer/contracter sans changer le pitch · clic : sélectionner + point de coupe (✂️ Scinder) · CLIC DROIT : multiduplication (facteur)"
           >
             <div
               className="absolute inset-0 overflow-hidden rounded-sm"
@@ -478,6 +549,11 @@ export default memo(function AudioClipEditor({
                   style={{ left: (marker - clip.startBeat) * sx, borderColor: '#a8ecff' }}
                   title="Point de coupe (aimanté à la grille)"
                 />
+              )}
+              {preview && (
+                <span className="pointer-events-none absolute top-1 left-1 z-20 rounded border border-violet-500/70 bg-black/80 px-1 py-0.5 text-[9px] text-violet-200">
+                  ⏱ ×{preview.ratio.toFixed(2)}
+                </span>
               )}
               {clip.groupId && (
                 <span
@@ -541,18 +617,31 @@ export default memo(function AudioClipEditor({
                 </span>
               )}
             </div>
-            {/* Poignées de bord : réduire / élargir (événements isolés) */}
+            {/* Bords HAUT = fenêtre d'audition (trim) · bords BAS = étirement
+                temporel SANS changer le pitch (WSOLA, appliqué au relâchement). */}
             <div
-              className="absolute inset-y-0 z-20 cursor-ew-resize"
-              style={{ left: -HANDLE_W / 2, width: HANDLE_W }}
+              className="absolute z-20 cursor-ew-resize hover:bg-cyan-300/15"
+              style={{ left: -HANDLE_W / 2, width: HANDLE_W, top: 0, height: trimZoneH }}
               onPointerDown={(e) => startDrag(e, clip, 'L')}
-              title="Réduire / élargir le début (le contenu coupé reste disponible)"
+              title="HAUT du bord : Réduire / élargir le début (fenêtre d'audition)"
             />
             <div
-              className="absolute inset-y-0 z-20 cursor-ew-resize"
-              style={{ right: -HANDLE_W / 2, width: HANDLE_W }}
+              className="absolute z-20 cursor-ew-resize bg-violet-400/10 hover:bg-violet-400/30 border-t border-violet-400/40"
+              style={{ left: -HANDLE_W / 2, width: HANDLE_W, bottom: 0, height: stretchZoneH }}
+              onPointerDown={(e) => startDrag(e, clip, 'stretchL')}
+              title="BAS du bord : étirer / contracter le début SANS changer le pitch (glisser)"
+            />
+            <div
+              className="absolute z-20 cursor-ew-resize hover:bg-cyan-300/15"
+              style={{ right: -HANDLE_W / 2, width: HANDLE_W, top: 0, height: trimZoneH }}
               onPointerDown={(e) => startDrag(e, clip, 'R')}
-              title="Réduire / élargir la fin"
+              title="HAUT du bord : Réduire / élargir la fin (fenêtre d'audition)"
+            />
+            <div
+              className="absolute z-20 cursor-ew-resize bg-violet-400/10 hover:bg-violet-400/30 border-t border-violet-400/40"
+              style={{ right: -HANDLE_W / 2, width: HANDLE_W, bottom: 0, height: stretchZoneH }}
+              onPointerDown={(e) => startDrag(e, clip, 'stretchR')}
+              title="BAS du bord : étirer / contracter la fin SANS changer le pitch (glisser)"
             />
           </div>
         );
@@ -619,7 +708,7 @@ export default memo(function AudioClipEditor({
               className="w-14 bg-[var(--c-bg)] border border-[var(--c-line-2)] rounded px-1 py-0.5 text-[10px] font-mono text-violet-200 outline-none"
               title="Facteur d'étirement (durée ×) — 1 = original, 1.25 = 25 % plus long"
             />
-            <button onClick={() => void stretchClipById(dupMenu.clipId)} disabled={stretchBusy} data-tel="audio:stretch"
+            <button onClick={() => void applyStretchClip(dupMenu.clipId, stretchFactor)} disabled={stretchBusy} data-tel="audio:stretch"
               className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-900/60 text-violet-100 hover:bg-violet-800 disabled:opacity-40"
               title="Étirer sans changer le pitch (WSOLA)">{stretchBusy ? '…' : '⏱ Étirer'}</button>
           </div>
@@ -648,6 +737,11 @@ export default memo(function AudioClipEditor({
         </div>
       )}
 
+      {stretchError && !dupMenu && (
+        <div className="pointer-events-none absolute right-1 top-1 z-40 rounded border border-red-700 bg-red-950/90 px-1.5 py-0.5 text-[9px] text-red-200">
+          {stretchError}
+        </div>
+      )}
       <PlayheadLine scale={sx} contentWidth={contentWidthPx} />
     </div>
   );

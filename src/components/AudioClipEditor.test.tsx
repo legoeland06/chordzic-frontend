@@ -323,3 +323,58 @@ describe('<AudioClipEditor /> — drags fenêtrés sur window (1 seul apply par 
     act(() => root.unmount());
   });
 });
+
+describe('<AudioClipEditor /> — étirement souris (zone BASSE des bords)', () => {
+  it('bord BAS droit : aperçu étiré et SNAPÉ (aucune modification avant relâchement)', () => {
+    const c1 = clip({ id: 'c1', startBeat: 8, srcEndSec: 4, file: 't.wav' }); // 8 beats → 80 px
+    const root = renderEditor([c1]); // snapUnit = 1
+    const el = blocks()[0];
+    const bas = Array.from(el.querySelectorAll('div[title*="BAS du bord"]'));
+    const right = bas[bas.length - 1];
+    expect(right).toBeDefined();
+    act(() => dispatchPointer(right!, 'pointerdown', 165)); // coin droit ~ beat 16
+    act(() => windowPointer('pointermove', 187)); // +2,2 beats → fin 18,2 → snap 18 → largeur 10 beats
+    expect(parseFloat(blocks()[0].style.left)).toBe(80);
+    expect(parseFloat(blocks()[0].style.width)).toBe(100);
+    expect(blocks()[0].textContent).toContain('×1.25');
+    // Retour à la largeur d'origine avant relâchement (aucun appel serveur).
+    act(() => windowPointer('pointermove', 165));
+    act(() => windowPointer('pointerup', 165));
+    expect(parseFloat(blocks()[0].style.width)).toBe(80);
+    act(() => root.unmount());
+  });
+
+  it('bord BAS gauche : fin fixe, début déplacé et SNAPÉ', () => {
+    const c1 = clip({ id: 'c1', startBeat: 8, srcEndSec: 4, file: 't.wav' }); // [8,16[ → 80 px
+    const root = renderEditor([c1]);
+    const el = blocks()[0];
+    const bas = Array.from(el.querySelectorAll('div[title*="BAS du bord"]'));
+    const left = bas[0];
+    expect(left).toBeDefined();
+    act(() => dispatchPointer(left!, 'pointerdown', 75)); // coin gauche ~ beat 8
+    act(() => windowPointer('pointermove', 57)); // −1,8 beat → début 6,2 → snap 6 → largeur 10 beats
+    const b = blocks()[0];
+    expect(parseFloat(b.style.left)).toBe(60); // beat 6 × 10 px
+    expect(parseFloat(b.style.width)).toBe(100);
+    expect(b.textContent).toContain('×1.25');
+    act(() => windowPointer('pointermove', 75));
+    act(() => windowPointer('pointerup', 75));
+    expect(parseFloat(blocks()[0].style.left)).toBe(80);
+    expect(parseFloat(blocks()[0].style.width)).toBe(80);
+    act(() => root.unmount());
+  });
+
+  it('quand snapUnit = 0, le bord BAS étire librement', () => {
+    const c1 = clip({ id: 'c1', startBeat: 8, srcEndSec: 4, file: 't.wav' });
+    const root = renderEditor([c1], { snapUnit: 0 });
+    const el = blocks()[0];
+    const bas = Array.from(el.querySelectorAll('div[title*="BAS du bord"]'));
+    const right = bas[bas.length - 1];
+    act(() => dispatchPointer(right!, 'pointerdown', 165));
+    act(() => windowPointer('pointermove', 174)); // +0,9 beat → largeur 8,9 beats = 89 px
+    expect(parseFloat(blocks()[0].style.width)).toBeCloseTo(89, 0);
+    act(() => windowPointer('pointermove', 165));
+    act(() => windowPointer('pointerup', 165));
+    act(() => root.unmount());
+  });
+});
