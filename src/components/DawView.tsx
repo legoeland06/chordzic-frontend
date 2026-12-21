@@ -938,12 +938,30 @@ export default function DawView({
 
   /** Blocs EFFECTIFS d'un canal : explicites s'ils existent, sinon DÉRIVÉS
    *  du contenu (projet antérieur au 30/10/2026 — aucune migration). */
+  /** Cache par canal : éditer les notes d'un canal ne recrée pas les blocs
+   *  (et donc les tableaux de props) des AUTRES pistes → TrackLane memoïssé
+   *  peut ignorer les pistes inchangées. */
+  const blocksCacheRef = useRef(new Map<number, {
+    notes: PianoNote[];
+    explicit: MidiBlockDoc[] | undefined;
+    totalBeats: number;
+    beatsPerBar: number;
+    blocks: MidiBlockDoc[];
+  }>());
   const blocksOf = useCallback((ch: number): MidiBlockDoc[] => {
     const explicit = midiBlocks[ch];
-    // Liste PRÉSENTE (même VIDE) = choix explicite : ne pas re-dériver,
-    // sinon le dernier bloc supprimé réapparaît.
-    if (explicit) return normalizeBlocks(explicit, totalBeats);
-    return deriveBlocks(pianoNotes[ch] ?? [], totalBeats, beatsPerBar, `c${ch}-`);
+    const notes = pianoNotes[ch] ?? EMPTY_NOTES;
+    const cached = blocksCacheRef.current.get(ch);
+    if (cached && cached.notes === notes && cached.explicit === explicit
+      && cached.totalBeats === totalBeats && cached.beatsPerBar === beatsPerBar) {
+      return cached.blocks;
+    }
+    // Liste PRÉSENTE (même VIDE) = choix explicite : ne pas re-dériver.
+    const blocks = explicit
+      ? normalizeBlocks(explicit, totalBeats)
+      : deriveBlocks(notes, totalBeats, beatsPerBar, 'c' + ch + '-');
+    blocksCacheRef.current.set(ch, { notes, explicit, totalBeats, beatsPerBar, blocks });
+    return blocks;
   }, [midiBlocks, pianoNotes, totalBeats, beatsPerBar]);
 
   const commitBlocks = useCallback((ch: number, next: MidiBlockDoc[]) => {
@@ -1836,6 +1854,96 @@ export default function DawView({
   /** Idem mais VERTICAL (split horizontal : noms de pistes ⇄ lanes). */
   const vSep = 'mx-0.5 w-1.5 shrink-0 rounded bg-[var(--c-line-2)] hover:bg-[#2f6ba8] transition-colors cursor-col-resize';
 
+  /** Tableau vide partagé : évite de recréer [] à chaque rendu pour les
+   *  pistes sans bloc sélectionné (mémoïsation TrackLane). */
+  const NO_BLOCK_IDS: string[] = [];
+
+  /** Handlers AudioClipEditor stables par piste : éditer des notes MIDI ne
+   *  ré-rafraîchit plus les 32 blocs audio (canvas/waveforms) de la piste. */
+  const audioClipsHandlersRef = useRef(new Map<string, (clips: import('../lib/audioClip').AudioClipDoc[]) => void>());
+  const audioClipsChangeFor = useCallback((id: string) => {
+    let h = audioClipsHandlersRef.current.get(id);
+    if (!h) {
+      h = (clips) => {
+        commitAudioTracks(audioTracksRef.current.map(x => (x.id === id
+          ? { ...x, clips: rebindClipBuffers(clips ?? [], x.clips) }
+          : x)));
+      };
+      audioClipsHandlersRef.current.set(id, h);
+    }
+    return h;
+  }, [commitAudioTracks]);
+
+  /** Handlers TrackLane stables par canal (lisent l'état frais via la ref). */
+  const midiLiveRef = useRef<{
+    selectBlock: typeof selectBlock;
+    openBlockMenu: typeof openBlockMenu;
+    blocksOf: typeof blocksOf;
+    midiEditStart: () => void;
+    commitBlocks: (ch: number, next: MidiBlockDoc[]) => void;
+    midiEditEnd: () => void;
+    blockSel: typeof blockSel;
+    totalBeats: number;
+    pianoNotes: typeof pianoNotes;
+    midiApply: typeof midiApply;
+  }>({
+    selectBlock, openBlockMenu, blocksOf,
+    midiEditStart: () => {}, commitBlocks: () => {}, midiEditEnd: () => {},
+    blockSel: null, totalBeats, pianoNotes, midiApply,
+  });
+  midiLiveRef.current = {
+    selectBlock, openBlockMenu, blocksOf,
+    midiEditStart, commitBlocks, midiEditEnd,
+    blockSel, totalBeats, pianoNotes, midiApply,
+  };
+  const midiHandlersRef = useRef(new Map<number, {
+    onBlockSelect: (id: string, mods: { ctrl: boolean; shift: boolean }) => void;
+    onBlockMenu: (beat: number, x: number, y: number) => void;
+    onBlockTrim: (id: string, edge: 'left' | 'right', beat: number) => void;
+    onBlockMove: (id: string, delta: number) => void;
+  }>());
+  const midiHandlersFor = useCallback((ch: number) => {
+    let h = midiHandlersRef.current.get(ch);
+    if (!h) {
+      h = {
+        onBlockSelect: (id, mods) => midiLiveRef.current.selectBlock(ch, id, mods),
+        onBlockMenu: (beat, x, y) => midiLiveRef.current.openBlockMenu(ch, beat, x, y),
+        onBlockTrim: (id, edge, beat) => {
+          const L = midiLiveRef.current;
+          const list = L.blocksOf(ch);
+          const next = resizeBlockEdge(list, id, edge, beat);
+          if (next === list) return;
+          L.midiEditStart();
+          L.commitBlocks(ch, next);
+          L.midiEditEnd();
+        },
+        onBlockMove: (id, delta) => {
+          const L = midiLiveRef.current;
+          const list = L.blocksOf(ch);
+          const sel = L.blockSel?.ch === ch && L.blockSel.ids.has(id)
+            ? L.blockSel.ids
+            : expandSelectionWithGroups(list, new Set([id]));
+          const selBlocks = list.filter(x => sel.has(x.id));
+          if (selBlocks.length === 0) return;
+          const real = clampGroupDelta(
+            selBlocks.map(x => ({ start: x.startBeat, end: x.endBeat })),
+            delta,
+            L.totalBeats,
+          );
+          if (!real) return;
+          let nextNotes = L.pianoNotes[ch] ?? [];
+          for (const x of selBlocks) nextNotes = moveNotesInRange(nextNotes, x.startBeat, x.endBeat, real);
+          const nextBlocks = list.map(x => sel.has(x.id)
+            ? { ...x, startBeat: x.startBeat + real, endBeat: x.endBeat + real }
+            : x);
+          L.midiApply(ch, nextNotes, nextBlocks);
+        },
+      };
+      midiHandlersRef.current.set(ch, h);
+    }
+    return h;
+  }, []);
+
   // ── Rendu des lignes (répertoires + pistes, ordre unifié) ─────────────
   const renderFolderNameRow = (folder: ProjectFolder, count: number, collapsed: boolean) => {
     const editing = folderEditId === folder.id;
@@ -2187,7 +2295,7 @@ export default function DawView({
                       {isExpanded ? (
                         <PianoRoll
                           embedded
-                          notes={pianoNotes[t.channel] ?? []}
+                          notes={pianoNotes[t.channel] ?? EMPTY_NOTES}
                           onNotesChange={handleRollNotesChange}
                           blocks={blocksOf(t.channel)}
                           trackLabel={t.label}
@@ -2217,50 +2325,13 @@ export default function DawView({
                       ) : (
                         <TrackLane
                           track={t}
-                          notes={pianoNotes[t.channel] ?? []}
+                          notes={pianoNotes[t.channel] ?? EMPTY_NOTES}
                           totalBeats={totalBeats}
                           compact
                           height={h}
                           blocks={blocksOf(t.channel)}
-                          selectedBlockIds={blockSel?.ch === t.channel ? [...blockSel.ids] : []}
-                          onBlockSelect={(id, mods) => selectBlock(t.channel, id, mods)}
-                          onBlockMenu={(beat, x, y) => openBlockMenu(t.channel, beat, x, y)}
-                          onBlockTrim={(id, edge, beat) => {
-                            // TRIM NON DESTRUCTIF : seule la fenêtre change,
-                            // aucune note n'est touchée (undo = un geste).
-                            const list = blocksOf(t.channel);
-                            const next = resizeBlockEdge(list, id, edge, beat);
-                            if (next === list) return;
-                            midiEditStart();
-                            commitBlocks(t.channel, next);
-                            midiEditEnd();
-                          }}
-                          onBlockMove={(id, delta) => {
-                            const list = blocksOf(t.channel);
-                            // Sélection effective : la sélection courante si le
-                            // bloc en fait partie, sinon ce bloc + son groupe.
-                            const sel = blockSel?.ch === t.channel && blockSel.ids.has(id)
-                              ? blockSel.ids
-                              : expandSelectionWithGroups(list, new Set([id]));
-                            const selBlocks = list.filter(x => sel.has(x.id));
-                            if (selBlocks.length === 0) return;
-                            // BUTÉE GLOBALE : un seul delta pour tous, borné par
-                            // le premier bloc (≥ 0) et le dernier (≤ totalBeats).
-                            const real = clampGroupDelta(
-                              selBlocks.map(x => ({ start: x.startBeat, end: x.endBeat })),
-                              delta,
-                              totalBeats,
-                            );
-                            if (!real) return;
-                            let nextNotes = pianoNotes[t.channel] ?? [];
-                            for (const x of selBlocks) {
-                              nextNotes = moveNotesInRange(nextNotes, x.startBeat, x.endBeat, real);
-                            }
-                            const nextBlocks = list.map(x => sel.has(x.id)
-                              ? { ...x, startBeat: x.startBeat + real, endBeat: x.endBeat + real }
-                              : x);
-                            midiApply(t.channel, nextNotes, nextBlocks);
-                          }}
+                          selectedBlockIds={blockSel?.ch === t.channel ? [...blockSel.ids] : NO_BLOCK_IDS}
+                          {...midiHandlersFor(t.channel)}
                           onScrub={doScrub}
                           scrollLeft={lanesScrollLeft}
                           viewportW={lanesViewportW}
@@ -2329,11 +2400,7 @@ export default function DawView({
                       height={audioHeight(t.id)}
                       onScrub={doScrub}
                       getPlayheadBeat={getPlayheadPosition}
-                      onClipsChange={(clips) => commitAudioTracks(
-                        audioTracksRef.current.map(x => (x.id === t.id
-                          ? { ...x, clips: rebindClipBuffers(clips ?? [], x.clips) }
-                          : x)),
-                      )}
+                      onClipsChange={audioClipsChangeFor(t.id)}
                       snapUnit={locSnapEnabled ? locSnapUnit : 0}
                       scrollLeft={lanesScrollLeft}
                       viewportW={lanesViewportW}
