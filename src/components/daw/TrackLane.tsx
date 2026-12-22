@@ -251,7 +251,7 @@ export const TrackLane = memo(function TrackLane({
   return (
     <div
       ref={wrapRef}
-      className="w-full h-full overflow-hidden rounded border border-gray-800 group-hover:border-gray-600 transition-colors relative"
+      className="w-full h-full overflow-hidden rounded outline outline-1 -outline-offset-1 outline-gray-800 group-hover:outline-gray-600 transition-colors relative"
     >
       <canvas
         ref={canvasRef}

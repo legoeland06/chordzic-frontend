@@ -1,19 +1,18 @@
 /**
  * Barre des locators [L, R[ — règle graduée + poignées de boucle, affichée
- * au-dessus du contenu des pistes, synchronisée au scroll horizontal.
+ * au-dessus du contenu des pistes, dans le conteneur qui défile.
  *
- * Extrait de la zone `timeline` de DawView le 15/11/2026, sans changement
- * de comportement : le JSX est identique, les valeurs passent en props.
+ * Le défilement est NATIF (pas de translateX piloté par l'état React) : la
+ * règle reste ainsi calée sur les blocs et la grille des lanes pendant le
+ * suivi de la tête, sans retard d'une image. Extrait de DawView le 15/11/2026.
  */
 import React from 'react';
 import { LocatorHandle, LocatorRuler } from './Locators';
 import { LOC_BAR_H } from './dawLayout';
 
 export interface TimelineLocatorBarProps {
-  locBarRef: React.RefObject<HTMLDivElement | null>;
   locContentRef: React.RefObject<HTMLDivElement | null>;
   locContentW: number;
-  lanesScrollLeft: number;
   locL: number;
   locR: number;
   totalBeats: number;
@@ -22,15 +21,15 @@ export interface TimelineLocatorBarProps {
 }
 
 export default function TimelineLocatorBar({
-  locBarRef, locContentRef, locContentW, lanesScrollLeft,
+  locContentRef, locContentW,
   locL, locR, totalBeats, beatsPerBar, moveLocator,
 }: TimelineLocatorBarProps) {
   return (
-<div ref={locBarRef} data-testid="timeline-locators" className="relative z-30 overflow-hidden border-b border-gray-800/60 select-none" style={{ height: LOC_BAR_H }}>
+<div data-testid="timeline-locators" className="relative z-30 overflow-hidden border-b border-gray-800/60 select-none" style={{ height: LOC_BAR_H }}>
   <div
     ref={locContentRef}
     className="absolute inset-y-0 left-0"
-    style={{ width: locContentW, transform: `translateX(${-lanesScrollLeft}px)` }}
+    style={{ width: locContentW }}
   >
     {locR > locL && (
       <div

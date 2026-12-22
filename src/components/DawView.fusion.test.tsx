@@ -433,6 +433,30 @@ describe('DawView — SOLO (MIDI + audio indissociés) et infos figées', () => 
     expect(handle!.className).toContain('cursor-col-resize');
   });
 
+  it('timeline : règle des locators dans le conteneur défilant (scroll natif, sans retard)', async () => {
+    const c = mount();
+    await settle();
+
+    const locators = c.querySelector('[data-testid="timeline-locators"]') as HTMLElement | null;
+    const markers = c.querySelector('[data-testid="timeline-markers"]') as HTMLElement | null;
+    expect(locators).toBeTruthy();
+    expect(markers).toBeTruthy();
+    const scroller = locators!.closest('.overflow-x-auto');
+    expect(scroller).toBeTruthy();
+    expect(scroller!.contains(markers)).toBe(true);
+    // Le défilement est NATIF : aucun translateX piloté par l'état React
+    // (sinon la règle retarde d'une image sur la grille pendant le suivi).
+    expect(locators!.firstElementChild?.getAttribute('style') ?? '').not.toContain('translateX');
+    expect(markers!.firstElementChild?.getAttribute('style') ?? '').not.toContain('translateX');
+
+    // Le canvas MIDI n'est plus décalé d'1 px par une bordure de layout.
+    const lane = c.querySelector('[data-testid="lane-m-0"]') as HTMLElement | null;
+    expect(lane).toBeTruthy();
+    const laneInner = lane!.firstElementChild as HTMLElement | null;
+    expect(laneInner?.className).toContain('outline');
+    expect(laneInner?.className).not.toContain('border border-gray-800');
+  });
+
   it('phase 2 : la poignée ⠿ réordonne les zones (ex. transport en bas)', async () => {
     localStorage.removeItem('chordzic_layout_v1');
     const c = mount();

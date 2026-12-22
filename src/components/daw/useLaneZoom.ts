@@ -43,6 +43,10 @@ export function useLaneZoom(totalBeats: number) {
       // ne PAS zoomer les lanes par-dessus (bug « le scroll zoome aussi »).
       const t = e.target as HTMLElement | null;
       if (t && t.closest && t.closest('[data-pr-scroll]')) return;
+      // L'en-tête (locators, repères) est désormais dans le conteneur défilant
+      // pour suivre le scroll natif : la molette y garde son comportement
+      // d'origine (défilement de la page), pas le zoom des lanes.
+      if (t && t.closest && t.closest('[data-testid="timeline-locators"], [data-testid="timeline-markers"]')) return;
       e.preventDefault();
       const rect = el.getBoundingClientRect();
       const xView = e.clientX - rect.left;              // souris dans le viewport

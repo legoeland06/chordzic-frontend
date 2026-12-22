@@ -26,11 +26,9 @@ export function useLocators(
 ) {
   // au scroll horizontal (même échelle beats→px que la zone de contenu). ──
   const [lanesScrollLeft, setLanesScrollLeft] = useState(0);
-  const locBarRef = useRef<HTMLDivElement>(null);
-  const [locBarW, setLocBarW] = useState(0);
-  /** Contenu TRANSLATÉ de la barre (pour la conversion pointeur→beat : son
-   * rect inclut le translate → la position dans le contenu est exacte,
-   * scroll horizontal compris). */
+  /** Contenu de la barre, placé DANS le conteneur défilant (le scroll natif
+   * fait glisser la règle avec les lanes, sans retard React). Son rect inclut
+   * donc le défilement → la conversion pointeur→beat reste exacte. */
   const locContentRef = useRef<HTMLDivElement>(null);
   /** Largeur RÉELLE du contenu des lanes (mesurée) : la barre doit être sur
    * la MÊME échelle que les lanes, quel que soit le zoom/l'étirement. */
@@ -53,17 +51,9 @@ export function useLocators(
     setLocSnapUnit(unit);
     setLocSnapEnabled(enabled);
   }, []);
-  useEffect(() => {
-    const el = locBarRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setLocBarW(el.clientWidth));
-    ro.observe(el);
-    setLocBarW(el.clientWidth);
-    return () => ro.disconnect();
-  }, []);
   /** Largeur réelle du contenu des lanes (étiré si plus court que le
    * viewport) — MESURÉE pour rester pile sur l'échelle des lanes après zoom. */
-  const locContentW = lanesContentW || Math.max(totalBeats * lanePpb, locBarW || 1);
+  const locContentW = lanesContentW || Math.max(totalBeats * lanePpb, 1);
   /** Échelle effective des lanes (px/beat) : les lanes compactes dessinent
    * avec largeur_réelle/totalBeats (étirées) — le PianoRoll intégré doit
    * utiliser la MÊME échelle, sinon sa grille est décalée des autres pistes
@@ -79,13 +69,13 @@ export function useLocators(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [totalBeats]);
   /** Déplace un locator (drag) : pointeur → beat avec snap-to-grid (entier).
-   * Le contenu translaté : getBoundingClientRect inclut le translate →
+   * Le contenu défile nativement : getBoundingClientRect inclut le scroll →
    * clientX − rect.left = position dans le contenu, sans gérer le scroll. */
   const moveLocator = (side: 'L' | 'R', clientX: number) => {
     const el = locContentRef.current;
     if (!el) return;
-    // Rect du contenu TRANSLATÉ : clientX − rect.left = position dans le
-    // contenu (le translate −scrollLeft est inclus) → aucun décalage au drag
+    // Rect du contenu DÉFILÉ : clientX − rect.left = position dans le
+    // contenu (le scroll horizontal est inclus) → aucun décalage au drag
     // même après un scroll horizontal.
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0) return;
@@ -105,7 +95,6 @@ export function useLocators(
   return {
     lanesScrollLeft,
     setLanesScrollLeft,
-    locBarRef,
     locContentRef,
     lanesContentRef,
     locContentW,

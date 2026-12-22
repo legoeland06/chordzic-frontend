@@ -12,7 +12,6 @@ export interface TimelineMarkerLaneProps {
   totalBeats: number;
   beatsPerBar: number;
   locContentW: number;
-  lanesScrollLeft: number;
   locSnapEnabled: boolean;
   locSnapUnit: number;
   selectedMarkerId: string | null;
@@ -21,7 +20,7 @@ export interface TimelineMarkerLaneProps {
 }
 
 export default function TimelineMarkerLane({
-  markerList, totalBeats, beatsPerBar, locContentW, lanesScrollLeft,
+  markerList, totalBeats, beatsPerBar, locContentW,
   locSnapEnabled, locSnapUnit, selectedMarkerId, setSelectedMarkerId, onMarkersChange,
 }: TimelineMarkerLaneProps) {
   return (
@@ -32,7 +31,7 @@ export default function TimelineMarkerLane({
 >
   <div
     className="absolute inset-y-0 left-0"
-    style={{ width: locContentW, transform: `translateX(${-lanesScrollLeft}px)` }}
+    style={{ width: locContentW }}
   >
     <MarkerTrack
       markers={markerList}

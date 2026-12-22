@@ -591,6 +591,11 @@ export default function DawView({
   const onPanDown = (e: React.PointerEvent) => {
     const el = lanesScrollRef.current;
     if (!el) return;
+    // L'en-tête (règle des locators, repères) vit dans le conteneur défilant
+    // pour suivre le scroll natif : en mode ✋, ne pas lui voler ses gestes
+    // (poignées de locators, sélection de repère).
+    const t = e.target as HTMLElement | null;
+    if (t?.closest?.('[data-testid="timeline-locators"], [data-testid="timeline-markers"]')) return;
     panRef.current = { x: e.clientX, left: el.scrollLeft, active: true };
     try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   };
@@ -696,7 +701,7 @@ export default function DawView({
 
   // ── Locators [L, R[ (barre, snap, drag) : voir `daw/useLocators.ts`.
   const {
-    lanesScrollLeft, setLanesScrollLeft, locBarRef, locContentRef, lanesContentRef,
+    lanesScrollLeft, setLanesScrollLeft, locContentRef, lanesContentRef,
     locContentW,
     laneEffectivePpb, locSnapUnit, locSnapEnabled, handleLocSnap, moveLocator,
   } = useLocators(totalBeats, lanePpb, locL, locR, onLocatorsChange);
@@ -2970,33 +2975,6 @@ export default function DawView({
         >
           {/* Panneau DROIT : contenu des pistes (seul le contenu est zoomé/défilé) */}
           <div className="relative min-w-0">
-            {/* Barre des LOCATORS [L, R[ — au-dessus de la zone de contenu :
-                intervalle de boucle du repeat, draggable avec snap-to-grid,
-                synchronisée au scroll horizontal des lanes. */}
-            <TimelineLocatorBar
-              locBarRef={locBarRef}
-              locContentRef={locContentRef}
-              locContentW={locContentW}
-              lanesScrollLeft={lanesScrollLeft}
-              locL={locL} locR={locR}
-              totalBeats={totalBeats} beatsPerBar={beatsPerBar}
-              moveLocator={moveLocator}
-            />
-            {/* 🚩 PISTE REPÈRES — en amont de toutes les pistes : bandes
-                colorées d'intervalles, mêmes échelle/zoom/scroll que les
-                lanes (double-clic dans une zone libre = nouveau repère). */}
-            <TimelineMarkerLane
-              markerList={markerList}
-              totalBeats={totalBeats}
-              beatsPerBar={beatsPerBar}
-              locContentW={locContentW}
-              lanesScrollLeft={lanesScrollLeft}
-              locSnapEnabled={locSnapEnabled}
-              locSnapUnit={locSnapUnit}
-              selectedMarkerId={selectedMarkerId}
-              setSelectedMarkerId={setSelectedMarkerId}
-              onMarkersChange={onMarkersChange}
-            />
             {/* Bandeau d'édition du repère sélectionné — flottant (ne décale
                 PAS les lanes : l'alignement gauche/droite reste parfait). */}
             {selectedMarker && (
@@ -3024,6 +3002,30 @@ export default function DawView({
               onPointerCancel={panMode ? onPanUp : undefined}
               onScroll={(e) => setLanesScrollLeft(e.currentTarget.scrollLeft)}>
               <div ref={lanesContentRef} style={{ width: Math.max(totalBeats * lanePpb, 1), minWidth: '100%' }}>
+                {/* Barre des LOCATORS [L, R[ — DANS le conteneur défilant :
+                    elle suit ainsi le scroll natif, image par image, sans
+                    retard d'état React pendant le suivi de la tête. */}
+                <TimelineLocatorBar
+                  locContentRef={locContentRef}
+                  locContentW={locContentW}
+                  locL={locL} locR={locR}
+                  totalBeats={totalBeats} beatsPerBar={beatsPerBar}
+                  moveLocator={moveLocator}
+                />
+                {/* 🚩 PISTE REPÈRES — en amont de toutes les pistes : bandes
+                    colorées d'intervalles, mêmes échelle/zoom/scroll que les
+                    lanes (double-clic dans une zone libre = nouveau repère). */}
+                <TimelineMarkerLane
+                  markerList={markerList}
+                  totalBeats={totalBeats}
+                  beatsPerBar={beatsPerBar}
+                  locContentW={locContentW}
+                  locSnapEnabled={locSnapEnabled}
+                  locSnapUnit={locSnapUnit}
+                  selectedMarkerId={selectedMarkerId}
+                  setSelectedMarkerId={setSelectedMarkerId}
+                  onMarkersChange={onMarkersChange}
+                />
                 {dawRows.map((row) => {
                   if (row.kind === 'folder') return renderFolderLaneRow(row.folder, row.count, row.collapsed);
                   if (row.kind === 'midi') return renderMidiLaneRow(row.track);
