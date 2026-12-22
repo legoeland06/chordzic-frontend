@@ -1,6 +1,6 @@
 //! Lane de piste (canvas) — composant mémoïsé (extrait de DawView.tsx).
 
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import PlayheadLine from '../PlayheadLine';
 import type { TrackConfig } from '../../lib/audioEngine';
@@ -12,6 +12,7 @@ import { laneHeightFor, PITCH_PX, trackColor, trackIcon } from './dawLayout';
 import type { MidiBlockDoc } from '../../lib/midiBlocks';
 import { clampNotesToBlocks } from '../../lib/midiBlocks';
 import { snapToGrid } from '../../lib/pianoRollTypes';
+import { laneGridLineX } from '../../lib/laneGrid';
 
 export const TrackLane = memo(function TrackLane({
   track, notes, totalBeats, compact, onScrub, scrollLeft = 0, viewportW = 0, height,
@@ -94,7 +95,7 @@ export const TrackLane = memo(function TrackLane({
   const theme = useTheme();
   const PAL = useMemo(() => paletteCanvas(theme), [theme]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || canvasW <= 0) return;
     const dpr = window.devicePixelRatio || 1;
@@ -116,7 +117,7 @@ export const TrackLane = memo(function TrackLane({
     const b0 = Math.max(0, Math.floor(scrollLeft / Math.max(1, sx)));
     const b1 = Math.min(totalBeats, Math.ceil((scrollLeft + canvasW) / Math.max(1, sx)));
     for (let beat = b0; beat <= b1; beat++) {
-      const x = Math.round(beat * sx - scrollLeft) + 0.5;
+      const x = laneGridLineX(beat, sx, scrollLeft);
       ctx.strokeStyle = beat % 4 === 0 ? PAL.grilleForte : PAL.grille;
       ctx.lineWidth = beat % 4 === 0 ? 1 : 0.5;
       ctx.beginPath();

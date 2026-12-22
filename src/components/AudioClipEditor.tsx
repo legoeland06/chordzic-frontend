@@ -24,7 +24,7 @@
  * Pendant un enregistrement sur la piste, un APERÇU EN DIRECT (props
  * `preview`) dessine la waveform qui grandit en temps réel (~10×/s).
  */
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Copy, ClipboardPaste, Scissors } from 'lucide-react';
 import { computePeaksFromChannels } from '../lib/peaks';
 import {
@@ -50,6 +50,7 @@ import {
 } from '../lib/audioClip';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard } from '../lib/projectClipboard';
 import { stretchAudioWindow, decodeServerAudioFile, STRETCH_MIN, STRETCH_MAX } from '../lib/audioStretch';
+import { laneGridLineX } from '../lib/laneGrid';
 import PlayheadLine from './PlayheadLine';
 import { couleursPisteAudio, paletteCanvas } from '../lib/palette';
 import { useTheme } from '../lib/theme';
@@ -793,7 +794,7 @@ const LaneBackground = memo(function LaneBackground({
 
   const AUDIO = useMemo(() => couleursPisteAudio(theme, muted), [theme, muted]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = ref.current;
     if (!canvas || winW <= 0) return;
     const dpr = window.devicePixelRatio || 1;
@@ -811,7 +812,7 @@ const LaneBackground = memo(function LaneBackground({
     const b0 = Math.max(0, Math.floor(scrollLeft / Math.max(1, sx)));
     const b1 = Math.min(totalBeats, Math.ceil((scrollLeft + winW) / Math.max(1, sx)));
     for (let beat = b0; beat <= b1; beat += 4) {
-      const x = Math.round(beat * sx - scrollLeft) + 0.5;
+      const x = laneGridLineX(beat, sx, scrollLeft);
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, height);
