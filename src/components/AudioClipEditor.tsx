@@ -50,7 +50,7 @@ import {
 } from '../lib/audioClip';
 import { getProjectClipboard, isAudioClipboard, makeAudioClipboard, setProjectClipboard } from '../lib/projectClipboard';
 import { stretchAudioWindow, decodeServerAudioFile, STRETCH_MIN, STRETCH_MAX } from '../lib/audioStretch';
-import { laneGridLineX } from '../lib/laneGrid';
+import { firstGridBeat, laneGridLineX } from '../lib/laneGrid';
 import PlayheadLine from './PlayheadLine';
 import { couleursPisteAudio, paletteCanvas } from '../lib/palette';
 import { useTheme } from '../lib/theme';
@@ -809,7 +809,10 @@ const LaneBackground = memo(function LaneBackground({
     ctx.lineWidth = 1;
     // Lignes de mesures VISIBLES uniquement (la grille suit le contenu :
     // x = beat×sx − scrollLeft).
-    const b0 = Math.max(0, Math.floor(scrollLeft / Math.max(1, sx)));
+    // Départ aligné sur une MESURE (multiple de 4 temps) : sinon la ligne
+    // de départ change de phase dès que scrollLeft avance d'un temps et la
+    // grille audio glisse par rapport à la règle de l'en-tête.
+    const b0 = firstGridBeat(scrollLeft, sx, 4);
     const b1 = Math.min(totalBeats, Math.ceil((scrollLeft + winW) / Math.max(1, sx)));
     for (let beat = b0; beat <= b1; beat += 4) {
       const x = laneGridLineX(beat, sx, scrollLeft);

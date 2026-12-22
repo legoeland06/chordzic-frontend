@@ -12,3 +12,16 @@
 export function laneGridLineX(beat: number, sx: number, scrollLeft: number): number {
   return Math.round(beat * sx) - scrollLeft + 0.5;
 }
+
+/**
+ * Premier temps à dessiner pour une grille espacée de `step` temps (ex. 4
+ * pour les mesures en 4/4) : TOUJOURS un multiple de `step`, même quand
+ * scrollLeft tombe au milieu d'une mesure. Sans ça, la boucle audio qui
+ * part de floor(scrollLeft / sx) changeait de phase pendant le défilement
+ * et ses lignes glissaient par rapport à la règle des locators.
+ */
+export function firstGridBeat(scrollLeft: number, sx: number, step = 4): number {
+  const st = Math.max(1, step);
+  const s = Math.max(1, sx);
+  return Math.max(0, Math.floor(scrollLeft / (s * st)) * st);
+}
